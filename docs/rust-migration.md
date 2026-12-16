@@ -109,7 +109,7 @@ support contract.
 | Voice calls `whisper-cli` and `ffmpeg` | `src/careerbrew/tutor/voice.py` | fact; bounded external processes |
 | The API timing tool reports timings, with no hard latency limits | `scripts/api-timing.py` | fact; cold and warm API calls, and the change-version probe |
 | Exercise checks run Python solutions and scale generators | `src/careerbrew/tutor/exercises.py` (`validate`, `run`, `_child`); `knowledge/exercises/*.yaml` | fact; the normal `exercises` gate step |
-| Card-code checks use `compile()` and an embedded Node and esbuild call | `scripts/check-card-code.py` | fact; the normal card-code gate step |
+| Card-code checks parse examples with Ruff's Python parser and Oxc | `crates/depvec/src/bin/check-card-code.rs` | fact; the normal card-code gate step; the Python script is deleted (rust-27b, #452) |
 | `cargo xtask migration measure --pairs` runs paired cold and warm trials | [Current state](#current-state) | built; `rust-02` has the first registered candidate, with four vector sets (clock, hash, paths, settings) |
 | No before and after Rust speed or memory result exists | each step records its own baseline | verify per step |
 
@@ -629,7 +629,7 @@ Arbitrary-precision JSON/YAML integer reads, JSON integer
 writes and YAML datetime writes now have vectors (rust-05f).
 
 **Set `code-parse` (33 vectors):** does a teaching example parse, as
-`scripts/check-card-code.py` decides it. `python-parse` (the oracle runs
+the retired `scripts/check-card-code.py` decided it. `python-parse` (the oracle runs
 `compile(code, id, "exec")` on Python 3.12: types, `match`, walrus, async,
 PEP 701 f-strings, type parameters, `except*`; and rejects a missing colon,
 bad indent, an open bracket, `print "x"`, assignment to a literal, an open
