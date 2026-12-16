@@ -138,6 +138,25 @@ arguments. The reference passed 67 CLI cases. The native runner completed
 - **Pivot**: 1 hidden failure or unintended dispatch blocks the probe. Keep both production entry points unchanged.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Run selected steps at the worktree root. The `docs` and `leaks` steps use
+the same Rust checks as the [opt-in Git hooks](privacy.md#native-hook-checks-303).
+For `leaks`, select an existing absolute `CAREERBREW_HOME` and supply the
+existing key when encrypted. This step always checks current terms.
+
+With `CHECK_EVALS=1`, select `evals` for the reference script. To test the
+native CLI alone, run this probe from the repository root.
+
+```bash
+CHECK_EVALS=1 CHECK_STEPS=native-evals EVALS_LLM=0 cargo xtask gate-steps fast
+```
+
+The probe builds the locked CLI and eval runner. It runs only the binaries
+reported by that build and needs no web dependencies. Failed builds,
+missing binaries and CLI handoffs fail the step. Expect a failure while
+the native CLI lacks coverage for specific arguments. Both eval steps
+ignore old cache entries because labels and judge settings can change
+outside the checkout. The hosted workflow still uses the reference gate.
+
 ### Native repository checks in the gate runner (#303)
 
 Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
