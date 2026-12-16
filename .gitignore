@@ -213,6 +213,7 @@ __pycache__/
 !/xtask/src/vecdriver.rs
 !/xtask/src/noise_floor.rs
 !/xtask/src/normalize.rs
+!/xtask/src/repository_checks.rs
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
 !/xtask/src/main.rs
@@ -248,6 +249,7 @@ __pycache__/
 !/xtask/tests/rust25.rs
 !/xtask/tests/depvec.rs
 !/xtask/tests/vecdriver.rs
+!/xtask/tests/repository_checks.rs
 !/xtask/tests/rust04_verify.rs
 !/xtask/tests/rust04_decide.rs
 !/xtask/tests/purevec.rs
