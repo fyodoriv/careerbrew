@@ -361,6 +361,10 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 
 ### Native handbook checks (#303)
 
+From the repository root, run `cargo run -p careerbrew-xtask --bin handbook -- --gaps` to audit the pinned coverage and list gaps. Omit `--gaps` for the summary. Evidence must come from visible files inside the repository. The checker rejects symlink paths and private folders. It uses Rust regex syntax.
+
+Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. The Python generator still fetches and writes the pin.
+
 - **Hypothesis**: A native checker can preserve handbook coverage failures, gap lists and manifest bytes without reading private files or fetching upstream. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test handbook` on the pinned coverage, synthetic malformed rows, a synthetic tree with guide and blog routes, duplicate IDs and truncated trees.
 - **Success**: 100% agreement and 0 lost negative controls.

@@ -588,6 +588,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "libc",
+ "regex",
  "serde",
  "serde_json",
  "sha2",

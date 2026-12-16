@@ -227,6 +227,9 @@ __pycache__/
 !/xtask/src/browser_test_receipts.rs
 !/xtask/src/learnings_table.rs
 !/xtask/src/exec_map.rs
+!/xtask/src/bin/handbook.rs
+!/xtask/src/bin/handbook/
+!/xtask/src/bin/handbook/manifest.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -262,6 +265,7 @@ __pycache__/
 !/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
+!/xtask/tests/handbook.rs
 !/xtask/tests/fixtures/depvec/driver.py
 !/xtask/tests/fixtures/depvec/json-yaml.json
 !/xtask/tests/fixtures/depvec/calendar.json
