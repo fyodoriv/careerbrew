@@ -1,0 +1,27 @@
+{
+  "optional_knowledge_and_negative_controls#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  knowledge/sources.yaml: missing (fix: create it)\nFAIL  knowledge/strategy.yaml: missing (fix: create it)\nFAIL  config/goals.yaml: missing (fix: create it)\nFAIL  knowledge/interview/steps.yaml: missing (fix: create it)\ncheck-sources: 0 sources (0 stale), 0 interview steps, 0 companies, 4 problem(s)\n"
+  },
+  "optional_knowledge_and_negative_controls#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "WARN  z: last checked 2175 days ago (re-check: careerbrew research stale)\nWARN  a: last checked 2481 days ago (re-check: careerbrew research stale)\ncheck-sources: 2 sources (2 stale), 0 interview steps, 1 companies, 0 problem(s)\n"
+  },
+  "optional_knowledge_and_negative_controls#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "WARN  z: last checked 2175 days ago (re-check: careerbrew research stale)\nWARN  a: last checked 2481 days ago (re-check: careerbrew research stale)\ncheck-sources: 2 sources (2 stale), 0 interview steps, 1 companies, 0 problem(s)\n"
+  },
+  "optional_knowledge_and_negative_controls#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "WARN  a: last checked 2481 days ago (re-check: careerbrew research stale)\nFAIL  knowledge/sources.yaml: z needs a title and an https url\nFAIL  knowledge/sources.yaml: broken needs a title and an https url\nFAIL  knowledge/sources.yaml: z has no `checked` date (fix: rerun scripts/import-research.py)\nFAIL  knowledge/sources.yaml: broken checked date is not YYYY-MM-DD\nFAIL  company second: unknown source id 'missing' (fix: add it to knowledge/sources.yaml)\nFAIL  company second local_presence: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\nFAIL  company second remote_policy: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\nFAIL  company second loop 1: unknown step 'missing'\nFAIL  company second loop 1: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\nFAIL  company second ai_policy: unknown source id 'bad' (fix: add it to knowledge/sources.yaml)\nFAIL  company second tip 1: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\ncheck-sources: 3 sources (1 stale), 0 interview steps, 2 companies, 11 problem(s)\n"
+  },
+  "optional_knowledge_and_negative_controls#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "WARN  z: last checked 2175 days ago (re-check: careerbrew research stale)\nWARN  a: last checked 2481 days ago (re-check: careerbrew research stale)\nFAIL  strategy rule missing: no text\nFAIL  strategy rule missing: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\nFAIL  goal metric demo: unknown source id 'unknown' (fix: add it to knowledge/sources.yaml)\nFAIL  interview step screen: no description\nFAIL  interview step screen: needs >= 3 evaluated points\nFAIL  interview step screen: needs >= 3 tips\nFAIL  interview step screen tip 1: unknown source id 'unknown' (fix: add it to knowledge/sources.yaml)\nFAIL  interview step screen: needs >= 3 traps\nFAIL  interview step screen trap 1: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\nFAIL  interview step screen: no sources (fix: add `sources: [<id from knowledge/sources.yaml>]`)\ncheck-sources: 2 sources (2 stale), 1 interview steps, 1 companies, 10 problem(s)\n"
+  }
+}

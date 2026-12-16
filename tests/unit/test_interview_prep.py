@@ -177,28 +177,6 @@ def yaml_load(path):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def test_check_sources_reads_the_batch_folder_unless_told_not_to(tmp_path, monkeypatch, capsys):
-    import shutil
-
-    from careerbrew import paths
-
-    for folder in ("knowledge/interview", "knowledge/companies", "config"):
-        shutil.copytree(paths.REPO_ROOT / folder, tmp_path / folder)
-    for name in ("sources.yaml", "strategy.yaml"):
-        shutil.copy(paths.REPO_ROOT / "knowledge" / name, tmp_path / "knowledge" / name)
-    (tmp_path / "knowledge" / "companies-extra").mkdir()
-    (tmp_path / "knowledge" / "companies-extra" / "bad.yaml").write_text("id: bad\nname: Bad Co\nexamplecity_presence: {value: true}\nloop:\n  - {step: behavioral, notes: n, sources: []}\nsources: []\n")
-    module = _load_script("check-sources.py")
-    monkeypatch.setattr(module, "ROOT", tmp_path)
-    monkeypatch.setattr(module, "problems", [])
-    assert module.main() == 0 and "5 companies, 0 problem(s)" in capsys.readouterr().out
-    monkeypatch.setenv("CAREERBREW_EXTRA_KNOWLEDGE", "1")
-    monkeypatch.setattr(module, "problems", [])
-    assert module.main() == 1
-    out = capsys.readouterr().out
-    assert "6 companies" in out and "company bad loop 1: no sources" in out and "company bad examplecity_presence: no sources" in out
-
-
 def test_unique_gaps_and_shared_history(monkeypatch):
     company = {"name": "Orbit Test", "aliases": ["OT"], "complete": True, "loop": [{"step": s} for s in ("online-assessment", "coding-onsite", "coding-onsite", "behavioral", "hiring-manager")]}
     monkeypatch.setattr(interview, "companies", lambda: {"orbit-test": company})

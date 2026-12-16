@@ -1,8 +1,19 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Output},
 };
+
+fn native(dir: &Path, name: &str, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+        .arg(name)
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap()
+}
 
 fn compare(dir: &Path, name: &str, args: &[&str]) -> Output {
     let script = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -71,11 +82,20 @@ fn ignored_paths_are_literal_and_renames_are_printable() {
 #[test]
 fn actual_policy_and_synthetic_violations() {
     let real = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    assert!(compare(real, "policy-no-io", &[]).status.success());
+    let clean = native(real, "policy-no-io", &[]);
+    assert!(clean.status.success(), "{clean:?}");
+    assert!(String::from_utf8(clean.stdout)
+        .unwrap()
+        .ends_with("policy-no-io: 0 finding(s)\n"));
     let repo = tempfile::tempdir().unwrap();
     let root = repo.path();
     let dir = root.join("policy");
-    let run = || compare(root, "policy-no-io", &["policy"]);
+    // Each synthetic case must print what the retired scripts/policy-no-io.py printed.
+    let run = || {
+        let out = native(root, "policy-no-io", &["policy"]);
+        assert_eq!(out, oracle::expected("repository_checks", root));
+        out
+    };
     assert_eq!(run().status.code(), Some(2));
     fs::create_dir_all(dir.join("src/bin")).unwrap();
     fs::write(dir.join("Cargo.toml"), "[dependencies]\nserde_json='1'\n").unwrap();
@@ -114,4 +134,109 @@ env!("FOO"); include_str!("x");
     assert!(String::from_utf8(out.stdout)
         .unwrap()
         .contains("policy/src/other.rs:2: std::fs"));
+}
+
+/// A copy of the real policy crate, without build output, at `<tmp>/policy`.
+fn policy_copy(tmp: &Path) -> PathBuf {
+    fn copy(from: &Path, to: &Path) {
+        fs::create_dir_all(to).unwrap();
+        for entry in fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() == "target" {
+                continue;
+            }
+            let path = entry.path();
+            if path.is_dir() {
+                copy(&path, &to.join(entry.file_name()));
+            } else {
+                fs::copy(&path, to.join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates/policy");
+    let dest = tmp.join("policy");
+    copy(&crate_dir, &dest);
+    dest
+}
+
+/// The controls of the retired tests/unit/test_policy_no_io.py.
+#[test]
+fn a_planted_io_use_in_the_real_crate_is_refused_and_named() {
+    for (line, rule) in [
+        ("use std::fs;", "std::fs"),
+        ("fn f() { let _ = std::fs::read(\"x\"); }", "std::fs"),
+        ("use std::{collections::HashMap, fs};", "std::{...} import"),
+        (
+            "fn f() -> Option<String> { std::env::var(\"X\").ok() }",
+            "std::env",
+        ),
+        ("use std::process::Command;", "std::process"),
+        ("use std::net::TcpStream;", "std::net"),
+        (
+            "fn f() { let _ = std::time::SystemTime::now(); }",
+            "std::time",
+        ),
+        ("use rand::Rng;", "RNG"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = policy_copy(tmp.path()).join("src/text.rs");
+        let text = fs::read_to_string(&target).unwrap();
+        let count = text.lines().count();
+        fs::write(
+            &target,
+            format!("{}\n{line}\n", text.lines().collect::<Vec<_>>().join("\n")),
+        )
+        .unwrap();
+        let out = native(tmp.path(), "policy-no-io", &["policy"]);
+        assert_eq!(out.status.code(), Some(1), "{line}: {out:?}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(
+            stdout.contains(&format!("policy/src/text.rs:{}: {rule}", count + 1)),
+            "{line}: {stdout}"
+        );
+    }
+}
+
+#[test]
+fn a_mention_the_driver_and_an_impure_dependency() {
+    let tmp = tempfile::tempdir().unwrap();
+    let crate_dir = policy_copy(tmp.path());
+    let check = || native(tmp.path(), "policy-no-io", &["policy"]);
+    // The src/bin driver is the one IO edge and stays allowed.
+    assert!(
+        fs::read_to_string(crate_dir.join("src/bin/policy-vectors.rs"))
+            .unwrap()
+            .contains("std::fs")
+    );
+    assert!(check().status.success());
+    // A mention in a comment or a string is not a use.
+    let target = crate_dir.join("src/text.rs");
+    let text = fs::read_to_string(&target).unwrap();
+    fs::write(
+        &target,
+        format!("{text}// std::fs is refused here\nconst NOTE: &str = \"std::env\";\n"),
+    )
+    .unwrap();
+    assert!(check().status.success());
+    let manifest = crate_dir.join("Cargo.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    assert!(text.contains("[dependencies]\n"));
+    fs::write(
+        &manifest,
+        text.replacen("[dependencies]\n", "[dependencies]\nrand = \"=0.8.5\"\n", 1),
+    )
+    .unwrap();
+    let out = check();
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8(out.stdout)
+        .unwrap()
+        .contains("dependencies rand is not on the pure list"));
+}
+
+#[test]
+fn the_gate_runs_the_native_policy_step() {
+    let check =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/check.sh"))
+            .unwrap();
+    assert!(check.contains("step rust-policy-io cargo xtask policy-no-io\n"));
 }

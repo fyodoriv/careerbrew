@@ -1,3 +1,5 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 #[path = "support/repository_gate.rs"]
 mod repository_gate;
 use serde_json::{json, Value};
@@ -11,21 +13,21 @@ use std::{
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
-fn python() -> Command {
-    Command::new(root().join(".venv/bin/python"))
-}
 fn native() -> Command {
     Command::new(env!("CARGO_BIN_EXE_handbook"))
 }
 
+/// On a synthetic repo the native output must equal what the retired
+/// `scripts/check-handbook-coverage.py` printed (`fixtures/oracle`), directly
+/// and as the gate's `handbook` step; on this repo the check must pass.
 fn compare(root: &Path, gaps: bool, ok: bool) {
     let args = if gaps { vec!["--gaps"] } else { vec![] };
-    let reference = python()
-        .current_dir(root)
-        .arg("scripts/check-handbook-coverage.py")
-        .args(&args)
-        .output()
-        .unwrap();
+    if root == self::root() {
+        let out = native().current_dir(root).args(args).output().unwrap();
+        assert_eq!(out.status.success(), ok, "{out:?}");
+        return;
+    }
+    let reference = oracle::expected("handbook", root);
     assert_eq!(reference.status.success(), ok, "{reference:?}");
     if !gaps {
         repository_gate::compare(root, "handbook", false, &reference);
@@ -49,8 +51,6 @@ fn coverage_controls() {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, text).unwrap();
     };
-    let script = "scripts/check-handbook-coverage.py";
-    write(script, &fs::read_to_string(root().join(script)).unwrap());
     compare(dir, false, false);
     let rev = "a".repeat(40);
     let man = json!({"revision":rev,"count":1,"items":[{"id":"item","kind":"guide","site_url":"url","in_sidebar":false}]});
@@ -93,6 +93,11 @@ fn coverage_controls() {
         json!({"id":"other"}),
         json!({"access":"public","url":"wrong","reason":"x".repeat(161)}),
         json!({"consumers":["unknown"],"cards":"private","coverage":"gap"}),
+        // Retired tests/unit/test_handbook_coverage.py: an included item needs a consumer, public
+        // cards need a real deck, and private cards take no public deck.
+        json!({"consumers":[]}),
+        json!({"deck":"no-such-deck"}),
+        json!({"cards":"private"}),
         json!({"evidence":[{"path":"knowledge/cards","match":"["},{"path":"knowledge/cards","match":"missing"},{"path":"private","match":"criterion"},{"path":"../","match":"criterion"}]}),
         json!({"evidence":[{"path":"knowledge/cards","match":"."},{"path":"knowledge/cards","match":".*"},{"path":"knowledge/cards","match":r"\S"}]}),
     ] {
@@ -140,17 +145,6 @@ fn run(cmd: &mut Command, input: &Value) -> Output {
 
 #[test]
 fn manifest_bytes_and_rejections() {
-    let script = r#"
-import json,runpy,sys
-data=json.load(sys.stdin)
-mod=runpy.run_path("scripts/gen-handbook-manifest.py")
-def get(url):
-    if url.startswith("https://api.github.com/"): return json.dumps(data).encode()
-    if url.endswith("/sidebars.js"): return data["sidebar"].encode()
-    return data["pages"][url.split(data["revision"] + "/")[1]].encode()
-mod["build"].__globals__["_get"]=get
-print(mod["render"](mod["build"](data["revision"])),end="")
-"#;
     let paths = [
         "apps/website/blog/2020-05-28-x.md",
         "apps/website/contents/folder/page.mdx",
@@ -172,7 +166,9 @@ print(mod["render"](mod["build"](data["revision"])),end="")
         (paths[2]):"---\nslug: /\n---\n",(paths[9]):"---\nslug: custom\n---\n"
     }});
     let compare = |data: &Value, ok: bool| {
-        let reference = run(python().args(["-c", script]), data);
+        // What the retired scripts/gen-handbook-manifest.py `render(build())`
+        // printed for the same tree (fixtures/oracle).
+        let reference = oracle::expected("handbook", root());
         assert_eq!(reference.status.success(), ok, "{reference:?}");
         assert_eq!(run(native().arg("manifest"), data), reference);
     };
