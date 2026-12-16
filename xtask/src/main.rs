@@ -9,6 +9,7 @@ mod check_docs;
 mod decide;
 mod depvec;
 mod exec_map;
+mod hosted_status;
 mod input_key;
 mod inventory;
 mod learnings_table;
@@ -97,6 +98,12 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "check-docs") {
         return check_docs_command(&args[1..]);
+    }
+    if args == ["hosted-gate"] {
+        return hosted_status::gate();
+    }
+    if args == ["open-prs"] {
+        return hosted_status::prs();
     }
     if args.first().is_some_and(|a| a == "input-key") {
         return input_key_command(&args[1..]);
@@ -380,6 +387,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>");
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
     eprintln!("       cargo xtask migration inventory --check");
+    eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
     eprintln!("       cargo xtask migration inventory --sites-check");
     eprintln!("       cargo xtask migration inventory --sites-list");

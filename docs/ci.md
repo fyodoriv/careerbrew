@@ -254,6 +254,11 @@ instead.
 
 ### Native hosted status and open PR checks (#303)
 
+Run `cargo xtask hosted-gate` from the repo root to check both push
+workflows on the current tip. Use `HOSTED_GATE_BRANCH` for another branch.
+Run `cargo xtask open-prs` to list the next action on each PR. It exits
+0 for an empty list, 1 for unfinished work and 2 if the lookup fails.
+
 - **Hypothesis**: Native status checks will only pass both workflows on the exact branch tip and will preserve each open PR action. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hosted_status` on synthetic GitHub responses for failed, missing, pending, cancelled, skipped and successful runs, drafts, conflicts and lookup errors.
 - **Success**: 100% agreement and 0 lost negative controls.

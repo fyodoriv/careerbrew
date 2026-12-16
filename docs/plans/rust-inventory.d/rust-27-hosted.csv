@@ -1,0 +1,2 @@
+xtask/src/hosted_status.rs,keep-native,rust-00,Native checkup queries for tip and open PRs
+xtask/tests/hosted_status.rs,keep-native,rust-00,Synthetic hosted status and PR parity

@@ -202,6 +202,7 @@ __pycache__/
 !/xtask/src/rust08.rs
 !/xtask/src/rust09.rs
 !/xtask/src/rust10.rs
+!/xtask/src/hosted_status.rs
 !/xtask/src/rust11.rs
 !/xtask/src/rust12.rs
 !/xtask/src/rust25.rs
@@ -244,6 +245,7 @@ __pycache__/
 !/xtask/tests/rust09.rs
 !/xtask/tests/rust10.rs
 !/xtask/tests/rust11.rs
+!/xtask/tests/hosted_status.rs
 !/xtask/tests/rust12.rs
 !/xtask/tests/rust25.rs
 !/xtask/tests/depvec.rs
