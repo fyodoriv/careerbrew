@@ -428,6 +428,13 @@ a macOS minute on a private repository is billed as 10.
 
 ### Native CI planning checks (#303)
 
+Run `cargo run -p careerbrew-xtask --bin ci-plan -- batch <pr>...`
+to fetch main and the requested heads, reject ineligible PRs and list
+the changed stories as JSON. This preflight stops before trial merges
+or gates. It updates Git fetch metadata only. Use
+`minutes --after <UTC timestamp> --count 20` in place of `batch <pr>...`
+to measure a complete sample of pushes, or `--before` for the earlier window.
+
 - **Hypothesis**: Read-only native planning can preserve batch refusals and runner cost reports without starting gates or merging work. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test ci_planning` on synthetic GitHub replies and Git histories comparing runner reports and batch preflight refusals, including moved tips, draft and closed PRs, gate file renames, cancellations, incomplete pushes and truncated windows.
 - **Success**: 100% agreement and 0 lost negative controls.

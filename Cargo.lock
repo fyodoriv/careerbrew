@@ -587,12 +587,14 @@ version = "0.1.0"
 dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
+ "chrono",
  "libc",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "unicode-normalization",
+ "wait-timeout",
 ]
 
 [[package]]

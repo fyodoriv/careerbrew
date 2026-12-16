@@ -215,8 +215,10 @@ __pycache__/
 !/xtask/src/normalize.rs
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
+!/xtask/src/bin/ci-plan.rs
 !/xtask/src/main.rs
 !/xtask/src/measure.rs
+!/xtask/src/ci_minutes.rs
 !/xtask/src/inventory.rs
 !/xtask/src/toolchain_identity.rs
 !/xtask/src/trial_plan.rs
@@ -236,6 +238,7 @@ __pycache__/
 !/xtask/tests/baseline.rs
 !/xtask/tests/decide.rs
 !/xtask/tests/measure.rs
+!/xtask/tests/ci_planning.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/rust06.rs
