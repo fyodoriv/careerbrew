@@ -396,6 +396,21 @@ Keep every rule when you change a workflow.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
 
+### Native release tree (#303)
+
+From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
+
+Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--write-release-tree <dir>`. Export needs a new or empty directory. The native tool refuses a symlink as the output folder and rejects non-UTF-8 paths. It never runs owner checks or publishes a release. Keep the existing readiness workflow for the full review.
+
+- **Hypothesis**: Rust can select and export the same release tree and preserve its review hash, binary inventory and dangling path list without reading the working copy. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_tree` on synthetic Git trees with stale and case-sensitive rules, keep exceptions, binary content, relative links, invalid refs, dirty files, released mode and occupied outputs.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## What the hosted gate cannot check
 
 One check stays local.
