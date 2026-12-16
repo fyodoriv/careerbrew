@@ -227,6 +227,12 @@ not inherit `CHECK_STEPS` or `RUST_TEST_GROUP`. The combined
 - **Pivot**: 1 hidden failure or overwritten legacy entry blocks rollout. Keep the shell gate and revise the keys.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Run `heavy-run cargo test -p careerbrew-xtask --test gate_cache_runtime`
+for the 31 cases moved from Python. Each case runs in two disposable
+repositories. One runs the shell gate with stub tools. The other runs
+the matching native steps. The tests also change the Git index, revision
+and working files during a check and simulate unavailable Git commands.
+
 The baseline is the shell gate and the runtime and type cache probes at d758b421251fce030087cd76cc736e8ba22d3cf0.
 
 ## Parallel parts

@@ -635,10 +635,7 @@ tests/unit/test_web_seed.py,port,rust-27,Port each assertion/helper with its dom
 tests/unit/test_wizard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_work.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_prior_session_selection.py,port,rust-27,Synthetic prior session classification controls
-tests/unit/test_format_cache_runtime.py,port,rust-27,Synthetic format-cache runtime change and fresh-run controls
-tests/unit/test_lint_cache_runtime.py,port,rust-27,Synthetic lint-cache runtime change and fresh-run controls
 tests/unit/test_live_health_seed.py,port,rust-27,Synthetic source-health fixture time-zone boundary controls
-tests/unit/test_unit_cache_runtime.py,port,rust-27,Synthetic unit-cache runtime change and fresh-run controls
 tests/unit/test_workday.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/watch_gate_child.py,port,rust-27,Port the isolated watch resource measurement helper
 web/e2e/active-now.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
@@ -869,8 +866,6 @@ scripts/verify-push-context.py,port,rust-27,Bound and validate pre-push context
 tests/unit/test_push_context.py,port,rust-27,Exercise native push context and strict scan
 tests/unit/test_pre_push_root_guard.py,port,rust-27,Exercise the public first-commit guard of the push context
 tests/unit/test_pre_push_secret_range.py,port,rust-27,Exercise the secret scan of every pushed commit
-tests/unit/test_gate_cache_index.py,port,rust-27,Check staged-tree and revision cache identity
-tests/unit/test_gate_cache_runtime.py,port,rust-27,Check external Rust runtime changes cannot reuse passes
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts
 tests/unit/test_issue_426.py,port,rust-27,Check invocation-scoped update discovery and Git behavior
 tests/unit/test_issue_423_metadata_temp.py,port,rust-27,Check owned temporary metadata publication and cleanup
@@ -881,7 +876,6 @@ tests/e2e/us-112-indie-day.sh,port,rust-27,Port each assertion/helper with its d
 tests/e2e/us-113-peer-improvement.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-114-bet-options.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_browser_test_receipts.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_cache_runtime.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_389_baseline.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_389_outcomes.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_389_resolution.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -889,10 +883,6 @@ tests/unit/test_issue_432.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_438.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_promise_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_rules_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_type_cache_runtime.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_types_cache_safeguard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_types_command_collision_probe.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_web_type_cache_probe.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 web/e2e/open-asks-refresh-click.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/project-rules.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/standup-teardown.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
