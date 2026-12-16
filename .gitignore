@@ -418,6 +418,8 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.10
 !/xtask/tests/fixtures/linux-observer-replay-v7/trace.11
 !/xtask/tests/fixtures/linux-observer-replay-v7/status.json
+!/xtask/src/migration_records.rs
+!/xtask/tests/migration_records.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/manifest.json
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs

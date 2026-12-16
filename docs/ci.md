@@ -396,6 +396,10 @@ them for many steps at once.
 
 ### Native migration records (#303)
 
+From the repository root, `cargo xtask migration records steps` lists registered candidates. Use `matrix "rust-14 rust-15" false` after `records` for a Linux job matrix. The runner command `run <step> <pairs> <absolute-new-directory>` still needs the Python reference.
+
+Use `fetch <run-id>` for a manual measurement run from this repository or `fetch --dir <folder>` for downloaded artifacts. It checks artifact names, file types, schemas and step ids before replacing that artifact’s records in `.metrics/migration/`. A partial artifact removes stale records for its own step and platform.
+
 - **Hypothesis**: Rust can select the same jobs, keep failures visible and import only validated measurement records. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test migration_records` on the current registry, disposable output directories, synthetic artifacts and stubbed GitHub and Cargo processes checking command order, summaries and rejection behavior.
 - **Success**: 100% agreement and 0 lost negative controls.

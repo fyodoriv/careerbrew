@@ -13,6 +13,7 @@ mod input_key;
 mod inventory;
 mod learnings_table;
 mod measure;
+mod migration_records;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
@@ -83,6 +84,9 @@ fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCo
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    if args.starts_with(&["migration".into(), "records".into()]) {
+        return migration_records::command(&args[2..]);
+    }
     if args == ["migration", "self-test"] {
         let passed = baseline_verdict::controls::run()
             + trial_plan::controls::run()
