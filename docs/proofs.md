@@ -110,3 +110,14 @@ you corrected. `retire` marks a stale proof: it stays in the store, and the list
   and counts.
 - The event log holds `work.proofs` rows with the action and counts only.
 - Nothing is sent anywhere. Every action also runs from the web app's Actions view.
+
+### Native claim audit controls (#303)
+
+- **Hypothesis**: A Rust claim oracle can preserve all 89 observations and reject all 12 registered corruptions without reading work data The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-career --test claim_audit` on the frozen synthetic claims, complete and missing captures, linked and refused claims, and N01–N12 (exact JSON values, sorted keys, no timestamp normalization).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `src/careerbrew/work/claim_audit.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
