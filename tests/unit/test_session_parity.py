@@ -115,7 +115,7 @@ def test_a_session_goes_soon_working_now_then_done(session):
     assert session()["attention"] == "soon"  # open, no ask, no running event: idle with open work
     sessions.take("pr:example/app#1", "sess-a")
     assert session()["attention"] == "working"  # it holds a claim: busy, nothing needed from the owner
-    q = sessions.ask("sess-a", "Merge the synthetic PR?")
+    q = sessions.ask("sess-a", "Merge the synthetic PR?", recheck="https://example.com/decision")
     assert session()["attention"] == "now"  # an open ask beats everything
     from careerbrew.workday import questions
 
@@ -149,7 +149,7 @@ def test_pr_review_respects_active_work_and_can_be_cleared(session):
     sessions.record_pr_state("sess-a", "ready")
     sessions.take("pr:example/app#2", "sess-a")
     assert session()["attention"] == "working"
-    sessions.ask("sess-a", "Synthetic question?")
+    sessions.ask("sess-a", "Synthetic question?", recheck="https://example.com/decision")
     assert session()["attention"] == "now"
     sessions.record_pr_state("sess-a", "none")
     assert "pr_state" not in session()
