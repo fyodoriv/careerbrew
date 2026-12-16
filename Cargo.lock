@@ -420,6 +420,8 @@ name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
  "careerbrew-vault",
+ "crc32fast",
+ "flate2",
  "glob",
  "libc",
  "serde_json",

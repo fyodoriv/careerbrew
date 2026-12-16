@@ -333,3 +333,11 @@ The Indie planner reads open task issues from a declared GitHub repository throu
 
 Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `privacy.scan_repo` and `privacy.sensitive_terms`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+`cargo xtask leak-check --configured [--staged]` reads sensitive terms,
+profile fields and installed plugin terms from the configured store.
+Select an existing absolute `CAREERBREW_HOME` and provide the existing
+key file when encryption is enabled. A missing key or unsupported store
+returns status 2. The command prints finding IDs only. It checks both
+staged PNG bytes and filtered scanlines, without OCR. Hooks continue to
+use the current script.
