@@ -4382,6 +4382,14 @@ command so a second implementation cannot replay a partial update.
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Peer lesson transfer (#302)
+
+- **Hypothesis**: Native peer transfer preserves lesson numbering and privacy checks with no duplicate lines.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_peertransfer` compares output, status, files and normalized events with Python at 1c3718c4439ca235220f204453b908fc38e5e3c6. Use scratch lesson files and synthetic work trials. Check new and repeated entries, rejected content and corporate import.
+- **Success**: 2/2 actions served with 100% agreement and zero private or duplicate lines. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Keep any case with one discrepancy, a privacy failure or a ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
