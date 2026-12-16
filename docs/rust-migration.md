@@ -5055,6 +5055,28 @@ yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
 `/api/feed/health` and `/api/notifications` listed above, and every POST
 route.
 
+**rust-29i, job-hunt GET views (2026-12-03, #452):** `GET /api/jobs`,
+`GET /api/interviews` and `GET /api/interviews/<company>` answer natively
+(`crates/web/src/jobs_views.rs`). The jobs view ports `server.jobs`: the
+saved strategy and the imported Notion board. It
+sends `X-Careerbrew-Cache: miss` like Python's rebuilt cached view. The two
+interview views port `server.interviews` and `server.interview_detail` over
+the checkout's `knowledge/` (`interview.patterns`, `default_loop`,
+`loop_for`, the cited sources by title, the prep score and the stale mark);
+an empty company name is Python's 400. Each refuses (forwards to Python) an
+installed plugin, a map with a key twice or a key that is not text, a field
+of an unexpected type, a number past 64 bits, a time stamp, a company name
+Python would fold another way, or an unreadable file. A sourced interview
+loop lists uncovered rounds unless its research marks it complete. An unknown
+company returns the default loop with a null `checked` field. Still in Python:
+`GET /api/jobs/search` (`center.build` reads the job-search measure, the
+job news page and the switch plan), and `POST /api/jobs/choose` and
+`/api/jobs/unchoose` (both rebuild the strategy, whose readiness is FSRS
+retrievability over the tutor cards and which adds tutor gap items). Cases:
+`jobs-*` and `interview*` in `tests/fixtures/web/rust25-cases.json`, checked
+with no Python at all in
+`test_job_hunt_views_answer_like_python_with_no_python_at_all`.
+
 **rust-29c, serve day views (2026-12-03, #452):** `crates/web/src/day_views.rs`
 answers two more GET routes without Python. `/api/overview` reads the
 machine role, the watcher state and today's result counts, and probes
