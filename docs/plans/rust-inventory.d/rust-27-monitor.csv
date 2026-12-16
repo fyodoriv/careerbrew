@@ -1,0 +1,3 @@
+xtask/src/bin/repo-checkup.rs,keep-native,rust-00,Orchestrate repository checkup sections with the hosted gate
+xtask/src/bin/watch-upstream.rs,keep-native,rust-00,Watch upstream issue and branch updates within one deadline
+xtask/tests/repo_monitor.rs,keep-native,rust-00,Compare synthetic checkup sections and GitHub responses

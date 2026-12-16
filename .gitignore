@@ -461,10 +461,15 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer/Dockerfile
 !/xtask/tests/fixtures/linux-observer/parent.py
 !/xtask/tests/fixtures/linux-observer/child.py
+!/xtask/src/bin/release-tree.rs
+!/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py
 
 !/xtask/src/observer_probe/transport.rs
 !/xtask/tests/observer_transport.rs
+!/xtask/src/bin/repo-checkup.rs
+!/xtask/src/bin/watch-upstream.rs
+!/xtask/tests/repo_monitor.rs
 !/xtask/tests/fixtures/linux-observer/export.py
 
 !/xtask/tests/fixtures/linux-observer-replay-v7/
@@ -479,6 +484,7 @@ __pycache__/
 !/xtask/tests/deployment_doctor.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
+!/xtask/tests/repo_controls.rs
 
 !/xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json
 !/xtask/tests/fixtures/capture/http-reference-team-settings-v18.json
