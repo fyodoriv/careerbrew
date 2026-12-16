@@ -53,3 +53,14 @@ Run every command from the repo root.
 | Work the whole queue, then keep watching it (agents) | `/careerbrew-grind`: checkup and its HTML page, open work, every open issue by the owner and unblocked task, a batch report, then the agentbrew `watch-issues` skill (polls every 5 minutes) |
 | Web app (TypeScript) | `uv run careerbrew serve`; dev: `cd web && npm run dev`; checks: `npm run typecheck && npm run lint && npm test && npx playwright test` |
 | Visual tests (approved pictures of each story's screens) | hosted only: the Linux gate compares the `*-linux.png` pictures, the only approved set (`npm run visual` stops on a Mac). After a change on purpose: `gh workflow run visual-pictures.yml --ref <branch>`, then `scripts/visual-pictures.sh fetch <run-id>`, then open every changed picture ([`docs/web.md`](web.md), "Linux pictures"). After a merge of `main`: `scripts/visual-pictures.sh rows` makes the picture rows of the S7 inventory match the pictures |
+
+### Native eval case and label checks (#303)
+
+- **Hypothesis**: Rust can load the same cases and reproduce the owner-side judge commands without accepting duplicate keys, unsafe tags or stale labels The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-voice --test eval_cases` on the committed case stream and synthetic multi-document, merge, duplicate-key, invalid-tag, unknown case, unanswered label and empty agreement controls (exact parsed values, command output and exits).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `evals/run.py` and `src/careerbrew/judge.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
