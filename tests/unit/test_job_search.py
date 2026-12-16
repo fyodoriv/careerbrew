@@ -558,12 +558,22 @@ def test_week_report_distinguishes_recorded_activity_from_completion():
     assert [float(row[2]) for row in activity.rows] == [0, 1.5]
 
 
-def test_strategy_preferences_without_dated_weeks_point_to_the_strategy():
-    _prefs({"notice_weeks": 3})
-    with pytest.raises(search.SearchError, match="strategy"):
+@pytest.mark.parametrize("prefs", [{}, {"current_pay_cad_year": [90000, 110000], "current_hours_week": 40}, {"notice_weeks": 3}])
+def test_preferences_without_a_strategy_explain_how_to_create_a_plan(prefs):
+    _prefs(prefs)
+    with pytest.raises(search.SearchError) as error:
         search.build_plan()
+    message = str(error.value)
+    assert "jobs/preferences-2027.yaml" in message
+    assert "starter plan" in message and "dated weeks" in message
+    assert "careerbrew-switch-strategy" in message and "careerbrew jobs plan" in message
     assert search.settings()["started"] is None
     assert search.plan() is None
+
+    _switch_plan(2, 5)
+    plan = search.build_plan()
+    assert (len(plan["weeks"]), plan["total_hours"]) == (2, 10)
+    assert store.read_yaml(search._preferences_path()) == prefs
 
 
 def test_an_unusable_strategy_leaves_the_clock_and_previous_plan_alone():

@@ -17,6 +17,12 @@ regex = "=1.13.2"
 sha2 = "=0.10.9"
 tempfile = "=3.23.0"
 libc = "=0.2.191"
+# The model request client (#299): HTTP and HTTPS through rustls with ring,
+# chunked replies, and redirects this crate follows with urllib's rules.
+ureq = { version = "=2.12.1", default-features = false, features = ["tls"] }
+rustls = { version = "=0.23.47", default-features = false, features = ["ring", "logging", "std", "tls12"] }
+webpki-roots = "=0.26.11"
+url = "=2.5.9"
 
 [[bin]]
 name = "voice-component"

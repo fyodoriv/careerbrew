@@ -29,6 +29,14 @@ fn rust_20_registers_the_release_candidate_and_effective_inputs() {
         "crates/setup/src/plugins.rs",
         "crates/learn/src/cards.rs",
         "crates/policy/src/canary.rs",
+        // Issue 295, gap 10: the lock files and the full module sets.
+        "pyproject.toml",
+        "uv.lock",
+        "crates/cbcli/src/pyyaml.rs",
+        "crates/depvec/src/runtime.rs",
+        "crates/learn/src/project.rs",
+        "crates/projects/src/promises.rs",
+        "crates/policy/src/approvals.rs",
         "crates/vault/src/store.rs",
         "crates/vault/src/synthetic.rs",
         "profile/examples/profile.yaml",
@@ -93,8 +101,9 @@ fn rust_20_baseline_verify_measure_decide_and_write_controls_share_identity() {
     assert!(run.status.success(), "{run:?}");
     let record: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&verified).unwrap()).unwrap();
-    assert_eq!(record["case_count"], 8);
-    assert_eq!(record["passed_count"], 8);
+    // Eight domain cases and one case per gap from issue 295.
+    assert_eq!(record["case_count"], 17);
+    assert_eq!(record["passed_count"], 17);
     assert_eq!(record["float_leaves"], 14);
     assert_eq!(record["violations"]["contract"], 0);
     assert_eq!(record["violations"]["privacy"], 0);

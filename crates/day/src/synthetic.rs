@@ -652,6 +652,11 @@ fn promise_histories(base: &Path) -> Result<Value> {
         "ambiguous",
         "unrelated",
         "no-receipt",
+        "linked",
+        "keep",
+        "reopen",
+        "drop",
+        "keep-moved",
     ] {
         let ws = Workspace::new(base, case)?;
         let root = &ws.root;
@@ -663,19 +668,32 @@ fn promise_histories(base: &Path) -> Result<Value> {
             ts: data[key]["ts"].as_str().expect("fixture timestamp"),
         };
         at(get(if gap { "first_clock" } else { "clock" }));
+        let first = if let Some(parents) = data[case]["parents"].as_object() {
+            let mut rows = json!({});
+            for (name, sources) in parents {
+                let mut row = projects::new_record();
+                row["sources"] = sources.clone();
+                rows[name] = row;
+            }
+            projects::save(root, &rows)?;
+            data[case]["first"].as_str().unwrap()
+        } else {
+            get(if gap { "first_sent" } else { "first" })
+        };
         pm_learn::save_sent(
             root,
             get("first_day"),
-            get(if gap { "first_sent" } else { "first" }),
+            first,
             Some(&receipt("first_receipt")),
             &PROMISES,
         )?;
         let original = projects::load(root)?
             .as_object()
             .unwrap()
-            .keys()
-            .next()
+            .iter()
+            .find(|(_, row)| row["kind"] == "promise")
             .unwrap()
+            .0
             .clone();
         if case == "ambiguous" {
             pm_learn::save_sent(root, get("older_day"), get("older_sent"), None, &PROMISES)?;
@@ -687,7 +705,9 @@ fn promise_histories(base: &Path) -> Result<Value> {
                 data[case]["manual_close"].as_str().unwrap(),
             )?;
         }
-        let sent = if gap {
+        let sent = if case == "keep-moved" {
+            data["O02"]["sent"].as_str().unwrap()
+        } else if gap {
             at(get("next_clock"));
             get(if case == "unrelated" {
                 "unrelated_sent"
@@ -745,6 +765,35 @@ fn promise_histories(base: &Path) -> Result<Value> {
             }
             rows = projects::load(root)?;
         }
+        if matches!(case, "keep" | "reopen" | "drop" | "keep-moved") {
+            crate::promises::accept(root, &proposal)?;
+            let prior = &before[&original]["promise"]["pm_observation"]["revision"];
+            let corrected = if case == "keep-moved" { "O01" } else { "O02" };
+            save(data[corrected]["sent"].as_str().unwrap())?;
+            let choice = case.trim_end_matches("-moved");
+            let options = crate::promises::review(root, &original, day, None)?;
+            let resolution = options
+                .iter()
+                .find(|item| item["choice"] == choice)
+                .and_then(|item| item["id"].as_str())
+                .ok_or_else(|| crate::value_error("missing resolution"))?;
+            crate::promises::accept(root, resolution)?;
+            decisions.push(choice.to_owned());
+            let count = write_count(&ws.base);
+            match crate::promises::accept(root, resolution) {
+                Err(error) if error.class == "ProjectError" => decisions.push(error.message),
+                _ => return Err(crate::value_error("resolution replay accepted")),
+            }
+            if write_count(&ws.base) != count {
+                return Err(crate::value_error("resolution replay wrote"));
+            }
+            rows = projects::load(root)?;
+            let history = &mut rows[&original]["promise"]["pm_decision_history"];
+            if history.as_array().map(Vec::len) != Some(1) || &history[0]["revision"] != prior {
+                return Err(crate::value_error("wrong decision history"));
+            }
+            history[0]["revision"] = json!(true);
+        }
         let revision = pm_learn::with_sent_lock(root, day, || {
             let lock = careerbrew_feed::feed::feed_dir(root).join(".lock");
             careerbrew_vault::lock::with_exact_lock(&lock, || {
@@ -762,6 +811,9 @@ fn promise_histories(base: &Path) -> Result<Value> {
                 && b"89ab".contains(&id.as_bytes()[16])
                 && ids.insert(id.to_owned());
             row["incarnation_id"] = json!(valid);
+            if row["kind"] != "promise" {
+                continue;
+            }
             for key in ["pm_observation", "pm_decision"] {
                 if let Some(binding) = row["promise"].get_mut(key) {
                     binding["revision"] =

@@ -359,6 +359,21 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 - **Queue practice**: In Library → Interview knowledge, open “How would you test whether a queue preserves arrival order?” in the computer science deck. Trace a removal, an insertion and a refill before revealing the answer.
 - **Check**: `uv run python scripts/check-handbook-coverage.py` (gate step `handbook`). It compares the two local revision pins without fetching upstream. For covered and partial items, cite a regex that identifies the supporting content, such as a specific rubric criterion. `--gaps` lists the included items careerbrew does not cover yet. When updating the pin, compare IDs and blob IDs against the previous manifest. Review each added or changed page and update its decision and evidence before running the offline gate.
 
+### Native handbook checks (#303)
+
+From the repository root, run `cargo run -p careerbrew-xtask --bin handbook -- --gaps` to audit the pinned coverage and list gaps. Omit `--gaps` for the summary. Evidence must come from visible files inside the repository. The checker rejects symlink paths and private folders. It uses Rust regex syntax.
+
+Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. The Python generator still fetches and writes the pin.
+
+- **Hypothesis**: A native checker can preserve handbook coverage failures, gap lists and manifest bytes without reading private files or fetching upstream. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test handbook` on the pinned coverage, synthetic malformed rows, a synthetic tree with guide and blog routes, duplicate IDs and truncated trees.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Notion
 
 careerbrew does not sync with Notion. The `notion-import` skill reads your Notion career pages through the agent's Notion connector, writes a bundle to `<data root>/imports/notion/`, and runs `careerbrew import notion`. Nothing is ever written to Notion. Re-run the skill after you edit Notion; the import replaces what the last import wrote and keeps your practice history.
@@ -390,4 +405,3 @@ It preserves the real target of a configuration symlink, file permissions and un
 Reconnect using an exposed host tool, then run `careerbrew day start` to recheck wiring. Verify one read-only GitHub MCP request through that client before calling the connection fixed. The configuration check alone cannot prove live authentication. When the host has no reconnect tool, or the client does not execute the helper, retain the read-only preflight and manual recovery step. Never put a token in chat or a task.
 
 Claude documents [dynamic authentication headers](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication). This repair targets Claude JSON settings; the native Codex preflight remains read-only.
-

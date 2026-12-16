@@ -5,6 +5,14 @@ source "$(dirname "$0")/lib.sh"
 export CAREERBREW_NOW="2026-12-21T10:00+00:00"
 cb init >/dev/null
 
+# An ambiguous search request points to both commands without starting the clock.
+rc=0
+hint="$(cb jobs search 2>&1)" || rc=$?
+[[ "$rc" == 2 ]] || fail "jobs search must exit 2 (got $rc)"
+expect "$hint" "Find openings: careerbrew ops run scan" "search points to the scan"
+expect "$hint" "Start tracking: careerbrew jobs search-start" "search explains the tracking command"
+expect "$(cb jobs week --json)" '"set": false' "search guidance leaves the clock unset"
+
 # 1. Before the start: a metric still prints a number on its last line.
 out="$(cb jobs metric hours-per-offer)"
 expect "$(tail -n1 <<<"$out")" "0" "no data: the last line is 0"
@@ -90,7 +98,19 @@ json="$(cb jobs metric weeks-to-offer --json)"
 refute "$json" '"change_pct": null' "with an offer, weeks to offer has a % change"
 expect "$(tail -n1 <<<"$(cb jobs metric hours-per-offer)")" "22" "hours per offer: 22 h for 1 offer"
 
-# 7b. A saved job-switch plan sets the target (issue 534): 24 weeks at 5 h is 120 h over 24 weeks, as on its plan page.
+# 7b. Even empty preferences require a strategy. Keep the existing plan until one is saved.
+expect "$(cb jobs metric income-per-hour 2>&1 || true)" "no jobs/preferences-2027.yaml" "error case: no preferences file"
+cb jobs metric income-per-hour >/dev/null 2>&1 && fail "a missing preferences file must exit nonzero"
+before="$(data_cat jobs/search-plan.json)"
+printf '{}\n' | data_write jobs/preferences-2027.yaml
+status=0
+message="$(cb jobs plan 2>&1)" || status=$?
+[[ "$status" == 2 ]] || fail "preferences without a strategy must exit 2"
+expect "$message" "jobs/preferences-2027.yaml" "name the file that disables the starter plan"
+expect "$message" "careerbrew-switch-strategy" "explain how to create a strategy"
+[[ "$(data_cat jobs/search-plan.json)" == "$before" ]] || fail "a refused plan must keep the previous plan"
+
+# 7c. A saved job-switch plan sets the target (issue 534): 24 weeks at 5 h is 120 h over 24 weeks, as on its plan page.
 rows=""
 for n in $(seq 1 24); do rows+="${rows:+, }{\"week\": $n, \"date\": \"2026-11-30\", \"hours\": 5}"; done  # only week numbers and hours set the target
 printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | data_write out/reports/job-switch-2026-11-30.json
@@ -110,9 +130,9 @@ expect "$plan" '"total_hours": 110' "the CLI sums the strategy budget"
 refute "$plan" 'strategy-text-canary' "strategy text stays off stdout"
 refute "$plan" 'practice tier first' "no starter-plan application steps appear"
 
+[[ "$(data_cat jobs/preferences-2027.yaml)" == '{}' ]] || fail "the strategy must preserve preferences"
+
 # 8. Income per hour: yearly pay / (hours a week x 48 weeks), from the owner's private preferences file.
-expect "$(cb jobs metric income-per-hour 2>&1 || true)" "no jobs/preferences-2027.yaml" "error case: no preferences file"
-cb jobs metric income-per-hour >/dev/null 2>&1 && fail "a missing preferences file must exit nonzero"
 printf 'current_pay_cad_year: [90000, 110000]\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml
 expect "$(tail -n1 <<<"$(cb jobs metric income-per-hour)")" "52.08" "a pay pair counts its midpoint: 100000 / 1920 h"
 printf 'current_pay_cad_year: lots\ncurrent_hours_week: 40\n' | data_write jobs/preferences-2027.yaml

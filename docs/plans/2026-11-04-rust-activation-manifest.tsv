@@ -53,7 +53,7 @@ cross	approvals.request	calendar.now_utc	4	calendar.now_utc()
 cross	approvals.decide	store.write_json	11	store.write_json(
 cross	approvals.decide	events.emit	12	events.emit("approvals.decide"
 cross	approvals.decide	calendar.now_utc	10	calendar.now_utc()
-cross	cli.main	machine.guard	17	machine.guard(args.cmd)
+cross	cli.main	machine.guard	20	machine.guard(args.cmd)
 cross	cli.may_show_business	plugins.effective_policy	1	plugins.effective_policy()
 cross	server.Handler._guard	machine.role	4	machine.role()
 cross	machine.info	store.read_yaml	1	store.read_yaml(
@@ -91,6 +91,6 @@ local	calendar.now_utc	calendar.now	2	now()
 local	calendar.now	calendar.local_tz	6	local_tz()
 local	keyfile.load_key	keyfile.key_path	2	key_path()
 unresolved	config.set_value	4	DEFAULTS[key][1](raw)	setting registry selects a validator
-unresolved	cli.main	18	args.fn(args)	parser selects the command implementation
+unresolved	cli.main	21	args.fn(args)	parser selects the command implementation
 unresolved	vault._fernet	-1	@lru_cache(maxsize=4)	module cache controls whether key loading executes
 unresolved	cli.may_show_business	1	sys.stdout.isatty() or _owner_ui()	terminal and request context control whether plugin policy runs

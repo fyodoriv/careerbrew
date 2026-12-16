@@ -85,6 +85,9 @@ CONFIRM = {
     "indie.goal": "changes the income target when you supply a monthly amount",
     "indie.income": "records income when you supply an amount",
     "indie.measure": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
+    "day.question.add": "runs the proposed recheck before saving the ask",
+    "work.session.ask": "runs the proposed recheck before saving the session ask",
+    "day.question.check-text": "runs the matching question's live recheck on this machine",
     "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
 }
 # An argument that passes its words on to another program (argparse.REMAINDER): its values may start with

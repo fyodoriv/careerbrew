@@ -33,6 +33,16 @@ CASES = (
     "notion-idempotence",
     "notion-validation-and-partial-writes",
     "providers-and-mistakes",
+    # One case per gap from the PR 232 review (issue 295).
+    "fsrs-fuzz",
+    "public-yaml-order",
+    "notion-missing-stage",
+    "notion-role-guard",
+    "error-hints",
+    "new-per-day-int",
+    "mistakes-timeout-tip",
+    "stats-since-microseconds",
+    "explain-queue-order",
 )
 ROOT = Path(__file__).resolve().parents[2]
 FIX = ROOT / "tests" / "fixtures"
@@ -43,7 +53,9 @@ EXPLANATION = "\n\n".join(f"{section}\n" + " ".join(["word"] * 40) for section i
 
 # Fixed differential vectors never use random interval fuzzing. Production code is
 # unchanged; this replacement has process scope only in the oracle invocation.
-cards.Scheduler = lambda: fsrs.Scheduler(enable_fuzzing=False)
+# The `fsrs-fuzz` case turns py-fsrs's default fuzzing back on for its own reviews.
+_NO_FUZZ = lambda: fsrs.Scheduler(enable_fuzzing=False)  # noqa: E731
+cards.Scheduler = _NO_FUZZ
 engine.Scheduler = lambda **kwargs: fsrs.Scheduler(enable_fuzzing=False, **kwargs)
 
 
@@ -78,6 +90,15 @@ def _error(fn: Any) -> str:
         fn()
     except Exception as exc:
         return type(exc).__name__
+    return "accepted"
+
+
+def _failure(fn: Any) -> Any:
+    """The error class and its message text (`args[0]`, not a KeyError's repr)."""
+    try:
+        fn()
+    except Exception as exc:
+        return {"error": type(exc).__name__, "message": str(exc.args[0]) if exc.args else ""}
     return "accepted"
 
 
@@ -512,6 +533,128 @@ def _providers_and_mistakes(_base: Path) -> dict[str, Any]:
     }
 
 
+def _three_reviews(card_id: str) -> dict[str, Any]:
+    cards.review(card_id, "good", at=T0)
+    cards.review(card_id, "good", at=T0 + timedelta(minutes=10))
+    return cards.review(card_id, "good", at=T0 + timedelta(days=5))
+
+
+def _fsrs_fuzz(_base: Path) -> dict[str, Any]:
+    """Gap 1: py-fsrs fuzzes a Review interval of 3 days or more."""
+    review_at = T0 + timedelta(days=5)
+    real_random = fsrs.scheduler.random
+    cards.Scheduler = fsrs.Scheduler  # py-fsrs's default: fuzzing on
+    try:
+        # Real random draws: the dues differ by run, so this workspace is removed after reading.
+        scratch = Workspace(_base, "fuzz-random")
+        randoms = [_card(f"r{number:02d}", "coding", number) for number in range(32)]
+        cards.write_deck("test", randoms)
+        days = {(datetime.fromisoformat(_three_reviews(row["id"])["due"]) - review_at).days for row in randoms}
+        shutil.rmtree(scratch.base)
+        Workspace(_base, "fuzz")
+        cards.write_deck("test", [_card(f"f{number}", "coding", number) for number in range(3)])
+        exact = {}
+        for card_id, draw in (("f0", 0.0), ("f1", 0.5), ("f2", 0.9999999999)):
+            fsrs.scheduler.random = lambda draw=draw: draw
+            exact[card_id] = _three_reviews(card_id)["due"]
+    finally:
+        fsrs.scheduler.random = real_random
+        cards.Scheduler = _NO_FUZZ
+    low, high = ((datetime.fromisoformat(exact[card_id]) - review_at).days for card_id in ("f0", "f2"))
+    return {
+        "exact_due": exact,
+        "range_days": [low, high],
+        "random_in_range": all(low <= day <= high for day in days),
+        "random_varies": len(days) > 1,
+    }
+
+
+def _public_yaml_order(_base: Path) -> dict[str, Any]:
+    """Gap 2: deck files keep insertion key order and fold at 100 columns."""
+    ws = Workspace(_base, "public-order")
+    answer = " ".join(["word"] * 30)
+    published = public.publish([_public_card("What is a heap?", answer=answer, tags=["heap", "tree"])])
+    files = {path.name: path.read_text(encoding="utf-8") for path in sorted(ws.public.glob("*.yaml"))}
+    return {"published": published, "files": files}
+
+
+def _notion_missing_stage(_base: Path) -> dict[str, Any]:
+    """Gap 3: a job with no stage is listed as the unmapped stage `None`."""
+    ws = Workspace(_base, "notion-stage")
+    bundle = ws.base / "bundle"
+    shutil.copytree(BUNDLE, bundle)
+    jobs = json.loads((bundle / "jobs.json").read_text())
+    jobs[1].pop("stage")
+    (bundle / "jobs.json").write_text(json.dumps(jobs))
+    result = notion_import.run(bundle)
+    return {"unmapped_stages": result["unmapped_stages"], "applications": result["applications"]}
+
+
+def _notion_role_guard(_base: Path) -> dict[str, Any]:
+    """Gap 4: the corporate refusal names the `jobs` group."""
+    corporate = Workspace(_base, "notion-role")
+    machine.set_role("corporate")
+    refusal = _failure(lambda: notion_import.run(BUNDLE))
+    return {"refusal": refusal, "writes": _write_snapshot(corporate.root)}
+
+
+def _error_hints(_base: Path) -> dict[str, Any]:
+    """Gap 5: error messages keep their hints and Python's list repr."""
+    Workspace(_base, "hints")
+    cards.write_deck("test", [_card("h1", "coding")])
+    cards.suspend("h1")
+    engine.add_gap_items(["Rust"])
+    return {
+        "suspended": _failure(lambda: cards.review("h1", "good", at=T0)),
+        "unknown_item": _failure(lambda: engine.record("no-such-item", [], at=T0)),
+        "unknown_criteria": _failure(lambda: engine.record("gap-rust-1", ["zz-missing", "aa-missing"], at=T0)),
+    }
+
+
+def _new_per_day_int(_base: Path) -> dict[str, Any]:
+    """Gap 6: `cards_new_per_day` follows Python's `int()`."""
+    ws = Workspace(_base, "new-per-day")
+    cards.write_deck("test", [_card(f"n{number:02d}", "coding", number) for number in range(25)])
+    values = (("float", 2.9), ("bool", True), ("spaces", " 3 "), ("underscore", "1_0"), ("text", "many"), ("negative", -4), ("null", None))
+    out = {}
+    for name, value in values:
+        store.write_yaml(ws.root / "settings.yaml", {"cards_new_per_day": value})
+        out[name] = [cards.stats(at=T0)["new_per_day"], len(cards.queue(at=T0))]
+    return out
+
+
+def _mistakes_timeout_tip(_base: Path) -> dict[str, Any]:
+    """Gap 7: a timeout with no error text says `time limit`; an empty tip takes the default."""
+    Workspace(_base, "mistakes-timeout")
+    exercise = {"id": "ex-t", "pattern": "graphs", "pitfalls": {"timeout": ""}, "tests": []}
+    found = mistakes.from_exercise(exercise, {"timeout": True}, {})
+    return {"found": [{key: row[key] for key in ("kind", "detail", "tip", "repeat")} for row in found]}
+
+
+def _stats_since_microseconds(_base: Path) -> dict[str, Any]:
+    """Gap 8: the 30-day bound keeps microseconds, so a review in the same second is older."""
+    Workspace(_base, "stats-since")
+    cards.write_deck("test", [_card("s1", "coding")])
+    at = datetime(2026, 11, 18, 9, 0, 0, 500000, tzinfo=UTC)
+    cards.review("s1", "good", at=at - timedelta(days=30))
+    stats = cards.stats(at=at)
+    return {"retention_30d": stats["retention_30d"], "by_topic": stats["by_topic"]}
+
+
+def _explain_queue_order(_base: Path) -> dict[str, Any]:
+    """Gap 9: the first card of a shared question in deck-file order wins the dedupe."""
+    Workspace(_base, "queue-order")
+    shared = "Shared question?"
+    cards.write_deck(
+        "mine",
+        [
+            {"id": "zz-first", "question": shared, "answer": "first synthetic answer", "topic": "zeta topic", "tags": []},
+            {"id": "aa-second", "question": shared, "answer": "second synthetic answer", "topic": "alpha topic", "tags": []},
+        ],
+    )
+    return {"queue": public.explain_queue()}
+
+
 def run_all(selected: str | None = None) -> dict[str, Any]:
     base = Path(os.environ["CAREERBREW_HOME"]) / "rust20-workload"
     base.mkdir(parents=True, exist_ok=True)
@@ -524,6 +667,15 @@ def run_all(selected: str | None = None) -> dict[str, Any]:
         "notion-idempotence": _notion_idempotence,
         "notion-validation-and-partial-writes": _notion_validation_and_partial_writes,
         "providers-and-mistakes": _providers_and_mistakes,
+        "fsrs-fuzz": _fsrs_fuzz,
+        "public-yaml-order": _public_yaml_order,
+        "notion-missing-stage": _notion_missing_stage,
+        "notion-role-guard": _notion_role_guard,
+        "error-hints": _error_hints,
+        "new-per-day-int": _new_per_day_int,
+        "mistakes-timeout-tip": _mistakes_timeout_tip,
+        "stats-since-microseconds": _stats_since_microseconds,
+        "explain-queue-order": _explain_queue_order,
     }
     cases: list[dict[str, Any]] = []
     for name in CASES:

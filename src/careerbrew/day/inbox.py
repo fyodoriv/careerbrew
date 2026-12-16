@@ -705,8 +705,7 @@ def _accept(item_id: str, from_ui: bool) -> dict[str, Any]:
             raise InboxError("feed analysis changed; refresh suggestions before accepting")
         priorities.add(d["title"], 3, 3, 1.0, [], source="proposal", why=i["why"])
     elif i["kind"] == "task-done":
-        t = next((t for t in priorities.load() if t["id"] == d["task"]), None)
-        priorities.done(d["task"], priorities.estimate(t or {}))
+        priorities.done(d["task"], None)
     elif i["kind"] == "new-task":
         priorities.add(d["title"], 3, 3, 1.0, [], source="proposal", why="a ticket assigned to you")
     elif i["kind"] == "agent-task":
@@ -729,11 +728,10 @@ def _accept(item_id: str, from_ui: bool) -> dict[str, Any]:
 
 
 def _set_task_status(task_id: str, status: str) -> None:
-    tasks = priorities.load()
-    for t in tasks:
-        if t["id"] == task_id:
-            t["status"] = status
-    priorities.save(tasks)
+    with priorities.edit_tasks() as tasks:
+        for t in tasks:
+            if t["id"] == task_id and t.get("status") == "proposed":
+                t["status"] = status
 
 
 def dismiss(item_id: str) -> dict[str, Any]:
@@ -838,11 +836,10 @@ def _answer(item_id: str, text: str) -> dict[str, Any]:
         bad = [c for c in ids if c not in known]
         if bad:
             raise InboxError(f"unknown competencies {bad}; use {', '.join(sorted(known))}")
-        tasks = priorities.load()
-        for t in tasks:
-            if t["id"] == d["task"]:
-                t["competencies"] = ids
-        priorities.save(tasks)
+        with priorities.edit_tasks() as tasks:
+            for t in tasks:
+                if t["id"] == d["task"]:
+                    t["competencies"] = ids
     elif i["kind"] == "memory":
         projects.set_memory(d["project"], text)
     i["status"] = "answered"

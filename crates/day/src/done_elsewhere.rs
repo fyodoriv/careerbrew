@@ -1,0 +1,310 @@
+//! Match one invocation's completion evidence to the action requested.
+//! Only the latest CI run for each reference can close a CI task.
+use crate::text;
+use regex::Regex;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+static PR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[\w.-]+/[\w.-]+#\d+$").unwrap());
+static REFS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?:^|[^\w/.-])([\w.-]+/[\w.-]+#\d+)\b").unwrap());
+static LINKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"https?://[^\s<>"'\x60]+"#).unwrap());
+static PULL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^/([\w.-]+/[\w.-]+)/pulls?/(\d+)").unwrap());
+static KEY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[A-Z][A-Z0-9]+-\d+\b").unwrap());
+static REVIEW: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\breview").unwrap());
+static CI: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\b(ci|builds?|pipelines?|checks|flaky|failing)\b").unwrap());
+static MERGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(merge|land|ship)\b").unwrap());
+
+type Refs = BTreeSet<String>;
+
+fn url_refs(raw: &str, found: &mut Refs) -> Option<()> {
+    if raw.is_empty() {
+        return Some(());
+    }
+    let raw = raw.trim_end_matches(|c| ".,;:!?)]}".contains(c));
+    let (_, rest) = raw.split_once("://")?;
+    if !careerbrew_projects::priorities::is_web(raw) {
+        return None;
+    }
+    let url = rest.split(['?', '#']).next()?.trim_end_matches('/');
+    let host = url.split('/').next()?;
+    if host.is_empty() || host.contains(['@', '[', ']', ':']) {
+        return None;
+    }
+    let path = &url[host.len()..];
+    found.insert(format!("url:{}{path}", host.to_lowercase()));
+    if let Some(c) = PULL.captures(path) {
+        found.insert(format!("pr:{}#{}", c[1].to_lowercase(), &c[2]));
+    }
+    if let Some((_, key)) = path.split_once("/browse/") {
+        if let Some(m) = KEY.find(key).filter(|m| m.start() == 0) {
+            found.insert(format!("key:{}", m.as_str()));
+        }
+    }
+    Some(())
+}
+
+fn refs(value: &str) -> Option<Refs> {
+    let mut found = REFS
+        .captures_iter(value)
+        .map(|c| format!("pr:{}", c[1].to_lowercase()))
+        .collect::<Refs>();
+    for url in LINKS.find_iter(value) {
+        url_refs(url.as_str(), &mut found)?;
+    }
+    for key in KEY.find_iter(value).map(|m| m.as_str()) {
+        if !matches!(
+            key.split_once('-')?.0,
+            "AES"
+                | "ANSI"
+                | "CVE"
+                | "CWE"
+                | "ECMA"
+                | "IEC"
+                | "IEEE"
+                | "ISO"
+                | "PEP"
+                | "RFC"
+                | "RSA"
+                | "SHA"
+                | "TLS"
+                | "UCS"
+                | "UTF"
+        ) {
+            found.insert(format!("key:{key}"));
+        }
+    }
+    Some(found)
+}
+
+struct Signal {
+    verb: &'static str,
+    what: String,
+    at: String,
+    url: String,
+    refs: Refs,
+}
+
+pub struct Signals(Vec<Signal>);
+
+impl Signals {
+    pub fn load(evidence: &[Value], feed: &[Value]) -> Option<Self> {
+        let mut all = Vec::new();
+        for row in evidence {
+            let url = text(row.get("url"));
+            let mut keys = Refs::new();
+            url_refs(&url, &mut keys)?;
+            let mut at = text(row.get("at"));
+            let id = text(row.get("id"));
+            let (verb, what) = match row["kind"].as_str()? {
+                "pr" => {
+                    let id = id.strip_prefix("pr:").filter(|s| PR.is_match(s))?;
+                    keys.insert(format!("pr:{}", id.to_lowercase()));
+                    let state = text(row.get("state")).to_lowercase();
+                    if !matches!(state.as_str(), "merged" | "closed") {
+                        continue;
+                    }
+                    let closed = text(row.get("closedAt"));
+                    if !closed.is_empty() {
+                        at = closed;
+                    }
+                    (
+                        if state == "merged" { "merge" } else { "" },
+                        format!("PR {id} {state}"),
+                    )
+                }
+                "github"
+                    if row["tags"]
+                        .as_array()
+                        .is_some_and(|tags| tags.iter().any(|v| v == "delivery")) =>
+                {
+                    ("", "PR merged or closed (GitHub)".to_owned())
+                }
+                "jira" => {
+                    let key = id
+                        .strip_prefix("jira:")
+                        .filter(|s| KEY.find(s).is_some_and(|m| m.as_str() == *s))?;
+                    keys.insert(format!("key:{key}"));
+                    ("ticket", format!("{key} resolved (Jira)"))
+                }
+                _ => continue,
+            };
+            all.push(Signal {
+                verb,
+                what,
+                at,
+                url,
+                refs: keys,
+            });
+        }
+        let mut last = BTreeMap::new();
+        let mut runs = Vec::new();
+        for row in feed {
+            let kind = text(row.get("kind")).to_lowercase();
+            let status = text(row.get("status")).to_lowercase();
+            let url = text(row.get("url"));
+            let mut keys = refs(&text(row.get("title")))?;
+            url_refs(&url, &mut keys)?;
+            let at = text(row.get("at"));
+            let src = row["source"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("the feed");
+            let (verb, what) = if row["actor"] == "me"
+                && matches!(
+                    kind.as_str(),
+                    "review"
+                        | "review-given"
+                        | "review_given"
+                        | "review-submitted"
+                        | "review_submitted"
+                        | "approval"
+                        | "approve"
+                        | "approved"
+                ) {
+                ("review", format!("you gave a review ({src})"))
+            } else if status == "merged"
+                || matches!(kind.as_str(), "merge" | "merged" | "pr-merged")
+            {
+                ("merge", format!("PR merged ({src})"))
+            } else if matches!(
+                kind.as_str(),
+                "ci" | "build" | "check" | "checks" | "pipeline" | "workflow" | "ci-run"
+            ) {
+                let green = match status.as_str() {
+                    "success" | "succeeded" | "passed" | "pass" | "green" | "fixed" | "ok" => true,
+                    "failure" | "failed" | "fail" | "red" | "broken" | "error" | "errored"
+                    | "timed_out" | "timed-out" => false,
+                    _ => continue,
+                };
+                for key in &keys {
+                    if last.get(key).is_none_or(|(prior, _)| &at >= prior) {
+                        last.insert(key.clone(), (at.clone(), runs.len()));
+                    }
+                }
+                runs.push((
+                    green,
+                    Signal {
+                        verb: "ci",
+                        what: format!("CI green ({src})"),
+                        at,
+                        url,
+                        refs: keys,
+                    },
+                ));
+                continue;
+            } else {
+                continue;
+            };
+            all.push(Signal {
+                verb,
+                what,
+                at,
+                url,
+                refs: keys,
+            });
+        }
+        for (index, (green, mut run)) in runs.into_iter().enumerate() {
+            if green {
+                run.refs.retain(|k| last[k].1 == index);
+                all.push(run);
+            }
+        }
+        Some(Self(all))
+    }
+
+    pub fn completion(&self, task: &Value, created: &str, now: &str) -> Option<Value> {
+        let title = task["title"].as_str()?;
+        let mut own = refs(title)?;
+        for link in careerbrew_projects::priorities::links(task) {
+            url_refs(link["url"].as_str()?, &mut own)?;
+        }
+        let weak = refs(&text(task.get("why")))?;
+        let verb = if REVIEW.is_match(title) {
+            "review"
+        } else if CI.is_match(title) {
+            "ci"
+        } else if MERGE.is_match(title) {
+            "merge"
+        } else {
+            "other"
+        };
+        let mut maybe: Option<&Signal> = None;
+        for key in own.union(&weak) {
+            for signal in self.0.iter().filter(|s| s.refs.contains(key)) {
+                if signal.verb == verb
+                    && own.contains(key)
+                    && (verb == "merge"
+                        || chrono::DateTime::parse_from_rfc3339(&signal.at).ok()?
+                            >= chrono::DateTime::parse_from_rfc3339(created).ok()?)
+                {
+                    return Some(json!({"expired":{"what":signal.what,"url":signal.url,"at":now}}));
+                }
+                if maybe.is_none_or(|s| s.at < signal.at) {
+                    maybe = Some(signal);
+                }
+            }
+        }
+        Some(maybe.map_or(
+            Value::Null,
+            |s| json!({"maybe_done":{"what":s.what,"url":s.url,"at":s.at}}),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_the_requested_merge_is_conclusive() {
+        let rows = [json!({"id":"pr:sample/demo#1","kind":"pr","state":"merged"})];
+        for (title, why, expected) in [
+            ("Ship sample/demo#1", "", "expired"),
+            ("Review sample/demo#1", "", "maybe_done"),
+            ("Merge the fix", "See sample/demo#1", "maybe_done"),
+            (
+                "Check https://example.com/sample/demo/pull/1",
+                "",
+                "maybe_done",
+            ),
+            ("Land sample/demo#10", "", ""),
+        ] {
+            let result = Signals::load(&rows, &[])
+                .unwrap()
+                .completion(&json!({"title":title,"why":why}), "created", "now")
+                .unwrap();
+            if expected.is_empty() {
+                assert!(result.is_null())
+            } else {
+                assert_eq!(result[expected]["what"], "PR sample/demo#1 merged");
+            }
+        }
+    }
+
+    #[test]
+    fn require_the_latest_run_and_a_review_after_the_ask() {
+        let created = "2026-11-20T10:00:00+00:00";
+        let feed = json!([
+            {"kind":"ci","title":"sample/demo#1","at":"2026-11-20T11:00:00Z","status":"green"},
+            {"kind":"ci","title":"sample/demo#1","at":"2026-11-20T12:00:00Z","status":"failed"},
+            {"kind":"review","title":"sample/demo#1","at":"2026-11-20T09:00:00Z","actor":"me"}
+        ]);
+        let feed = feed.as_array().unwrap();
+        let check = |rows: &[Value], action: &str| {
+            Signals::load(&[], rows)
+                .unwrap()
+                .completion(
+                    &json!({"title":format!("{action} sample/demo#1")}),
+                    created,
+                    "now",
+                )
+                .unwrap()
+        };
+        assert!(check(&feed[..1], "Fix CI").get("expired").is_some());
+        assert!(check(&feed[..2], "Fix CI").is_null());
+        assert!(check(feed, "Review").get("maybe_done").is_some());
+    }
+}

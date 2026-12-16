@@ -1,0 +1,2 @@
+src/careerbrew/console.py,port,rust-26,Console script fast path for --version and where; ports with the cli entry
+tests/unit/test_console_fast_path.py,port,rust-27,Port the console fast-path checks with the cli entry

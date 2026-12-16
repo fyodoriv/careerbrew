@@ -50,6 +50,8 @@ use std::time::Instant;
 /// `config/native-routes.txt` and have a parity case in
 /// `crates/cbcli/tests/step_rust15.rs`.
 pub const COMMANDS: &[&str] = &[
+    "day.active",
+    "work.session.pr-state",
     "work.session.handoff",
     "work.session.open",
     "work.session.ask",
@@ -75,6 +77,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     match name {
+        "day.active" => day_active(args, ctx),
+        "work.session.pr-state" => session_pr_state(args, ctx),
         "work.session.handoff" => handoff(args, ctx, started),
         "work.session.open" => session_open(args, ctx),
         "work.session.ask" => session_ask(args, ctx, started),
@@ -89,6 +93,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `MAX_TEXT` in `day/handoff.py`.
+const MISSING_RECHECK: &str =
+    "supply --recheck so the ask can be checked before it reaches the owner";
 const MAX_TEXT: usize = 200;
 
 /// Characters Python's `str.split()` treats as whitespace and Rust's
@@ -546,6 +552,32 @@ fn plain_repr(text: &str) -> Option<String> {
     (printable(text) && !text.contains('\'') && !text.contains('\\')).then(|| format!("'{text}'"))
 }
 
+/// Leave reference matching, Unicode folding, and strong word overlap to Python.
+/// Two plain ASCII asks with fewer than three shared words cannot overlap strongly.
+fn clearly_distinct(q: &Canon, text: &str, recheck: &str) -> bool {
+    let Some(old) = string(q, "text") else {
+        return false;
+    };
+    let plain = |line: &str| {
+        line.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'?')
+    };
+    if !plain(old) || !plain(text) || old.eq_ignore_ascii_case(text) {
+        return false;
+    }
+    if !recheck.is_empty() && string(q, "recheck").is_some_and(|v| !v.is_empty()) {
+        return false;
+    }
+    let words = |line: &str| {
+        line.to_ascii_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    words(old).intersection(&words(text)).count() < 3
+}
+
 /// `work session ask`: `sessions.ask` under `projects.locked()`, then
 /// `questions.add` for a question id no carried day holds yet.
 fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
@@ -594,12 +626,19 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return Some(cli_error(ctx, "work.session", "valueerror", &message));
         }
     };
-    // `check_recheck`: only an empty recheck, the sign-in probe, or a link
-    // with no space in it; a command (shlex) or a PR recheck stays with Python.
+    if recheck.is_empty() {
+        let _lock = lock_beside(root, "work", "projects.yaml")?;
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "valueerror",
+            MISSING_RECHECK,
+        ));
+    }
+    // Only a link can be saved without a live probe.
+    // Python owns command, sign-in and PR probes.
     let kind = careerbrew_workday::questions::kind(recheck);
-    if !(recheck.is_empty()
-        || (matches!(kind.as_str(), "url" | "signin") && !recheck.chars().any(char::is_whitespace)))
-    {
+    if kind != "url" || recheck.chars().any(char::is_whitespace) {
         return None;
     }
     // A sealed write differs on every run.
@@ -609,12 +648,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
-    // `save` -> `_find`: the newest carried day (today first) that holds a
-    // record with this id. Two records with one id in a day stay with
-    // Python: `_find` reads the newest and `save` changes the first open one.
+    // `save` -> `_find`: a record with this id in a carried day takes
+    // another branch; it stays with Python.
+    // `save_ask` matches under `projects.locked()` and takes the day lock
+    // only in `save`, so a repeated ask leaves no day lock file behind.
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let base = day_number(&today)?;
-    let mut data = Canon::Map(Vec::new());
-    let mut found: Option<(String, Canon, Canon)> = None;
     for n in 0..=CARRY_DAYS {
         let d = day_text(base - n)?;
         let rel = format!("day/work-{d}.json");
@@ -622,69 +661,25 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             continue;
         }
         let file = read_json(root, &rel)?;
-        let hits: Vec<Canon> = match get(&file, "questions") {
-            Some(Canon::List(items)) => items
-                .iter()
-                .filter(|q| string(q, "id") == Some(qid.as_str()))
-                .cloned()
-                .collect(),
-            _ => Vec::new(),
+        let saved = match get(&file, "questions") {
+            Some(Canon::List(items)) => &items[..],
+            _ => &[][..],
         };
-        if hits.len() > 1 {
+        if saved
+            .iter()
+            .any(|q| string(q, "id") == Some(qid.as_str()) || !clearly_distinct(q, &text, recheck))
+        {
             return None;
         }
-        if let Some(record) = hits.into_iter().next() {
-            found = Some((d, file, record));
-            break;
-        }
-        if n == 0 {
-            data = file;
-        }
     }
-    // `save`: the day whose file changes (`home`) and whether the record is
-    // an open one that this ask updates in place.
-    let mut home = today.clone();
-    let mut open_record = false;
-    if let Some((d, file, record)) = found {
-        let closed = match get(&record, "closed") {
-            None | Some(Canon::Null) => false,
-            Some(Canon::Str(text)) => !text.is_empty(),
-            Some(_) => return None,
-        };
-        // A closed ask of today with the same text stays closed: `save`
-        // returns it unchanged, with no write and no `workday.question` row.
-        if closed && d == today && string(&record, "text") == Some(text.as_str()) {
-            let saved_step = string(&record, "step")?;
-            let Some(Canon::Str(saved_recheck)) = get(&record, "recheck") else {
-                return None;
-            };
-            if !printable(saved_step) {
-                return None;
-            }
-            let saved_kind = careerbrew_workday::questions::kind(saved_recheck);
-            let _projects = lock_beside(root, "work", "projects.yaml")?;
-            let _ = careerbrew_feed::emit(
-                root,
-                "work.session",
-                vec![
-                    ("action", Canon::Str("ask".into())),
-                    ("status", Canon::Str("ok".into())),
-                ],
-            );
-            let line = format!(
-                "question {qid} saved for {saved_step} ({saved_kind} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
-            );
-            return Some(written(ctx, "work.session", started, line));
-        }
-        // An open record changes where it lives; a closed one of today is
-        // replaced in today's file; a closed one of an earlier day leaves
-        // that day alone and the ask opens again today.
-        if !closed || d == today {
-            home = d;
-            data = file;
-        }
-        open_record = !closed;
-    }
+    let name = format!("work-{today}.json");
+    let _day = lock_beside(root, "day", &name)?;
+    let rel = format!("day/{name}");
+    let data = if root.join(&rel).exists() {
+        read_json(root, &rel)?
+    } else {
+        Canon::Map(Vec::new())
+    };
     let Canon::Map(mut pairs) = data else {
         return None;
     };
@@ -704,45 +699,21 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     let s = |text: &str| Canon::Str(text.to_owned());
-    let record = |created: &str| {
-        Canon::Map(vec![
-            (s("id"), s(&qid)),
-            (s("step"), s(&step)),
-            (s("text"), s(&text)),
-            (
-                s("options"),
-                Canon::List(opts.iter().map(|o| s(o)).collect()),
-            ),
-            (s("pick"), s(&pick)),
-            (s("createdAt"), s(created)),
-            (s("recheck"), s(recheck)),
-            (s("source"), s("agent")),
-            (s("closed"), s("")),
-            (s("closedAt"), s("")),
-        ])
-    };
-    // `change`: an open record keeps its first `createdAt` (`or` the new
-    // stamp) and is not a new ask; any other save drops the id and appends.
-    let added = !open_record;
-    let changed = if open_record {
-        let at = have
-            .iter()
-            .position(|q| string(q, "id") == Some(qid.as_str()))?;
-        let created = match get(&have[at], "createdAt") {
-            None | Some(Canon::Null) => stamp.clone(),
-            Some(Canon::Str(text)) if text.is_empty() => stamp.clone(),
-            Some(Canon::Str(text)) => text.clone(),
-            Some(_) => return None,
-        };
-        let new = record(&created);
-        let same = same_map(&have[at], &new);
-        have[at] = new;
-        !same
-    } else {
-        have.retain(|q| string(q, "id") != Some(qid.as_str()));
-        have.push(record(&stamp));
-        true
-    };
+    have.push(Canon::Map(vec![
+        (s("id"), s(&qid)),
+        (s("step"), s(&step)),
+        (s("text"), s(&text)),
+        (
+            s("options"),
+            Canon::List(opts.iter().map(|o| s(o)).collect()),
+        ),
+        (s("pick"), s(&pick)),
+        (s("createdAt"), s(&stamp)),
+        (s("recheck"), s(recheck)),
+        (s("source"), s("agent")),
+        (s("closed"), s("")),
+        (s("closedAt"), s("")),
+    ]));
     // `{"rows": [], "handled": {}, **data, "day": ..., "questions": have}`.
     let mut set = |key: &str, value: Canon, keep: bool| match pairs
         .iter_mut()
@@ -754,33 +725,25 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     };
     set("rows", Canon::List(Vec::new()), true);
     set("handled", Canon::Map(Vec::new()), true);
-    set("day", s(&home), false);
+    set("day", s(&today), false);
     set("questions", Canon::List(have), false);
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
-    let name = format!("work-{home}.json");
-    // `_change` takes the home day's lock even when nothing changes.
-    let _day = lock_beside(root, "day", &name)?;
-    if changed {
-        context
-            .store()
-            .write_text(&root.join("day").join(&name), &body)
-            .ok()?;
-    }
-    if added {
-        let _ = careerbrew_feed::emit(
-            root,
-            "workday.question",
-            vec![
-                ("action", s("add")),
-                ("source", s("agent")),
-                ("recheck", s(&kind)),
-                ("options", options_count),
-            ],
-        );
-    }
+    context
+        .store()
+        .write_text(&root.join("day").join(&name), &body)
+        .ok()?;
+    let _ = careerbrew_feed::emit(
+        root,
+        "workday.question",
+        vec![
+            ("action", s("add")),
+            ("source", s("agent")),
+            ("recheck", s(&kind)),
+            ("options", options_count),
+        ],
+    );
     let _ = careerbrew_feed::emit(
         root,
         "work.session",
@@ -790,15 +753,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         "question {qid} saved for {step} ({kind} recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
     );
     Some(written(ctx, "work.session", started, line))
-}
-
-/// Python's `==` on two mappings whose keys are not repeated (`sortable`
-/// checked the saved one; the new one is built here).
-fn same_map(old: &Canon, new: &Canon) -> bool {
-    let (Canon::Map(a), Canon::Map(b)) = (old, new) else {
-        return false;
-    };
-    a.len() == b.len() && b.iter().all(|pair| a.contains(pair))
 }
 
 // ---------- wave 8: the work-day plan (`day check`, `day update`, `day question add`) ----------
@@ -858,6 +812,9 @@ fn plan_file_ok(rel: &str) -> bool {
             | "settings.yaml"
             | ".settings.yaml.lock"
             | "work/feed/.lock"
+            // `questions.save_ask` serializes asks under `projects.locked()`;
+            // the plan never reads this lock file.
+            | "work/.projects.yaml.lock"
             | "day/work-history.json"
             | "day/.work-history.json.lock"
     ) {
@@ -1689,8 +1646,28 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.class == "ValueError" => return fail(error.message),
         Err(_) => return None,
     }
+    if kind == "none" {
+        return fail(MISSING_RECHECK.to_owned());
+    }
     let day = careerbrew_workday::today();
     plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    let base = day_number(&day.to_string())?;
+    for n in 0..=CARRY_DAYS {
+        let d = day_text(base - n)?;
+        let rel = format!("day/work-{d}.json");
+        if root.join(&rel).exists() {
+            let file = read_json(root, &rel)?;
+            if let Some(Canon::List(saved)) = get(&file, "questions") {
+                if saved
+                    .iter()
+                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                {
+                    return None;
+                }
+            }
+        }
+    }
     let q = careerbrew_workday::questions::add(
         root,
         &step,
@@ -2037,4 +2014,63 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         0,
     ))
+}
+
+fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_sessions::sessions;
+    let target = args.text("id")?;
+    let state = args.text("state")?;
+    find(&ask_sessions(&ctx.root)?, target)?;
+    // Resolve again under the session lock. A reused id can also name an
+    // ended session, so match the exact row returned by find.
+    let changed = sessions::changing(&ctx.root, |data| {
+        let missing = || careerbrew_sessions::error("SessionError", "no open session");
+        let selected = sessions::find(data, target, true)
+            .ok_or_else(missing)?
+            .clone();
+        let row = data["sessions"]
+            .as_array_mut()
+            .and_then(|rows| rows.iter_mut().rev().find(|r| **r == selected))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(missing)?;
+        if state == "none" {
+            row.remove("pr_state");
+        } else {
+            row.insert("pr_state".into(), Value::from(state));
+        }
+        Ok(())
+    });
+    if changed.is_err() {
+        return Some(cli_error(
+            ctx,
+            "work.session",
+            "sessionerror",
+            "could not record session PR state",
+        ));
+    }
+    Some(out(format!("session PR state recorded: {state}\n"), 0))
+}
+
+fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let hours = args.int("window_hours")?;
+    if hours < 1 || ctx.team_defaults_present() {
+        return None;
+    }
+    pin_clock(&ctx.root)?;
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let day = now.date_naive();
+    let data = read_json(&ctx.root, &format!("day/work-{day}.json"))?;
+    let mut active = false;
+    if get(&data, "end").is_none() {
+        if let Some(at) = get(&data, "start").and_then(|s| string(s, "at")) {
+            // Leave other ISO forms to datetime.fromisoformat.
+            iso(at)??;
+            let start = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+            let elapsed = now.signed_duration_since(start);
+            active = start.date_naive() == day
+                && elapsed >= chrono::Duration::zero()
+                && elapsed.num_hours() < hours;
+        }
+    }
+    Some(out(String::new(), i32::from(!active)))
 }

@@ -1,0 +1,118 @@
+//! Personal job commands use synthetic checkouts and no live services.
+mod common;
+use common::*;
+
+fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
+    strict("2026-11-20T09:00:00+00:00");
+    let mut home = prepare_setup(&Setup {
+        id: "ops",
+        cli: &[],
+        files,
+    });
+    let checkout = home.data.join("checkout");
+    with_env(
+        &mut home,
+        "CAREERBREW_CAREER_OPS_DIR",
+        checkout.to_str().unwrap(),
+    );
+    fake_tools(
+        &mut home,
+        &[
+            ("node", "echo v22.13.2"),
+            ("git", "echo 1234567890abcdef"),
+            ("npm", "exit 17"),
+        ],
+    );
+    home
+}
+
+#[test]
+fn route302_cached_bands() {
+    let h = setup(&[(
+        "jobs/pay-bands.json",
+        r#"{"other":false,"demo":{"location":"here","family":"engineering","levels":[{"level":"2","name":"senior","median":123456.5},{"level":"1","median":98765}]}}"#,
+    )]);
+    for args in [&["jobs", "levels"][..], &["jobs", "levels", "--json"]] {
+        assert_same(&h, args, true, "jobs.levels");
+    }
+    assert_refused(&h, &["jobs", "levels", "demo"], "live lookup");
+    let corp = setup(&[("machine.yaml", "role: corporate\n")]);
+    for args in [
+        &["jobs", "levels"][..],
+        &["ops", "coverage"],
+        &["ops", "status"],
+        &["ops", "install"],
+        &["ops", "mode", "oferta"],
+        &["ops", "run", "scan"],
+    ] {
+        assert_refused(&corp, args, "personal only");
+    }
+}
+
+#[test]
+fn route302_pinned_ops() {
+    let h = setup(&[]);
+    for args in [
+        &["ops", "coverage"][..],
+        &["ops", "coverage", "--json"],
+        &["ops", "coverage", "--write-lock"],
+    ] {
+        assert_same(&h, args, true, "ops.coverage");
+    }
+    for args in [&["ops", "status"][..], &["ops", "status", "--json"]] {
+        assert_same(&h, args, true, "ops.status");
+    }
+    for script in ["scan", "lint", "unknown"] {
+        assert_same(&h, &["ops", "run", script], true, "ops.run");
+    }
+    for mode in ["oferta", "update", "unknown"] {
+        assert_same(&h, &["ops", "mode", mode], true, "ops.mode");
+    }
+    assert_refused(&h, &["ops", "install"], "no network fetch");
+    let installed = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/.git/HEAD", "ref: refs/heads/main"),
+        ("checkout/modes/_onboarding.md", "demo"),
+        ("checkout/modes/regional/oferta.md", "demo"),
+    ]);
+    assert_same(&installed, &["ops", "install"], true, "ops.install");
+    assert_same(&installed, &["ops", "status", "--json"], true, "ops.status");
+    for mode in ["oferta", "onboarding"] {
+        assert_same(&installed, &["ops", "mode", mode], true, "ops.mode");
+    }
+}
+
+#[test]
+fn route302_install_at_pin() {
+    let pin = include_str!("../../../config/career-ops.yaml")
+        .lines()
+        .find_map(|s| s.strip_prefix("commit: "))
+        .unwrap();
+    let mut h = setup(&[
+        ("checkout/package.json", "{}"),
+        ("checkout/.git/HEAD", "ref: refs/heads/main"),
+    ]);
+    for code in [0, 64] {
+        let npm = format!(
+            r#"
+            test "$CAREER_OPS_ROOT" = "$CAREERBREW_HOME/career-ops" || exit 11
+            test "$(cat .career-ops-data)" = "$CAREER_OPS_ROOT" || exit 12
+            test "$*" = "install --no-audit --no-fund --loglevel=error" || exit 13
+            echo npm >> launches
+            exit {code}
+        "#
+        );
+        fake_tools(&mut h, &[("git", &format!("echo {pin}")), ("npm", &npm)]);
+        for args in [&["ops", "install"][..], &["ops", "install", "--json"]] {
+            assert_same(&h, args, true, "pinned npm");
+            assert_eq!(
+                std::fs::read_to_string(h.data.join("checkout/launches")).unwrap(),
+                "npm\n"
+            );
+            assert_eq!(
+                h.data.join("career-ops/data/.community-asks/off").is_file(),
+                code == 0
+            );
+        }
+    }
+}

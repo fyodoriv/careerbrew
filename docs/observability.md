@@ -132,7 +132,7 @@ reading user data. Built in from the first commit, not added later.
 | `work.proofs` | the proof store (US-129): a save, an import, a correction, a retirement or a use view | `action` (`save`, `import`, `correct`, `retire`, `view`) and numbers only: `added`, `merged`, `unchanged`, `skipped`, `snapshots`, `count`; never a claim, a project or a link |
 | `day.cycle`, `day.source.error`, `day.watch.start`, `day.watch.stop` | each watcher cycle and lifecycle; an invalid sent-message receipt is preserved and ignored with `source_kind: pm-receipt`, `error: InvalidReceipt` (never its contents) | `added`, `cpu_ms`, `rss_mb`, `source_kind`, `error`, `story` |
 | `day.plan` | daily plan built | `tasks`, `meetings` |
-| `web.api` | the web app's API answered a read | `status`, `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
+| `web.api` | the web app's API answered a read, or a view failed on a broken file or a bug (`status: error`, answered 500, issue #841) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `ms` |
 | `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
 | `prep.check` | preparation check run | `score`, `gaps` |
@@ -191,6 +191,13 @@ missing qualifier can change the number several times over.
 | Gate time (`scripts/check.sh`) | under the gate budget | 2x the budget | `scripts/metrics.sh` |
 | Cost per run (tokens or money) | $0 (local route or fallback) | any paid call without an ADR | `grep '"route": "paid"' private/logs/events.jsonl \| wc -l` |
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
+
+The US-23 CLI smoke test checks the 120 MB goal. The isolated watcher unit
+test measures peak RSS including shared library pages. Hosted Linux runners
+reported 160.1–161.1 MB (#893).
+That test requires less than 192 MB on Linux, 120 MB on macOS and 160 MB
+elsewhere. If Linux reaches 192 MB, profile imports and shared pages before
+raising the limit.
 
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 
@@ -254,9 +261,39 @@ repository key. It prints the number of distinct stories run
 (`tests/unit/test_e2e_results.py`). Other saved-result consumers still report
 their recorded run and are not qualified as fresh by this rule.
 
+### Native repository monitoring (#303)
+
+- From the repository root, `cargo run -p careerbrew-xtask --bin repo-checkup` runs the eleven checkup sections. It checks hosted CI and refuses `CHECKUP_LOCAL_GATE=1`. Existing tools still provide health and repository reports. Python still handles run history, telemetry status and run pages. The checkup records its result in the same machine state file.
+- `cargo run -p careerbrew-xtask --bin watch-upstream -- OWNER/REPO` polls GitHub with `gh`. It reports changes after the first snapshot. Set `--interval` and `--timeout` in seconds. They default to 60 and 1800. A rate limit keeps the last complete snapshot and delays the next read by at least five minutes.
+
+- **Hypothesis**: Rust can report the same upstream changes and checkup verdicts without starting a local gate or reading real user data. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test repo_monitor --bin watch-upstream` on synthetic paginated responses, a virtual deadline and scratch checkouts with stub commands comparing text, page handoff and exit codes.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/checkup.sh`, `scripts/watch-upstream.py` and `tests/unit/test_watch_upstream.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Speed review
 
 Each week (`RECURRING.md`), run `scripts/metrics.sh`. If a step got slower or
 the gate is over its budget, file a task to make it faster.
 
 - **Gate budget**: `scripts/check.sh` finishes in under 120 seconds on this machine.
+
+### Native timing and proof reports (#303)
+
+- **Hypothesis**: Rust can reproduce the timing table and README proof block while preserving all text outside the markers. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test proof_report` on synthetic step logs with empty, failed, cached, tied and slow runs, the committed proof data, synthetic field totals, missing fields and marker drift (exact output, exit status and README bytes).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+From the repo root run `cargo xtask metrics` to summarize step timings.
+`cargo xtask proof check` verifies the required metric fields and the
+README proof block. `cargo xtask proof render` updates that block using
+the existing proof JSON. Neither command collects fresh measurements.

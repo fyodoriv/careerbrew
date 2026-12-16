@@ -49,7 +49,14 @@ jobs:
         run: |
           tag="$(gh api repos/career-ops-hq/career-ops/releases/latest --jq .tag_name)"
           dir="$RUNNER_TEMP/career-ops"
-          git clone --quiet --depth 1 --branch "$tag" https://github.com/career-ops-hq/career-ops.git "$dir"
+          # The pin can include fixes and scripts released after its base tag (#925).
+          ref="refs/tags/$tag"
+          if [ "$tag" = "$(awk '/^tag:/ {print $2}' config/career-ops.yaml)" ]; then
+            ref="$(awk '/^commit:/ {print $2}' config/career-ops.yaml)"
+          fi
+          git init --quiet "$dir"
+          git -C "$dir" fetch --quiet --depth 1 https://github.com/career-ops-hq/career-ops.git "$ref"
+          git -C "$dir" checkout --quiet --detach FETCH_HEAD
           export CAREERBREW_HOME="$RUNNER_TEMP/home"
           set +e
           uv run careerbrew ops coverage --checkout "$dir" > "$RUNNER_TEMP/coverage.txt" 2>&1
@@ -61,12 +68,12 @@ jobs:
           if gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq 'length' | grep -qx 0; then
             {
               echo "- **ID**: career-ops-drift-$tag"
-              echo "- **Details**: career-ops $tag has features config/career-ops.yaml does not map (lines below). Move the pin: \`careerbrew ops coverage --checkout <clone of $tag> --write-lock\`, give each new feature via run, mode, or skip with a why, update tag and commit, and check docs/career-ops.md."
+              echo "- **Details**: Check out $ref and run \`careerbrew ops coverage --checkout <clone> --write-lock\`. Remove stale entries and map each new feature via run, mode, or skip with a reason. Check the tag, commit and docs/career-ops.md."
               echo "- **Hypothesis**: mapping every feature keeps careerbrew a full wrapper of career-ops."
               echo "- **Measurement**: \`uv run careerbrew ops coverage\` (exit 0, 0 unmapped)."
               echo "- **Success**: 0 unmapped and 0 stale for $tag."
               echo "- **Pivot**: a feature careerbrew cannot run gets via skip with a why, never a careerbrew copy."
-              echo "- **Anchor**: docs/VISION.md (wrap the best tool that fits); docs/career-ops.md."
+              echo "- **Anchor**: https://github.com/career-ops-hq/career-ops/tree/$(git -C "$dir" rev-parse HEAD) and docs/career-ops.md."
               echo
               echo '```'
               cat "$RUNNER_TEMP/coverage.txt"
