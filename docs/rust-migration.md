@@ -3173,8 +3173,16 @@ A matching merge can expire a request to merge. A reference only in the
 reason can suggest completion. It cannot expire the request. The owner
 can reopen an item and keep it. A review by the owner counts only after
 the request. Only the latest CI run for a reference counts. Grouped
-suggestions and feeds with owner decisions stay on Python. An error after opening the inbox lock ends
-the command so a second handler cannot append the same task again.
+suggestions and feeds with owner decisions stay on Python. After a task write starts,
+an error ends the command so a second handler cannot append the same task again.
+
+Python and Rust writers hold `work/.tasks.yaml.lock` from the task read
+through the save (#810). This includes tasks added or accepted from
+notifications. Writers allocate IDs above the highest numeric
+`t` suffix. When both locks are needed, take the inbox lock first.
+A late inbox decision cannot reopen a completed task. Both web servers
+ignore the empty task lock when computing `/api/changes`. Saving
+`tasks.yaml` still changes the version.
 
 #### Sent promise histories (#291, 2026-12-15)
 
