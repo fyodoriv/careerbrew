@@ -4072,6 +4072,27 @@ rebuilds and first-time key setup still require Python. The handler checks these
 before replacing the snapshot. After writing starts, an I/O error stops the
 command so a second implementation cannot replay a partial update.
 
+#### Strategy rebuilds on removed pages (#949, 2026-12-15)
+
+- **Hypothesis**: At 1c3718c4439ca235220f204453b908fc38e5e3c6 the native
+  check refuses every page removal with reports. The native jobs builder
+  can serve both removed pages in the existing pivot fixture with a scored
+  evaluation, in plaintext and with an existing encryption key.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`
+  and `cargo test --locked -p careerbrew-cli --test step_rust19 jobs_strategy`.
+  Use the shared pinned clock and harness normalization only. Compare Python
+  and native output, exit, files, decrypted records and events. Trace writes
+  across a repeat. Test refusal with invalid choices. Run the hosted rust-24
+  component batch (verify, measure 30 pairs, decide) separately.
+- **Success**: 100% agreement. Expect two strategy saves and two strategy
+  events, one per page as in Python, zero on repeat and zero extra public
+  fields. Component CPU p95 and peak RSS each stay within 1.10 times Python.
+- **Pivot**: Keep Python after one mismatch, any privacy violation or either
+  ratio above 1.10. Component timing does not measure this CLI route.
+- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
+  [strategy builder](../src/careerbrew/jobs/strategy.py) at 1c3718c44.
+  Kalibera and Jones 2013, doi:10.1145/2464157.2464160.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
