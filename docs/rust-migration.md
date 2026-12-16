@@ -3357,6 +3357,14 @@ records. This does not retire Python or change the route list.
 - **Pivot**: Leave any case with one mismatch or either ratio above 1.10 on Python.
 - **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
 
+**Installing the pinned dependencies (#302)**
+
+- **Hypothesis**: A pinned checkout can install dependencies once, even when npm returns the native fallback code.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust19ops route302` with synthetic pinned checkouts and fake git, node and npm. Compare the launch count, child environment, output, exit, events and file state with Python at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a.
+- **Success**: 100% agreement on success and failure with one invocation per install and zero network calls in the fixture. Keep the same 1.10 resource limits.
+- **Pivot**: Any replay, file mismatch, changed exit status or resource ratio above 1.10 blocks rollout.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
 Native `jobs levels` reads saved bands. Native `ops coverage` compares
 the pinned files, `ops status` checks an unconfigured scan, and `ops mode`
 resolves individual prompts. The native checks for `ops run` and
