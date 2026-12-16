@@ -539,7 +539,7 @@ Question (2026-11-27): can the hosted gate use a shared build cache, like the
 Nx remote cache, for $0? Answer: yes, it can, but it would not make the gate
 faster. Nothing was added.
 
-The critical path is the `native (macos-15)` part. In four green pull-request
+The critical path was the `native (macos-15)` part. In four green pull-request
 runs (45896537107, 45836895295, 45570876782, 45562329058) it took 1394 to
 1995 s. Every other macOS part ended under 830 s. Its gate step, from the log
 timestamps and cargo's `Finished` lines:
@@ -558,8 +558,9 @@ timestamps and cargo's `Finished` lines:
 - A cached test pass is not allowed: `rust-test` always runs (see "No gate
   cache between hosted runs").
 - The time goes to `cargo test --all` running its test binaries one after
-  another. The fix is to run them in parallel: task `ci-rust-test-parallel`
-  (a task issue).
+  another. Measure the parallel split in [#305](https://github.com/fyodoriv/careerbrew/issues/305)
+  against the slower Rust job, so moving time out of `native` alone cannot
+  count as a speedup. Use the nightly summary now that PRs run on Linux.
 
 The free options, scored:
 
