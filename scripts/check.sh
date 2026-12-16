@@ -104,15 +104,17 @@ step() {
 }
 
 step docs scripts/check-docs.sh
-step activation-anchors uv run --quiet python -I scripts/check-activation-anchors.py
-step learnings uv run --quiet python scripts/learnings-table.py --check
+# rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
+# the retired Python scripts' recorded outputs).
+step activation-anchors cargo xtask check-activation-anchors
+step learnings cargo xtask learnings-table --check
 # Leak terms can change outside the tracked tree. Always scan the current terms.
 content_key="$key"; key=""
 step leaks scripts/leak-check.sh
 key="$content_key"
-step sources uv run --quiet python scripts/check-sources.py
-step handbook uv run --quiet python scripts/check-handbook-coverage.py
-step stories uv run --quiet python scripts/check-stories.py
+step sources cargo xtask check-sources
+step handbook cargo xtask handbook
+step stories cargo xtask check-stories
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.
   content_key="$key"; key="${key:+$key-$(git rev-parse HEAD)}"

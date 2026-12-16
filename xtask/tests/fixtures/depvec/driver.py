@@ -107,7 +107,7 @@ ROOT = Path(__file__).resolve().parents[4]
 
 def _esbuild():
     # The native esbuild binary `npm ci` puts in web/node_modules: the same engine
-    # scripts/check-card-code.py calls through node. A missing binary stops the run
+    # the retired scripts/check-card-code.py called through node. A missing binary stops the run
     # (verify is refused), never a silent skip.
     found = sorted(ROOT.glob("web/node_modules/@esbuild/*/bin/esbuild"))
     if not found:
@@ -116,7 +116,7 @@ def _esbuild():
 
 
 def code_parse(op, data):
-    # The checks of scripts/check-card-code.py: compile() for Python, esbuild's
+    # The checks of the retired scripts/check-card-code.py: compile() for Python, esbuild's
     # transform (format esm) for the JS and TS loaders.
     if op == "python-parse":
         compile(data, "example", "exec")

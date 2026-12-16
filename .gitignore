@@ -77,6 +77,7 @@ __pycache__/
 !/crates/career/tests/
 /crates/career/tests/*
 !/crates/career/tests/claim_audit.rs
+!/crates/career/tests/fixtures/
 !/crates/career/tests/support/
 /crates/career/tests/support/*
 !/crates/career/tests/support/claims.rs
@@ -281,8 +282,10 @@ __pycache__/
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
+!/xtask/tests/component_parity.rs
 !/xtask/tests/proof_report.rs
 !/xtask/tests/capture_actions.rs
+!/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
@@ -330,6 +333,7 @@ __pycache__/
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
 !/xtask/tests/fixtures/fake-docker.sh
+!/xtask/tests/fixtures/component-parity.json
 !/xtask/tests/fixtures/oracle/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
