@@ -67,7 +67,11 @@ def test_live_catalog_matches_question_reference():
     from careerbrew import actions
 
     fixture = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture/actions-reference-questions-v23.json"
-    assert json.loads(json.dumps(actions.catalog())) == json.loads(fixture.read_text())
+    # Pin only the question actions: a later catalog successor may change other actions.
+    names = {"day.question.add", "day.question.check-text", "day.question.close", "day.question.list", "day.question.stamp", "work.session.ask"}
+    live = {a["name"]: a for a in json.loads(json.dumps(actions.catalog())) if a["name"] in names}
+    assert live == {a["name"]: a for a in json.loads(fixture.read_text()) if a["name"] in names}
+    assert len(live) == len(names)
 
 
 def test_live_command_change_blocks_hook_without_exposing_the_question(tmp_path, capsys):
