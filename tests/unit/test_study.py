@@ -136,8 +136,8 @@ def test_a_card_answer_goes_through_the_card_scheduler():
 
 @pytest.mark.parametrize(("today", "phase"), [("2027-01-10", "screen-first"), ("2027-01-18", "applying"), ("2027-02-22", "loops")])
 def test_the_phase_follows_the_search_start(monkeypatch, today, phase):
-    assert cli.main(["jobs", "search-start", "--date", "2027-01-03"]) == 0
     monkeypatch.setenv("CAREERBREW_NOW", f"{today}T10:00+00:00")
+    assert cli.main(["jobs", "search-start", "--date", "2027-01-03"]) == 0
     assert study.phase() == phase
 
 

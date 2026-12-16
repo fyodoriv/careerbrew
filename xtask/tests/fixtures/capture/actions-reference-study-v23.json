@@ -4645,13 +4645,13 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "a command (exit 0 means still open) or an http(s):// link an agent checks",
+    "help": "required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks",
     "default": null
    }
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": null,
+  "confirm": "runs the proposed recheck before saving the session ask",
   "agent_note": null
  },
  {
@@ -8100,6 +8100,27 @@
   "agent_note": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again"
  },
  {
+  "name": "day.active",
+  "command": "careerbrew day active",
+  "help": "exit 0 while today's work day is active, or 1 before start, after expiry or after end",
+  "args": [
+   {
+    "name": "window_hours",
+    "flag": "--window-hours",
+    "kind": "int",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "whole hours from today's latest day start (default 14)",
+    "default": 14
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "day.start",
   "command": "careerbrew day start",
   "help": "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in",
@@ -8297,7 +8318,7 @@
  {
   "name": "day.question.add",
   "command": "careerbrew day question add",
-  "help": "save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open",
+  "help": "check a step's question before saving it for the batched ask and reuse a matching open record",
   "args": [
    {
     "name": "step",
@@ -8346,7 +8367,7 @@
     "choices": null,
     "required": false,
     "many": false,
-    "help": "a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
+    "help": "required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks",
     "default": null
    },
    {
@@ -8362,7 +8383,7 @@
   ],
   "ui": true,
   "terminal_only": null,
-  "confirm": null,
+  "confirm": "runs the proposed recheck before saving the ask",
   "agent_note": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on"
  },
  {
@@ -8378,6 +8399,68 @@
     "required": false,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "all",
+    "flag": "--all",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "include closed questions in the carry window",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
+  "name": "day.question.check-text",
+  "command": "careerbrew day question check-text",
+  "help": "check one proposed ask against an open question and its live recheck",
+  "args": [
+   {
+    "name": "text",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "the proposed ask",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": "runs the matching question's live recheck on this machine",
+  "agent_note": null
+ },
+ {
+  "name": "day.question.stamp",
+  "command": "careerbrew day question stamp",
+  "help": "record that an agent checked an HTTPS question live and found it open",
+  "args": [
+   {
+    "name": "id",
+    "flag": null,
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "",
+    "default": null
+   },
+   {
+    "name": "evidence",
+    "flag": "--evidence",
+    "kind": "text",
+    "choices": null,
+    "required": true,
+    "many": false,
+    "help": "HTTPS link to the evidence, valid for 15 minutes",
     "default": null
    }
   ],
@@ -8420,6 +8503,16 @@
     "required": true,
     "many": false,
     "help": "",
+    "default": null
+   },
+   {
+    "name": "already_done",
+    "flag": "--already-done",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "count a repeat ask the owner had already completed",
     "default": null
    }
   ],

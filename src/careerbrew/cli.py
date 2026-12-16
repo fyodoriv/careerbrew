@@ -3598,6 +3598,14 @@ def cmd_day_check(a: argparse.Namespace) -> int:
     return int(bool(findings))
 
 
+def cmd_day_active(a: argparse.Namespace) -> int:
+    from .workday import status
+
+    if a.window_hours < 1:
+        raise ValueError("--window-hours must be a positive whole number")
+    return 0 if status.active(a.window_hours) else 1
+
+
 def cmd_day_start(a: argparse.Namespace) -> int:
     """The start of the work day (#260): fast-forward the checkouts, check the shell, probe sign-in, once, before stage 1."""
     from .workday import plan as workday_plan
@@ -3723,14 +3731,22 @@ def cmd_day_question(a: argparse.Namespace) -> int:
             if a.plugin and origin.startswith("plugin:") and origin != f"plugin:{a.plugin}":
                 raise ValueError(f"step {step} comes from {origin}: its question's recheck is that plugin's, so leave out --plugin")
             source = origin if origin.startswith("plugin:") else f"plugin:{a.plugin}" if a.plugin else "agent"
-            q = workday_questions.add(step, a.text, a.option, a.pick or "", a.recheck or "", source)
+            rec = workday_questions.checked_record(step, a.text, a.option, a.pick or "", a.recheck or "", source)
+            q = workday_questions.save_ask(rec)
             if q.get("closed"):
                 say(f"question {q['id']} for {step} was already closed ({q['closed']}): it is not asked again")
                 return 0
-            say(f"question {q['id']} saved for {step} ({workday_questions.kind(q['recheck'])} recheck); ask it after the last step: careerbrew day question recheck")
+            say(f"question {q['id']} saved for {q['step']} ({workday_questions.kind(q['recheck'])} recheck); ask it after the last step: careerbrew day question recheck")
+            return 0
+        if a.action == "check-text":
+            say(f"question {workday_questions.check_text(a.text)} is still open")
+            return 0
+        if a.action == "stamp":
+            workday_questions.stamp(a.id, a.evidence)
+            say("live check recorded")
             return 0
         if a.action == "close":
-            if not workday_questions.close(a.id, "answered"):
+            if not workday_questions.close(a.id, "already done" if a.already_done else "answered"):
                 raise ValueError(f"no open question {a.id} (see: careerbrew day question list)")
             say(f"question {a.id} closed")
             return 0
@@ -3750,12 +3766,16 @@ def cmd_day_question(a: argparse.Namespace) -> int:
             say(f"  check each [agent] item's link yourself, then: careerbrew day question close <id> ({len(got['agent'])} item(s))")
         say(f"questions: {len(got['ask'])} to ask, {len(got['dropped'])} dropped as closed, {len(got['agent'])} for an agent to check")
         return 0
-    rows = workday_questions.open_records()
+    include_closed = getattr(a, "all", False)
+    rows = workday_questions.listed(include_closed=include_closed)
     if a.json:
         print(json.dumps({"questions": rows if show else [workday_questions.public(q) for q in rows]}))
         return 0
     for q in rows:
-        say(_question_line(q, show))
+        say(_question_line(q, show) + (" [closed]" if q.get("closed") else ""))
+    if include_closed:
+        say(f"questions: {len(rows)} total")
+        return 0
     say(f"questions: {len(rows)} open" + ("; before the batched ask: careerbrew day question recheck" if rows else ""))
     return 0
 
@@ -5223,7 +5243,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("text", help="the ask, one line (at most 200 characters)")
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
-    sp.add_argument("--recheck", help="a command (exit 0 means still open) or an http(s):// link an agent checks")
+    sp.add_argument("--recheck", help="required for a new ask: a command (exit 0 means still open) or an http(s):// link an agent checks")
     from .work.sessions import PR_STATES
 
     sp = ss.add_parser("pr-state", help="record the current PR state for session attention")
@@ -5573,6 +5593,8 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "check", cmd_day_check, "the next /work pass: a running step past its timeout goes back for one retry, then is marked failed").add_argument(
         "--json", action="store_true", help="the steps it set back for a retry or marked failed, for an agent"
     )
+    sp = add(dy, "active", cmd_day_active, "exit 0 while today's work day is active, or 1 before start, after expiry or after end")
+    sp.add_argument("--window-hours", type=int, default=14, metavar="N", help="whole hours from today's latest day start (default 14)")
     sp = add(dy, "start", cmd_day_start, "start the /work day once, before the first step: fast-forward every checkout the steps read (never a reset), check the shell, and probe sign-in")
     sp.add_argument("--json", action="store_true", help="each checkout's refresh, the shell checks, and the sign-in result, for an agent")
     sp.add_argument("--force", action="store_true", help="with --update-only, refresh even after a recent success")
@@ -5596,18 +5618,26 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--save-url", dest="save_url", help="save today's published artifact link for the page (https)")
     sp.add_argument("--show-url", dest="show_url", action="store_true", help="print today's saved artifact link (exit 1 when none)")
     dq = dy.add_parser("question", help="the work day's question records: a step saves each ask (never asks mid-run); recheck drops closed ones before the one batched ask").add_subparsers(dest="action")
-    sp = dq.add_parser("add", help="save a step's question for the batched ask: the ask, its options, your pick, and a recheck that says whether it is still open")
+    sp = dq.add_parser("add", help="check a step's question before saving it for the batched ask and reuse a matching open record")
     sp.add_argument("step", help="the step that raises it, for example /careerbrew (see `careerbrew day run`)")
     sp.add_argument("text", help="the ask, one line (at most 200 characters; put any follow-up goal text here)")
     sp.add_argument("--option", action="append", default=[], help="one answer the user can pick (repeat it, at most 6)")
     sp.add_argument("--pick", help="your pick: one of the --option values")
-    sp.add_argument("--recheck", help="a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks")
+    sp.add_argument("--recheck", help="required for a new ask: a command (exit 0 means still open; run without a shell, its output never read) or an http(s):// link an agent checks")
     sp.add_argument("--plugin", help="the installed plugin whose manifest names the recheck (its command runs only with --allow-exec)")
     sp = dq.add_parser("list", help="open questions of today and earlier days, each with its step and age (text only when business data may show)")
     sp.add_argument("--json", action="store_true")
+    sp.add_argument("--all", action="store_true", help="include closed questions in the carry window")
+    sp = dq.add_parser("check-text", help="check one proposed ask against an open question and its live recheck")
+    sp.add_argument("text", help="the proposed ask")
+    sp = dq.add_parser("stamp", help="record that an agent checked an HTTPS question live and found it open")
+    sp.add_argument("id")
+    sp.add_argument("--evidence", required=True, help="HTTPS link to the evidence, valid for 15 minutes")
     sp = dq.add_parser("recheck", help="the batched ask: run every recheck, drop the closed items, and list the rest with their age")
     sp.add_argument("--json", action="store_true")
-    dq.add_parser("close", help="close a question the user answered, or one an agent found done").add_argument("id")
+    sp = dq.add_parser("close", help="close a question the user answered, or one an agent found done")
+    sp.add_argument("id")
+    sp.add_argument("--already-done", action="store_true", help="count a repeat ask the owner had already completed")
     dy.choices["question"].set_defaults(fn=cmd_day_question, story_cmd="question", action="list", json=False)
     for sp in dq.choices.values():
         sp.set_defaults(fn=cmd_day_question, story_cmd="question")
@@ -5774,6 +5804,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
         return native_rc
+    if (sys.argv[1:] if argv is None else argv)[:2] == ["jobs", "search"]:
+        print("Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)", file=sys.stderr)
+        return 2
     parser = build_parser()
     args, unknown = parser.parse_known_args(argv)
     if unknown:
@@ -5888,7 +5921,9 @@ def _native_route(argv: list[str]) -> int | None:
     child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
     # Its output is captured below, so it cannot see a terminal itself (`may_show_business`, rust-28p).
     child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
-    if name in NATIVE_HANDOFF:  # it hands the process to Python (rust-28a): shared streams, so output stays live
+    # A confirmed promise checks both real terminal streams in the child.
+    confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
+    if name in NATIVE_HANDOFF or confirm_promise:
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
             # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.

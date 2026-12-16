@@ -172,6 +172,10 @@ For `last-stone-weight`, the grader fits CPU time across five sizes from 1,000
 to 100,000 stones. The wider range reduces the effect of a single slow timing
 on the fitted slope. The limit for an O(n log n) solution is 1.6.
 
+For `longest-consecutive-sequence`, the grader uses five sizes from 2,000
+to 200,000 numbers. This gives a slow final sample less weight in the fit.
+The O(n) slope limit stays at 1.5.
+
 Exercise 052 times the search on fresh balanced trees. Each timed batch uses up
 to two trees so setup fits the CPU budget. The timer excludes disposal of the previous batch. Once the largest search takes at
 least 1 ms of CPU time, its growth must meet the logarithmic limit. Other
@@ -221,3 +225,19 @@ discard the unfinished question. Voice setup should identify the missing part.
 Run `scripts/check.sh` on hosted CI. Expect zero wrong days or setup hints,
 zero attempts from quits and one shared skill name. Revisit the prompt and
 display logic if any case fails. See US-05, US-17 and US-39.
+
+### Native source checks (#303)
+
+- **Hypothesis**: The Rust source checker will preserve missing citation errors, company loop validation and date warnings in source order. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_sources` on public base knowledge and synthetic fixtures including optional data, stale dates, missing files, unknown references and incomplete interview steps.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-sources.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+The migration check `cargo run -p careerbrew-xtask --bin check-sources`
+reports missing sources and unknown interview steps. It warns when a
+source was last checked more than 180 days ago. Set
+`CAREERBREW_EXTRA_KNOWLEDGE=0` to check only the public base set.

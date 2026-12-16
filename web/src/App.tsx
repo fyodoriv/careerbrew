@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { ActionsView } from "./actions";
 import { IndieView } from "./indie";
 import { api, captureToken } from "./api";
-import { startLiveRefresh } from "./live";
+import { startLiveRefresh, useLiveStatus } from "./live";
 import { ReportsView } from "./reports";
 import { JobSearchView } from "./search";
 import { followLink, isBlocked, navGroups, personalOnly, type Role, useRoute, VIEWS } from "./router";
@@ -25,6 +25,7 @@ export default function App() {
     if (signedIn) api.overview().then((o) => setRole(o.role)).catch(() => setRole(null));
   }, [signedIn, session.epoch]);
   useEffect(() => (signedIn ? startLiveRefresh() : undefined), [signedIn]);
+  const live = useLiveStatus();
   const current = VIEWS.find((v) => v.id === route.view)!;
   const projectsPage = route.view === "work" && route.param === "projects";
   const title = projectsPage ? "Projects" : current.label;
@@ -85,6 +86,12 @@ export default function App() {
         </header>}
         {/* One gap between every stacked block of every view (issue #142). */}
         <div className="stack view">
+          {signedIn && live.stale && (
+            // Issue #842: live views keep their last answer while the server does not answer; say so once for the page.
+            <p className="callout callout-warn live-stale" role="status">
+              Live refresh stopped: careerbrew is not answering. {live.lastOk === null ? "No update since this page opened." : `Last update ${new Date(live.lastOk).toTimeString().slice(0, 5)}.`}
+            </p>
+          )}
           {session.state === "checking" ? (
             <Loading label="your sign-in" />
           ) : session.state !== "ok" ? (

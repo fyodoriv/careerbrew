@@ -61,6 +61,9 @@ fn row(path: &Path, name: &str, prefix: &str, rows: &mut Vec<String>) {
     {
         return;
     }
+    if prefix == "work/" && name == ".tasks.yaml.lock" && st.size() == 0 {
+        return;
+    }
     if prefix == "work/feed/" && name == ".lock" && st.size() == 0 {
         return;
     }
@@ -123,6 +126,7 @@ mod tests {
             "day/.pm-sent-2026-11-20.lock",
             "day/.pm-edits.jsonl.lock",
             "work/feed/.lock",
+            "work/.tasks.yaml.lock",
         ] {
             std::fs::write(root.join(name), "").unwrap();
         }

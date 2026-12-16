@@ -1,0 +1,163 @@
+//! Day watch checkpoints. Providers belong to one invocation. The work-day
+//! executor supplies a clock, resource usage and source actions. It must
+//! select all its providers before the first call.
+use crate::{results, value_error, Result};
+use careerbrew_feed::{emit, read_json, write_json};
+use careerbrew_vault::{canon::Canon, lock::with_exact_lock};
+use chrono::{NaiveDate, NaiveDateTime};
+use serde_json::{json, Value};
+use std::path::Path;
+
+const STATE: &str = "day/watch.json";
+const CURSORS: &str = "day/cursors.json";
+const SOURCES: [(&str, i64); 6] = [
+    ("feed", 900),
+    ("evidence", 0),
+    ("memory", 0),
+    ("calendar", 900),
+    ("mail", 900),
+    ("changes", 3600),
+];
+
+#[derive(Default)]
+pub struct Batch {
+    pub rows: Vec<Value>,
+    /// A good account can deliver rows even if another account failed.
+    pub incomplete_mail: bool,
+}
+
+pub trait Providers {
+    fn wall_time(&self) -> NaiveDateTime;
+    fn collect(&mut self, name: &str, day: NaiveDate, mail_days: i64) -> Result<Batch>;
+    /// Rebuild after changes, otherwise learn from retained sent updates.
+    /// Then run notifications, telemetry and the daily scan.
+    fn finish(&mut self, day: NaiveDate, rebuild: bool, new_mail: usize) -> Result<()>;
+    /// CPU milliseconds since the start of this pass and peak RSS in MB.
+    fn usage(&self) -> (i64, f64);
+}
+
+fn stamp(time: NaiveDateTime) -> String {
+    time.format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+fn elapsed(time: NaiveDateTime, at: &str) -> Result<chrono::Duration> {
+    let last = at
+        .parse::<NaiveDateTime>()
+        .map_err(|_| value_error("invalid watch cursor"))?;
+    Ok(time - last)
+}
+
+pub fn state(root: &Path) -> Result<Value> {
+    let mut state = read_json(root, STATE, Value::Null)?;
+    if !crate::truthy(Some(&state)) {
+        state = json!({"state":"off"});
+    }
+    let fields = state
+        .as_object_mut()
+        .ok_or_else(|| value_error("invalid watcher state"))?;
+    if fields.get("version").and_then(Value::as_i64).unwrap_or(1) < 2 {
+        fields.entry("reloads").or_insert(json!(0));
+        fields.entry("cpu_history").or_insert(json!([]));
+        fields.insert("version".into(), json!(2));
+    }
+    Ok(state)
+}
+
+/// A failure to persist a checkpoint ends the pass. Retrying the whole
+/// command at that point could repeat provider writes.
+pub fn run_cycle(root: &Path, day: NaiveDate, providers: &mut impl Providers) -> Result<Value> {
+    let mut cursors = read_json(root, CURSORS, json!({}))?;
+    if !crate::truthy(Some(&cursors)) {
+        cursors = json!({});
+    }
+    if !cursors.is_object() {
+        return Err(value_error("invalid watcher checkpoints"));
+    }
+    let (mut added, mut mail) = (0usize, 0usize);
+    for (name, gap) in SOURCES {
+        if state(root)?["state"] == "paused" {
+            break;
+        }
+        let previous = &cursors[name];
+        let last = previous["at"].as_str().filter(|s| !s.is_empty());
+        let good = previous["last_good"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .or_else(|| last.filter(|_| previous["ok"] != false));
+        let started = providers.wall_time();
+        if gap > 0 {
+            if let Some(at) = last {
+                if elapsed(started, at)?.num_seconds() < gap {
+                    continue;
+                }
+            }
+        }
+        let attempt = (|| {
+            let days = match (name, good) {
+                ("mail", Some(at)) => (elapsed(started, at)?.num_days() + 1).clamp(1, 14),
+                _ => 1,
+            };
+            let batch = providers.collect(name, day, days)?;
+            let n = results::append(root, &batch.rows, day)?;
+            added += n;
+            if name == "mail" {
+                mail = n;
+                if batch.incomplete_mail {
+                    return Err(crate::DayError::new(
+                        "RuntimeError",
+                        "incomplete mail check",
+                    ));
+                }
+            }
+            Ok(())
+        })();
+        let mut checkpoint = json!({"at":stamp(providers.wall_time()),"ok":attempt.is_ok()});
+        if let Err(error) = attempt {
+            checkpoint["error"] = json!(error.class);
+            if name == "mail" {
+                if let Some(at) = good {
+                    checkpoint["last_good"] = json!(at);
+                }
+            }
+            emit(
+                root,
+                "day.source.error",
+                vec![
+                    ("source_kind", Canon::Str(name.into())),
+                    ("error", Canon::Str(error.class.into())),
+                    ("story", Canon::Str("us-26".into())),
+                ],
+            )?;
+        } else if name == "mail" {
+            checkpoint["last_good"] = json!(stamp(started));
+        }
+        cursors[name] = checkpoint;
+        write_json(root, CURSORS, &cursors)?;
+    }
+    let rebuild = added > 0 || !root.join(format!("day/log-{day}.md")).try_exists()?;
+    providers.finish(day, rebuild, mail)?;
+    let (cpu, rss) = providers.usage();
+    emit(
+        root,
+        "day.cycle",
+        vec![
+            ("added", Canon::Int(added.into())),
+            ("cpu_ms", Canon::Int(cpu.into())),
+            ("rss_mb", Canon::Float(rss)),
+        ],
+    )?;
+    let stats = json!({"added":added,"cpu_ms":cpu,"rss_mb":rss,"at":stamp(providers.wall_time())});
+    with_exact_lock(&root.join("day/watch.state.lock"), || -> Result<()> {
+        let mut current = state(root)?;
+        let mut history = current["cpu_history"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        history.push(json!(cpu));
+        history.drain(..history.len().saturating_sub(50));
+        current["cpu_history"] = Value::Array(history);
+        current["last_cycle"] = stats.clone();
+        write_json(root, STATE, &current)
+    })??;
+    Ok(stats)
+}

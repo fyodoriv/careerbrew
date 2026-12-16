@@ -16,6 +16,7 @@ crates/cbcli/src/steps/rust16.rs,keep-native,rust-00,native CLI handlers owned b
 crates/cbcli/src/steps/rust17.rs,keep-native,rust-00,native CLI handlers owned by step rust17
 crates/cbcli/src/steps/rust18.rs,keep-native,rust-00,native CLI handlers owned by step rust18
 crates/cbcli/src/steps/rust19.rs,keep-native,rust-00,native CLI handlers owned by step rust19
+crates/cbcli/src/steps/rust19_strategy.rs,keep-native,rust-00,native season planning and rendering for jobs strategy in rust19
 crates/cbcli/src/steps/rust20.rs,keep-native,rust-00,native CLI handlers owned by step rust20
 crates/cbcli/src/steps/rust21.rs,keep-native,rust-00,native CLI handlers owned by step rust21
 crates/cbcli/src/steps/rust22.rs,keep-native,rust-00,native CLI handlers owned by step rust22

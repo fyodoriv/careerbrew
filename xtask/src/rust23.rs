@@ -21,6 +21,13 @@ const CASE_IDS: &[&str] = &[
     "agreement-run",
     "voice-transcribe",
     "voice-answer",
+    // #299: one case per parity gap outside the first ten cases.
+    "judge-repr",
+    "json-nonfinite",
+    "http-replies",
+    "https-transport",
+    "voice-decode",
+    "drill-aloud",
 ];
 const PRIVATE_MARKERS: &[&str] = &["RUST23CANARYTERM", "rust23-synthetic-token"];
 /// Every float leaf in the printed reports (the voice grades) must match exactly.

@@ -19,15 +19,21 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.lock"))
 }
 
-/// Runs `f` while holding an exclusive lock on the exact supplied path.
-/// The caller owns lock-path identity; the handle releases it on drop.
-pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
+/// Hold an exclusive lock until the returned file drops.
+pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     // Append mode, created if missing, default mode: like Python's `open("a+")`.
     let lock: File = OpenOptions::new().append(true).create(true).open(path)?;
     lock.lock()?;
+    Ok(lock)
+}
+
+/// Runs `f` while holding an exclusive lock on the exact supplied path.
+/// The caller owns lock-path identity; the handle releases it on drop.
+pub fn with_exact_lock<T>(path: &Path, f: impl FnOnce() -> T) -> std::io::Result<T> {
+    let lock = acquire_exact(path)?;
     let out = f();
     drop(lock);
     Ok(out)

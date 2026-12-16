@@ -11,6 +11,15 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// Python `repr` of a list of str, as `f"{sorted(bad)}"` prints it.
+fn python_list(items: &[String]) -> String {
+    let items = items
+        .iter()
+        .map(|item| careerbrew_policy::approvals::py_repr(item))
+        .collect::<Vec<_>>();
+    format!("[{}]", items.join(", "))
+}
+
 pub fn now() -> DateTime<FixedOffset> {
     crate::now()
 }
@@ -307,9 +316,12 @@ pub fn record(
         graded_by,
     } = attempt;
     let items = items(root, repo_root, plugin_knowledge)?;
-    let item = items
-        .get(item_id)
-        .ok_or_else(|| TutorError::new("KeyError", format!("unknown item {item_id}")))?;
+    let item = items.get(item_id).ok_or_else(|| {
+        TutorError::new(
+            "KeyError",
+            format!("unknown item {item_id} (see `careerbrew drill list`)"),
+        )
+    })?;
     let rubrics = rubrics(root, repo_root, plugin_rubrics)?;
     let rubric_id = text(field(item, "rubric"));
     let rubric = rubrics
@@ -329,7 +341,9 @@ pub fn record(
         .collect::<Vec<_>>();
     if !bad.is_empty() {
         return Err(TutorError::value(format!(
-            "unknown criteria {bad:?}; this rubric has {ids:?}"
+            "unknown criteria {}; this rubric has {}",
+            python_list(&bad),
+            python_list(&ids)
         )));
     }
     let score = careerbrew_projects::python_round(met_set.len() as f64 / ids.len() as f64, 3);
@@ -343,7 +357,7 @@ pub fn record(
             Some(&initial)
         }
     };
-    let next = fsrs::next_drill_state(old, rating, at)?;
+    let next = fsrs::fuzz(fsrs::next_drill_state(old, rating, at)?, at)?;
     cards.insert(item_id.to_owned(), next);
     save_cards(root, &cards)?;
     let row = json!({

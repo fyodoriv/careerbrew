@@ -25,10 +25,11 @@
 //! - `web.rotate-token`: the confirm line without `--yes` (exit 1).
 //! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
-//!   snapshot on a first run (plaintext data folder only) and prints the
-//!   no-change line. Company changes are noted. Removed source pages
-//!   mark stale prep when there is no strategy to rebuild. Fetching pages,
-//!   installed plugins, re-planning and key setup stay on Python.
+//!   snapshot on a first run (sealed with the key, which it creates on
+//!   first use as Python does) and prints the no-change line. Company
+//!   changes are noted. Removed source pages mark stale prep and rebuild
+//!   strategy when reports exist. Fetching pages, installed plugins and
+//!   re-planning stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
@@ -1652,9 +1653,11 @@ fn apply_pivots(
     use careerbrew_setup::value::to_canon;
     use serde_json::json;
 
-    if changes.iter().any(|c| c.kind == "page") && !super::rust19::report_ids(ctx)?.is_empty() {
-        return None; // Python must rebuild the job strategy.
-    }
+    let strategy = if changes.iter().any(|c| c.kind == "page") {
+        super::rust19::prepare_page_strategy(ctx, files.vault)?
+    } else {
+        None
+    };
     clock_ok(files)?;
     let at = careerbrew_tutor::stamp_at(careerbrew_tutor::now());
     let store = files.vault.store();
@@ -1694,15 +1697,14 @@ fn apply_pivots(
     }
     let mut stdout = String::new();
     let mut rows = Vec::new();
-    let mut updates = Vec::new();
     for Pivot {
         kind,
         id,
         change,
         names,
-    } in changes
+    } in &changes
     {
-        let action = if kind == "page" {
+        let action = if *kind == "page" {
             let affected = if names.is_empty() {
                 "no company".to_owned()
             } else {
@@ -1716,20 +1718,33 @@ fn apply_pivots(
         rows.push(to_canon(
             &json!({"kind":kind, "id":id, "change":change, "action":action, "at":at}),
         ));
-        for name in names {
-            let mark = to_canon(
-                &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
-            );
-            updates.push((Canon::Str(careerbrew_learn::casefold(name)), mark));
-        }
     }
     let write = || -> Result<(), careerbrew_vault::atomic::StoreError> {
         store.write_text(&files.root.join("changes/snapshot.json"), snapshot)?;
-        for (key, mark) in updates {
-            if let Canon::Map(pairs) = &mut marks {
-                careerbrew_vault::canon::insert(pairs, key, mark);
+        for Pivot {
+            kind,
+            change,
+            names,
+            ..
+        } in changes
+        {
+            // Python saves once per page, even when no company cites it.
+            if let ("page", Some(plan)) = (kind, &strategy) {
+                plan.save(ctx, files.vault)?;
             }
-            store.write_json(&stale, &marks)?;
+            for name in names {
+                let mark = to_canon(
+                    &json!({"company":name, "reason":format!("{kind} {change}"), "at":&at[..10]}),
+                );
+                if let Canon::Map(pairs) = &mut marks {
+                    careerbrew_vault::canon::insert(
+                        pairs,
+                        Canon::Str(careerbrew_learn::casefold(name)),
+                        mark,
+                    );
+                }
+                store.write_json(&stale, &marks)?;
+            }
         }
         store.append_jsonl(&log, &rows)?;
         Ok(())
@@ -1770,7 +1785,7 @@ fn section(items: &[(String, String)]) -> Canon {
     )
 }
 
-/// `changes.check(fetch=False)` without promotion or strategy rebuilds.
+/// `changes.check(fetch=False)` without promotion rebuilds.
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
@@ -1818,8 +1833,11 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         if !changes.is_empty() {
             return apply_pivots(ctx, files, &text, changes);
         }
+        // The first sealed write creates the key in Python; load (or create)
+        // it first so a key error refuses before the snapshot is written.
         if store.encryption_enabled() {
-            return None;
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, true)
+                .ok()?;
         }
         std::fs::create_dir_all(&folder).ok()?;
         store.write_text(&path, &text).ok()?;

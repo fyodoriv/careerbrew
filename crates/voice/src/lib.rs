@@ -11,6 +11,7 @@ pub mod shlex;
 pub mod synthetic;
 pub mod voice;
 
+use careerbrew_vault::canon::Canon;
 use serde_json::{Map, Value};
 use std::path::{Component, Path, PathBuf};
 
@@ -101,33 +102,38 @@ pub fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
-/// `repr()` of a Python str (the common printable cases).
+/// `repr()` of a Python str: a char `str.isprintable` refuses is escaped.
 pub fn py_repr_str(text: &str) -> String {
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
+    careerbrew_policy::approvals::py_repr(text)
+}
+
+/// `repr()` (and `str()`) of a Python float, `nan` and `inf` included.
+pub fn py_float(value: f64) -> String {
+    if value.is_nan() {
+        "nan".into()
+    } else if value.is_infinite() {
+        if value > 0.0 { "inf" } else { "-inf" }.into()
     } else {
-        '\''
-    };
-    let mut out = String::new();
-    out.push(quote);
-    for ch in text.chars() {
-        match ch {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            c if (c as u32) < 0x20 || c as u32 == 0x7f => {
-                out.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            c => out.push(c),
-        }
+        careerbrew_vault::json_yaml::python_json_float(value)
     }
-    out.push(quote);
-    out
+}
+
+/// `str()` of a JSON number token, as `json.loads` decodes it: a token with
+/// a point or an exponent is a float, and every other token is an int.
+fn py_number(number: &serde_json::Number) -> String {
+    let text = number.to_string();
+    if text.contains(['.', 'e', 'E']) {
+        return text.parse::<f64>().map_or(text, py_float);
+    }
+    // `-0` decodes to the int 0.
+    let negative_zero = text
+        .strip_prefix('-')
+        .is_some_and(|digits| digits.bytes().all(|b| b == b'0'));
+    if negative_zero {
+        "0".into()
+    } else {
+        text
+    }
 }
 
 fn py_repr(value: &Value) -> String {
@@ -155,9 +161,82 @@ pub fn py_str(value: &Value) -> String {
         Value::Null => "None".into(),
         Value::Bool(true) => "True".into(),
         Value::Bool(false) => "False".into(),
-        Value::Number(number) => number.to_string(),
+        Value::Number(number) => py_number(number),
         Value::String(text) => text.clone(),
         other => py_repr(other),
+    }
+}
+
+fn py_repr_canon(value: &Canon) -> String {
+    match value {
+        Canon::Str(text) => py_repr_str(text),
+        Canon::List(items) => format!(
+            "[{}]",
+            items
+                .iter()
+                .map(py_repr_canon)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Canon::Map(pairs) => format!(
+            "{{{}}}",
+            pairs
+                .iter()
+                .map(|(key, item)| format!("{}: {}", py_repr_canon(key), py_repr_canon(item)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        other => py_str_canon(other),
+    }
+}
+
+/// `str()` of a value `json.loads` returned: dicts keep their key order,
+/// floats print as Python's `repr`, `NaN` and `Infinity` included.
+pub fn py_str_canon(value: &Canon) -> String {
+    match value {
+        Canon::Null => "None".into(),
+        Canon::Bool(true) => "True".into(),
+        Canon::Bool(false) => "False".into(),
+        Canon::Int(number) => number.to_string(),
+        Canon::Float(number) => py_float(*number),
+        Canon::Str(text) | Canon::Date(text) | Canon::DateTime(text) => text.clone(),
+        other => py_repr_canon(other),
+    }
+}
+
+/// `json.loads` over reply bytes: a UTF-8 byte order mark is dropped, and
+/// `NaN`, `Infinity`, repeated keys and big ints read as Python reads them.
+pub fn loads(bytes: &[u8]) -> std::result::Result<Canon, String> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let text = std::str::from_utf8(bytes).map_err(|_| "reply is not UTF-8".to_owned())?;
+    careerbrew_vault::json_yaml::json_read(text)
+}
+
+/// A decoded value as a JSON value. A key that is not text, and a float
+/// that is not finite, have no JSON form: such a key is left out and such a
+/// float becomes `null`.
+pub fn canon_value(value: &Canon) -> Value {
+    match value {
+        Canon::Null => Value::Null,
+        Canon::Bool(flag) => Value::Bool(*flag),
+        Canon::Int(number) => number
+            .to_string()
+            .parse::<serde_json::Number>()
+            .map_or(Value::Null, Value::Number),
+        Canon::Float(number) => {
+            serde_json::Number::from_f64(*number).map_or(Value::Null, Value::Number)
+        }
+        Canon::Str(text) | Canon::Date(text) | Canon::DateTime(text) => Value::String(text.clone()),
+        Canon::List(items) => Value::Array(items.iter().map(canon_value).collect()),
+        Canon::Map(pairs) => Value::Object(
+            pairs
+                .iter()
+                .filter_map(|(key, item)| match key {
+                    Canon::Str(key) => Some((key.clone(), canon_value(item))),
+                    _ => None,
+                })
+                .collect(),
+        ),
     }
 }
 
@@ -167,7 +246,7 @@ pub fn typed(value: &Value) -> Value {
         Value::Number(number) if number.is_i64() || number.is_u64() => {
             serde_json::json!({"int": number.to_string()})
         }
-        Value::Number(number) => serde_json::json!({"float": number.to_string()}),
+        Value::Number(number) => serde_json::json!({"float": py_number(number)}),
         Value::Array(items) => Value::Array(items.iter().map(typed).collect()),
         Value::Object(items) => Value::Object(
             items

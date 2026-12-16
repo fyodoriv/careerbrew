@@ -517,7 +517,9 @@ fn day_loop_catch_up_checks_the_five_minute_boundary() {
         ],
     };
     for setup in [&PLAIN, &LOOPS, &boundary, &ended, &held] {
-        let home = prepare_setup(setup);
+        let mut home = prepare_setup(setup);
+        // The saved next_at is in UTC. Keep the naive test clock in that zone.
+        with_env(&mut home, "TZ", "Etc/UTC");
         for args in [
             &["day", "loop", "catch-up"][..],
             &["day", "loop", "catch-up", "--json"],
@@ -1781,16 +1783,32 @@ fn day_handoff_done_closes_a_promise_like_python() {
 }
 
 #[test]
-fn day_handoff_refuses_what_it_cannot_match() {
+fn day_handoff_encrypted_changes_match_after_decryption() {
     strict(NOW);
-    let label = "day.handoff";
-    // A sealed write differs on every run.
+    let home = prepare_setup(&HANDOFF_SEALED);
     for args in [
         &["day", "handoff", "add", "prs", "PR two"][..],
         &["day", "handoff", "done", "h-79b62677"],
     ] {
-        native_refuses(&prepare_setup(&HANDOFF_SEALED), args, label);
+        let run = |side| {
+            let result = observe(&home, args, side);
+            assert_eq!(result.code, Some(0));
+            let bytes = std::fs::read(home.data.join("day/handoff-2026-11-20.json")).unwrap();
+            assert!(bytes.starts_with(careerbrew_vault::MAGIC));
+            let key = std::fs::read_to_string(&home.key).unwrap();
+            let plain = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+            (result, plain)
+        };
+        let expected = run(&Side::Python);
+        assert_eq!(run(&Side::Native), expected);
+        assert_eq!(run(&Side::Console), expected);
     }
+}
+
+#[test]
+fn day_handoff_refuses_what_it_cannot_match() {
+    strict(NOW);
+    let label = "day.handoff";
     // A promise in a sealed project file.
     native_refuses(
         &prepare_setup(&PROMISES_SEALED),
@@ -2038,6 +2056,28 @@ const PLAN_SEALED: Setup = Setup {
 #[test]
 fn day_next_matches_python() {
     strict(NOW);
+    assert_same(
+        &prepare_setup(&PLAN_TASKS),
+        &["day", "next"],
+        true,
+        "suggest a scheduled task",
+    );
+    let kept = prepare_setup(&Setup {
+        id: "kept-suggestion",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- id: t1\n  title: synthetic task\n  estimate_h: 1\n",
+            ),
+            (
+                "day/plan-2026-11-20.json",
+                r#"{"schedule":[{"task":"t1","reason":"due today","title":"synthetic task"}]}"#,
+            ),
+        ],
+    });
+    assert_same(&kept, &["day", "next"], true, "preserve the stored reason");
     let label = "day.next";
     for setup in [
         &PLAIN,
@@ -2067,7 +2107,6 @@ fn day_next_refuses_what_it_cannot_match() {
     let label = "day.next";
     for setup in [
         &REDACTION,
-        &PLAN_TASKS,
         &PLAN_SCHEDULED,
         &PLAN_OTHER_SETTING,
         &PLAN_SEXAGESIMAL,
@@ -2081,6 +2120,12 @@ fn day_next_refuses_what_it_cannot_match() {
 #[test]
 fn day_plan_matches_python() {
     strict(NOW);
+    assert_same(
+        &prepare_setup(&PLAN_TASKS),
+        &["day", "plan"],
+        true,
+        "scheduled task",
+    );
     let label = "day.plan";
     for setup in [
         &PLAN_PAGES_OFF,
@@ -2111,9 +2156,7 @@ fn day_plan_refuses_what_it_cannot_match() {
     // Run pages on (the default): the page holds the run's lines.
     native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
     native_refuses(&prepare_setup(&PLAN_SEALED), &["day", "plan"], label);
-    for setup in [&PLAN_TASKS, &PLAN_OTHER_SETTING] {
-        refuses(&prepare_setup(setup), &["day", "plan"], label);
-    }
+    refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
     let zone = prepare_setup(&PLAN_ZONE);
     refuses(&zone, &["day", "plan", "--date", "2026-11-23"], label);
     // `date.fromisoformat` reads a basic form; an impossible day raises.
