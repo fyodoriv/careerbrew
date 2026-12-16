@@ -136,6 +136,14 @@ on every invocation because Git may ignore those files.
 
 Baseline d758b421251fce030087cd76cc736e8ba22d3cf0 uses four calls through `uv` in `xtask/src/check_steps.rs`. Compare output bytes before the gate summary. Compare event names and outcomes without timing fields. Resource measurements wait for the hosted batch.
 
+#### Story scheduling through the opt-in gate (#303)
+
+- **Hypothesis**: The Rust gate can schedule every selected story through its native runner without a shell dispatcher. The metric is agreement with the script on selection, status, logs and receipts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test story_batches` compares synthetic batches, weighted shards, failures and invalid requests against the scripts at d758b421251fce030087cd76cc736e8ba22d3cf0. Ignore elapsed seconds and parallel completion order only. Verify selection variables do not reach children.
+- **Success**: 100% agreement, 0 reused story passes and 0 leaked selection variables.
+- **Pivot**: 1 missing story, stale pass or diagnostic mismatch blocks rollout. Keep the hosted shell gate.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Parallel parts
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
