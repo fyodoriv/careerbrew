@@ -11,9 +11,9 @@ mod depvec;
 mod exec_map;
 mod input_key;
 mod inventory;
+mod job_records;
 mod learnings_table;
 mod measure;
-mod migration_records;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
@@ -84,9 +84,6 @@ fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCo
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
-    if args.starts_with(&["migration".into(), "records".into()]) {
-        return migration_records::command(&args[2..]);
-    }
     if args == ["migration", "self-test"] {
         let passed = baseline_verdict::controls::run()
             + trial_plan::controls::run()
@@ -189,6 +186,9 @@ fn main() -> ExitCode {
                 }
             };
         }
+    }
+    if args.len() >= 2 && args[0] == "migration" && args[1] == "records" {
+        return job_records::command(&args[2..]);
     }
     if args.len() >= 2 && args[0] == "migration" && args[1] == "baseline" {
         return baseline_command(&args[2..]);

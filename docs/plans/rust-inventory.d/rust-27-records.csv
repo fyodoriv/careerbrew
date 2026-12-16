@@ -1,2 +1,2 @@
-xtask/src/migration_records.rs,keep-native,rust-00,Select jobs and run or retrieve migration measurements
+xtask/src/job_records.rs,keep-native,rust-00,Select jobs and run or retrieve migration measurements
 xtask/tests/migration_records.rs,keep-native,rust-00,Compare job selection and validate synthetic measurement records
