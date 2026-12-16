@@ -1847,3 +1847,56 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
         0,
     )
 }
+
+/// The check `changes.check(fetch=False)` makes when nothing changed:
+/// Some((the stored snapshot text, the text to store)), written by the
+/// caller only when they differ. None for a change (Python pivots), a
+/// plugin, or a snapshot Python would read another way.
+pub(crate) fn snapshot_check(
+    root: &std::path::Path,
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<(Option<String>, String)> {
+    let files = &Files {
+        root: root.to_path_buf(),
+        vault,
+    };
+    // An installed plugin adds ladders, companies and a tree hash.
+    match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        _ => return None,
+    }
+    let ladders = ladder_hashes(files)?;
+    let companies = company_hashes()?;
+    let none: Vec<(String, String)> = Vec::new();
+    let now: [(&str, &[(String, String)]); 4] = [
+        ("ladders", &ladders),
+        ("plugins", &none),
+        ("companies", &companies.hashes),
+        ("pages", &none),
+    ];
+    let path = files.root.join("changes/snapshot.json");
+    let store = files.vault.store();
+    let old_text = store.read_text(&path, None, false).ok()?;
+    let prev = match &old_text {
+        None => Canon::Null,
+        Some(text) => careerbrew_vault::json_yaml::json_read(text).ok()?,
+    };
+    if prev != Canon::Null {
+        if !plain_map(&prev) {
+            return None;
+        }
+        for (kind, items) in &now {
+            if !same_section(get(&prev, kind), items)? {
+                // A change: Python pivots (re-assesses, re-plans).
+                return None;
+            }
+        }
+    }
+    let snapshot = Canon::Map(
+        now.iter()
+            .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
+            .collect(),
+    );
+    let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
+    Some((old_text, text))
+}
