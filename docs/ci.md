@@ -22,13 +22,37 @@ runner (issue #880, owner decision 2026-12-13): the account has 5 macOS slots
 for all its repos, a macOS minute counts 10 times, and on 2026-12-13 about 300
 runs queued for hours behind them.
 [`macos-nightly.yml`](../.github/workflows/macos-nightly.yml) runs the full
-five-part macOS matrix, including Darwin resource accounting, at 04:23 UTC and
+five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
 `tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
 `push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
 matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
+
+**Stay inside the shared macOS slots.** GitHub Free runs at most 5 macOS jobs
+at once for the whole account (GitHub Support, 2026-12-16; [job concurrency
+limits](https://docs.github.com/en/actions/reference/limits#job-concurrency-limits-for-github-hosted-runners)).
+agentbrew, dotfiles and careerbrew share them, and the owner pays for no
+larger runners (issue #1030). So every workflow with a macOS job
+(`macos-nightly.yml`, `noise-floor.yml`, `migration-measure.yml`) follows
+three rules:
+
+- A newer run of the same ref cancels the older one: the concurrency group is
+  keyed by `github.ref` with `cancel-in-progress: true`. A release job never
+  cancels halfway: `release-on-need.yml` queues (`cancel-in-progress: false`).
+- One run takes at most 2 of the 5 slots: the matrix sets `max-parallel: 2`.
+  `migration-measure.yml` sets 2 only when its `macos` input is on, so a
+  Linux-only run keeps its full width.
+- A scheduled macOS run starts in the repo's own UTC hour at an odd minute:
+  agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
+
+`test_every_macos_workflow_stays_inside_its_share_of_the_slots` in
+`tests/unit/test_gate_parts.py` checks all three. It also counts a job whose
+runner comes from a matrix built at run time. The nightly with 2 slots takes
+about 90 minutes instead of 75; it is never a required check. Every macOS
+job left tests macOS behavior: the nightly is the hosted copy of the owner's
+macOS gate, and the two measurement workflows record per-OS numbers.
 A new PR push cancels the previous run for that PR number. Changing draft
 status does not repeat checks. Manual runs cannot cancel PR checks.
 
