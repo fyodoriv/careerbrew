@@ -1097,3 +1097,15 @@ failure marker until teardown. Shared inputs stay outside the checkout
 so a failing story can change outcome without changing the repository
 key. The base moved to `4a8efac57` before retirement, so the two
 deletions take the count from 539 to 537.
+
+### Gate selection tests (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can replace the gate parts, inputs and queue tests
+  at `40d35a1d5` while keeping every guard against skipped or repeated
+  steps, unsafe cache hits and duplicate queue entries.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test gate_selection`
+  and `git ls-files '*.py' | wc -l`.
+- **Success**. Preserve 100% of the assertions, with zero missing or
+  duplicate steps on either OS. Reduce tracked Python files from 524 to 521.
+- **Pivot**. Keep any module with one or more missing controls.
+- **Anchor**. [Munafò et al., 2017, A manifesto for reproducible science](https://doi.org/10.1038/s41562-016-0021).
