@@ -14,7 +14,7 @@ const ROOT: &str = "22e3e591b70dd8a5f8a1111355201b85c8f68ed5";
 const LIMIT: u64 = 1024 * 1024;
 const INVALID: &str = "pre-push context invalid or unavailable; retry through Git";
 
-fn wait(mut child: Child, seconds: u64) -> io::Result<ExitStatus> {
+pub(crate) fn wait(mut child: Child, seconds: u64) -> io::Result<ExitStatus> {
     match child.wait_timeout(Duration::from_secs(seconds)) {
         Ok(Some(status)) => Ok(status),
         result => {
@@ -195,7 +195,10 @@ fn scan(range: &str) -> Result<(), &'static str> {
     }
 }
 
-fn verify() -> Result<ExitCode, &'static str> {
+fn verify(
+    announce: impl FnOnce(String),
+    privacy: impl FnOnce() -> Result<ExitCode, &'static str>,
+) -> Result<ExitCode, &'static str> {
     let mut data = Vec::new();
     io::stdin()
         .take(LIMIT + 1)
@@ -207,16 +210,13 @@ fn verify() -> Result<ExitCode, &'static str> {
         eprintln!("pre-push: {bad} pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md");
         return Ok(ExitCode::FAILURE);
     }
-    println!(
+    announce(format!(
         "pre-push context: {} ref record(s) checked; target not verified",
         push.refs.len()
-    );
-    let status = Command::new("scripts/leak-check.sh")
-        .stdin(Stdio::null())
-        .status()
-        .map_err(|_| "pre-push privacy scan unavailable; repair the repository setup")?;
-    if !status.success() {
-        return Ok(ExitCode::from(status.code().unwrap_or(1) as u8));
+    ));
+    let status = privacy()?;
+    if status != ExitCode::SUCCESS {
+        return Ok(status);
     }
     for range in push.ranges().ok_or(INVALID)? {
         scan(&range)?;
@@ -224,8 +224,11 @@ fn verify() -> Result<ExitCode, &'static str> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn main() -> ExitCode {
-    verify().unwrap_or_else(|message| {
+pub(crate) fn command(
+    announce: impl FnOnce(String),
+    privacy: impl FnOnce() -> Result<ExitCode, &'static str>,
+) -> ExitCode {
+    verify(announce, privacy).unwrap_or_else(|message| {
         eprintln!("{message}");
         ExitCode::FAILURE
     })

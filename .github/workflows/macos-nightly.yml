@@ -8,10 +8,13 @@ name: macOS nightly
 # gate on the Mac is the other macOS coverage. Read docs/ci.md before you
 # change it. The safety rules of ci.yml apply here too: no secrets, no
 # artifact, read-only token, pinned actions, standard runners.
+# The account's repos share 5 macOS slots (issue #1030): this run starts in
+# careerbrew's 07:xx UTC window, takes at most 2 slots, and a newer run of the
+# same ref cancels the older one.
 
 on:
   schedule:
-    - cron: "23 4 * * *"
+    - cron: "23 7 * * *"
   workflow_dispatch:
     inputs:
       cold:
@@ -23,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: macos-nightly-${{ github.ref }}-${{ github.event_name == 'schedule' && github.run_id || 'latest' }}
+  group: macos-nightly-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +34,8 @@ jobs:
     name: ${{ matrix.part.name }} (macos-15)
     strategy:
       fail-fast: false
+      # At most 2 of the account's 5 macOS slots (issue #1030).
+      max-parallel: 2
       matrix:
         part:
           - name: checks
