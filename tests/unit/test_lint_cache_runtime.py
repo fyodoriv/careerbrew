@@ -15,7 +15,7 @@ def test_changed_lint_runner_cannot_reuse_a_stale_lint_pass(tmp_path):
         shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
     for name in ("check-docs.sh", "leak-check.sh", "e2e.sh"):
         _stub(root / "scripts" / name)
-    for name in ("uv", "gitleaks"):
+    for name in ("uv", "gitleaks", "cargo"):
         _stub(bin_dir / name)
     (root / ".gitignore").write_text(".metrics/\n")
     (root / "pyproject.toml").write_text("# synthetic gate fixture\n")

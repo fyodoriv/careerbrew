@@ -16,7 +16,7 @@ def test_changed_external_input_never_reuses_end_to_end_success(tmp_path):
     for name in ("check-docs.sh", "leak-check.sh"):
         _stub(root / "scripts" / name)
     _stub(root / "scripts/e2e.sh", 'echo e2e >> "$PROBE_LOG"; [ ! -f "$PROBE_BAD" ]')
-    for name in ("uv", "gitleaks"):
+    for name in ("uv", "gitleaks", "cargo"):
         _stub(bin_dir / name)
     (root / ".gitignore").write_text(".metrics/\n")
     env = {

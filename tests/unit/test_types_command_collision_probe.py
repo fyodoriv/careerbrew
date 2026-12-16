@@ -16,6 +16,7 @@ def fixture(tmp_path, *, python):
     for name in ("check-docs.sh", "leak-check.sh", "e2e.sh"):
         _stub(root / "scripts" / name)
     _stub(bin_dir / "gitleaks")
+    _stub(bin_dir / "cargo")
     _stub(bin_dir / "npm", 'if [ "$1" = run ] && [ "$3" = typecheck ]; then echo js >> "$PROBE_LOG"; [ ! -f "$PROBE_BAD" ] || exit 17; fi\nexit 0')
     _stub(bin_dir / "uv", 'if [ "$1" = run ] && [ "$2" = --quiet ] && [ "$3" = pyright ]; then echo version >> "$PROBE_VERSION"; fi\nif [ "$1" = run ] && [ "$2" = pyright ]; then echo python >> "$PROBE_LOG"; exit 19; fi\nexit 0')
     (root / ".gitignore").write_text(".metrics/\n")

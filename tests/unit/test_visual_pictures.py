@@ -163,7 +163,7 @@ def test_us75_fails_on_every_os_without_linux_pictures_or_with_another_set():
     have = story.index('fail "approved linux pictures exist"')
     only = story.index('fail "no picture of another platform is kept (only *-linux.png)"')
     # Both checks run before the story checker and before any skip: no OS may pass with the pictures missing.
-    assert have < only < story.index("check-stories.py") < story.index("skip US-75")
+    assert have < only < story.index("xtask_tool check-stories") < story.index("skip US-75")
 
 
 def test_draw_off_linux_names_the_hosted_drawing_run(tmp_path):

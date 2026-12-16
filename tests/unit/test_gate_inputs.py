@@ -32,7 +32,6 @@ MENTIONS = {
     ("scripts/input-key.sh", "TASKS.md"): "a comment: an example pathspec",
     ("scripts/metrics.sh", "RECURRING.md"): "a comment",
     ("scripts/checkup.sh", "RECURRING.md"): "a comment",
-    ("scripts/learnings-table.py", "docs/learnings"): "run by the learnings step and test_learnings_table.py (unit), which read every file; no story runs it",
     ("src/careerbrew/judge.py", "TASKS.md"): "comments and a message that name a task",
     ("src/careerbrew/indie.py", "TASKS.md"): "reads the TASKS.md of a bet's own repo (the path the owner's scan found), never this repo's",
     ("tests/e2e/us-112-indie-day.sh", "TASKS.md"): "writes a TASKS.md into its own scratch repos; it never reads this repo's",
@@ -48,7 +47,7 @@ MENTIONS = {
 WALKS = {
     "scripts/catalog-successor.py": "counts Python files under src/careerbrew only",
     "tests/e2e/us-01-setup.sh": "copies the repo, then runs scripts/setup.sh and doctor.sh in the copy; those scripts are in this test's grep",
-    "tests/e2e/us-26-sources.sh": "copies knowledge/, config/, and scripts/: none holds a left-out path",
+    "tests/e2e/us-26-sources.sh": "copies knowledge/ and config/: neither holds a left-out path",
     "tests/e2e/us-40-corporate-rehearsal.sh": "bundles the committed main branch (never in any cache key) and reads only its push remote and checkup state",
     "tests/e2e/us-43-data-show.sh": "snapshots the files of its data folder ($CAREERBREW_HOME), not the repo",
     "tests/e2e/us-80-learn-project.sh": "lists the files of its temp repo ($repo) to prove learning writes nothing there",
@@ -183,7 +182,6 @@ def test_the_reviewed_lists_hold_no_stale_entry():
     for rel, path in MENTIONS:
         if path != "*":
             assert _needle(path).search((ROOT / rel).read_text(encoding="utf-8")), f"{rel} no longer names {path}: remove its entry"
-    assert not any("learnings-table" in p.read_text(encoding="utf-8") for p in (ROOT / "tests" / "e2e").glob("*.sh")), "a story runs scripts/learnings-table.py, which reads docs/learnings/: its MENTIONS entry no longer holds"
     stories = {p.name: p.read_text(encoding="utf-8").splitlines() for p in (ROOT / "tests" / "e2e").glob("*.sh")}
     # A story may copy checkup.sh into a temp repo and run that copy; any other line runs the repo's own.
     runs_checkup = [f"{n}: {ln}" for n, lines in stories.items() for ln in lines if "checkup.sh" in ln and not ln.lstrip().startswith(("#", "cp ")) and "$repo/" not in ln and "checkup.sh prints" not in ln]

@@ -319,7 +319,7 @@ pub fn command(args: &[OsString]) -> ExitCode {
         },
         [dir] => PathBuf::from(dir),
         _ => {
-            eprintln!("usage: check-activation-anchors.py [<repo-root>]");
+            eprintln!("usage: cargo xtask check-activation-anchors [<repo-root>]");
             return ExitCode::from(2);
         }
     };

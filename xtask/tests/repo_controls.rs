@@ -385,7 +385,7 @@ fn hosted_ci_and_browser_pins() {
         .collect();
     assert!(pinned.into_iter().eq(versions));
     let story = text("tests/e2e/us-75-visual-stories.sh");
-    for check in ["check-stories.py", "pw_total visual"] {
+    for check in ["xtask_tool check-stories", "pw_total visual"] {
         assert!(ordered(
             &story,
             &[
