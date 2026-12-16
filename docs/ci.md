@@ -117,6 +117,16 @@ It records the same step events. The workflow still uses `scripts/check.sh`.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native docs, privacy and eval gate steps (#303)
+
+- **Hypothesis**: The opt-in runner can check docs, configured terms and eval cases without script dispatch. The metric is matching decisions and step events with no stale passes after external inputs change.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps --test hook_checks --test leak_check --test check_docs` compares isolated Git repositories, stdout, stderr, exit status and step events except timestamps and durations. Test eval dispatch with synthetic Cargo artifacts, failed builds, missing tools and changed external state. Compare actual deterministic eval verdicts on synthetic data with the existing runner.
+- **Success**: 100% agreement on supported cases, 0 lost negative controls and 0 stale privacy or eval passes.
+- **Pivot**: 1 missed defect, stale pass, hidden failure or unsupported native case blocks rollout. Keep the hosted gate in place.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline 326da8b3b uses script commands in the opt-in runner. The hosted migration batch measures CPU and RSS.
+
 ### Native repository checks in the gate runner (#303)
 
 Run `CHECK_STEPS=sources,handbook,stories,rust-policy-io cargo xtask gate-steps fast`
