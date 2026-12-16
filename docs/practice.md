@@ -42,6 +42,10 @@ For an unknown interview loop, ask the agent to run
 check that the model file exists and `whisper-cli` is on PATH. A custom
 `stt_command` takes precedence.
 
+### Explaining a lesson back in Teach me
+
+A lesson asks you to explain the pattern in your own words before **I understand it**. careerbrew keeps that text: it is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the time, and the teacher's reply says "Your explanation is saved." Nothing grades it yet; it stays for you, or a later judge check, to read back. **Not yet** saves no text.
+
 ### Checking your own cards in Teach me
 
 Teach me checks each card in your `mine` and `notion` decks once against its explanation before you memorise it. **Save my fix** updates the card in place by its id, so no second card is created and its review schedule stays. For a Notion card, the fix is also saved encrypted in `tutor/card-overrides.json` and reapplied when you re-import Notion; editing that card's answer in Notion replaces the local fix.

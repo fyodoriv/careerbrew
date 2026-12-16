@@ -773,6 +773,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given an agent's approval request, when I open teacher mode, then it comes first, and the agent can act only after I approve it.
   - Given my written feedback or signals the teacher sees (slow steps, stuck exercises, repeated mistakes), when I run `careerbrew teach improvements`, then each becomes a proposal with a fix.
   - Given my own or an imported Notion card to check, when I save a fix in Teach me, then the card is updated in place by its id (no second card, review schedule kept) and the fix survives a Notion re-import until the answer changes in Notion (issue #846, test: `test_issue_846.py`).
+  - Given a lesson, when I explain it back in my own words and press "I understand it", then my explanation is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the teacher says so (issue #858, tests: `test_teacher.py`, `web/e2e/app.spec.ts` "Teach me: confirm a lesson").
 - **Metric**: `teacher_steps_done` per day (event `teach.step`). **Target**: >= 8.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me
