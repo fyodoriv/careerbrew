@@ -194,6 +194,7 @@ __pycache__/
 !/xtask/src/bin/
 /xtask/src/bin/*
 !/xtask/src/bin/store_supervisor_fixture.rs
+!/xtask/src/bin/stage-launcher.rs
 !/xtask/src/bin/resource_fixture.rs
 !/xtask/src/resources.rs
 !/xtask/src/rust05.rs
@@ -238,6 +239,7 @@ __pycache__/
 !/xtask/tests/measure.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/rust05.rs
+!/xtask/tests/stage_launcher.rs
 !/xtask/tests/rust06.rs
 !/xtask/tests/rust07.rs
 !/xtask/tests/rust08.rs

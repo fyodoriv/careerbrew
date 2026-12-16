@@ -247,3 +247,11 @@ a separate capability check. It does not qualify CPU/RSS measurements.
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/install-launcher.sh`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
+
+For migration tests only, run
+`cargo run -p careerbrew-xtask --bin stage-launcher -- CHECKOUT BIN_DIR CLI`
+with an isolated absolute bin directory and the absolute path to a candidate
+executable. This stages a minimal POSIX launcher. It handles `where` and
+forwards other arguments to the candidate. It skips linked worktrees by
+default and preserves unrelated files and symlinks. Keep using the normal
+installation steps above until the native CLI passes its gates.
