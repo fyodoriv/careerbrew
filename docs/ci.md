@@ -49,6 +49,22 @@ Python card checker also rejects duplicate parameters and misplaced
 returns, breaks and continues. It does not run the Python compiler.
 
 
+### Offline Rust doctor (#303)
+
+Run the built `target/debug/offline-doctor` from the root without a
+toolchain override. It checks installed tools and the locked Serde and
+hashlink declarations. Use `--toolchain-only` to omit Cargo metadata.
+Rustup auto-install stays off. Setup still runs the shell bootstrap.
+
+- **Hypothesis**: The native toolchain probe can reject incomplete Rust installations and incompatible direct dependencies without fetching tools. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` on synthetic compiler directories, Rustup proxies, pins, overrides and Cargo metadata comparing status and diagnostics from the bootstrap and the native dependency section of doctor.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/rust-readiness.sh` and `scripts/doctor.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Local gate queue
 
 When installed, `heavy-run` takes one slot per direct invocation of
@@ -65,6 +81,23 @@ The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 | `nightly (macos-15)` | `ubuntu-24.04` | in `macos-nightly.yml` only: aggregates the four macOS parts; never required |
 | `public-readiness` | `ubuntu-24.04` | `scripts/public-readiness.sh --released` ([workflow](../.github/workflows/public-readiness.yml)): fails on a path the public tree leaves out, a secret-shaped value, or a link to a left-out path; prints counts only |
 | `release-on-need` | `ubuntu-24.04` | after a green `CI` or `public-readiness` run on `main` (or manual dispatch): tags `vX.Y.Z` and publishes a GitHub Release when a `feat`/`fix`/`perf`/breaking commit landed since the last `v*` tag (see "Automatic releases") |
+
+### Native gate step runner (#303)
+
+Use `cargo xtask gate-steps inputs docs web-unit` to see pathspecs.
+On a runner, `CHECK_STEPS=docs,tasks cargo xtask gate-steps fast` runs
+only those steps. An empty list fails. The native scheduler uses the
+current child commands and writes its own `.metrics/native-cache/`.
+It records the same step events. The workflow still uses `scripts/check.sh`.
+
+- **Hypothesis**: Rust can preserve step selection, cache invalidation and fail-fast reporting without running unrelated jobs. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test gate_steps` on temporary repos and stub commands comparing selected steps, ignored inputs, uncached checks, invalidation, missing names, failed commands and event fields except timestamps and durations.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
 
 ## Parallel parts
 
@@ -252,6 +285,22 @@ Only the first one is green. A green run for an older commit never counts.
 `CHECKUP_LOCAL_GATE=1 scripts/checkup.sh` runs the full gate on this machine
 instead.
 
+### Native hosted status and open PR checks (#303)
+
+Run `cargo xtask hosted-gate` from the repo root to check both push
+workflows on the current tip. Use `HOSTED_GATE_BRANCH` for another branch.
+Run `cargo xtask open-prs` to list the next action on each PR. It exits
+0 for an empty list, 1 for unfinished work and 2 if the lookup fails.
+
+- **Hypothesis**: Native status checks will only pass both workflows on the exact branch tip and will preserve each open PR action. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test hosted_status` on synthetic GitHub responses for failed, missing, pending, cancelled, skipped and successful runs, drafts, conflicts and lookup errors.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/hosted-gate.sh` and `scripts/open-prs.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Automatic releases
 
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
@@ -355,6 +404,22 @@ black on purpose failed a compare-only run (43606807817: `1 failed`, `105
 pixels ... are different`). A drawing
 run takes about 3 to 5 minutes.
 
+### Native story and picture checks (#303)
+
+Run `cargo run -p careerbrew-xtask --bin check-stories` from the root.
+It reads declared command and skill sources, story criteria, goals,
+router labels, visual specs and the approved Linux picture names.
+Browser execution and picture approval still use the existing workflows.
+
+- **Hypothesis**: Rust can reject incomplete stories, missing visual evidence and undeclared or unsafe agent workflows with the existing diagnostics. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test check_stories` on the checkout plus temporary stories, declarations and Linux pictures comparing status and output for missing views, skills, pictures, tests and workflow contracts.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-stories.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
 ## Batched migration measurement
 
 The owner decided on 2026-11-27 that the 30-run `baseline` and the paired
@@ -425,6 +490,24 @@ a macOS minute on a private repository is billed as 10.
   and a push fell from 12 to 16 minutes under load (`AGENTS.md`, Gotchas) to under 10 seconds.
 - Runner labels of one run: `gh run view <run-id> --json jobs -q '.jobs[].labels'`. Only `ubuntu-24.04` and `macos-15` may appear.
 - Owner step, once after the first week: read the billing page and confirm 0 paid minutes. An agent cannot see that page.
+
+### Native CI planning checks (#303)
+
+Run `cargo run -p careerbrew-xtask --bin ci-plan -- batch <pr>...`
+to fetch main and the requested heads, reject ineligible PRs and list
+the changed stories as JSON. This preflight stops before trial merges
+or gates. It updates Git fetch metadata only. Use
+`minutes --after <UTC timestamp> --count 20` in place of `batch <pr>...`
+to measure a complete sample of pushes, or `--before` for the earlier window.
+
+- **Hypothesis**: Read-only native planning can preserve batch refusals and runner cost reports without starting gates or merging work. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test ci_planning` on synthetic GitHub replies and Git histories comparing runner reports and batch preflight refusals, including moved tips, draft and closed PRs, gate file renames, cancellations, incomplete pushes and truncated windows.
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/ci-minutes.py` and the preflight section of `scripts/batch-gate.sh`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
 
 ## Dependency caches
 
@@ -640,3 +723,21 @@ by 60. Queue time and manual measurements are outside this metric.
 The two workflow medians need not sum to the median per push. On a full
 ready PR without cancellations the count drops from 10 to 8. The six
 Linux parts remain. The old macOS smoke and its summary no longer run.
+
+### Native install and doctor checks (#303)
+
+- **Hypothesis**: Rust can preserve apt lock waiting and the optional artifact tool checks without a Python runtime. The metric is agreement with the current scripts.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test install_checks` on missing, free and writer-held locks (compare blocking and release), and isolated good, mismatched, missing and symlinked manifests with fake Node and npm versions (exact status and output).
+- **Success**: 100% agreement and 0 lost negative controls.
+- **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
+Resource measurements wait for the hosted migration batch.
+
+Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
+at the repo root to check the optional isolated parser installation.
+The check reads manifests and probes tool versions without importing packages.
+`cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
+Linux apt lists lock. Bound the binary with the existing 120-second timeout
+when integrating it. The doctor and hosted workflows still use the scripts.

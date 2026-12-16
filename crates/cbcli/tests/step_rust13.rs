@@ -1150,3 +1150,55 @@ fn latest_check_for_the_same_pull_request_wins() {
     let got = observe(&home, &["day", "inbox"], &Side::Native);
     assert!(got.stdout.contains("done elsewhere: 1") && got.stdout.contains("agent-task t001"));
 }
+
+#[test]
+fn route302_feed_review() {
+    strict(NOW);
+    const ROWS: &str = concat!(
+        r#"{"id":"b","at":"09","source":"test","title":"beta"}"#,
+        "\n",
+        r#"{"id":"a","at":"09","source":"test","title":"alpha"}"#,
+        "\n",
+        r#"{"id":"c","at":"08","source":"test","title":"done","agent_analysis":{}}"#,
+        "\n"
+    );
+    let home = prepare_setup(&Setup {
+        id: "reviews",
+        cli: &[],
+        files: &[(".plaintext", ""), ("work/feed/events.jsonl", ROWS)],
+    });
+    let pending = &["work", "feed", "pending"];
+    assert_same(&home, pending, true, "work.feed.pending");
+    assert_same_tty(&home, pending, "work.feed.pending");
+    let review = r#"{"summary":"  done ","project":" demo ","needs_user":false}"#;
+    let unchanged = prepare_setup(&Setup {
+        id: "already-reviewed",
+        cli: &[],
+        files: &[(
+            "work/feed/events.jsonl",
+            r#"{"id":"a","agent_analysis":{"needs_user":false,"project":"demo","summary":"done"}}"#,
+        )],
+    });
+    assert_same(
+        &unchanged,
+        &["work", "feed", "analyze", "a", "--json", review],
+        true,
+        "no rewrite",
+    );
+    for id in ["a", "c", "missing"] {
+        assert_same(
+            &home,
+            &["work", "feed", "analyze", id, "--json", review],
+            true,
+            "work.feed.analyze",
+        );
+    }
+    for invalid in ["{}", r#"{"summary":"ok","project":"","needs_user":1}"#] {
+        assert!(!assert_same(
+            &home,
+            &["work", "feed", "analyze", "a", "--json", invalid],
+            false,
+            "invalid"
+        ));
+    }
+}

@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 
 #[path = "rust19_strategy.rs"]
 mod strategy;
+pub(super) use strategy::prepare_page_strategy;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -329,7 +330,7 @@ struct ReportFile {
     text: String,
 }
 
-pub(super) fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
+fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
     Some(report_files(ctx)?.into_iter().map(|r| r.id).collect())
 }
 

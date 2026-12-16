@@ -247,3 +247,131 @@ fn a_working_file_with_carriage_returns_reads_like_python_read_text() {
         "{text}"
     );
 }
+
+fn isolated(program: &Path, home: &Path) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.env("HOME", home)
+        .env("CAREERBREW_HOME", home.join("data"))
+        .env("CAREERBREW_KEY_FILE", home.join("key"))
+        .env("CAREERBREW_ENCRYPT", "on")
+        .env("CAREERBREW_EVENTS", "off");
+    cmd
+}
+
+#[test]
+fn configured_terms_and_snapshot_diagnostics_match_python() {
+    let r = repo();
+    let home = tempfile::tempdir().unwrap();
+    let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python");
+    let setup = isolated(&python, home.path())
+        .arg("-c")
+        .arg(
+            r#"
+from careerbrew import paths,store
+root=paths.data_root()
+store.write_yaml(root/"profile.yaml",{"name":"qzxprofile","sensitive":["qzxextra"]})
+store.write_text(root/"sensitive-terms.txt","zqxcanaryterm\n")
+"#,
+        )
+        .status()
+        .unwrap();
+    assert!(setup.success());
+    assert!(home.path().join("key").is_file());
+    let rel = "web/visual/__screenshots__/fixture/example.png";
+    let path = r.path().join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let native = || {
+        isolated(Path::new(XTASK), home.path())
+            .args(["leak-check", "--configured", "--staged", "--repo"])
+            .arg(r.path())
+            .output()
+            .unwrap()
+    };
+    let oracle = |case: &str| {
+        isolated(&python,home.path()).arg("-c").arg(r#"
+import struct,zlib,sys,subprocess
+from argparse import Namespace
+from pathlib import Path
+from careerbrew.cli import cmd_privacy_scan
+repo,rel,case=sys.argv[1:]
+def chunk(k,b):
+    return struct.pack(">I",len(b))+k+b+struct.pack(">I",zlib.crc32(k+b))
+def png():
+    term="zqxcanaryterm"
+    raw=term.encode(case.split(":")[0]) if ":" in case else b""
+    width=(len(raw)+2)//3 or 1
+    pixels=b"\0"+raw.ljust(width*3,b" ")
+    if case=="oversize":width=0xffffffff
+    if case=="short":pixels=pixels[:-1]
+    if case=="long":pixels+=b"extra"
+    if case=="filter":pixels=b"\5"+pixels[1:]
+    compressed=zlib.compress(pixels,0 if case.endswith(":0") else 9)
+    if case=="unused":compressed+=zlib.compress(b"")
+    if case=="cut":compressed=compressed[:-1]
+    extra=chunk(b"tEXt",b"note\0hidden") if case=="metadata" else b""
+    header=struct.pack(">IIBBBBB",width,1,8,2,0,0,0)
+    data=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",header)+extra+chunk(b"IDAT",compressed[:3])+chunk(b"IDAT",compressed[3:])+chunk(b"IEND",b"")
+    if case=="crc":data=data[:-1]+bytes([data[-1]^1])
+    if case=="trailing":data+=b"x"
+    return data
+Path(repo,rel).write_bytes(png())
+subprocess.run(["git","-C",repo,"add","--",rel],check=True)
+sys.exit(cmd_privacy_scan(Namespace(files=[],repo=repo,staged=True,show=False)))
+"#).arg(r.path()).arg(rel).arg(case).output().unwrap()
+    };
+    for case in [
+        "valid",
+        "oversize",
+        "short",
+        "long",
+        "filter",
+        "unused",
+        "cut",
+        "metadata",
+        "crc",
+        "trailing",
+        "utf-8:0",
+        "utf-8:9",
+        "utf-16-le:0",
+        "utf-16-le:9",
+        "utf-16-be:0",
+        "utf-16-be:9",
+    ] {
+        let expected = oracle(case);
+        assert!(
+            expected.stderr.is_empty(),
+            "{}",
+            String::from_utf8_lossy(&expected.stderr)
+        );
+        assert_eq!(
+            expected.status.code(),
+            Some(i32::from(case != "valid")),
+            "{case}"
+        );
+        let actual = native();
+        let text = stdout(&actual);
+        assert_eq!(
+            actual.status.code(),
+            expected.status.code(),
+            "{case}: {text}"
+        );
+        assert_eq!(text, String::from_utf8(expected.stdout).unwrap(), "{case}");
+    }
+    std::fs::write(
+        r.path().join("notes.md"),
+        "qzxprofile\nqzxextra\nzqxcanaryterm\n",
+    )
+    .unwrap();
+    git(r.path(), &["add", "notes.md"]);
+    let expected = oracle("valid");
+    let out = native();
+    assert_eq!(out.status.code(), Some(1));
+    let text = stdout(&out);
+    assert!(
+        text.contains("3 finding(s)") && !text.contains("qzxprofile") && !text.contains("qzxextra")
+    );
+    assert_eq!(out.stdout, expected.stdout);
+    std::fs::remove_file(home.path().join("key")).unwrap();
+    assert_eq!(native().status.code(), Some(2));
+    assert!(!home.path().join("key").exists());
+}

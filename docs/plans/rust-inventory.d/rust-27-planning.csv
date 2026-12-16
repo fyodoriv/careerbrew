@@ -1,0 +1,3 @@
+xtask/src/bin/ci-plan.rs,keep-native,rust-00,Read-only batch eligibility and CI planning
+xtask/src/ci_minutes.rs,keep-native,rust-00,Hosted minutes by push
+xtask/tests/ci_planning.rs,keep-native,rust-00,Planning checks with synthetic histories
