@@ -113,28 +113,13 @@ impl Gate {
     }
     fn execute(&mut self, fast: bool) -> io::Result<()> {
         self.cmd("docs", "scripts/check-docs.sh", &[])?;
-        self.cmd(
-            "activation-anchors",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "-I",
-                "scripts/check-activation-anchors.py",
-            ],
-        )?;
-        self.cmd(
-            "learnings",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "scripts/learnings-table.py",
-                "--check",
-            ],
-        )?;
+        self.step("activation-anchors", || {
+            crate::activation_anchors::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("learnings", || {
+            crate::learnings_table_command(&["--repo".into(), ".".into(), "--check".into()])
+                == ExitCode::SUCCESS
+        })?;
         self.cmd("leaks", "scripts/leak-check.sh", &[])?;
         for (name, path) in [
             ("sources", "scripts/check-sources.py"),

@@ -1,3 +1,4 @@
+mod activation_anchors;
 mod baseline;
 mod baseline_verdict;
 mod browser_test_receipts;
@@ -103,6 +104,12 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "browser-test-receipts") {
         return browser_test_receipts::command(&args[1..]);
+    }
+    if args
+        .first()
+        .is_some_and(|a| a == "check-activation-anchors")
+    {
+        return activation_anchors::command(&args[1..]);
     }
     if args == ["check-xtask-sources"] {
         return repository_checks::ignored();
@@ -406,6 +413,7 @@ fn main() -> ExitCode {
     }
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof check | proof render");
+    eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");

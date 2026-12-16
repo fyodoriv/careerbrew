@@ -216,3 +216,31 @@ fn replay_detects_a_dropped_clean_edit() {
     git(root, &["update-ref", "refs/heads/topic", &dropped]);
     compare(root, "merges", &["fast"], "", false);
 }
+
+#[test]
+fn anchor_and_learning_steps_use_the_working_tree_without_uv() {
+    let dir = fixture();
+    let root = dir.path();
+    fs::create_dir_all(root.join("docs/plans")).unwrap();
+    let table = root
+        .join("docs/plans")
+        .join("2026-11-04-rust-activation-fixture.tsv");
+    fs::write(&table, "activation-manifest-v2\trev\tpartial\n").unwrap();
+    let run = || invoke(root, true, "activation-anchors,learnings", &["fast"], "");
+    let (first, events) = run();
+    assert!(first.status.success(), "{first:?}");
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0]["name"], "activation-anchors");
+    assert_eq!(events[1]["name"], "learnings");
+    assert!(run().1.iter().all(|row| row["cached"] == true));
+    fs::create_dir(root.join("docs/learnings")).unwrap();
+    fs::write(root.join("docs/learnings").join("bad.md"), "bad").unwrap();
+    let (bad, events) = run();
+    assert!(!bad.status.success());
+    assert_eq!(events[1]["ok"], false);
+    fs::write(table, "old header").unwrap();
+    let (stale, events) = run();
+    assert!(!stale.status.success());
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["ok"], false);
+}

@@ -6,11 +6,8 @@
 //! whitespace (Rust whitespace plus U+001C to U+001F), the `$` of the file
 //! name pattern that also matches before one final newline, the bare-pipe
 //! escape, `line[:60]` in code points, and the sort (date descending, then
-//! name). Known gaps, so the gate still runs the Python script: a file name
-//! with non-ASCII decimal digits in its date is a name problem here and a date
-//! problem in Python; a file that is not UTF-8, a non-UTF-8 name, or a folder
-//! with a learning's name prints a short error here where Python prints a
-//! traceback (stdout and the exit code still agree).
+//! name). For unreadable files and non-UTF-8 names, Rust prints a short
+//! error where Python prints a traceback. The stdout and exit code agree.
 use std::path::Path;
 
 const SECTIONS: [&str; 3] = ["Predicted", "Observed", "Lesson"];
@@ -112,23 +109,26 @@ fn cell(lines: &[&str]) -> String {
 fn name_date(name: &str) -> Option<&str> {
     let core = name.strip_suffix('\n').unwrap_or(name);
     let slug = core.strip_suffix(".md")?;
-    let b = slug.as_bytes();
-    if b.len() < 12 || b[4] != b'-' || b[7] != b'-' || b[10] != b'-' {
-        return None;
+    // Python's regex accepts decimal digits in the date, but fromisoformat
+    // only accepts ASCII. Keep the two errors distinct.
+    let mut chars = slug.chars();
+    for width in [4, 2, 2] {
+        for _ in 0..width {
+            if !careerbrew_policy::text::is_decimal(chars.next()?) {
+                return None;
+            }
+        }
+        if chars.next()? != '-' {
+            return None;
+        }
     }
-    if ![0..4, 5..7, 8..10]
-        .into_iter()
-        .all(|r| b[r].iter().all(u8::is_ascii_digit))
-    {
-        return None;
-    }
-    let words = &slug[11..];
+    let words = chars.as_str();
     let ok = words.split('-').all(|w| {
         !w.is_empty()
             && w.bytes()
                 .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
     });
-    ok.then(|| &slug[..10])
+    ok.then(|| &slug[..slug.len() - words.len() - 1])
 }
 
 /// `datetime.date.fromisoformat` for an ASCII `YYYY-MM-DD`.
@@ -160,7 +160,7 @@ fn parse(
         ));
     };
     let mut problems = Vec::new();
-    if !valid_date(date) {
+    if !date.is_ascii() || !valid_date(date) {
         problems.push(format!("{name}: {date} is not a date"));
     }
     let text = read()?;

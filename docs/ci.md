@@ -105,7 +105,7 @@ Resource measurements wait for the hosted migration batch.
 Use `cargo xtask gate-steps inputs docs web-unit` to see pathspecs.
 On a runner, `CHECK_STEPS=docs,tasks cargo xtask gate-steps fast` runs
 only those steps. An empty list fails. The native scheduler uses the
-current child commands and writes its own `.metrics/native-cache/`.
+native activation and learnings checks alongside child commands and writes its own `.metrics/native-cache/`.
 It records the same step events. The workflow still uses `scripts/check.sh`.
 
 - **Hypothesis**: Rust can preserve step selection, cache invalidation and fail-fast reporting without running unrelated jobs. The metric is agreement with the current scripts.
@@ -816,3 +816,26 @@ The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
 Linux apt lists lock. Bound the binary with the existing 120-second timeout
 when integrating it. The doctor and hosted workflows still use the scripts.
+
+### Native activation and learnings checks (#303)
+
+- **Hypothesis**: The opt-in gate can check activation anchors and learnings with zero Python launches while preserving diagnostics and refusal of stale rows.
+- **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test activation_anchors --test gate_steps --test learnings_table` compares output and exit status with the reference commands and checks the runner without Python.
+- **Success**: 100% agreement on registered cases and 0 false passes on planted defects.
+- **Pivot**: 1 mismatch or missed defect blocks rollout. Keep the existing hosted checks and revise the port.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Baseline at d758b421251fce030087cd76cc736e8ba22d3cf0 uses two Python commands in `xtask/src/check_steps.rs`. The oracles are `scripts/check-activation-anchors.py` and `scripts/learnings-table.py --check`. CPU and RSS measurements await the hosted migration batch.
+
+Compare the repository tables and synthetic multi-table trees byte for byte. Include invalid headers, offsets, missing and duplicate declarations, shifted calls, methods, decorators, file errors and malformed rows. In runner events ignore timestamps and durations only.
+
+Run `cargo xtask check-activation-anchors [<repo-root>]` to check all v2
+tables. It defaults to the current directory. A stale expression reports
+the nearest matching offset inside the function when one exists. Exit 1
+means a finding. Exit 2 means bad usage or no accessible tables.
+
+`CHECK_STEPS=activation-anchors,learnings cargo xtask gate-steps fast`
+runs both checks in process. The native checker rejects symbolic links in
+table and source paths, traversal outside the source tree and offsets
+outside signed 64-bit range. Unreadable learning files give a short error
+instead of a Python traceback. Hosted jobs still use `scripts/check.sh`.
