@@ -30,7 +30,7 @@ mode="${1:-full}"
 
 # Step inputs, like nx target inputs: the git pathspecs a step reads; no line
 # means every file. Leave a path out of a step only when no code, test, or story
-# the step runs reads it: tests/unit/test_gate_inputs.py greps them and fails
+# the step runs reads it: xtask/tests/gate_selection/inputs.rs greps them and fails
 # otherwise, so a cache hit is never a false green.
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)

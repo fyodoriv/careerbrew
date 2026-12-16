@@ -302,6 +302,11 @@ __pycache__/
 !/xtask/tests/rust06.rs
 !/xtask/tests/gate_cache_runtime.rs
 !/xtask/tests/gate_steps.rs
+!/xtask/tests/gate_selection.rs
+!/xtask/tests/gate_selection/
+/xtask/tests/gate_selection/*
+!/xtask/tests/gate_selection/workflows.rs
+!/xtask/tests/gate_selection/inputs.rs
 !/xtask/tests/rust07.rs
 !/xtask/tests/offline_doctor.rs
 !/xtask/tests/rust08.rs
