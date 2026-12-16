@@ -107,6 +107,34 @@ def test_every_argument_free_action_runs_from_the_web_app(name, home, monkeypatc
     assert isinstance(r["exit"], int) and "Traceback" not in r["output"], (name, r["output"][-500:])
 
 
+def test_840_an_escaped_action_exception_keeps_captured_output_and_exits_nonzero(home, monkeypatch, capsys):
+    """Issue #840: ladder.import on a folder raises IsADirectoryError past cli.main; actions.run returns it."""
+    from careerbrew import events
+    from careerbrew.work import promo
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    folder = home / "ladder-dir"
+    folder.mkdir(parents=True)
+
+    result = actions.run("ladder.import", {"file": str(folder)})
+    assert result["exit"] != 0 and "IsADirectoryError" in result["output"]
+
+    canary = "CANARY-840"
+
+    def crashing_import(src):
+        print("read ladder header")
+        raise OSError(f"synthetic disk failure {canary}")
+
+    monkeypatch.setattr(promo, "import_ladder", crashing_import)
+    result = actions.run("ladder.import", {"file": str(folder)})
+    assert result["exit"] != 0
+    assert "read ladder header" in result["output"] and "OSError" in result["output"]
+    assert "Traceback" not in result["output"]
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    assert any(r["event"] == "cli.error" and r["command"] == "ladder.import" and r["error"] == "oserror" and r["via"] == "ui" for r in rows)
+    assert canary not in capsys.readouterr().err
+
+
 def test_terminal_only_confirm_and_validation(home):
     with pytest.raises(actions.ActionError, match="terminal only"):
         actions.run("secret.set", {"service": "x"})

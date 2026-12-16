@@ -244,6 +244,27 @@ def test_the_sign_in_page_button_opens_a_signed_in_tab_without_returning_the_tok
     assert status == 409 and "careerbrew open" in body["error"]
 
 
+def test_840_a_sign_in_error_answers_500_and_logs_an_error_event(web, monkeypatch, capsys):
+    """Issue #840: /api/session runs before do_GET/do_POST's try blocks, so _session needs its own catch-all."""
+    from careerbrew import events
+
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+
+    canary = "CANARY-840"
+
+    def broken_open(*a, **k):
+        raise OSError(f"synthetic browser failure {canary}")
+
+    monkeypatch.setattr("webbrowser.open", broken_open)
+    status, _, body = web.call("/api/session/open", method="POST", site="same-origin")
+    assert status == 500 and body["error"].startswith("server error: ")
+    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
+    errors = [r for r in rows if r.get("status") == "error"]
+    assert [(r["event"], r["route"], r["error"]) for r in errors] == [("web.api", "session", "oserror")]
+    err = capsys.readouterr().err
+    assert "session open failed: OSError" in err and "CANARY-840" not in err
+
+
 def test_the_sign_in_page_button_makes_a_new_token_when_the_old_one_expired(web, monkeypatch):
     opened: list[str] = []
     monkeypatch.setattr("webbrowser.open", lambda url, *a, **k: opened.append(url) or True)
