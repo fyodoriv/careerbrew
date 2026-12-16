@@ -94,3 +94,9 @@ clock requires seconds while the story pins a local minute.
 - **Success**: 0 mismatches on anchor cases. The probe loses exactly 1 false failure, leaving the same 22 unsupported invocations.
 - **Pivot**: 1 accepted extra line, changed handoff count or diagnostic mismatch blocks rollout.
 - **Anchor**: [Python 3.12 regular expression syntax](https://docs.python.org/3.12/library/re.html#regular-expression-syntax) (2023).
+
+CLI evals accept one final newline at the end of an anchored match.
+The runner checks the complete output first. A blank line or more text
+after an exact match still fails. Use the
+[native eval probe](ci.md#native-docs-privacy-and-eval-gate-steps-303)
+to check which invocations still require the reference implementation.
