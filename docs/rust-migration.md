@@ -4859,6 +4859,13 @@ Observed: 28 of 28 tests pass. The planted change fails
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Gate selection tests (#303, 2026-12-16)
+
+The [gate selection tests](ci.md#gate-selection-tests-303-2026-12-16)
+in `xtask/tests/gate_selection.rs` and its two modules replace
+`test_gate_inputs.py`, `test_gate_parts.py` and `test_gate_queue.py`.
+The shell entry points and workflows remain the subjects of these tests.
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)

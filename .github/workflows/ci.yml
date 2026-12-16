@@ -6,7 +6,7 @@ name: CI
 # which are free for a public repository. Read docs/ci.md before you change it.
 # Every job here runs on Linux (issue #880): no pull request or push waits for one
 # of the account's few macOS runners. macOS coverage is macos-nightly.yml and the
-# owner's local gate (tests/unit/test_gate_parts.py fails on a macOS runner here).
+# owner's local gate (xtask/tests/gate_selection/workflows.rs fails on a macOS runner here).
 #
 # Safety:
 # - No secrets are used. A fork pull request gets a read-only token.

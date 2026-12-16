@@ -248,7 +248,7 @@ gives them git pathspecs that leave out notes no code reads (`TASKS.md`,
 hashes only the matching files. So a notes-only change re-runs the doc steps
 and `unit` (which reads every file). End-to-end and web type checks still run;
 other eligible steps can reuse a pass. `scripts/check.sh inputs <step>...` prints a step's pathspecs.
-`tests/unit/test_gate_inputs.py` greps every code file such a step runs for a
+`xtask/tests/gate_selection/inputs.rs` greps every code file such a step runs for a
 left-out path and for walks over the whole repo, and fails on any hit not on its
 reviewed list. This check does not qualify external runtime inputs. A cached step logs
 `check.step` with `cached: true`, as before. `.metrics/e2e-results.json` still

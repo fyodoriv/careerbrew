@@ -26,7 +26,7 @@ five-part macOS matrix, including Darwin resource accounting, at 07:23 UTC and
 on demand. Its summary, `nightly (macos-15)`, is never a required check. For a
 change to macOS-specific behavior, run it on the branch before the merge:
 `gh workflow run macos-nightly.yml --ref <branch>`.
-`tests/unit/test_gate_parts.py` fails when a workflow with a `pull_request`,
+`xtask/tests/gate_selection/workflows.rs` fails when a workflow with a `pull_request`,
 `push` or `merge_group` trigger names a macOS runner anywhere: `runs-on`, a
 matrix, the `with` inputs of a called workflow, or a remote reusable workflow.
 
@@ -48,7 +48,7 @@ three rules:
   agentbrew 05:xx, careerbrew 07:xx, dotfiles 09:xx.
 
 `test_every_macos_workflow_stays_inside_its_share_of_the_slots` in
-`tests/unit/test_gate_parts.py` checks all three. It also counts a job whose
+`xtask/tests/gate_selection/workflows.rs` checks all three. It also counts a job whose
 runner comes from a matrix built at run time. The nightly with 2 slots takes
 about 90 minutes instead of 75; it is never a required check. Every macOS
 job left tests macOS behavior: the nightly is the hosted copy of the owner's
@@ -95,7 +95,7 @@ When installed, `heavy-run` takes one slot per direct invocation of
 `scripts/check.sh` or `scripts/e2e.sh`. A nested gate with `HEAVY_RUN_HELD`
 set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
-The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
+The hosted xtask suite checks these counts in `xtask/tests/gate_selection.rs`.
 
 ### Isolated native test fixtures (#303)
 
@@ -271,7 +271,7 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   restore before the first navigation. Its 15 s assertion reports the last
   observed sign-in state. To include earlier failures in a green rerun, use
   `gh run view <run-id> --attempt <number> --log-failed`.
-- `tests/unit/test_gate_parts.py` fails when the parts do not run every gate
+- `xtask/tests/gate_selection/workflows.rs` fails when the parts do not run every gate
   step, when a package group or story shard is missing, or when a pull-request
   or push job could ask for a macOS runner. Add a new gate step to one part in
   `ci.yml` and one part in `macos-nightly.yml`.
@@ -905,7 +905,7 @@ gh api repos/<owner>/<action>/commits/<tag> --jq .sha
 ## Runner allocation: Linux only (issue #880, 2026-12-15)
 
 - Hypothesis: when no job on a `pull_request`, `push` or `merge_group` trigger asks for a macOS runner, pull-request runs never queue on the account's 5 macOS slots, and the time from push to all checks finished drops below 15 minutes at the median.
-- Measurement: `tests/unit/test_gate_parts.py::test_no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
+- Measurement: `xtask/tests/gate_selection/workflows.rs::no_pr_or_push_job_names_a_macos_runner` (0 offending jobs); the runner labels of a pull-request or push run (`gh run view <run-id> --json jobs -q '.jobs[].labels'`); `gh api -X GET repos/{owner}/{repo}/actions/runs -f status=queued --jq .total_count` in a busy hour.
 - Success: 0 macOS jobs on the pull-request and push path; queued runs stay under 20 with 10 pull requests open; no required check names a macOS runner.
 - Pivot: if the nightly job catches a macOS-only regression on `main` more than once a week, add a narrow Darwin test to the local gate. Do not put macOS back on the pull-request or push path.
 - Anchor: GitHub Docs, "Usage limits, billing, and administration" for GitHub Actions, 2025, https://docs.github.com/en/actions/administering-github-actions/usage-limits-billing-and-administration (macOS: 5 concurrent jobs, 10x minute multiplier).
@@ -1097,3 +1097,15 @@ failure marker until teardown. Shared inputs stay outside the checkout
 so a failing story can change outcome without changing the repository
 key. The base moved to `4a8efac57` before retirement, so the two
 deletions take the count from 539 to 537.
+
+### Gate selection tests (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can replace the gate parts, inputs and queue tests
+  at `40d35a1d5` while keeping every guard against skipped or repeated
+  steps, unsafe cache hits and duplicate queue entries.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test gate_selection`
+  and `git ls-files '*.py' | wc -l`.
+- **Success**. Preserve 100% of the assertions, with zero missing or
+  duplicate steps on either OS. Reduce tracked Python files from 524 to 521.
+- **Pivot**. Keep any module with one or more missing controls.
+- **Anchor**. [Munafò et al., 2017, A manifesto for reproducible science](https://doi.org/10.1038/s41562-016-0021).
