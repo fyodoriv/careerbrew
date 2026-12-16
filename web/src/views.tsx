@@ -466,11 +466,7 @@ function OpenAsks() {
   const act = useAct();
   const [marked, setMarked] = useState<{ ask: FeedAsk; value: Mark } | null>(null);
   const mark = async (ask: FeedAsk, value: Mark) => {
-    const r = await act.run(async () => {
-      const out = await api.runAction("work.feed.mark", { id: ask.id, value });
-      if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `work feed mark stopped with exit ${out.exit}`);
-      return out;
-    });
+    const r = await act.run(() => api.runActionOrThrow("work.feed.mark", { id: ask.id, value }));
     if (r) {
       setMarked(MARKED[value] ? { ask, value } : null);
       q.reload();
@@ -555,11 +551,7 @@ export function ActiveNow({ onChange, hideEmpty }: { onChange?: () => void; hide
     else if (!same && (removed.armed || sig(q.data.projects ?? []) !== removed.before)) setRemovedState(null);
   }, [q.data, q.cached, removed]);
   const run = async (name: "work.priority.set" | "work.priority.remove", values: Record<string, unknown>) => {
-    const r = await act.run(async () => {
-      const out = await api.runAction(name, values);
-      if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
-      return out;
-    });
+    const r = await act.run(() => api.runActionOrThrow(name, values));
     if (r) {
       q.reload();
       onChange?.();
