@@ -6,6 +6,7 @@ mod capture_actions;
 mod capture_data;
 mod capture_http;
 mod check_docs;
+mod check_steps;
 mod decide;
 mod depvec;
 mod exec_map;
@@ -100,6 +101,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "input-key") {
         return input_key_command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "gate-steps") {
+        return check_steps::command(&args[1..]);
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
@@ -382,6 +386,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask migration inventory --embedded-check");
     eprintln!("       cargo xtask migration inventory --sites-check");
+    eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");
     eprintln!("       cargo xtask migration inventory --sites-list");
     eprintln!("       cargo xtask migration inventory --exec-check <trace-file> --root <dir>");
     eprintln!("       cargo xtask migration baseline --step <id> --python <absolute-path> --out <new-file> [--runs <n>] [--test-allow-few-runs]");
