@@ -791,6 +791,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a submission, when it runs, then I see tests passed, whether it meets the expected complexity, readability findings, and a score; time is stored.
   - Given a correct solution on a busy machine, when the complexity check runs, then it still passes: each run is timed in CPU time (time spent waiting for a CPU does not count as growth, and does not cut the run off as too slow), growth is fitted over 3 sizes from the median CPU time of 5 runs at each size, and only a wrong class (for example quadratic for linear, or cubic for quadratic) fails.
   - Given problems I solved elsewhere, when I sync a public LeetCode profile or list slugs, then those exercises are skipped.
+  - Given code I type in the exercise editor, when it saves, then it goes to the encrypted `teach/drafts.json` so a reload or restart keeps it; a failed save shows "Not saved" with the fix by the editor until a later save succeeds (issue #857; tests: `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts`).
 - **Metric**: `exercise_pass_rate` (first-try passes over attempts, event `exercise.submit`). **Target**: rising week over week.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me
@@ -798,6 +799,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | happy and error | `tests/e2e/us-46-exercises.sh` | `exercise.submit` |
+| draft save failure and retry | `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts` (run by `tests/e2e/us-72-every-control.sh`) | `web.api` |
 
 ## US-47: Set my own goals and have the schedule follow them
 
@@ -1029,6 +1031,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a view whose data fails to load, when I open it, then the same alert with its fix shows instead of a blank page.
   - Given any view, when I open it, then within 100 ms every block that waits for data shows a visible "Loading <what>…" label, and once it takes 3 s or more, the seconds it has waited (issue #142).
   - Given a block whose data fails to load, when the server answers with an error, then that block alone shows the error with its fix command and a Retry button, the other blocks stay, and Retry loads it again; a block that already shows data keeps it, marked "not refreshed" (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone" on Dashboard and Today, `web/src/blocks.test.tsx`).
+  - Given exercise code I typed in Teach me, when a background draft save fails (a 401 after a restart, a stopped server, or a broken drafts file), then "Not saved: <reason>" with its fix shows by the editor and keeps my code; the next keystroke retries, and a good save clears the note (issue #857; tests: `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts` "a failed exercise draft save says Not saved").
   - Given the Dashboard or Today, when I open it, then its blocks are fetched at once from their own endpoints (each Dashboard horizon, Tomorrow, the stale sources; Today's plan, open asks, day log, and inbox), and each one shows as soon as its data arrives (test: `web/e2e/blocks.spec.ts` "one block waits and fails alone": the other blocks show their data while one read is held).
 - **Metric**: views whose action shows both the loading and the error state in the Playwright suite (`web/e2e/feedback.spec.ts`), and views whose every block shows a loading label within 100 ms, an error with Retry, and gaps between cards (`web/e2e/blocks.spec.ts`). **Target**: 12 of 12 (Dashboard, Today, Week, Goals, Teach me, Job hunt, Interviews, Practice, Library, Actions, Setup, Reports), and 18 of 18 views.
 - **Skill**: `skills/careerbrew-start-session`
@@ -1038,6 +1041,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | happy and error | `tests/e2e/us-58-action-feedback.sh` | `web.api` |
 | every block of every view (issue #142) | `web/e2e/blocks.spec.ts` (run by `tests/e2e/us-58-action-feedback.sh`), `web/src/blocks.test.tsx` | `web.api` |
+| exercise draft save failure and retry (issue #857) | `web/src/teach.test.tsx`, `web/e2e/inputs.spec.ts` (run by `tests/e2e/us-72-every-control.sh`) | `web.api` |
 
 ## US-59: Send my manager a five-line update ranked by my project priorities
 
