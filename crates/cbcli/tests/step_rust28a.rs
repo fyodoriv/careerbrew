@@ -167,6 +167,64 @@ fn open_and_notify_open_refuse_when_they_would_start_or_write() {
 }
 
 #[test]
+fn serve_launches_native_only_when_opted_in_with_a_built_front() {
+    const OPT_IN: &[(&str, &str)] = &[("settings.yaml", "web_server: native\n")];
+    let cases = [
+        (OPT_IN, true, true),
+        (&[], true, false),
+        (OPT_IN, false, false),
+    ];
+    for (settings, front_exists, expected_native) in cases {
+        let mut home = prepare_setup(&Setup {
+            id: "serve-foreground",
+            cli: &[],
+            files: settings,
+        });
+        fake_tools(
+            &mut home,
+            &[
+                ("python-stub", r#"printf 'python:%s\n' "$@""#),
+                (
+                    "web-stub",
+                    r#"printf 'web:%s\n' "$@"; printf 'native=%s\n' "$CAREERBREW_NATIVE""#,
+                ),
+            ],
+        );
+        let tools = home._dir.path().join("fake-bin");
+        let python = tools.join("python-stub");
+        let front = tools.join(if front_exists { "web-stub" } else { "missing" });
+        let checkout = home._dir.path().join("fixture-checkout");
+        let dist = checkout.join("web/dist");
+        std::fs::create_dir_all(&dist).unwrap();
+        std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+        with_env(
+            &mut home,
+            "CAREERBREW_NATIVE_PYTHON",
+            python.to_str().unwrap(),
+        );
+        with_env(
+            &mut home,
+            "CAREERBREW_NATIVE_REPO",
+            checkout.to_str().unwrap(),
+        );
+        with_env(&mut home, "CAREERBREW_WEB_BIN", front.to_str().unwrap());
+
+        let result = observe(&home, &["serve", "--port", "8799"], &Side::Native);
+        assert_eq!(result.code, Some(0));
+        let expected = if expected_native {
+            format!(
+                "web:serve\nweb:--port\nweb:8799\nweb:--python\nweb:{}\nweb:--dist\nweb:{}\nnative=off\n",
+                python.display(),
+                dist.display()
+            )
+        } else {
+            "python:-m\npython:careerbrew\npython:serve\npython:--port\npython:8799\n".to_owned()
+        };
+        assert_eq!(result.stdout, expected);
+    }
+}
+
+#[test]
 fn start_and_checkup_hand_over_to_python_with_the_same_output() {
     let h = prepare_setup(&Setup {
         id: "rust28a-handoff",
