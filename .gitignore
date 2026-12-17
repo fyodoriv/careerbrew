@@ -329,6 +329,7 @@ __pycache__/
 !/xtask/tests/browser_test_receipts.rs
 !/xtask/tests/learnings_table.rs
 !/xtask/tests/install_checks.rs
+!/xtask/tests/terminal_install.rs
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
@@ -514,6 +515,7 @@ __pycache__/
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
 !/xtask/tests/repo_controls.rs
+!/xtask/tests/rust_layout.rs
 
 !/xtask/tests/fixtures/capture/actions-reference-team-settings-v18.json
 !/xtask/tests/fixtures/capture/http-reference-team-settings-v18.json

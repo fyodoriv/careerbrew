@@ -60,14 +60,20 @@
 //!   runs) and the day rows have the shape Python reads; the text form
 //!   writes a run page and goes to Python.
 //!
-//! Every other form refuses (exit 64, Python runs it) before any write: a
-//! redaction input, any read error, a write of project data, any text that
-//! is not printable ASCII, a clock or zone Python could read differently,
-//! and anything a terminal would show differently.
+//! Each `say` text is redacted as Python does it (`Said`); the terms are
+//! read before any write. `cards publish` still refuses on a redaction
+//! input: Python also checks the cards against the profile.
+//!
+//! Every other form refuses (exit 64, Python runs it) before any write:
+//! redaction terms that cannot be read, an installed plugin, a `say` text
+//! whose lines are not known and redact differently as one piece, any read
+//! error, a write of project data, any text that is not printable ASCII, a
+//! clock or zone Python could read differently, and anything a terminal
+//! would show differently.
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
@@ -123,11 +129,47 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Every line goes through `privacy.redact`, and with no plugin lock
-    // (a redaction input) no plugin policy can allow business reading.
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    // With no plugin lock no plugin policy can allow business reading.
+    if ctx.plugins_present() || !ctx.root.is_absolute() {
         return None;
     }
+    // `cards publish` also matches the owner's terms against each card
+    // (`public.personal_hits`), which this port does not do.
+    if name == "cards.publish" && ctx.redact_inputs_present() {
+        return None;
+    }
+    // Every line prints through `say`; the terms are read before any write.
+    let terms = ctx.say_terms()?;
+    let out = serve(name, args, ctx)?;
+    let json = args.flag("json");
+    let how = match name {
+        // The `error:` line of `cli.main`, or one refusal line.
+        _ if out.code == 2 => Said::One,
+        // A plain `print`: nothing is redacted.
+        "metrics.time-saved" | "indie.review" if json => return Some(out),
+        // One `say` per line after a write. Each text is one line: counts,
+        // fixed words and printable names.
+        "work.project.add"
+        | "work.project.sync"
+        | "work.project.source"
+        | "metrics.time-saved"
+        | "telemetry.on"
+        | "telemetry.status" => Said::Lines,
+        // One `say` per row over stored text, and no write: the guarded form.
+        "work.project.show" | "checklist" => Said::Unknown,
+        "work.project.list" | "signals" if !json && args.text("action") != Some("reset") => {
+            Said::Unknown
+        }
+        // `--check` writes its event row first; each problem is one
+        // printable line.
+        "work.project.explain" if args.text("check").is_some_and(|c| !c.is_empty()) => Said::Lines,
+        // One `say` text: one line, a rules text, or a JSON text.
+        _ => Said::One,
+    };
+    super::said(out, &terms, how)
+}
+
+fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
         "work.project.deactivate" => project_status(args, ctx, true),
         "work.project.activate" => project_status(args, ctx, false),

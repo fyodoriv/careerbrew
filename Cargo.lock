@@ -604,6 +604,7 @@ dependencies = [
  "toml",
  "unicode-normalization",
  "wait-timeout",
+ "yaml-rust2",
 ]
 
 [[package]]
