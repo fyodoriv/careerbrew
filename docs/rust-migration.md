@@ -4479,6 +4479,9 @@ with redaction inputs or unsupported YAML.
     changed link, token disclosure or missing refusal.
   - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
     and the existing `day/web.lock` start contract.
+  - Native `careerbrew open` now uses the same launch command as foreground
+    serve when it can use the stored token. It tracks the selected front
+    before checking readiness and reuses that process on later opens.
 
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
