@@ -251,6 +251,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
   - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
+  - Given more messages than fit in one page, when I scan, then later pages are included up to the provider's limit. If mail remains, the summary marks the scan as partial and names the account and cutoff.
   - Given a corporate-role machine, when I scan, then personal accounts are skipped and job mail is not processed.
 - **Metric**: `interview_followup` in `careerbrew review` (interview emails followed by a logged stage within 2 days). **Target**: >= 90%.
 - **Skill**: `skills/careerbrew-inbox-triage`
@@ -258,7 +259,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| happy and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
+| happy, cutoff and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
 
 # Job helper mode
 
@@ -936,7 +937,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given any CLI command, when I open the web app's Actions view or run `careerbrew actions --json`, then it is listed with its arguments and runs from there; actions that need a terminal say why and give the command.
   - Given an action that changes or sends something hard to undo, when I run it from the web app, then it asks me to confirm first.
   - Given a list argument in an Actions form, when I type items separated by commas, then the field keeps my text as typed and splits it only on Run; when I choose `Add <argument>`, then I get one input per item (add and remove rows) and a comma inside one input stays in that item (#843; tests: `web/src/actions.test.tsx`, `web/e2e/inputs.spec.ts`).
-  - Given any CLI command, when the gate runs, then an e2e story runs it (`tests/unit/test_every_action_has_an_e2e.py`), so a new command cannot ship untested.
+  - Given any CLI command, when the gate runs, then an e2e story runs it (`xtask/tests/check_stories.rs`), so a new command cannot ship untested.
   - Given owner-supplied profile values, when I run `data.set` from Actions, then it updates the encrypted profile and hides the values in the result (#412).
   - Given `pm_slack` and a Slack connector with `chat:write`, when I press Send (or `day send --yes`), then the update is posted to that channel or person; without them, Send says exactly what to set. When a destination is set without a Slack connector, the web Send button is disabled and shows `careerbrew connect slack` (`web/e2e/inputs.spec.ts`). `pm_send_via email` opens a mail draft.
   - Given equivalent synthetic Claude and native feed replies, when the CLI ingests each, then facts deduplicate and no payload title prints.
@@ -1108,7 +1109,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my own rules in `work/feed-rules.yaml`, when I run `work feed retriage`, then my rules run before the built-in ones on every kept original; a bad rule is refused and names the fix (`work feed rules` shows the order and an example).
   - Given a private calendar entry (Outlook sensitivity private or personal, ICS `CLASS:PRIVATE`), a rule that marks an event personal, or `work feed mark <id> personal`, when the day log and the PM update build, then that event is not in them, not counted, and not in evidence; my mark wins and sticks on the next collect (tests: `test_personal_never_reaches_the_pm_update`, `test_marking_an_event_personal_drops_its_evidence_and_its_pm_line`).
   - Given a page I acknowledged or resolved, when evidence is collected, then it becomes ownership evidence ("Resolved incident: ...") and the PM update counts it as an incident.
-  - Given `feed_tool_sources` maps an agent's MCP tools to feed sources, when I run `work feed transcript <session.jsonl>` at a cycle's end, then each event in a mapped tool reply is stored once (a large reply is read from its saved file inside the transcript's folder), a rerun stores nothing twice, the output has counts only, and a mapped source with nothing stored this cycle prints a `gap` line and exits 1 (tests: `test_issue_234.py`).
+  - Given `feed_tool_sources` maps an agent's MCP tools to feed sources, when I run `work feed transcript <session.jsonl>` at a cycle's end, then each event in a mapped tool reply is stored once (a large reply is read from its saved file inside the transcript's folder), a rerun stores nothing twice, the output has counts only, and a mapped source with nothing stored this cycle prints a `gap` line and exits 1 (tests: `crates/cbcli/tests/feed_transcript.rs` and the rust-13 `*-transcript` parity rows).
   - Given a live-feed cycle, when I run `work feed cycle [--require chat,jira,mail]` at its end, then it names each required source (the union of configured tool sources, required live sources, and additive `--require`) with missing or invalid completion coverage as `not stored` and exits 1, and a new cycle starts; an event stored before still counts as stored, and so does a raw search reply with no items (tests: `test_issue_254.py`).
   - Given a tool reply saved exactly as returned, an object with a `tickets` list or a `messages` list, when I run `work feed add <file> [--source jira]` or `work feed transcript`, then each item is one event (a ticket's id is key + updated + status; a message's is its id), an item with no id, time, or title is skipped and counted (tests: `test_issue_254.py`).
   - Given an installed plugin, when it runs `work feed add <file.jsonl> --plugin <name>`, then its events go into the same store with `origin: plugin:<name>`; one bad line writes nothing and names the line; an unknown plugin is refused; `plugin remove --purge-data` deletes its events and originals.

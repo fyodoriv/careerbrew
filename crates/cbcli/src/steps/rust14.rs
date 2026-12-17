@@ -9,8 +9,16 @@
 //! the same inputs the same way; any doubt refuses (exit 64) and Python runs
 //! the command. Preflight reads use `Canon` without creating a key.
 //!
+//! Python prints every text line through `say`, which redacts the terms of
+//! `sensitive-terms.txt` and `profile.yaml`. `run` reads those terms before
+//! any write and redacts the same way (`steps::said`): a one-text result as
+//! one text, the lines of `work live start` one by one, and a listing only
+//! when the result cannot depend on how Python groups its lines. The
+//! `--json` texts are plain `print` calls and stay as they are. A plugin
+//! lock still refuses: Python then reads plugin sources and plugin policy.
+//!
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -43,27 +51,35 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !inputs_ok(ctx) {
+    if ctx.plugins_present() || !context_ok(ctx) {
         return None;
     }
-    match name {
-        "work.live.stop" => live_stop(ctx, started),
-        "notify.list" => notify_list(args, ctx),
-        "notify.status" => notify_status(ctx),
-        "notify.act" => notify_act(args, ctx, started),
-        "work.session.list" => session_list(args, ctx),
-        "work.session.end" => session_end(args),
-        "work.live.start" => live_start(args, ctx, started),
-        "work.live.cycle" => live_cycle(ctx),
-        "work.live.status" => live_status(args, ctx),
-        "notify.check" => notify_check(ctx),
-        _ => None,
-    }
+    // Read before any write: a refusal here leaves the home as it was.
+    let terms = ctx.say_terms()?;
+    let json = args.flag("json");
+    let (out, how) = match name {
+        "work.live.stop" => (live_stop(ctx, started)?, Said::One),
+        "notify.list" => (notify_list(args, ctx)?, Said::Unknown),
+        "notify.status" => (notify_status(ctx)?, Said::Unknown),
+        "notify.act" => (notify_act(args, ctx, started)?, Said::One),
+        // The JSON forms are plain `print` calls: not redacted.
+        "work.session.list" if json => return session_list(args, ctx),
+        "work.session.list" => (session_list(args, ctx)?, Said::Unknown),
+        "work.session.end" => (session_end(args)?, Said::One),
+        // One `say` per line; `live_start` checks that before it writes.
+        "work.live.start" => (live_start(args, ctx, started, &terms)?, Said::Lines),
+        "work.live.cycle" => (live_cycle(ctx)?, Said::One),
+        "work.live.status" if json => return live_status(args, ctx),
+        "work.live.status" => (live_status(args, ctx)?, Said::Unknown),
+        "notify.check" => (notify_check(ctx)?, Said::One),
+        _ => return None,
+    };
+    super::said(out, &terms, how)
 }
 
 // ---------- shared checks (also used by rust15) ----------
 
-/// The checks every handler here needs: no redaction input (Python's
+/// The checks of a module that does not redact: no redaction input (Python's
 /// `say` would read it), a readable data context, and a clock and time
 /// zone that Python and the domain crates read the same way.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
@@ -429,7 +445,7 @@ fn notify_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let all = args.flag("all");
     let show = args.flag("show");
     // Titles show only on a terminal (or under a plugin policy, which
-    // `REDACT_INPUTS` already refuses); that path stays with Python.
+    // `run` already refuses); that path stays with Python.
     if show && ctx.terminal() {
         return None;
     }
@@ -790,8 +806,8 @@ fn absent(root: &Path, rel: &str) -> bool {
     )
 }
 
-/// No live source can exist: no owner config and no plugin (a plugin's
-/// lock file is also a redaction input, refused before this).
+/// No live source can exist: no owner config and no plugin (`run` refuses
+/// a plugin's lock file before this).
 fn no_live_sources(root: &Path) -> bool {
     absent(root, "work/live-sources.yaml") && absent(root, "plugins.lock.json")
 }
@@ -854,7 +870,21 @@ fn source_yaml(config: &Canon) -> Option<String> {
     )]))
 }
 
-fn live_start(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
+/// True when no text in `value` holds a line break. `work live start`
+/// prints source and cursor texts, one `say` per line; a line break inside
+/// one would let a term match across two printed lines.
+fn one_line_texts(value: &Canon) -> bool {
+    match value {
+        Canon::Str(text) => !text.contains('\n'),
+        Canon::List(items) => items.iter().all(one_line_texts),
+        Canon::Map(pairs) => pairs
+            .iter()
+            .all(|(k, v)| one_line_texts(k) && one_line_texts(v)),
+        _ => true,
+    }
+}
+
+fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> Option<Outcome> {
     use careerbrew_live::{cli, live};
     let root = &ctx.root;
     if !event_version_ok() || !absent(root, "plugins.lock.json") {
@@ -873,14 +903,22 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let replacement = if let Some(name) = input {
         let text = std::fs::read_to_string(input_file(name)?).ok()?;
         let config = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+        if !terms.is_empty() && !one_line_texts(&config) {
+            return None;
+        }
         Some(source_yaml(&config)?)
     } else {
-        source_yaml(&read_yaml(root, "work/live-sources.yaml")?)?;
+        let config = read_yaml(root, "work/live-sources.yaml")?;
+        if !terms.is_empty() && !one_line_texts(&config) {
+            return None;
+        }
+        source_yaml(&config)?;
         None
     };
     let state = read_json(root, "work/live/state.json")?;
     if !matches!(state, Canon::Map(_))
         || !plain(&state)
+        || (!terms.is_empty() && !one_line_texts(&state))
         || !matches!(get(&state, "cursors"), None | Some(Canon::Map(_)))
     {
         return None;
@@ -1319,7 +1357,7 @@ fn work_day_files(root: &Path) -> bool {
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     // Projects and handoffs show only on a terminal (a plugin policy is
-    // refused with the redaction inputs).
+    // refused in `run`).
     if ctx.terminal() {
         return None;
     }

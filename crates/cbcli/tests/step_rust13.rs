@@ -9,6 +9,23 @@ use common::*;
 /// One clock for every test in this binary (the variable is per process).
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "careerbrew\nteammate\nterminal\nevents\ninbox\nproposal\nproposed\nbuilt in\nfeed\nteam\n",
+);
+
+/// Terms for the team list: a word of the count line, a JSON key, the
+/// hidden name and a word of the last line.
+const ROSTER_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "teammate\nlogin\nname hidden\nterminal\n",
+);
+
 fn empty(id: &'static str) -> Home {
     prepare_setup(&Setup {
         id,
@@ -64,11 +81,11 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
     ] {
         assert!(!assert_same(&events, &args, false, label));
     }
-    // Python prints through `privacy.redact`, which reads the profile.
+    // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
         id: "feed-profile",
         cli: &[],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
+        files: &[ODD_PROFILE],
     });
     assert!(!assert_same(
         &profile,
@@ -654,11 +671,11 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         false,
         "work.feed.cycle live sources"
     ));
-    // Python prints through `privacy.redact`, which reads the profile.
+    // Python's `say` cannot read the terms of a profile that is not a map.
     let redact = prepare_setup(&Setup {
         id: "feed-refuse-redact",
         cli: &[],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
+        files: &[ODD_PROFILE],
     });
     assert!(!assert_same(
         &redact,
@@ -925,11 +942,11 @@ fn work_task_refuses_what_it_cannot_repeat() {
             "{args:?}"
         );
     }
-    // Python prints through `privacy.redact`, which reads the profile.
+    // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
         id: "task-profile",
         cli: &[],
-        files: &[PLAIN, ("profile.yaml", "name: Synthetic Person\n")],
+        files: &[PLAIN, ODD_PROFILE],
     });
     assert!(!assert_same(
         &profile,
@@ -1201,4 +1218,114 @@ fn route302_feed_review() {
             "invalid"
         ));
     }
+}
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines. The JSON of `work team list` is one `say`
+/// text, so it is redacted too.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let native = |home: &Home, args: &[&str]| observe(home, args, &Side::Native).stdout;
+    let home = prepare_setup(&Setup {
+        id: "say-terms",
+        cli: &[],
+        files: &[PLAIN, SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 13] = [
+        (
+            &["work", "feed", "show"],
+            "no [REDACTED] yet: [REDACTED] connect slack | pagerduty | outlook, then [REDACTED] work [REDACTED] pull (plugins: [REDACTED] work [REDACTED] add <file.jsonl> --plugin <name>)\n",
+        ),
+        (
+            &["work", "feed", "open", "ev-1"],
+            "hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n",
+        ),
+        (
+            &["work", "team", "list"],
+            "no [REDACTED]s yet: [REDACTED] work [REDACTED] add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n",
+        ),
+        // A note after a write is one `say` text.
+        (
+            &["work", "team", "add", "Pat Doe"],
+            "on your [REDACTED]: a [REDACTED] (a name only); [REDACTED] [REDACTED] retriaged: 0 changed\n",
+        ),
+        // An `error:` line is one `say` text too.
+        (
+            &["work", "team", "remove", "Nobody"],
+            "error: that name is not on your [REDACTED] (0 [REDACTED](s); see: [REDACTED] work [REDACTED] list)\n",
+        ),
+        (
+            &["work", "team", "feed"],
+            "no kept [REDACTED] [REDACTED] in the last 7 day(s) (add [REDACTED]s: [REDACTED] work [REDACTED] add \"<name>\" --chat <id>)\n",
+        ),
+        (
+            &["work", "feed", "mark", "ev-1", "done"],
+            "error: no [REDACTED] event ev-1 (see: [REDACTED] work [REDACTED] show --show)\n",
+        ),
+        (
+            &["work", "feed", "cycle"],
+            "error: no required sources (fix: --require slack,jira,mail, or [REDACTED] config set [REDACTED]_tool_sources)\n",
+        ),
+        // `day inbox` writes the inbox and its event row, and redacts inside.
+        (
+            &["day", "inbox"],
+            "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\n",
+        ),
+        (
+            &["day", "inbox", "--group", "grp-0000000000"],
+            "no open group grp-0000000000 (see: [REDACTED] day [REDACTED])\n",
+        ),
+        (
+            &["work", "task", "Write the doc", "--why", "the team asked"],
+            "[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n",
+        ),
+        // Two `say` texts, one per line.
+        (
+            &["work", "task", "A link", "--why", "x", "--link", "plain-note"],
+            "warning: --link 'plain-note' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n",
+        ),
+        (
+            &["work", "task", "Mine", "--source", "user"],
+            "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your [REDACTED]\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&home, args, true, "say-terms"), "{args:?}");
+        assert_eq!(native(&home, args), line, "{args:?}");
+    }
+    // One `say` per rule row, then three fixed lines.
+    let rules = ["work", "feed", "rules"];
+    assert!(assert_same(&home, &rules, true, "say-terms rules"));
+    let listed = native(&home, &rules);
+    assert!(listed.starts_with("[REDACTED]  own-action       when actor=me -> triage=mine\n"));
+    assert!(listed.ends_with("then: [REDACTED] work [REDACTED] retriage\n"));
+    assert_eq!(listed.lines().count(), 12);
+    // The kept inbox: the open goal and the count of expired items.
+    let kept = prepare_setup(&Setup {
+        id: "say-kept",
+        cli: &[],
+        files: &[PLAIN, ("day/inbox.json", INBOX_KEPT), SAY_TERMS],
+    });
+    assert!(assert_same(&kept, &["day", "inbox"], true, "say-kept"));
+    assert_eq!(
+        native(&kept, &["day", "inbox"]),
+        "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done ([REDACTED] day reopen <id> brings one back)\n"
+    );
+    let roster = prepare_setup(&Setup {
+        id: "say-roster",
+        cli: &[ADD_SAM, ADD_ALEX, ADD_PAT],
+        files: &[ROSTER_TERMS],
+    });
+    let list = ["work", "team", "list"];
+    assert!(assert_same(&roster, &list, true, "say-roster"));
+    assert_eq!(
+        native(&roster, &list),
+        "3 [REDACTED](s)\n- ([REDACTED]): chat\n- ([REDACTED]): email, [REDACTED]\n- ([REDACTED]): name only\nnames hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n"
+    );
+    let json = ["work", "team", "list", "--json"];
+    assert!(assert_same(&roster, &json, true, "say-roster json"));
+    let text = native(&roster, &json);
+    assert_eq!(text.matches("\"[REDACTED]\": ").count(), 3, "{text}");
+    assert!(!text.contains("login"), "{text}");
 }
