@@ -168,12 +168,13 @@ fn open_and_notify_open_refuse_when_they_would_start_or_write() {
 
 #[test]
 fn serve_launches_native_only_when_opted_in_with_a_built_front() {
-    let cases: &[(&[(&str, &str)], bool, bool)] = &[
-        (&[("settings.yaml", "web_server: native\n")], true, true),
+    let opt_in = [("settings.yaml", "web_server: native\n")];
+    let cases = [
+        (opt_in.as_slice(), true, true),
         (&[], true, false),
-        (&[("settings.yaml", "web_server: native\n")], false, false),
+        (opt_in.as_slice(), false, false),
     ];
-    for &(settings, front_exists, expected_native) in cases {
+    for (settings, front_exists, expected_native) in cases {
         let mut home = prepare_setup(&Setup {
             id: "serve-foreground",
             cli: &[],
