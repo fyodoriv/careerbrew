@@ -404,6 +404,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a meeting within 10 minutes, when I ask `day next`, then it says to prepare for the meeting.
   - Given a free slot, when I ask, then it names the best-ranked task that fits the slot, with the reason.
+  - Given a saved plan and a higher-ranked task outside it that is due today or overdue, when I ask for the next step, then it can take the next task slot if it fits. The saved plan itself stays intact (#812).
   - Given an upcoming goal whose study blocks open today's plan, when I ask (or the watcher suggests), then it names the first study block whose planned end has not passed and that fits the slot, before any task, and points to `careerbrew teach next` (Teach me in the web app) (#811, test: `test_issue_811.py`).
   - Given no earlier recommendation fits and an open ask fits the time left, when I open Today, then Next step shows the oldest eligible ask with its source link. The CLI gives the action without revealing the source link (#374).
   - Given the end of work hours, when I ask, then it says to review the day.

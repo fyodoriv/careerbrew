@@ -782,7 +782,7 @@ fn home(
 /// What `focus.build(now)` computes over the native planner: the right-now
 /// task, the plan `next_step` keeps, and each task horizon's first item.
 struct Focus {
-    now_task: Option<usize>,
+    now_task: Option<plan::NextTask>,
     /// The plan `next_step` builds and keeps, and its item count.
     kept: Option<(Canon, usize)>,
     /// Items of the Today horizon's fresh build.
@@ -877,29 +877,37 @@ fn today_focus(
     Some((today, home, planner, parts))
 }
 
-/// Use the saved reason even when the task's due date has since changed.
 pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let (today, home, planner, parts) = today_focus(ctx, &store, false)?;
     let window = today.window();
-    let ri = parts.now_task?;
+    let next = parts.now_task?;
+    if matches!(next, plan::NextTask::Fallback(_)) {
+        return None;
+    }
+    let urgent = matches!(next, plan::NextTask::Urgent(_));
+    let ri = next.index();
     let ranked = &planner.ranked[ri];
     let id = &planner.tasks[ranked.task].id;
-    let reason = match &home.plan {
-        Plan::Kept(ids, reasons) => {
-            let position = ids.iter().position(|task| task == id)?;
-            reasons.get(position)?.clone()?
-        }
-        Plan::Missing => {
-            let (record, _) = parts.kept.as_ref()?;
-            let plan = careerbrew_setup::value::from_canon(record);
-            plan["schedule"]
-                .as_array()?
-                .iter()
-                .find(|v| v["task"].as_str() == Some(id.as_str()))?["reason"]
-                .as_str()?
-                .to_owned()
+    let reason = if urgent {
+        planner.reason(ranked)
+    } else {
+        match &home.plan {
+            Plan::Kept(ids, reasons) => {
+                let position = ids.iter().position(|task| task == id)?;
+                reasons.get(position)?.clone()?
+            }
+            Plan::Missing => {
+                let (record, _) = parts.kept.as_ref()?;
+                let plan = careerbrew_setup::value::from_canon(record);
+                plan["schedule"]
+                    .as_array()?
+                    .iter()
+                    .find(|v| v["task"].as_str() == Some(id.as_str()))?["reason"]
+                    .as_str()?
+                    .to_owned()
+            }
         }
     };
     let mut line = format!("next: Work on {id} now ({window} min free).\n");
@@ -983,7 +991,7 @@ fn focus_parts(
                 ids
             }
         };
-        planner.next_task(&ids, window)
+        planner.next_task(&ids, day, window)
     };
 
     // Today: the first three items of a fresh build.
@@ -1057,6 +1065,7 @@ fn focus_tasks(
         "Right now: {}\n{WHY}",
         parts
             .now_task
+            .map(plan::NextTask::index)
             .map_or_else(|| "see the web app".to_string(), id)
     );
     let mut horizons = 4;
