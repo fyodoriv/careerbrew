@@ -87,6 +87,12 @@ The optional `day start --fix --yes` repair changes Claude connector settings. R
 
 ## Gotchas
 
+The recorded source warnings include ages in days. Keep the two synthetic
+dates relative to the test day and pass the same time zone to the isolated
+gate step. Fixed dates made the byte comparison fail after midnight UTC
+in #1077. Run the [source age checks](ci.md#source-age-checks-across-dates-303-2026-12-16)
+to exercise the recorded day and its successor.
+
 When a native CLI step gains a helper source file, register its path in
 `docs/plans/rust-inventory.d/native-cli-steps.csv` (#906). Stage both files
 before running `cargo xtask migration inventory --check`. The check reads
