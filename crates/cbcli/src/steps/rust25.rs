@@ -206,7 +206,10 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .format("%Y-%m-%dT%H:%M:%S%:z")
         .to_string();
     let record = Canon::Map(vec![
-        (Canon::Str("token".into()), Canon::Str(server::token_urlsafe())),
+        (
+            Canon::Str("token".into()),
+            Canon::Str(server::token_urlsafe()),
+        ),
         (Canon::Str("created".into()), Canon::Str(created)),
     ]);
     vault
