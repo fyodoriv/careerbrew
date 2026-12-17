@@ -127,7 +127,7 @@ fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
     let native = observe(&home, args, &Side::Native);
     assert_eq!(native.code, Some(0), "confirmed rotation must run natively");
     assert_eq!(native, python);
-    assert!(native.stdout.contains("keep working for 21 days"));
+    assert!(native.stdout.contains("the new token lasts 21 days"));
     let (previous_token, native_created) = stored_web_token(&home);
     assert_eq!(native_created, python_created);
     assert!(!native.stdout.contains(&previous_token));

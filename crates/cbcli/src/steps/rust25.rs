@@ -222,7 +222,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         vec![("status", Canon::Str("request".into()))],
     );
     ok(
-        format!("web token rotated: open tabs and bookmarks keep working for {days} days after you sign in again with `careerbrew open`\n"),
+        format!("web token rotated: open tabs and bookmarks are signed out; run `careerbrew open` for a signed-in tab (the new token lasts {days} days)\n"),
         0,
     )
 }
