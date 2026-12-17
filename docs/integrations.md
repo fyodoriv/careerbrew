@@ -230,6 +230,8 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 The scan and watcher read the Outlook inbox and the Fastmail mailbox with the inbox role. A missing inbox is an account error. IMAP defaults to INBOX. To ignore your own incoming copies, list your addresses in each account's `me` field, for example `me: [me@example.com]`. The scan recognizes “interviews”, “interviewing”, recruiter calls and job offers. “Offer”, “availability”, “recruiter” and “next steps” alone do not trigger an alert.
 
+Outlook and Fastmail scans read up to five pages of 100 messages per account. A service can return fewer messages per page. IMAP reads up to the newest 200 matching messages. If more mail remains in the window, the summary marks the scan as partial and prints `(cut at N)` beside each affected account. The cutoff counts messages before the scan removes your own copies.
+
 `mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 
 ## Calendar and the day
@@ -251,7 +253,7 @@ The watcher reads evidence sources (git, gh, plugin connectors), calendars, and 
 
 Manual scans and the watcher share one inbox row per message id. The follow-up rate counts each id once, even in older files. A message already recorded by a scan or a previous day does not create a new result or alert.
 
-The first watcher check reads one day. Later checks round the time since the last successful check up to whole days, up to 14. If one account fails, the watcher keeps mail from the others and retries the missing interval after the usual 15-minute delay. For longer breaks use `careerbrew mail scan --days N`. Each read still covers at most the newest 100 messages per Outlook or Fastmail account and 200 per IMAP account.
+The first watcher check reads one day. Later checks round the time since the last successful check up to whole days, up to 14. If one account fails or reaches a cutoff, the watcher saves the interview mail it read and retries the incomplete interval after the usual 15-minute delay. For longer breaks use `careerbrew mail scan --days N`. That command shows the cutoff for each affected account.
 
 Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 - once each morning: "Today's plan is ready: N task(s) around M meeting(s)";
