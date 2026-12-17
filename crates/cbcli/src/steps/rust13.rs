@@ -36,9 +36,12 @@
 //! `--source user` refusal and the missing `--why` error), and the
 //! `LadderError` lines of `work promo`.
 //!
-//! Every case also refuses when Python's `privacy.redact` would read an
-//! input (`Ctx::redact_inputs_present`).
-use super::Ctx;
+//! Every line goes through Python's `say`, which redacts it. The handler
+//! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
+//! Python does; `day inbox` redacts inside, because it writes the inbox
+//! after it builds its lines. A plugin lock still goes to Python: a plugin
+//! policy can allow business reading (`hidden`).
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
 use careerbrew_vault::canon::Canon;
@@ -84,36 +87,49 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    // `may_show_business()` reads a plugin policy: `hidden` relies on this
+    // refusal.
+    if ctx.plugins_present() || !ctx.root.is_absolute() {
         return None;
     }
+    // Read before any write: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    // One `say` text: one line, an `error:` line, or a JSON text.
+    let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
+    // One `say` per line: each line holds fixed words, counts and printable
+    // values only.
+    let lines = |outcome: Outcome| super::said(outcome, &terms, Said::Lines);
     match name {
-        "work.feed.analyze" => feed_analyze(args, ctx),
-        "work.feed.pending" => feed_pending(ctx),
-        "work.feed.rules" => rules(ctx),
-        "work.feed.show" => no_events(ctx, NO_EVENTS),
-        "work.feed.links" => no_events(
+        "work.feed.analyze" => one(feed_analyze(args, ctx)?),
+        "work.feed.pending" => one(feed_pending(ctx)?),
+        "work.feed.rules" => lines(rules(ctx)?),
+        "work.feed.show" => one(no_events(ctx, NO_EVENTS)?),
+        "work.feed.links" => one(no_events(
             ctx,
             if args.flag("pending") {
                 "no kept event with links to research"
             } else {
                 "no kept event has links"
             },
-        ),
-        "work.feed.open" => open(ctx),
-        "work.team.list" => team_list(args, ctx),
-        "work.team.add" => team_add(args, ctx),
-        "work.team.remove" => team_remove(args, ctx),
-        "work.team.feed" => team_feed(args, ctx),
-        "work.feed.retriage" => feed_retriage(ctx),
-        "work.feed.mark" => feed_mark(args, ctx),
-        "work.feed.research" => feed_research(args, ctx),
-        "work.feed.add" => feed_add(args, ctx),
-        "work.feed.transcript" => feed_transcript(args, ctx),
-        "work.feed.cycle" => feed_cycle(args, ctx),
-        "day.inbox" => day_inbox(args, ctx),
-        "work.task" => work_task(args, ctx),
-        "work.promo" => work_promo(args, ctx),
+        )?),
+        "work.feed.open" => one(open(ctx)?),
+        // The JSON text is one `say` text over several lines.
+        "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
+        "work.team.list" => lines(team_list(args, ctx)?),
+        "work.team.add" => one(team_add(args, ctx)?),
+        "work.team.remove" => one(team_remove(args, ctx)?),
+        "work.team.feed" => one(team_feed(args, ctx)?),
+        "work.feed.retriage" => one(feed_retriage(ctx)?),
+        "work.feed.mark" => one(feed_mark(args, ctx)?),
+        "work.feed.research" => one(feed_research(args, ctx)?),
+        "work.feed.add" => one(feed_add(args, ctx)?),
+        "work.feed.transcript" => one(feed_transcript(args, ctx)?),
+        "work.feed.cycle" => one(feed_cycle(args, ctx)?),
+        // An item id comes from the stored inbox, and the inbox is written
+        // after the lines are built: this one redacts each text inside.
+        "day.inbox" => day_inbox(args, ctx, &terms),
+        "work.task" => lines(work_task(args, ctx)?),
+        "work.promo" => one(work_promo(args, ctx)?),
         _ => None,
     }
 }
@@ -1414,7 +1430,7 @@ fn complete_proposals(
 
 /// Refresh the promotion goal and ungrouped agent proposals in a plaintext
 /// inbox. Leave unsupported sources, grouping and learned order to Python.
-fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !hidden(ctx) || !super::rust18::same_repo() {
         return None;
     }
@@ -1532,8 +1548,9 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let group = args.text("group").filter(|g| !g.is_empty());
     let mut stdout = String::new();
     match group {
-        Some(group) => stdout.push_str(&format!(
-            "no open group {group} (see: careerbrew day inbox)\n"
+        Some(group) => stdout.push_str(&say_text(
+            &format!("no open group {group} (see: careerbrew day inbox)"),
+            terms,
         )),
         None => {
             for item in &open {
@@ -1543,17 +1560,23 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 } else {
                     "goal".to_owned()
                 };
-                stdout.push_str(&format!("proposal {id:<20} {label}  (accept or dismiss)\n"));
+                stdout.push_str(&say_text(
+                    &format!("proposal {id:<20} {label}  (accept or dismiss)"),
+                    terms,
+                ));
             }
             if expired > 0 {
-                stdout.push_str(&format!(
-                    "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+                stdout.push_str(&say_text(
+                    &format!(
+                        "done elsewhere: {expired} suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)"
+                    ),
+                    terms,
                 ));
             }
         }
     }
     if open.is_empty() {
-        stdout.push_str("nothing to decide or answer\n");
+        stdout.push_str(&say_text("nothing to decide or answer", terms));
     }
     // `paths.sub` makes each folder the reads touch.
     make_dirs(root, &["day"])?;
@@ -1567,7 +1590,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     });
     if !matches!(saved, Ok(Some(()))) {
         return done_code(
-            "error: could not update the inbox (breaks US-74)\n".into(),
+            say_text("error: could not update the inbox (breaks US-74)", terms),
             1,
         );
     }

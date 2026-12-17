@@ -5185,6 +5185,41 @@ The three modules follow the same rules as the part above.
 After this change `Ctx::redact_inputs_present` has 35 calls in 28 step files
 (49 in 28 before, −28.6% and 0.0%).
 
+#### Native redaction in the feed, live, notify and indie steps (#302, 2026-12-16)
+
+- **Hypothesis**: 40 commands print the same bytes as Python in a home with a profile or a terms file: the 19 of `rust13.rs` (work feed, team, inbox, task, promo), the 10 of `rust14.rs` (live feed, notifications, session list) and the 11 of `rust25.rs` (indie bets, peer experiment, changes). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust13 --test step_rust14 --test step_rust25`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Sources 4baf064c7, 23969008b and ae20c8d04.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 15 exact texts for `rust13.rs`, 12 for `rust14.rs`, 11 for `rust25.rs`, and 6 `--json` texts with no redaction. A home with terms serves as many cases as the same home without them. 0 of the 40 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the parts above.
+
+- The `--json` text of an `indie` command, of `work session list` and of
+  `work live status` is printed with `print` and stays as it is.
+- The JSON of `work team list`, `work feed cycle` and `peer experiment` is
+  printed with `say`. It is redacted as one text, so a term can hide a key
+  or a value.
+- A note after a write and an `error:` line are one `say` text. They are
+  redacted as one text, so they never refuse after the write.
+- `day inbox` writes the inbox and prints more than one text. It redacts
+  each text inside the handler (`steps::say_text`).
+- `work live start` prints one text per line after its write. With terms it
+  refuses before the write when a source text or a cursor text holds a line
+  break: a term could then match across two printed lines.
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`notify list`, `notify status`, `work session list`,
+  `work live status`, `indie bets`, `peer experiment`). It refuses when a
+  term matches across two texts.
+- A plugin lock still goes to Python: `may_show_business()` and the live
+  sources read it.
+- `rust14::inputs_ok` keeps its refusal on a redaction input. The collect
+  and work-day steps and the recorded review ask still use it; they do not
+  redact yet.
+
+After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
+(35 in 28 before, −5.7% and −7.1%).
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
