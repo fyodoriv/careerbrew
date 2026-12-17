@@ -177,7 +177,7 @@ fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             1,
         );
     }
-    let vault = Context::from_env().ok()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
