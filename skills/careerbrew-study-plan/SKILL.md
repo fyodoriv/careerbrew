@@ -20,7 +20,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 
 Rules:
 - Never claim a skill is ready without a graded drill or mock.
-- Keep the plan inside the owner's stated hours; cut, do not stretch.
+- Keep the plan inside the owner's stated hours; cut, do not stretch. When the owner gives a weekly budget, save it with `careerbrew jobs search-start --hours-per-week <h>` so Command center can check it. If the search clock has not started, wait for the owner to confirm week 1 before running that command.
 
 <!-- careerbrew:dual-host-shared-memory -->
 ## Agent host contract
