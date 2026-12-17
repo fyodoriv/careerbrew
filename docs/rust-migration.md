@@ -4964,6 +4964,16 @@ and `tests/unit/test_launcher.py`.
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Hosted gate test coverage (#303, 2026-12-16)
+
+The [hosted checks](agent-hosts.md#hosted-check-coverage-303-2026-12-16)
+in `xtask/tests/repo_controls.rs` replace `test_hosted_ci.py` and
+`test_no_conflict_markers.py`. The Rust integration tests
+`browser_test_receipts` and `visual_pictures` replace the corresponding
+Python test modules. The receipt tests compare both commands on nested
+reports and write failures. Keep the Python command for the documented
+depth difference above 900 JSON levels.
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
