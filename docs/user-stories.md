@@ -2311,6 +2311,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive. Each study week pairs two different round types inside my weekly hours. Each learning rule cites its source.
   - Skill gaps come from `profile.yaml` and the shortlist loops (`careerbrew interview <company>`); `careerbrew jobs interview-gaps` only picks companies that still need sourced-loop research, and every `careerbrew` command the skill names (such as `careerbrew cards next`) parses.
+  - The study plan uses supported metric names from `careerbrew jobs metric --help`. External mock scores and design doc completion are weekly done checks.
   - Each resource shows the date its link was checked. Failed checks appear under Open questions.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
