@@ -35,6 +35,9 @@
 //! `detect` strips it, and a ref `detect` cannot tell prints its
 //! `ReadError` line (`rust29n_absorb.rs`).
 //!
+//! `work project source <name> <kind> <ref>` (routed by `rust24`) adds a
+//! source with the same `_source_ref` and normalize checks (#452).
+//!
 //! `work linkedin --since <text>` that is not a `YYYY-MM-DD` date prints
 //! Python's line (exit 2). Every other linkedin form calls the model route
 //! and goes to Python.
@@ -262,45 +265,8 @@ fn add_and_check(
         if refs::source_ref(kind, norm)? != Ok(norm.to_owned()) {
             return None;
         }
-        for (_, record) in &every {
-            let mut seen: Vec<(&str, &str)> = Vec::new();
-            for source in sources_of(record)? {
-                let (k, r) = kind_ref(source)?;
-                let reference = get(plain_map(source)?, "reference");
-                kept_as_is(k, r, reference)?;
-                if seen.contains(&(k, r)) {
-                    return None;
-                }
-                seen.push((k, r));
-            }
-        }
-        let record = record_mut(&mut every, name)?;
-        let proposed = match get(record, "proposed") {
-            None => Vec::new(),
-            Some(Canon::List(items)) => {
-                let mut kept = Vec::new();
-                for item in items {
-                    let pairs = plain_map(item)?;
-                    let same = get(pairs, "kind")? == &Canon::Str(kind.into())
-                        && get(pairs, "ref")? == &Canon::Str(norm.into());
-                    if !same {
-                        kept.push(item.clone());
-                    }
-                }
-                kept
-            }
-            Some(_) => return None,
-        };
-        let Some(Canon::List(list)) = get_mut(record, "sources") else {
-            return None;
-        };
-        list.push(Canon::Map(vec![
-            (Canon::Str("kind".into()), Canon::Str(kind.into())),
-            (Canon::Str("ref".into()), Canon::Str(norm.into())),
-            (Canon::Str("checked_at".into()), Canon::Null),
-            (Canon::Str("status".into()), Canon::Str(String::new())),
-        ]));
-        put(record, "proposed", Canon::List(proposed));
+        normalized_already(&every)?;
+        append_source(&mut every, name, kind, norm)?;
         events.push(vec![("action", quoted("source")), ("status", quoted("ok"))]);
     }
     let lines = |note: &str| format!("absorbed {kind} {norm} into {name}\nnote: {note}\n");
@@ -369,6 +335,140 @@ fn kept_as_is(kind: &str, reference: &str, marked: Option<&Canon>) -> Option<()>
     match refs::source_ref(kind, reference)? {
         Ok(saved) if saved != reference => None,
         _ => Some(()),
+    }
+}
+
+/// Some when `projects.normalize_sources()` would change nothing: every
+/// saved ref is kept as is and no project holds one source twice.
+fn normalized_already(every: &[(String, Canon)]) -> Option<()> {
+    for (_, record) in every {
+        let mut seen: Vec<(&str, &str)> = Vec::new();
+        for source in sources_of(record)? {
+            let (k, r) = kind_ref(source)?;
+            let reference = get(plain_map(source)?, "reference");
+            kept_as_is(k, r, reference)?;
+            if seen.contains(&(k, r)) {
+                return None;
+            }
+            seen.push((k, r));
+        }
+    }
+    Some(())
+}
+
+/// `add_source`'s change to one record: the new source last, and the same
+/// kind and ref dropped from its proposals.
+fn append_source(every: &mut [(String, Canon)], name: &str, kind: &str, norm: &str) -> Option<()> {
+    let record = record_mut(every, name)?;
+    let proposed = match get(record, "proposed") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => {
+            let mut kept = Vec::new();
+            for item in items {
+                let pairs = plain_map(item)?;
+                let same = get(pairs, "kind")? == &Canon::Str(kind.into())
+                    && get(pairs, "ref")? == &Canon::Str(norm.into());
+                if !same {
+                    kept.push(item.clone());
+                }
+            }
+            kept
+        }
+        Some(_) => return None,
+    };
+    let Some(Canon::List(list)) = get_mut(record, "sources") else {
+        return None;
+    };
+    list.push(Canon::Map(vec![
+        (Canon::Str("kind".into()), Canon::Str(kind.into())),
+        (Canon::Str("ref".into()), Canon::Str(norm.into())),
+        (Canon::Str("checked_at".into()), Canon::Null),
+        (Canon::Str("status".into()), Canon::Str(String::new())),
+    ]));
+    put(record, "proposed", Canon::List(proposed));
+    Some(())
+}
+
+/// `work project source <name> <kind> <ref>` (#452): `projects.add_source`
+/// with its canonical ref (`_source_ref`: a tracker link saves its key, a
+/// GitHub tree link its `owner/repo`, `#C...` its channel id), the
+/// "already a source" and unknown-project errors, and the refusal of a
+/// link saved under another kind (an item link as a `repo`). Served only
+/// when `normalize_sources` would change nothing, for a printable ref with
+/// no space around it. The caller (`rust24`) has checked the kind.
+pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let name = args.text("name").filter(|n| !n.is_empty() && printable(n))?;
+    let given = args.text("kind")?;
+    let raw = args.text("ref")?;
+    if raw.is_empty() || !printable(raw) || raw.trim() != raw {
+        return None;
+    }
+    let kind = if given == "repo" && raw.contains("://") && refs::pages_link(raw)? {
+        "url"
+    } else {
+        given
+    };
+    let norm = match refs::source_ref(kind, raw)? {
+        Ok(norm) => norm,
+        Err(()) => {
+            // `_source_ref` raises inside the writer, before `_load()`.
+            let Ok((found, _)) = refs::detect(raw)? else {
+                return None;
+            };
+            under_lock(ctx, || ())?;
+            return project_error(ctx, &format!("source link has kind {found}, not {kind}; use work project source <name> {found} <ref>"));
+        }
+    };
+    let vault = vault_context()?;
+    let store = vault.store();
+    let work = ctx.root.join("work");
+    if !(work.is_dir() || absent(&work)) {
+        return None;
+    }
+    let plan = || -> Option<Plan> {
+        let mut every = load_projects(&store, &ctx.root)?;
+        normalized_already(&every)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Plan::Error {
+                message,
+                locked: true,
+            });
+        }
+        let sources = sources_of(&every.iter().find(|(n, _)| n == name)?.1)?;
+        if sources.iter().any(|s| kind_ref(s) == Some((kind, &norm))) {
+            return Some(Plan::Error {
+                message: format!("{kind} {norm} is already a source of {name}"),
+                locked: true,
+            });
+        }
+        append_source(&mut every, name, kind, &norm)?;
+        Some(Plan::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("source added to {name}: {kind} {raw}\n"),
+            events: vec![vec![("action", quoted("source")), ("status", quoted("ok"))]],
+        })
+    };
+    let first = plan()?;
+    let file = work.join("projects.yaml");
+    let done = under_lock(ctx, || -> Option<Plan> {
+        let again = plan()?;
+        if again != first {
+            return None;
+        }
+        if let Plan::Save { yaml, .. } = &again {
+            store.write_text(&file, yaml).ok()?;
+        }
+        Some(again)
+    })??;
+    match done {
+        Plan::Save { out, events, .. } => {
+            for fields in &events {
+                emit_json(ctx, "work.project", fields);
+            }
+            said(out, 0)
+        }
+        Plan::Error { message, .. } => project_error(ctx, &message),
+        Plan::Print(_) => None,
     }
 }
 
