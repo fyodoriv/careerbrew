@@ -941,3 +941,46 @@ fn drawing_workflow_and_picture_checks_share_the_hosted_safety_rules() {
         );
     }
 }
+
+#[test]
+fn agentfile_and_guide_use_one_issue_backend() {
+    let docs = yaml_rust2::YamlLoader::load_from_str(&text("Agentfile.yaml")).unwrap();
+    assert_eq!(docs[0]["task_backend"].as_str(), Some("github-issues"));
+    assert!(docs[0]["repo"].as_str().unwrap().ends_with("/careerbrew"));
+    assert!(!root().join("TASKS.md").exists());
+    assert!(!text(".gitignore").contains("!/TASKS.md"));
+    contains_all(
+        &text("AGENTS.md"),
+        &[
+            "gh issue list --label tasks.md --state open",
+            "--label tasks.md --label priority/P2",
+            "gh issue edit <N> --add-assignee @me",
+            "`Closes #<N>`",
+        ],
+    );
+}
+
+#[test]
+fn tasks_gate_refuses_a_second_task_source() {
+    let gate = text("scripts/check.sh");
+    assert!(gate.contains("\nstep tasks no_task_file\n"));
+    let body = Regex::new(r"(?ms)^no_task_file\(\) \{\n.*?^\}\n")
+        .unwrap()
+        .find(&gate)
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let script = format!("{}no_task_file\n", body.as_str());
+    let check = || {
+        run(
+            Command::new("bash")
+                .current_dir(dir.path())
+                .args(["-c", &script]),
+            10,
+        )
+    };
+    assert_eq!(check().0, Some(0));
+    fs::write(dir.path().join("TASKS.md"), "# Tasks\n").unwrap();
+    let (code, out, _) = check();
+    assert_eq!(code, Some(1));
+    assert!(out.contains("tasks live in GitHub issues (label tasks.md)"));
+}

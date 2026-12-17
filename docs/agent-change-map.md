@@ -64,5 +64,5 @@
 
 ## Story and action requirements
 
-- Every user story has an e2e test per case in `tests/e2e/`, named after its id. Every CLI action runs in one too (`cb <command>` in a story; a browser spec does not count): `test_every_action_has_an_e2e.py` fails on a new command until a story runs it. A story that runs `open` or `notify open` calls `fake_browser` and stops the server with `web_stop` (`tests/e2e/lib.sh`).
+- Every user story has an e2e test per case in `tests/e2e/`, named after its id. Every CLI action runs in one too (`cb <command>` in a story; a browser spec does not count): `xtask/tests/check_stories.rs` fails on a new command until a story runs it. A story that runs `open` or `notify open` calls `fake_browser` and stops the server with `web_stop` (`tests/e2e/lib.sh`).
 - The web app and agents come first: the owner never uses the CLI directly (2026-12-02). A new feature ships in the web app and the `/careerbrew` agent command; add a CLI command only when it helps (agent scripting, a scheduled job, terminal-only work), never only for parity. Existing CLI commands stay, and each one is an action automatically (`actions.py` reads the parser); if it cannot run in a browser, add it to `actions.TERMINAL_ONLY` with the reason, and if it changes or sends something hard to undo, to `actions.CONFIRM`. `test_action_parity.py` enforces it.
