@@ -4409,6 +4409,19 @@ with redaction inputs or unsupported YAML.
 - **Gate:** 100% of HTTP and action contracts and all existing browser stories
   pass; 0 auth or origin bypasses, burst resets or idle refetch churn; 0
   intended visual changes.
+- **Cache and warmer follow-up (#1073)**:
+  - **Hypothesis**: Open asks reuses a response until its clock, expiry,
+    data or an accepted POST invalidates it. An idle warmer does not rebuild.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on Linux. Run the rust-25
+    hosted migration batch with 30 pairs.
+  - **Success**: All cache, HTTP and action contracts pass, with zero idle
+    rebuilds or access bypasses. CPU p95 and peak RSS are each at most 1.10
+    times the paired Python baseline.
+  - **Pivot**: One stale answer, access violation, idle rebuild or ratio
+    above 1.10 keeps the previous handler in place.
+  - **Anchor**: Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
