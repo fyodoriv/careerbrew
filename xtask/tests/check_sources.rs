@@ -2,6 +2,7 @@
 mod oracle;
 #[path = "support/repository_gate.rs"]
 mod repository_gate;
+use chrono::{Days, Local, NaiveDate};
 use std::{fs, path::Path, process::Command};
 
 fn root() -> &'static Path {
@@ -32,6 +33,25 @@ fn base_sources() {
     compare(root(), false, true)
 }
 
+// The Python transcript records elapsed days. Move only the synthetic
+// dates so that an incorrect age still breaks the byte comparison.
+fn source_dates(today: NaiveDate) -> [NaiveDate; 2] {
+    [today - Days::new(2175), today - Days::new(2481)]
+}
+
+#[test]
+fn source_dates_preserve_the_recorded_ages_after_midnight() {
+    let recorded = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
+    assert_eq!(
+        source_dates(recorded).map(|d| d.to_string()),
+        ["2021-01-01", "2020-03-01"]
+    );
+    assert_eq!(
+        source_dates(recorded.succ_opt().unwrap()).map(|d| d.to_string()),
+        ["2021-01-02", "2020-03-02"]
+    );
+}
+
 #[test]
 fn optional_knowledge_and_negative_controls() {
     let tmp = tempfile::tempdir().unwrap();
@@ -42,7 +62,13 @@ fn optional_knowledge_and_negative_controls() {
         fs::write(p, data).unwrap();
     };
     compare(repo, false, false);
-    write("knowledge/sources.yaml","sources:\n  z: {title: Example, url: 'https://example.org', checked: 2021-01-01}\n  a: {title: Second, url: 'https://example.org', checked: 2020-03-01}\n");
+    let [z, a] = source_dates(Local::now().date_naive());
+    write(
+        "knowledge/sources.yaml",
+        &format!(
+            "sources:\n  z: {{title: Example, url: 'https://example.org', checked: {z}}}\n  a: {{title: Second, url: 'https://example.org', checked: {a}}}\n"
+        ),
+    );
     write(
         "knowledge/strategy.yaml",
         "rules: [{id: rule, text: example, sources: [z]}]\n",
