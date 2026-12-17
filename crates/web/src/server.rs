@@ -121,7 +121,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Python("rust-18")),
-    get("/api/work/projects", Python("rust-25")),
+    get("/api/work/projects", Ported("rust-09")),
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),

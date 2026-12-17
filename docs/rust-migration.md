@@ -4420,7 +4420,7 @@ with redaction inputs or unsupported YAML.
     most 1.10 times the paired Python baseline.
   - **Pivot**: One mismatch, write, access bypass or ratio above 1.10 keeps
     the affected records on Python.
-  - **Anchor**: US-79 and Kalibera and Jones (2013),
+  - **Anchor**: US-107 and Kalibera and Jones (2013),
     https://doi.org/10.1145/2464157.2464160.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle

@@ -88,7 +88,13 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
             for side in ("python", "native"):
                 row[side]["body"].pop("warm", None)
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
+        if row["case"] in {"work-projects-empty", "work-projects-stored"}:
+            for side in ("python", "native"):
+                assert dict(row[side]["headers"])["x-careerbrew-cache"] in {"hit", "miss"}
+                row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "x-careerbrew-cache"]
         assert row["python"] == row["native"], row["case"]
+    prep = next(row for row in rows if row["case"] == "work-projects-prep")
+    assert prep["native"]["body"]["projects"][0]["prep"]["total"] == 4
     statuses = {r["case"]: r["native"]["status"] for r in rows}
     assert statuses["config-get"] == 200
     assert statuses["config-post-ok"] == 200
@@ -383,6 +389,22 @@ def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path
 
 
 # rust-29d: the Work and Dashboard views the native front answers itself (crates/web/src/work_views.rs).
+def test_native_work_projects_keeps_project_status_and_source_counts(candidate: Path, tmp_path: Path) -> None:
+    env = synthetic_env(tmp_path)
+    actual = by_case(run([str(candidate), "--all"], env))
+    assert json.loads(actual["work-projects-empty"])["body"] == {"projects": []}
+    assert json.loads(actual["work-projects-no-token"])["status"] == 401
+    rows = json.loads(actual["work-projects-stored"])["body"]["projects"]
+    assert [(r["name"], r["status"], r["sources"], r["stale"]) for r in rows] == [
+        ("active-project", "active", 3, 1),
+        ("archived-project", "inactive", 1, 0),
+        ("inactive-project", "inactive", 0, 0),
+    ]
+    assert rows[0]["last_update"] == "2026-11-19T08:00:00+00:00"
+    assert (rows[1]["status_reason"], rows[1]["status_since"]) == ("archived", "2026-11-12")
+    assert (rows[2]["parent"], rows[2]["status_reason"], rows[2]["last_update"]) == ("active-project", "Synthetic pause", "2026-11-17T08:00:00+00:00")
+
+
 WORK_VIEWS = {
     "priority-empty": 200,
     "priority-ranked": 200,
