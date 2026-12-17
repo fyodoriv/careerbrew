@@ -4907,6 +4907,17 @@ and `tests/unit/test_launcher.py`.
 - **Anchor**: DeMillo, Lipton and Sayward (1978),
   [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
 
+#### Native CLI repository checks (#302, 2026-12-17)
+
+- **Hypothesis**: Rust can check story coverage for every registered action,
+  the issue backend, the handbook manifest and README proof without four
+  Python test modules. The live registry comparison stays in the gate.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-xtask --test check_stories --test repo_controls --test handbook --test proof_report`
+  and `git ls-files '*.py' | wc -l` against the baseline at 6ae8daef2.
+- **Success**: 100% of cases pass, no missing actions and 499 → 495 Python files.
+- **Pivot**: Keep any module with one uncovered assertion or missed rejection.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
