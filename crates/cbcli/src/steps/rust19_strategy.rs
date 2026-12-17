@@ -587,21 +587,24 @@ fn summary(
     tiers: &Groups,
     suggested: &Groups,
     path: &str,
+    terms: &[String],
 ) -> Option<String> {
-    let mut out = format!("phase: {phase}  readiness: {percent}\n");
+    // One `say` per text, redacted here: the plan is saved before it prints.
+    let say = |text: &str| say_text(text, terms);
+    let mut out = say(&format!("phase: {phase}  readiness: {percent}"));
     for s in steps {
-        out.push_str(&format!("- {s}\n"))
+        out.push_str(&say(&format!("- {s}")))
     }
-    out.push_str(&format!(
-        "tiers: dream={}, target={}, practice={}\n",
+    out.push_str(&say(&format!(
+        "tiers: dream={}, target={}, practice={}",
         tiers[0].len(),
         tiers[1].len(),
         tiers[2].len()
-    ));
+    )));
     if suggested.iter().any(|rows| !rows.is_empty()) {
-        out.push_str(
-            "suggestions (choose with `careerbrew jobs choose <report number> <tier>`):\n",
-        );
+        out.push_str(&say(
+            "suggestions (choose with `careerbrew jobs choose <report number> <tier>`):",
+        ));
         for (tier, rows) in TIERS.iter().zip(suggested) {
             if rows.is_empty() {
                 continue;
@@ -613,15 +616,15 @@ fn summary(
             if rows.len() > 5 {
                 names.push(format!("+{} more", rows.len() - 5))
             }
-            out.push_str(&format!("  {tier}: {}\n", names.join(", ")));
+            out.push_str(&say(&format!("  {tier}: {}", names.join(", "))));
         }
     }
-    out.push_str(&format!("full plan: {path}\n"));
+    out.push_str(&say(&format!("full plan: {path}")));
     Some(out)
 }
 
-pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
-    let plan = prepare(ctx, io, report_files(ctx)?, Some(args))?;
+pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
+    let plan = prepare(ctx, io, report_files(ctx)?, Some(args), terms)?;
     if plan.save(ctx, io.ctx).is_err() {
         return Some(crate::steps::rust14::cli_error(
             ctx,
@@ -643,7 +646,7 @@ pub(in crate::steps) fn prepare_page_strategy(ctx: &Ctx, vault: &Context) -> Opt
     if !personal(ctx) || !same_repo() {
         return None;
     }
-    prepare(ctx, &Io { ctx: vault }, files, None).map(Some)
+    prepare(ctx, &Io { ctx: vault }, files, None, &[]).map(Some)
 }
 
 pub(in crate::steps) struct Plan {
@@ -671,7 +674,13 @@ impl Plan {
     }
 }
 
-fn prepare(ctx: &Ctx, io: &Io, files: Vec<ReportFile>, cli: Option<&Parsed>) -> Option<Plan> {
+fn prepare(
+    ctx: &Ctx,
+    io: &Io,
+    files: Vec<ReportFile>,
+    cli: Option<&Parsed>,
+    terms: &[String],
+) -> Option<Plan> {
     let reports = reports(ctx, files)?;
     let raw = io
         .store()
@@ -828,7 +837,15 @@ fn prepare(ctx: &Ctx, io: &Io, files: Vec<ReportFile>, cli: Option<&Parsed>) -> 
     }
     let stdout = match cli {
         Some(args) if args.flag("json") => json + "\n",
-        Some(_) => summary(phase, &percent, &steps, &tiers, &suggested, path.to_str()?)?,
+        Some(_) => summary(
+            phase,
+            &percent,
+            &steps,
+            &tiers,
+            &suggested,
+            path.to_str()?,
+            terms,
+        )?,
         None => String::new(),
     };
     Some(Plan {
