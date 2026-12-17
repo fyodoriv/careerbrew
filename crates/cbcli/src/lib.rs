@@ -94,11 +94,51 @@ fn token(arg: &str) -> Token<'_> {
     }
 }
 
-/// Text mode prints through Python's `privacy.redact`, which reads these
-/// files in the data root. With any of them present (or the root not
-/// resolvable) the listing goes to Python.
+/// Python's `say` prints through `privacy.redact`, which reads these files
+/// in the data root. `say_terms` reads them for `actions` and the `routed`
+/// commands; a step that does not redact yet refuses when one is present.
 pub(crate) const REDACT_INPUTS: &[&str] =
     &["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
+
+/// `privacy.sensitive_terms()` for the data root `root`: the terms Python's
+/// `say` redacts. Without a `REDACT_INPUTS` file the list is empty and
+/// nothing is read. None when a source could read differently from Python,
+/// or when `CAREERBREW_HOME` is not `root` (the readers use that variable).
+pub(crate) fn say_terms(root: &std::path::Path) -> Option<Vec<String>> {
+    if !REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
+        return Some(Vec::new());
+    }
+    if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
+        return None;
+    }
+    let plugins = careerbrew_setup::redaction::installed()?;
+    careerbrew_setup::redaction::sensitive_terms(root, &plugins)
+}
+
+/// Python's `say` for each line of `stdout`: `print(privacy.redact(line))`.
+/// The caller knows that each line is one `say` call.
+pub(crate) fn say_lines(stdout: &str, terms: &[String]) -> String {
+    let red = |text: &str| careerbrew_policy::outputs::redact(text, terms);
+    stdout
+        .split_inclusive('\n')
+        .map(|line| match line.strip_suffix('\n') {
+            Some(text) => format!("{}\n", red(text)),
+            None => red(line),
+        })
+        .collect()
+}
+
+/// `say_lines` for a text whose `say` calls are not known. None when the
+/// text as one piece redacts to other bytes than its lines do. A `say` text
+/// with a line break in it could then print differently, so Python runs
+/// the command.
+pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
+    if terms.is_empty() {
+        return Some(stdout);
+    }
+    let lines = say_lines(&stdout, terms);
+    (lines == careerbrew_policy::outputs::redact(&stdout, terms)).then_some(lines)
+}
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     let mut json = false;
@@ -148,10 +188,16 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
         let Some(root) = env.caps.data_root() else {
             return unsupported(&["actions".to_owned()], reg);
         };
-        if REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
+        // Each row and the count line are one `say` call in Python. A field
+        // with a line break would print more lines than that.
+        let listing = render::text_listing(&rows);
+        if listing.lines().count() != rows.len() + 1 {
             return unsupported(&["actions".to_owned()], reg);
         }
-        render::text_listing(&rows)
+        match say_terms(&root) {
+            Some(terms) => say_lines(&listing, &terms),
+            None => return unsupported(&["actions".to_owned()], reg),
+        }
     };
     Outcome {
         stdout,
@@ -197,4 +243,66 @@ pub fn run(args: &[String], env: &Env) -> Outcome {
 /// command), for its `cli.run` event row; None for `actions`.
 pub fn command_name(args: &[String]) -> Option<&'static str> {
     routed::command_of(args).or_else(|| steps::command_of(args).map(|(name, _)| name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{say, say_lines};
+
+    fn terms(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    /// The expected texts are what Python's `privacy.redact` returns for
+    /// the same text and terms.
+    #[test]
+    fn say_redacts_each_line_on_its_own() {
+        let text = "role: personal label: desk-1\nnext\n";
+        let want = "role: personal label: [REDACTED]\nnext\n";
+        assert_eq!(say_lines(text, &terms(&["desk-1"])), want);
+        assert_eq!(
+            say(text.to_owned(), &terms(&["desk-1"])).as_deref(),
+            Some(want)
+        );
+        // No final line break: the last line is still one `say` text.
+        assert_eq!(
+            say_lines("label: desk", &terms(&["desk"])),
+            "label: [REDACTED]"
+        );
+        // No term, or no match: the same bytes.
+        assert_eq!(say(text.to_owned(), &[]).as_deref(), Some(text));
+        assert_eq!(
+            say(text.to_owned(), &terms(&["other"])).as_deref(),
+            Some(text)
+        );
+        assert_eq!(say(String::new(), &terms(&["desk-1"])).as_deref(), Some(""));
+    }
+
+    /// A term of five characters or more also matches with a line break
+    /// between its letters. One `say` text with that break is redacted in
+    /// Python; two `say` texts are not. The lines cannot tell which.
+    #[test]
+    fn say_refuses_a_match_across_a_line_break() {
+        let text = "al\npha\n";
+        assert_eq!(say_lines(text, &terms(&["alpha"])), text);
+        assert_eq!(say(text.to_owned(), &terms(&["alpha"])), None);
+    }
+
+    /// Python normalizes the whole `say` text when one term matches. A line
+    /// that would change (the ellipsis becomes three dots) next to a
+    /// redacted line could be part of the same `say` text.
+    #[test]
+    fn say_refuses_when_another_line_would_be_normalized() {
+        let text = "label: desk\nwait\u{2026}\n";
+        assert_eq!(
+            say_lines(text, &terms(&["desk"])),
+            "label: [REDACTED]\nwait\u{2026}\n"
+        );
+        assert_eq!(say(text.to_owned(), &terms(&["desk"])), None);
+        // Without a match nothing is normalized.
+        assert_eq!(
+            say("wait\u{2026}\n".to_owned(), &terms(&["desk"])).as_deref(),
+            Some("wait\u{2026}\n")
+        );
+    }
 }

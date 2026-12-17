@@ -17,7 +17,7 @@
 //! writes only `concepts.yaml` and the concepts deck (no stale list to
 //! clear, no retest to drop), each for a concepts file in the shape
 //! `concepts_ok` names.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
 use careerbrew_learn::project as lp;
@@ -58,20 +58,31 @@ const CONFIDENCE: &[&str] = &["low", "medium", "high"];
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Python prints both through `privacy.redact`.
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() {
         return None;
     }
-    match name {
-        "learn.list" => list(ctx),
-        "learn.note" => note(args, ctx),
-        "learn.status" => status(args, ctx),
-        "learn.next" => next(args, ctx),
-        "learn.tour.approve" => no_tour(args, ctx, true),
-        "learn.tour.export" => no_tour(args, ctx, false),
-        "learn.concepts" => concepts(args, ctx),
-        _ => None,
-    }
+    // Python prints each text through `privacy.redact` (`say`). The terms
+    // are read first, so a refusal here comes before any write.
+    let terms = ctx.say_terms()?;
+    let (out, how) = match name {
+        // One `say` per project, section or step line. These three write no
+        // record, so `Said::Unknown` may refuse after the handler.
+        "learn.list" => (list(ctx)?, Said::Unknown),
+        "learn.status" => (status(args, ctx)?, Said::Unknown),
+        "learn.next" => (next(args, ctx)?, Said::Unknown),
+        // `say(project.note(...))` and `saved note ...` are one text each.
+        "learn.note" => (note(args, ctx)?, Said::One),
+        "learn.tour.approve" => (no_tour(args, ctx, true)?, Said::One),
+        "learn.tour.export" => (no_tour(args, ctx, false)?, Said::One),
+        // `--check` prints one `say` per problem and writes nothing; an
+        // import prints one line.
+        "learn.concepts" if args.flag("check") => (concepts(args, ctx)?, Said::Unknown),
+        "learn.concepts" => (concepts(args, ctx)?, Said::One),
+        _ => return None,
+    };
+    // An error line (exit 2) is one `say` text, printed after its event row.
+    let how = if out.code == 2 { Said::One } else { how };
+    super::said(out, &terms, how)
 }
 
 fn done(stdout: String) -> Option<Outcome> {

@@ -28,8 +28,11 @@
 //!   snapshot on a first run (sealed with the key, which it creates on
 //!   first use as Python does) and prints the no-change line. Company
 //!   changes are noted. Removed source pages mark stale prep and rebuild
-//!   strategy when reports exist. Fetching pages, installed plugins and
-//!   re-planning stay on Python.
+//!   strategy when reports exist. A ladder change is served when the
+//!   promotion case cannot be assessed (an unknown saved ladder, or a
+//!   target level the ladder lacks): it is logged as needing attention.
+//!   Fetching pages, installed plugins and re-planning (a ladder change
+//!   with a case Python can assess) stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
@@ -1430,12 +1433,20 @@ fn assign(out: &mut Vec<(String, String)>, key: String, value: String) {
     }
 }
 
+/// `promo.ladders()` with no plugin, as `changes` reads it: the hash of
+/// each ladder and the levels `promo.assess` checks.
+#[derive(Default)]
+struct Ladders {
+    hashes: Vec<(String, String)>,
+    levels: std::collections::BTreeMap<String, Vec<String>>,
+}
+
 /// `{lid: _h(lad without origin)}` over `promo.ladders()` with no plugin:
 /// the base ladders, then the user's.
-fn ladder_hashes(files: &Files) -> Option<Vec<(String, String)>> {
+fn ladder_hashes(files: &Files) -> Option<Ladders> {
     let mut found = listed(&knowledge().join("ladders"), false)?;
     found.extend(listed(&files.root.join("ladders"), true)?);
-    let mut out = Vec::new();
+    let mut out = Ladders::default();
     for path in found {
         let data = read_yaml_or_empty(files, &path)?;
         ladder_ok(&data)?;
@@ -1450,9 +1461,71 @@ fn ladder_hashes(files: &Files) -> Option<Vec<(String, String)>> {
             .filter(|(k, _)| !matches!(k, Canon::Str(k) if k == "origin"))
             .cloned()
             .collect();
-        assign(&mut out, id.clone(), input_hash(&Canon::Map(kept))?);
+        assign(&mut out.hashes, id.clone(), input_hash(&Canon::Map(kept))?);
+        let Some(Canon::List(levels)) = get(&data, "levels") else {
+            return None;
+        };
+        let levels = levels
+            .iter()
+            .map(|level| match level {
+                Canon::Str(level) => Some(level.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        out.levels.insert(id.clone(), levels);
     }
     Some(out)
+}
+
+/// The `LadderError` text `promo.assess` raises in `changes.pivot` for the
+/// saved ladder and target level, before it reads any evidence. None when
+/// Python can assess the case (it then writes the promotion document and
+/// re-plans the day) or reads the settings in a way not checked here.
+fn ladder_error(files: &Files, ladders: &Ladders) -> Option<String> {
+    // `config.workflow_settings()`: `read_yaml(settings, {}) or {}`. No
+    // plugin is installed here, so no team layer adds a value.
+    let settings = files.yaml("settings.yaml")?;
+    let settings = if falsy(&settings) {
+        Canon::Map(Vec::new())
+    } else {
+        settings
+    };
+    if !plain_map(&settings) {
+        return None;
+    }
+    // `team_settings.layers` raises on a saved team that is not text.
+    if !matches!(
+        get(&settings, "selected_team"),
+        None | Some(Canon::Null | Canon::Str(_))
+    ) {
+        return None;
+    }
+    let pick = |key: &str, default: &'static str| match get(&settings, key) {
+        None => Some(default),
+        Some(Canon::Str(text)) => Some(text.as_str()),
+        Some(_) => None,
+    };
+    let ladder = pick("ladder", "generic-swe")?;
+    let level = pick("target_level", "senior")?;
+    // Python prints these with `str` and `repr`: keep to text both write
+    // the same way.
+    let printable = |text: &str| text.chars().all(|c| (' '..='~').contains(&c));
+    let ids: Vec<String> = ladders.levels.keys().cloned().collect();
+    if !printable(ladder) || !printable(level) || !ids.iter().all(|id| printable(id)) {
+        return None;
+    }
+    match ladders.levels.get(ladder) {
+        None => Some(format!(
+            "unknown ladder {ladder}; have {}",
+            careerbrew_career::py::list_repr(&ids)
+        )),
+        Some(levels) if levels.iter().any(|have| have == level) => None,
+        Some(levels) if levels.iter().all(|have| printable(have)) => Some(format!(
+            "level {level} not in {}",
+            careerbrew_career::py::list_repr(levels)
+        )),
+        Some(_) => None,
+    }
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.
@@ -1580,38 +1653,46 @@ struct Pivot<'a> {
     names: Vec<&'a str>,
 }
 
-/// New and changed entries follow knowledge order. Removals follow snapshot order.
-fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>>> {
+/// One snapshot section: its key, its row kind and the ids hashed now.
+type Section<'a> = (&'static str, &'static str, &'a [(String, String)]);
+
+/// Sections follow `changes.check`: ladders, companies, then pages. In each,
+/// new and changed entries follow knowledge order, then removals follow
+/// snapshot order.
+fn pivots<'a>(
+    prev: &'a Canon,
+    ladders: &'a Ladders,
+    companies: &'a Companies,
+) -> Option<Vec<Pivot<'a>>> {
     let mut out = Vec::new();
-    let empty = Canon::Map(Vec::new());
-    let old = get(prev, "companies").unwrap_or(&empty);
-    if !plain_map(old) {
-        return None;
-    }
     // changes.check uses kind[:-1]. "companie" falls through to "noted".
     const COMPANY: &str = "companie";
-    for (id, hash) in &companies.hashes {
-        let change = match get(old, id) {
-            Some(Canon::Str(have)) if have == hash => continue,
-            Some(_) => "changed",
-            None => "added",
-        };
-        out.push(Pivot {
-            kind: COMPANY,
-            id,
-            change,
-            names: Vec::new(),
-        });
-    }
-    for (key, kind) in [("companies", COMPANY), ("pages", "page")] {
-        let Some(section) = get(prev, key) else {
-            continue;
-        };
-        if !plain_map(section) {
+    let sections: [Section<'a>; 3] = [
+        ("ladders", "ladder", &ladders.hashes),
+        ("companies", COMPANY, &companies.hashes),
+        // Without `--fetch` no page is read now.
+        ("pages", "page", &[]),
+    ];
+    for (key, kind, now) in sections {
+        let section = get(prev, key);
+        if section.is_some_and(|old| !plain_map(old)) {
             return None;
         }
-        let Canon::Map(pairs) = section else {
-            return None;
+        for (id, hash) in now {
+            let change = match section.and_then(|old| get(old, id)) {
+                Some(Canon::Str(have)) if have == hash => continue,
+                Some(_) => "changed",
+                None => "added",
+            };
+            out.push(Pivot {
+                kind,
+                id,
+                change,
+                names: Vec::new(),
+            });
+        }
+        let Some(Canon::Map(pairs)) = section else {
+            continue;
         };
         for (id, _) in pairs {
             let Canon::Str(id) = id else { return None };
@@ -1619,17 +1700,25 @@ fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>
                 return None;
             }
             let mut names = Vec::new();
-            if kind == COMPANY {
-                if companies.records.contains_key(id) {
-                    continue;
-                }
-            } else {
-                for (cid, data) in &companies.records {
-                    if cites(data, id)? {
-                        names.push(company_name(cid, data)?);
+            match kind {
+                "ladder" => {
+                    if ladders.levels.contains_key(id) {
+                        continue;
                     }
                 }
-                names.sort();
+                COMPANY => {
+                    if companies.records.contains_key(id) {
+                        continue;
+                    }
+                }
+                _ => {
+                    for (cid, data) in &companies.records {
+                        if cites(data, id)? {
+                            names.push(company_name(cid, data)?);
+                        }
+                    }
+                    names.sort();
+                }
             }
             out.push(Pivot {
                 kind,
@@ -1644,11 +1733,13 @@ fn pivots<'a>(prev: &'a Canon, companies: &'a Companies) -> Option<Vec<Pivot<'a>
 
 /// No handover after a write. Resolve all dependencies before updating the
 /// snapshot, then follow Python's mark order and append one batch of rows.
+/// `attention` is the `LadderError` text every ladder change records.
 fn apply_pivots(
     ctx: &Ctx,
     files: &Files,
     snapshot: &str,
     changes: Vec<Pivot<'_>>,
+    attention: Option<&str>,
 ) -> Option<Outcome> {
     use careerbrew_setup::value::to_canon;
     use serde_json::json;
@@ -1704,15 +1795,18 @@ fn apply_pivots(
         names,
     } in &changes
     {
-        let action = if *kind == "page" {
-            let affected = if names.is_empty() {
-                "no company".to_owned()
-            } else {
-                names.join(", ")
-            };
-            format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
-        } else {
-            "noted".to_owned()
+        let action = match *kind {
+            "page" => {
+                let affected = if names.is_empty() {
+                    "no company".to_owned()
+                } else {
+                    names.join(", ")
+                };
+                format!("job strategy rebuilt; prep marked stale for {affected}; re-check sources")
+            }
+            // Without the error text Python re-assesses and re-plans.
+            "ladder" => format!("ladder needs attention: {}", attention?),
+            _ => "noted".to_owned(),
         };
         stdout.push_str(&format!("{change}: {kind} {id} -> {action}\n"));
         rows.push(to_canon(
@@ -1785,7 +1879,8 @@ fn section(items: &[(String, String)]) -> Canon {
     )
 }
 
-/// `changes.check(fetch=False)` without promotion rebuilds.
+/// `changes.check(fetch=False)` without promotion rebuilds: a ladder change
+/// is served only when `promo.assess` raises before it reads evidence.
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
@@ -1799,7 +1894,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let companies = company_hashes()?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders),
+        ("ladders", &ladders.hashes),
         ("plugins", &none),
         ("companies", &companies.hashes),
         ("pages", &none),
@@ -1815,13 +1910,15 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        if !plain_map(&prev)
-            || !same_section(get(&prev, "ladders"), &ladders)?
-            || !same_section(get(&prev, "plugins"), &none)?
-        {
+        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &none)? {
             return None;
         }
-        pivots(&prev, &companies)?
+        pivots(&prev, &ladders, &companies)?
+    };
+    let attention = if changes.iter().any(|c| c.kind == "ladder") {
+        Some(ladder_error(files, &ladders)?)
+    } else {
+        None
     };
     let snapshot = Canon::Map(
         now.iter()
@@ -1831,7 +1928,7 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files) -> Option<Outcome> {
     let text = careerbrew_vault::json_yaml::json_write(&snapshot).ok()?;
     if old_text.as_deref() != Some(text.as_str()) {
         if !changes.is_empty() {
-            return apply_pivots(ctx, files, &text, changes);
+            return apply_pivots(ctx, files, &text, changes, attention.as_deref());
         }
         // The first sealed write creates the key in Python; load (or create)
         // it first so a key error refuses before the snapshot is written.
@@ -1869,7 +1966,7 @@ pub(crate) fn snapshot_check(
     let companies = company_hashes()?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [
-        ("ladders", &ladders),
+        ("ladders", &ladders.hashes),
         ("plugins", &none),
         ("companies", &companies.hashes),
         ("pages", &none),
