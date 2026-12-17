@@ -164,6 +164,21 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
         values.insert(spec.name.to_owned(), default_of(spec)?);
     }
     let positionals: Vec<&Spec> = specs.iter().filter(|s| s.flag.is_none()).collect();
+    // actions.argv_for places all positionals in one chunk after "--".
+    // Exclude the script remainder, whose own options belong to the child.
+    // Parse the prefix independently so a missing option value cannot consume
+    // the first positional. No switch after the separator is reinterpreted.
+    let (rest, tail) = match rest.iter().position(|word| word == "--") {
+        Some(i) => {
+            let tail = &rest[i + 1..];
+            if name == "ops.run" || tail.is_empty() || tail.iter().any(|word| word.starts_with('-'))
+            {
+                return None;
+            }
+            (&rest[..i], tail)
+        }
+        None => (rest, &[][..]),
+    };
     // Only the last positional may take many words. An optional positional
     // before the last one is read only when every positional word comes
     // before the first flag: argparse then fills them left to right in one
@@ -225,6 +240,12 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             words.push(arg);
             i += 1;
         }
+    }
+    if !tail.is_empty() {
+        if !words.is_empty() {
+            return None;
+        }
+        words.extend(tail.iter().map(String::as_str));
     }
     let mut words = words.into_iter();
     for spec in &positionals {
@@ -339,6 +360,68 @@ mod tests {
         // A positional word after a flag: argparse may split the chunk.
         assert_eq!(parse(&r, "day.handoff", &words("add --link u prs t")), None);
         assert_eq!(parse(&r, "day.handoff", &words("add prs --link u t")), None);
+    }
+
+    #[test]
+    fn positional_separator_matches_plain_values_across_the_registry() {
+        let r = reg();
+        let mut commands = 0;
+        for row in &r.rows {
+            let name = row.get("name").unwrap().as_str().unwrap();
+            if matches!(name, "actions" | "ops.run") {
+                continue;
+            }
+            let mut options = Vec::new();
+            let mut positionals = Vec::new();
+            for spec in specs(row).unwrap() {
+                let target = if let Some(flag) = spec.flag {
+                    if !spec.required {
+                        continue;
+                    }
+                    options.push(flag.to_owned());
+                    &mut options
+                } else {
+                    &mut positionals
+                };
+                let value = match spec.kind {
+                    "choice" => spec.choices.as_ref().unwrap()[0],
+                    "int" => "2",
+                    "number" => "1.5",
+                    "text" => "example",
+                    "flag" => continue,
+                    kind => panic!("unknown kind {kind}"),
+                };
+                target.push(value.to_owned());
+            }
+            if positionals.is_empty() {
+                continue;
+            }
+            let mut plain = positionals.clone();
+            plain.extend_from_slice(&options);
+            let expected = parse(&r, name, &plain).unwrap_or_else(|| panic!("plain {name}"));
+            options.push("--".to_owned());
+            options.extend(positionals);
+            assert_eq!(parse(&r, name, &options), Some(expected), "{name}");
+            commands += 1;
+        }
+        assert!(commands >= 138, "only {commands} commands");
+    }
+
+    #[test]
+    fn uncertain_separator_shapes_stay_on_the_fallback() {
+        let r = reg();
+        for (name, line) in [
+            ("ops.run", "-- scan plain"),
+            ("work.priority.set", "--rank -- tools"),
+            ("work.priority.set", "-- tools --rank"),
+            ("exercises.sync", "one -- two"),
+            ("exercises.sync", "-- -- two"),
+            ("day.check", "-- text"),
+            ("machine.set", "-- invalid-role"),
+            ("day.handoff", "--"),
+        ] {
+            assert!(parse(&r, name, &words(line)).is_none(), "{name} {line}");
+        }
     }
 
     #[test]
