@@ -142,7 +142,7 @@ fn measurement_order_and_failures() {
 echo "$*" >> calls
 case "$1" in
   build) exit 0 ;;
-  metadata) echo '{"packages":[{"name":"example","targets":[{"kind":["bin"],"name":"live-component"}]}]}'; exit 0 ;;
+  metadata) echo '{"packages":[{"name":"example","targets":[{"kind":["bin"],"name":"live-component"},{"kind":["bin"],"name":"web-component"}]}]}'; exit 0 ;;
 esac
 action=$3
 for last do :; done
@@ -155,11 +155,16 @@ if [ "$action" = "$FAIL" ]; then exit 1; fi
 exit 0"#,
     );
     let target = dir.join("results");
-    for fail in ["", "baseline", "measure"] {
+    for (step, fail) in [
+        ("rust-14", ""),
+        ("rust-14", "baseline"),
+        ("rust-14", "measure"),
+        ("rust-25", ""),
+    ] {
         let invoke = |native| {
             let result = run(
                 dir,
-                &["run", "rust-14", "2", target.to_str().unwrap()],
+                &["run", step, "2", target.to_str().unwrap()],
                 native,
                 fail,
             );
@@ -167,6 +172,16 @@ exit 0"#,
             let calls = fs::read_to_string(dir.join("calls")).unwrap();
             assert!(calls.contains("build --locked --release -p example --bins"));
             assert!(calls.contains("--pairs 2 --test-allow-few-pairs"));
+            let helper = "build --locked --release -p careerbrew-cli --bin careerbrew-native";
+            assert_eq!(
+                calls.lines().filter(|line| *line == helper).count(),
+                usize::from(step == "rust-25")
+            );
+            if step == "rust-25" {
+                assert!(
+                    calls.find(helper).unwrap() < calls.find("xtask migration verify ").unwrap()
+                );
+            }
             fs::remove_file(dir.join("calls")).unwrap();
             fs::remove_dir_all(&target).unwrap();
             (result, calls)
