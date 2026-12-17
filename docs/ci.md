@@ -969,25 +969,27 @@ What was tried in the first hosted run (49805143794) and removed:
 
 `E2E_JOBS` stays 2: the browser stories assert load times.
 
-Result (run 49825431445, with its `checks` part from the second attempt):
+Result from five consecutive green Linux PR runs after #1042. All six parts
+completed in each run. The table shows job minutes. Compute the median for
+each column from the unrounded seconds.
 
-| Part | Minutes before | Minutes after | Change |
-|---|---:|---:|---:|
-| `native` | 52.2 | 24.7 | -53% |
-| `xtask` | 33.5 | 25.7 | -23% |
-| `new-user` | 15.6 | 8.0 | -49% |
-| `e2e-1` | 15.5 | 14.6 | -6% |
-| `checks` | 14.5 | 17.3 | +20% |
-| `e2e-2` | 13.2 | 13.0 | -1% |
-| **Total** | **144.4** | **103.3** | **-28%** |
+| Run | `checks` | `native` | `new-user` | `xtask` | `e2e-1` | `e2e-2` | Total | Longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 49997002023 | 15.4 | 30.6 | 8.2 | 33.7 | 15.5 | 13.6 | 117.0 | 33.7 |
+| 49994946106 | 14.0 | 21.2 | 6.7 | 31.9 | 15.0 | 17.3 | 106.0 | 31.9 |
+| 49988895668 | 12.7 | 22.3 | 10.2 | 36.4 | 16.0 | 17.1 | 114.8 | 36.4 |
+| 49988375465 | 15.4 | 31.4 | 7.1 | 24.1 | 19.6 | 16.1 | 113.7 | 31.4 |
+| 49985816806 | 12.3 | 24.7 | 10.4 | 35.6 | 16.5 | 16.0 | 115.5 | 35.6 |
+| **Median** | **14.0** | **24.7** | **8.2** | **33.7** | **16.0** | **16.1** | **114.8** | **33.7** |
 
-- The longest part fell from 52.2 to 25.7 minutes (51% less).
-- The three scan binaries took 38 s, 45 s and 27 s, with the same pass counts
-  (8, 6 and 10). All Rust test binaries fell from 80.1 to 35.8 minutes (55% less).
-- `checks` became slower. Its unit tests build single crates in the dev
-  profile, so they compile the registry crates with the new profile. Runner
-  speed is a part of it too: on other pull requests that day this part took
-  14.8 to 19.3 minutes. Issue #1040 holds the measurement.
+- The median total fell from 144.4 to 114.8 minutes (21% less). The median
+  longest part fell from 52.2 to 33.7 minutes (35% less).
+- In run 49825431445 the three scan binaries took 38 s, 45 s and 27 s,
+  with the same pass counts (8, 6 and 10). All Rust test binaries fell
+  from 80.1 to 35.8 minutes (55% less).
+- The `checks` part ranged from 12.3 to 15.4 minutes in the five-run sample.
+  The `unit` step builds single crates in the dev profile and still uses
+  two workers. Issue #1040 tracks a controlled worker comparison.
 
 Pre-registered before the first hosted run of this change:
 
@@ -999,6 +1001,14 @@ Pre-registered before the first hosted run of this change:
 
 The issue's target (60 minutes, longest part 20) needs more than this change.
 The next steps, with their measured sizes, are in issue #1040.
+
+### Follow-up experiment (#1040)
+
+- **Hypothesis**: Reusing compiled registry crates gives faster PR feedback with the same tests. The six Linux jobs spend at least 10% less time on setup plus gate execution after counting cache restore and save.
+- **Measurement**: Run five Linux samples per arm after priming the cache. Read every job and step from `gh run view <run-id> --json jobs`. Sum the six part durations and record the longest per run. For cache economics, add the setup, gate, restore and save steps, and record exact cache hits from the logs.
+- **Success**: The warm median for those steps is at least 10% below the control median, with a gap larger than one pooled standard deviation and the same tests passing. The campaign targets a median total of 60 minutes or less and a median longest part of 20 minutes or less.
+- **Pivot**: If savings are below 10% or within one pooled standard deviation, drop the cache and measure eliminating an unused release build. If the median total is above 100 minutes after setup, xtask and Rust group changes, evaluate the affected-only Rust gate from #1040.
+- **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), the November 16 trial in [Dependency caches](#dependency-caches), and [baseline run 49778617987](https://github.com/fyodoriv/careerbrew/actions/runs/49778617987).
 
 ## PR runner time experiment (#911)
 
