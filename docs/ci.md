@@ -1017,6 +1017,14 @@ keys compiled dependencies by the Rust environment and Cargo manifests.
 Each part also keys the runner image and its own workload. The gate
 rebuilds workspace crates and runs all tests in both arms.
 
+### Release build experiment (#1040)
+
+- **Hypothesis**: The native and new-user parts finish sooner when setup skips their release CLI build. Their Rust test runners build the binaries they exercise. The checks and browser parts still build the release CLI.
+- **Measurement**: Compare the sum of the native and new-user setup durations in `gh run view <run-id> --json jobs` with the cache-disabled control at run 50005797310. Compare Rust passed, ignored and filtered counts from the job logs. Check the other four parts for the release build receipt.
+- **Success**: The two setup steps save at least 240 seconds in total. The native and new-user parts still pass all 1,022 selected Rust tests and all other jobs pass.
+- **Pivot**: A saving below 120 seconds, a changed test outcome, or any dependency on the release executable calls for restoring the build in the affected part.
+- **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [cache-disabled control run 50005797310](https://github.com/fyodoriv/careerbrew/actions/runs/50005797310).
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
