@@ -309,3 +309,10 @@ end marker. Both reject a complete block with a wrong checksum.
 - **Pivot**. Keep any module with a single missed assertion, surviving
   child or unverified runtime dependency.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A queue pause outlasted the original 25-second wall-clock limit. Killing
+the worker left its synthetic launcher and one child running. The next
+trial keeps a budget of 25 seconds of short waits and gives the synthetic
+child an owner-lifetime check. Run `heavy-run cargo test -p careerbrew-xtask --test repair_fixture interrupted_worker`.
+After the worker exits, both process IDs must disappear within five
+seconds. One surviving process keeps the Python module in place.
