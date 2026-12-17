@@ -2151,12 +2151,14 @@ fn day_plan_matches_python() {
 
 #[test]
 fn afternoon_day_plan_matches_python() {
-    strict("2026-11-20T15:00:01");
+    strict(NOW);
     for setup in [&PLAN_TASKS, &PLAN_PAGES_OFF] {
-        let home = prepare_setup(setup);
+        let mut home = prepare_setup(setup);
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T15:00:01");
         assert_same(&home, &["day", "plan"], true, setup.id);
     }
-    let home = prepare_setup(&PLAN_PAGES_OFF);
+    let mut home = prepare_setup(&PLAN_PAGES_OFF);
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T15:00:01");
     for date in ["2026-11-20", "2026-11-23"] {
         assert_same(&home, &["day", "plan", "--date", date], true, date);
     }
