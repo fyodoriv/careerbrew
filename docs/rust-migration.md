@@ -4444,6 +4444,23 @@ with redaction inputs or unsupported YAML.
   hosted run (owner decision 2026-11-27). Not yet done: the remaining native
   views, the browser stories against `web_server native`, and the follow-ups
   listed in the `rust-25` task.
+- **Foreground serve without Python handoff (rust-25, #1073):**
+  pre-registered before implementation.
+  - **Hypothesis:** With the native setting and a built web front, `careerbrew
+    serve` can replace its CLI process with that front. Requests can still
+    reach the Python handler without re-entering native serve.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a serve` using isolated launchers. Check the front receives
+    the requested port, checkout UI and Python path. Verify the default and
+    missing-front cases use the existing Python launcher.
+  - **Success:** 3/3 launcher cases pass, with no duplicate server launch and
+    zero new request contract failures in the rust-25 batch. CPU-time p95
+    and peak RSS remain at most 1.10 times baseline.
+  - **Pivot:** Retain the fallback for one wrong launch, unexpected extra
+    process, or either resource ratio above 1.10.
+  - **Anchor:** The existing `console.NATIVE_EXEC` contract keeps the CLI
+    process id when a server takes over. See [Native front](web.md).
+
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
   a shape the native view serves; any other shape (a delegated validator, a
