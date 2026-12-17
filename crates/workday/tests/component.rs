@@ -235,3 +235,82 @@ fn typed_rust14_review_adapter_boundary_is_used() {
     let result = questions::check_one(&root, &question, &adapter, Some(12.5)).unwrap();
     assert_eq!(result, ("closed".into(), "review merged".into()));
 }
+
+/// #311: each work step has one plain line that says what it does: its own
+/// `about`, else the first sentence of its file's description.
+#[test]
+fn a_step_declares_one_short_about_line() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let own = "Draft today's standup from yesterday's work";
+    let step = steps::entry(&json!({"step": "/standup", "about": own}), "settings").unwrap();
+    assert_eq!(step["about"], own);
+    assert_eq!(
+        steps::entry(&json!("/standup"), "settings").unwrap()["about"],
+        ""
+    );
+    let sixteen = ["word"; 16].join(" ");
+    for bad in [json!(3), json!(""), json!("a\nb"), json!(sixteen)] {
+        let error = steps::entry(&json!({"step": "/standup", "about": bad}), "settings")
+            .expect_err("a bad about is refused");
+        assert!(error.message.contains("about"), "{bad}: {}", error.message);
+    }
+}
+
+/// #311: without `about`, the first sentence of the file's description is
+/// used; a file with no description gives none.
+#[test]
+fn a_step_without_about_uses_its_files_first_sentence() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let commands = scratch.path().join("commands");
+    std::fs::create_dir_all(&commands).unwrap();
+    std::fs::write(
+        commands.join("standup.md"),
+        "---\ndescription: \"Draft the standup. It reads yesterday.\"\n---\nbody\n",
+    )
+    .unwrap();
+    std::fs::write(commands.join("x.md"), "no front matter\n").unwrap();
+    let roots = [scratch.path().to_path_buf()];
+    let resolved = steps::resolve("/standup", &roots).unwrap();
+    assert_eq!(resolved["description"], "Draft the standup.");
+    assert_eq!(
+        steps::about(&json!({"about": ""}), &resolved),
+        "Draft the standup."
+    );
+    assert_eq!(
+        steps::about(&json!({"about": "Own words"}), &resolved),
+        "Own words"
+    );
+    assert_eq!(steps::resolve("/x", &roots).unwrap()["description"], "");
+}
+
+/// #311: every declared step carries `about`, and the steps with none are
+/// listed by name.
+#[test]
+fn declared_steps_carry_about() {
+    let _guard = ENV_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    setup(scratch.path());
+    let root = scratch.path().join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    let found = steps::declared(&root, &json!(["/a", "/b"]), &[], 30).unwrap();
+    let about = |name: &str| {
+        found
+            .iter()
+            .find(|step| step["step"] == name)
+            .map(|step| step["about"].clone())
+    };
+    assert_eq!(about("/a"), Some(json!("")));
+    assert_eq!(about("/b"), Some(json!("")));
+    assert!(about("/careerbrew").is_some());
+    // Python's case stubs every file away, so no step has a description.
+    let bare =
+        ["/a", "/b", "/careerbrew"].map(|name| steps::entry(&json!(name), "settings").unwrap());
+    assert_eq!(steps::missing_about(&bare), ["/a", "/b", "/careerbrew"]);
+}
