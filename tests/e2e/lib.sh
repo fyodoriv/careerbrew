@@ -37,7 +37,7 @@ cb() {
 }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 # A here-string, not `printf | grep -q`: with pipefail, grep -q exiting on an early
-# match sent SIGPIPE to printf and failed the pipe (test: test_e2e_lib.py).
+# match sent SIGPIPE to printf and failed the pipe (test: xtask/tests/story_controls.rs).
 expect() { # expect <haystack> <needle> <message>
   grep -qF -- "$2" <<<"$1" || { printf '%s\n' "$1" >&2; fail "$3 (missing: $2)"; }
 }
