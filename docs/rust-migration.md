@@ -4444,6 +4444,45 @@ with redaction inputs or unsupported YAML.
   hosted run (owner decision 2026-11-27). Not yet done: the remaining native
   views, the browser stories against `web_server native`, and the follow-ups
   listed in the `rust-25` task.
+- **Foreground serve without Python handoff (rust-25, #1073):**
+  pre-registered before implementation.
+  - **Hypothesis:** With the native setting and a built web front, `careerbrew
+    serve` can replace its CLI process with that front. Requests can still
+    reach the Python handler without re-entering native serve.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a serve` using isolated launchers. Check the front receives
+    the requested port, checkout UI and Python path. Verify the default and
+    missing-front cases use the existing Python launcher.
+  - **Success:** 3/3 launcher cases pass, with no duplicate server launch and
+    zero new request contract failures in the rust-25 batch. CPU-time p95
+    and peak RSS remain at most 1.10 times baseline.
+  - **Pivot:** Retain the fallback for one wrong launch, unexpected extra
+    process, or either resource ratio above 1.10.
+  - **Anchor:** The existing `console.NATIVE_EXEC` contract keeps the CLI
+    process id when a server takes over. See [Native front](web.md).
+  - The CLI passes the port, checkout UI path and Python interpreter to the
+    built native front. The delegated Python process serves forwarded routes
+    without re-entering native dispatch.
+
+- **Opening the native front (rust-25, #1073):** pre-registered
+  before implementation. Depends on the foreground serve capability.
+  - **Hypothesis:** With a valid stored token and a built front, native
+    `careerbrew open` can start or reuse the selected server. It should
+    open the same signed-in link and keep the token out of stdout.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a open` with a synthetic home, fake browser and local
+    front fixture. Start twice and compare the tracked process and links.
+  - **Success:** Both opens return exit zero. Exactly one server starts,
+    both browser links agree and zero token bytes appear on stdout. Keep
+    Python fallback when a stored token is missing or expired.
+  - **Pivot:** Revisit the shared launch path for one duplicate process,
+    changed link, token disclosure or missing refusal.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and the existing `day/web.lock` start contract.
+  - Native `careerbrew open` now uses the same launch command as foreground
+    serve when it can use the stored token. It tracks the selected front
+    before checking readiness and reuses that process on later opens.
+
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
   a shape the native view serves; any other shape (a delegated validator, a
