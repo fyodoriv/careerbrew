@@ -773,14 +773,17 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
     // ---- story bank ----
     let mut stories = kept_stories(files)?;
     for story in &data[STORIES] {
-        let competencies = match get(story, "tags") {
-            Some(tags) if !falsy(tags) => tags.clone(),
-            _ => Canon::List(vec![s("behavioral")]),
+        let competencies = match get(story, "tags").filter(|tags| !falsy(tags)) {
+            Some(tags) => crate::steps::rust19::stored_story_competencies(Some(tags))?,
+            None => vec!["behavioral".into()],
         };
         stories.push(map(vec![
             ("id", s(&format!("notion-{}", text(story, "id")?))),
             ("title", field(story, "title")),
-            ("competencies", competencies),
+            (
+                "competencies",
+                Canon::List(competencies.into_iter().map(Canon::Str).collect()),
+            ),
             (
                 "situation",
                 get(story, "markdown").cloned().unwrap_or_else(|| s("")),
