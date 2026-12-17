@@ -8,7 +8,7 @@
 //! otherwise. Every other route is forwarded to the
 //! Python handler (`careerbrew serve` on a private port) through `ROUTES`,
 //! which names the migration step that owns each one. The Python handler keeps
-//! its response cache, its warmer and its POST cache clears for the routes it
+//! its response cache and warmer for the routes it
 //! answers, so cached views behave exactly as before; a native POST asks it
 //! to clear its cache too (`clear_python_cache`).
 
@@ -108,7 +108,7 @@ use Owner::{Native, Ported, Python};
 pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
-    // The warm state lives in the Python response cache that holds the cached views.
+    // Python reports warm state while it still owns the other warm views.
     get("/api/ping", Python("rust-25")),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
@@ -213,6 +213,7 @@ pub struct State {
     /// server, held only in this process's memory.
     pub tab_key: String,
     pub dist: PathBuf,
+    asks_cache: crate::asks_cache::AsksCache,
     /// The Python handler's private port; 0 while none answers.
     pub backend: AtomicU16,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
@@ -426,6 +427,7 @@ impl State {
             tokens: TokenSource::new(pinned),
             tab_key: new_tab_key(),
             dist,
+            asks_cache: Default::default(),
             backend: AtomicU16::new(0),
             views_seen: Mutex::new(HashSet::new()),
         }
@@ -776,6 +778,34 @@ impl State {
         }
     }
 
+    fn api_read(&self, started: Instant, path: &str, hit: bool) {
+        let route = route_name(path);
+        emit(
+            self.root(),
+            "web.api",
+            vec![
+                ("status", Canon::Str("ok".into())),
+                ("route", Canon::Str(route.clone())),
+                ("cached", Canon::Bool(hit)),
+                ("ms", int(started.elapsed().as_millis() as i64)),
+            ],
+        );
+        self.note_view(&route);
+    }
+
+    /// Warm open asks for this serving process. The thread is dropped on process exit.
+    pub fn start_asks_warmer(self: &Arc<Self>) {
+        let state = Arc::downgrade(self);
+        std::thread::spawn(move || {
+            let mut last = None;
+            while let Some(state) = state.upgrade() {
+                state.asks_cache.warm_if_changed(&state.ctx, &mut last);
+                drop(state);
+                std::thread::sleep(crate::asks_cache::POLL);
+            }
+        });
+    }
+
     /// One request. `Forward` asks the caller to relay it to the Python handler.
     pub fn handle(&self, req: &Request, body: &[u8]) -> Outcome {
         let path = req.path().to_owned();
@@ -791,6 +821,24 @@ impl State {
                 }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
+                    Some(Ported(step)) if path == crate::asks_cache::PATH => {
+                        let target = req.target.split('#').next().unwrap_or(&req.target);
+                        let target = match target.split_once('?') {
+                            Some((path, "")) => path,
+                            _ => target,
+                        };
+                        let Some((body, hit)) = self.asks_cache.respond(&self.ctx, target) else {
+                            return Outcome::Forward(step);
+                        };
+                        self.api_read(t0, &path, hit);
+                        let status = if hit { "hit" } else { "miss" };
+                        return Outcome::Answer(send(
+                            200,
+                            body,
+                            "application/json",
+                            &[("X-Careerbrew-Cache".into(), status.into())],
+                        ));
+                    }
                     Some(Ported(step)) => match self.native_read(&path) {
                         Some(Ok(data)) => Some(data),
                         Some(Err((status, message))) => {
@@ -803,24 +851,12 @@ impl State {
                 };
                 match native {
                     Some(data) => {
-                        let route = route_name(&path);
-                        emit(
-                            self.root(),
-                            "web.api",
-                            vec![
-                                ("status", Canon::Str("ok".into())),
-                                ("route", Canon::Str(route.clone())),
-                                ("cached", Canon::Bool(false)),
-                                ("ms", int(t0.elapsed().as_millis() as i64)),
-                            ],
-                        );
-                        self.note_view(&route);
+                        self.api_read(t0, &path, false);
                         // Python's response cache marks a cached view it rebuilt.
                         let extra = if matches!(
                             path.as_str(),
                             "/api/agents" | "/api/actions" | "/api/jobs"
                         ) || crate::work_views::cached(&path)
-                            || crate::work_rest::cached(&path)
                         {
                             vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
                         } else {
@@ -878,6 +914,7 @@ impl State {
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {
+            self.asks_cache.clear();
             self.clear_python_cache(req);
         }
         // Only a known control leaves a `web.act` row (`telemetry.WEB_ACTS`).
@@ -983,16 +1020,20 @@ fn body_len(req: &Request) -> usize {
     if req.method != "POST" {
         return 0;
     }
-    let limit = if req.path() == "/api/session/open" {
-        1000
-    } else if req.path() == "/api/drill/voice" {
-        VOICE_MAX_BYTES
-    } else {
-        POST_MAX_BYTES
-    };
+    let limit = post_limit(req.path());
     match content_length(req) {
         Ok(n) if (0..=limit).contains(&n) => n as usize,
         _ => 0,
+    }
+}
+
+fn post_limit(path: &str) -> i64 {
+    if path == "/api/session/open" {
+        1000
+    } else if path == "/api/drill/voice" {
+        VOICE_MAX_BYTES
+    } else {
+        POST_MAX_BYTES
     }
 }
 
@@ -1056,6 +1097,16 @@ fn serve_one(state: &State, stream: TcpStream) {
             };
             match answer {
                 Ok(raw) => {
+                    if req.method == "POST"
+                        && !crate::acts::keeps_cache(req.path())
+                        && content_length(&req)
+                            .is_ok_and(|n| (0..=post_limit(req.path())).contains(&n))
+                        && (body.is_empty()
+                            || serde_json::from_slice::<serde_json::Value>(&body)
+                                .is_ok_and(|value| value.is_object()))
+                    {
+                        state.asks_cache.clear();
+                    }
                     let raw = if req.http09 {
                         http::body_of(&raw)
                     } else {
