@@ -4771,9 +4771,41 @@ These cases still go to Python (exit 64): a profile that is not a map, a
 `str.splitlines` reads another way, a plugin lock or manifest that the setup
 crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
 other step module keeps its own refusal (`Ctx::redact_inputs_present`, 51
-calls in 30 files) until it is ported the same way: each one needs a check
+calls in 30 files at that change; the parts below give the newer count)
+until it is ported the same way: each one needs a check
 of where Python calls `say`, and of what else it reads from the profile or
 the plugins.
+
+#### Native redaction in the cards, teach and project steps (#302, 2026-12-16)
+
+- **Hypothesis**: 52 commands print the same bytes as Python in a home with a profile or a terms file: the 13 of `rust20.rs` (cards, library, drill lists, `import notion`), the 9 of `rust21.rs` (teach, goals, drill answers) and 30 of the 31 of `rust24.rs` (projects, time, signals, telemetry). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust20 --test step_rust21 --test step_rust24`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d2fb1b4e6.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 4 exact texts for `rust20.rs`, 6 for `rust21.rs`, 10 for `rust24.rs`. A home with terms serves as many cases as the same home without them. 0 of the 52 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+Each module reads the terms first (`Ctx::say_terms`), before any write. It
+then names the form of its `say` calls for `steps::said`.
+
+- A text that Python prints with `print` stays as it is: the JSON of
+  `cards explain-queue`, `metrics time-saved --json` and `indie review
+  --json`. A JSON text that Python prints with `say` is redacted as one text.
+- `cards review`, `drill session` and `drill speak` redact each `say` text
+  inside the handler (`steps::say_text`). The `input()` prompt of a review or
+  a session is not a `say` text, and `drill speak` cannot refuse after the
+  speech engine ran.
+- A writer whose every `say` call is one line is redacted line by line
+  (`project add`, `project sync`, `project source`, `telemetry on`). A reader
+  whose lines do not show where one `say` text ends uses the guarded form
+  (`project show`, `project list`, `checklist`, `signals`), so it can still
+  refuse.
+- `cards publish` keeps its refusal on a redaction input: Python also checks
+  the cards against the profile there.
+- A plugin lock still goes to Python (`Ctx::plugins_present`): a plugin can
+  add rubrics, knowledge files and project rules.
+
+After this change `Ctx::redact_inputs_present` has 49 calls in 28 step files
+(51 in 30 before, −3.9% and −6.7%).
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
