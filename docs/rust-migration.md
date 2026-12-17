@@ -1015,7 +1015,7 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     duplicates output. A signal exits 128 + N, Ctrl-C exits 130. The binary
     writes its own `cli.run` row, so the prelude adds none. The prelude reads env and the plaintext route file
     only. All routes are still `python`, so nothing changes until the
-    activation PR flips `actions`. Tests: `tests/unit/test_native_route.py`;
+    activation PR flips `actions`. Tests: `crates/cbcli/tests/console_routes.rs`;
     story US-111 (`tests/e2e/us-111-native-actions.sh`: python, native and
     rollback print byte-identical `actions --json`). Measured cost on a
     Python-routed command: about 0.07 ms per call in process.
@@ -4786,19 +4786,6 @@ stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
 
-#### Console routing controls in Rust (#302, 2026-12-17)
-
-- **Hypothesis**: A Rust harness can verify every registered command path
-  against the console and preserve the rollback, process and privacy checks.
-- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test console_routes`
-  and `git ls-files '*.py' | wc -l` against 00a3c0297.
-- **Success**: Preserve 35 cases across 29 test functions. At least 281 route
-  names agree. One attempt on a native refusal, zero leaked child output,
-  one process ID across the server handoff. Python files fall 491 → 490.
-- **Pivot**: Keep the Python suite for one lost assertion, inconsistent
-  route, extra attempt, leaked line or changed process ID.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
 #### Native route before the CLI import (#302)
 
 - **Hypothesis**: When the console script (or `python -m careerbrew`) hands
@@ -4812,7 +4799,7 @@ entry point stays unchanged.
   and take the median of 15 runs. The existing parity suites
   (`crates/cbcli/tests/parity.rs`, `step_*.rs`) run `python -m careerbrew`,
   so they check the new path against Python on every served case.
-  `tests/unit/test_native_route.py` checks that a served command never
+  `crates/cbcli/tests/console_routes.rs` checks that a served command never
   imports `cli`, that a refusal (exit 64) tries the binary once and then
   runs Python, and that `python -m careerbrew` routes. Source d4458ae4e.
 - **Success**: `careerbrew.cli` not imported; 5 or fewer `careerbrew`
@@ -4843,6 +4830,25 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
 | `careerbrew.cli` imported | yes | no | |
 | Median time, run 1 | 139 ms | 66 ms | -53% |
 | Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
+
+#### Console routing controls in Rust (#302, 2026-12-17)
+
+- **Hypothesis**: A Rust harness can verify every registered command path
+  against the console and preserve the rollback, process and privacy checks.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test console_routes`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Preserve 35 cases across 29 test functions. At least 281 route
+  names agree. One attempt on a native refusal, zero leaked child output,
+  one process ID across the server handoff. Python files fall 491 → 490.
+- **Pivot**: Keep the Python suite for one lost assertion, inconsistent
+  route, extra attempt, leaked line or changed process ID.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The console routing tests run in Rust. They compare the route table with
+the generated registry, the native dispatcher and the live Python console.
+A disposable executable records the arguments and process ID in a separate
+home per case. The tests still exercise both Python module entry points
+while the console owns rollback. The default launcher stays unchanged.
 
 #### Catalog successor checks in Rust (#302)
 
@@ -5636,7 +5642,7 @@ after `exec`, so the console script hands over only `serve` and
 in Python. Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
 `step_rust28a.rs` (the binary's pid equals the pid the fake Python prints),
 and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens`
-in `tests/unit/test_native_route.py` (the console script's pid survives both
+in `crates/cbcli/tests/console_routes.rs` (the console script's pid survives both
 `exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
 
 **rust-28i, serve GET views (2026-12-02, #452):** `serve` still hands over
