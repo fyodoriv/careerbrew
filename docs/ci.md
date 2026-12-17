@@ -1118,6 +1118,14 @@ the 15-minute line. The story weights now reflect these measured durations.
 - **Pivot** — Keep two workers if neither arm clears the improvement line or either introduces new failures.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
 
+### Web-only pull request routing experiment (#1040)
+
+- **Hypothesis** — A change wholly under `web/` needs the checks and browser jobs. Skipping the three dedicated Rust parts saves runner time while changes outside `web/` retain full coverage.
+- **Measurement** — Run `uv run pytest tests/unit/test_gate_parts.py`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
+- **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
+- **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), step 6.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
