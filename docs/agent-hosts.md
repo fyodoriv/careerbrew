@@ -242,3 +242,19 @@ Resource measurements wait for the hosted migration batch.
 - **Success**: 12 of 12 tests pass on hosted CI, each ported assertion has one Rust line, and the count is 604.
 - **Pivot**: 1 assertion with no Rust owner keeps its Python module in the tree.
 - **Anchor**: DeMillo, Lipton and Sayward (1978), [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
+
+#### Hosted check coverage (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can own all checks for hosted workflow pins,
+  conflict markers, browser test receipts and Linux picture transfer
+  without losing any failure cases at `2e20ad3c9`.
+- **Measurement**. Run
+  `heavy-run cargo test -p careerbrew-xtask --test repo_controls --test browser_test_receipts`,
+  `heavy-run cargo test -p careerbrew-web --test visual_pictures`
+  and `git ls-files '*.py' | wc -l`. Exercise both workflows with a fake
+  download, including a damaged cache and an invalid digest.
+- **Success**. Preserve 100% of the old assertions and reject all planted
+  faults. Reduce tracked Python files from 524 to 520.
+- **Pivot**. Retain a module for any missed control. Keep the browser
+  receipt script for the separate JSON depth comparison.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
