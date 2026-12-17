@@ -4494,6 +4494,21 @@ with redaction inputs or unsupported YAML.
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+#### Native action dispatch checks (#302, 2026-12-17)
+
+- **Hypothesis**: Rust can own the web action dispatch checks and exercise
+  the full terminal-only and confirmation lists without losing the Python
+  comparison for native requests.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-web --lib actions_run`,
+  `heavy-run cargo test -p careerbrew-xtask --test rust25 action_dispatch`
+  and `git ls-files '*.py' | wc -l`. Baseline at 00a3c0297.
+- **Success**: All 20 terminal-only and 33 other confirmation refusals match.
+  All 18 native action cases answer without a Python handler. All 61 selected
+  response and event lines match Python. Tracked Python files fall 491 → 490.
+- **Pivot**: Keep the Python test for one missing guard, event or case, or a
+  single response difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
   makes every refusal `actions.run` and `server.post` make: an unknown
