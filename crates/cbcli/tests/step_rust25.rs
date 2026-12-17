@@ -914,7 +914,8 @@ fn changes_sealed_baseline_refuses_without_the_key() {
 }
 
 /// Negative control: a ladder added after the baseline is a change, so the
-/// native side must not answer "no changes".
+/// native side must not answer "no changes". Python can assess the default
+/// case (`generic-swe`, `senior`), so it re-plans.
 #[test]
 fn changes_negative_control_new_ladder_is_a_change() {
     strict(NOW);
@@ -936,34 +937,50 @@ fn changes_negative_control_new_ladder_is_a_change() {
     assert_eq!(native.code, Some(64), "a new ladder must refuse natively");
 }
 
-fn pivot_home(pages: bool, files: &'static [(&'static str, &'static str)]) -> common::Home {
-    let home = prepare_setup(&Setup {
-        id: "changes-pivot",
-        cli: BASELINE,
-        files,
-    });
+/// Rewrites the stored snapshot of a prepared home (sealed when the home is).
+fn edit_snapshot(home: &common::Home, edit: impl FnOnce(&mut serde_json::Value)) {
     let path = home._dir.path().join("snap/data/changes/snapshot.json");
     let key = std::fs::read_to_string(&home.key).ok();
     let key = key.as_deref().map(str::trim);
     let raw = std::fs::read(&path).unwrap();
     let plain = careerbrew_vault::open(key, &raw).unwrap();
     let mut prev: serde_json::Value = serde_json::from_slice(&plain).unwrap();
-    let companies = prev["companies"].as_object_mut().unwrap();
-    companies.remove("amazon").unwrap();
-    *companies.get_mut("gitlab").unwrap() = "old".into();
-    companies.insert("former".into(), "old".into());
-    if pages {
-        prev["pages"] = serde_json::json!({
-            "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
-            "unknown-source": "old"
-        });
-    }
+    edit(&mut prev);
     let edited = prev.to_string().into_bytes();
     let bytes = match key {
         Some(key) => careerbrew_vault::seal(key, &edited).unwrap(),
         None => edited,
     };
     std::fs::write(path, bytes).unwrap();
+}
+
+fn pivot_home(pages: bool, files: &'static [(&'static str, &'static str)]) -> common::Home {
+    pivot_home_after(BASELINE, pages, files)
+}
+
+/// `pivot_home` with its own setup commands (the last one is the baseline).
+fn pivot_home_after(
+    cli: &'static [&'static [&'static str]],
+    pages: bool,
+    files: &'static [(&'static str, &'static str)],
+) -> common::Home {
+    let home = prepare_setup(&Setup {
+        id: "changes-pivot",
+        cli,
+        files,
+    });
+    edit_snapshot(&home, |prev| {
+        let companies = prev["companies"].as_object_mut().unwrap();
+        companies.remove("amazon").unwrap();
+        *companies.get_mut("gitlab").unwrap() = "old".into();
+        companies.insert("former".into(), "old".into());
+        if pages {
+            prev["pages"] = serde_json::json!({
+                "aboutamazon-amazon-ceo-andy-jassy-s-upda": "old",
+                "unknown-source": "old"
+            });
+        }
+    });
     home
 }
 
@@ -1238,4 +1255,171 @@ fn lines_are_redacted_as_say_does() {
         native(&plain, &["changes"]),
         "no changes since the last check (the first run only records a [REDACTED])\n"
     );
+}
+
+// ---------- changes: ladder changes ----------
+
+/// Saved settings that name a ladder no file defines.
+const RETIRED: (&str, &str) = ("settings.yaml", "ladder: retired-ladder\n");
+
+/// The same setting saved by the CLI (sealed when the vault is on), then
+/// the baseline.
+const RETIRED_SAVED: &[&[&str]] = &[&["config", "set", "ladder", "retired-ladder"], &["changes"]];
+
+/// Saved settings whose target level the synthetic ladder lacks.
+const NO_LEVEL: (&str, &str) = (
+    "settings.yaml",
+    "ladder: synthetic-ladder\ntarget_level: three\n",
+);
+
+/// Makes the stored ladders differ from the folder's: the user ladder (when
+/// its file exists) is new, `generic-swe` changed and `former-ladder` is gone.
+fn stale_ladders(prev: &mut serde_json::Value) {
+    let ladders = prev["ladders"].as_object_mut().unwrap();
+    ladders.remove("synthetic-ladder");
+    *ladders.get_mut("generic-swe").unwrap() = "old".into();
+    ladders.insert("former-ladder".into(), "old".into());
+}
+
+fn ladder_home(files: &'static [(&'static str, &'static str)]) -> common::Home {
+    let home = prepare_setup(&Setup {
+        id: "changes-ladders",
+        cli: BASELINE,
+        files,
+    });
+    edit_snapshot(&home, stale_ladders);
+    home
+}
+
+/// `promo.assess` raises `LadderError` before it reads evidence: Python
+/// writes no promotion document and no plan, and logs the error text.
+#[test]
+fn changes_ladder_attention_matches_python() {
+    strict(NOW);
+    // Route key: "changes". Added, changed and removed ladders in one run.
+    for (files, error) in [
+        (
+            &[PLAIN, LADDER, RETIRED] as &[(&str, &str)],
+            "unknown ladder retired-ladder; have ['generic-swe', 'synthetic-ladder']",
+        ),
+        (
+            &[PLAIN, LADDER, NO_LEVEL],
+            "level three not in ['one', 'two']",
+        ),
+    ] {
+        let mut home = ladder_home(files);
+        assert_same(&home, &["changes"], true, error);
+        let trace = home._dir.path().join("writes");
+        common::with_env(
+            &mut home,
+            "CAREERBREW_RUST13_WRITE_TRACE",
+            trace.to_str().unwrap(),
+        );
+        let first = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(first.code, Some(0));
+        assert_eq!(
+            first.stdout,
+            format!(
+                "changed: ladder generic-swe -> ladder needs attention: {error}\n\
+                 added: ladder synthetic-ladder -> ladder needs attention: {error}\n\
+                 removed: ladder former-ladder -> ladder needs attention: {error}\n"
+            )
+        );
+        assert!(!first
+            .files
+            .iter()
+            .any(|file| file.starts_with("out/promo-") || file.starts_with("day/plan-")));
+        let again = common::observe_current(&home, &["changes"], &Side::Native);
+        assert_eq!(again.code, Some(0));
+        assert!(again.stdout.starts_with("no changes"));
+        assert_eq!(first.files, again.files);
+        let writes = std::fs::read_to_string(trace).unwrap();
+        let snapshot = home.data.join("changes/snapshot.json");
+        assert_eq!(
+            writes.lines().collect::<Vec<_>>(),
+            [snapshot.to_str().unwrap()]
+        );
+        for run in [first, again] {
+            let pivots: Vec<_> = run
+                .events
+                .iter()
+                .filter(|e| e.contains("changes.pivot"))
+                .collect();
+            assert_eq!(pivots.len(), 1);
+            assert!(pivots[0].contains("items\": 3"));
+            assert!(!run.events.iter().any(|e| e.contains("work.promo")));
+        }
+    }
+}
+
+/// Ladder rows come first, as in `changes.check`, in a plaintext and an
+/// encrypted folder.
+#[test]
+fn changes_ladder_attention_joins_company_and_page_pivots() {
+    strict(NOW);
+    for (cli, files) in [
+        (BASELINE, &[PLAIN, RETIRED] as &[(&str, &str)]),
+        (RETIRED_SAVED, &[]),
+    ] {
+        let home = pivot_home_after(cli, true, files);
+        edit_snapshot(&home, stale_ladders);
+        assert_same(&home, &["changes"], true, "ladder, company and page");
+        let read = |side| {
+            let seen = observe(&home, &["changes"], &side);
+            assert_eq!(seen.code, Some(0));
+            let kinds: Vec<String> = seen
+                .stdout
+                .lines()
+                .map(|line| line.split(' ').nth(1).unwrap().to_owned())
+                .collect();
+            assert_eq!(
+                kinds,
+                ["ladder", "ladder", "companie", "companie", "companie", "page", "page"]
+            );
+            let key = std::fs::read_to_string(&home.key).ok();
+            ["changes/snapshot.json", "changes/events.jsonl"].map(|rel| {
+                let raw = std::fs::read(home.data.join(rel)).unwrap();
+                assert_eq!(raw.starts_with(careerbrew_vault::MAGIC), key.is_some());
+                careerbrew_vault::open(key.as_deref().map(str::trim), &raw).unwrap()
+            })
+        };
+        assert_eq!(read(Side::Python), read(Side::Native));
+    }
+}
+
+/// A ladder change with a case Python can assess, or with settings read
+/// another way, refuses before any write: Python re-plans.
+#[test]
+fn changes_ladder_pivot_refuses_what_python_assesses() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, LADDER] as &[(&str, &str)],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "settings.yaml",
+                "ladder: synthetic-ladder\ntarget_level: two\n",
+            ),
+        ],
+        &[PLAIN, LADDER, ("settings.yaml", "ladder: 7\n")],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "settings.yaml",
+                "ladder: retired-ladder\nselected_team: 7\n",
+            ),
+        ],
+    ] {
+        let home = ladder_home(files);
+        let data = home._dir.path().join("snap/data");
+        let mut before = Vec::new();
+        common::walk(&data, &data, &mut before);
+        before.sort();
+        let native = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(native.code, Some(64));
+        assert!(native.stdout.is_empty() && native.events.is_empty());
+        assert_eq!(native.files, before);
+    }
 }

@@ -6,6 +6,7 @@ mod capture_actions;
 #[cfg(not(test))]
 mod capture_data;
 mod capture_http;
+mod catalog_successor;
 mod check_docs;
 mod check_steps;
 mod decide;
@@ -113,6 +114,24 @@ fn main() -> ExitCode {
     {
         return activation_anchors::command(&args[1..]);
     }
+    if args == ["check-sources"] || args == ["check-stories"] {
+        let result = if args == ["check-sources"] {
+            careerbrew_xtask::sources::check()
+        } else {
+            careerbrew_xtask::stories::check()
+        };
+        return result.unwrap_or_else(|error| {
+            eprintln!("Error: {error:?}");
+            ExitCode::FAILURE
+        });
+    }
+    if args.first().is_some_and(|a| a == "handbook") {
+        let rest = args[1..]
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        return careerbrew_xtask::handbook::command(&rest);
+    }
     if args == ["check-xtask-sources"] {
         return repository_checks::ignored();
     }
@@ -136,6 +155,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "gate-steps") {
         return check_steps::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "catalog-successor") {
+        return catalog_successor_command(&args[1..]);
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
@@ -419,11 +441,13 @@ fn main() -> ExitCode {
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
+    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
+    eprintln!("       cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase)");
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
@@ -479,8 +503,47 @@ fn check_docs_command(rest: &[std::ffi::OsString]) -> ExitCode {
     }
 }
 
+/// `catalog-successor [--repo <dir>] (<name> | --rebase)`: freeze the action
+/// catalog under a new name, or rebuild a branch's frozen pair during a
+/// merge from main; exit 0, 1 on a refusal, 2 on usage.
+fn catalog_successor_command(rest: &[std::ffi::OsString]) -> ExitCode {
+    const USAGE: &str = "usage: cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase)";
+    let mut repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mut name: Option<&str> = None;
+    let mut rebase = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match (arg.to_str(), args.len()) {
+            (Some("--repo"), 1..) => repo = args.next().unwrap().into(),
+            (Some("--rebase"), _) if !rebase => rebase = true,
+            (Some(word), _) if name.is_none() && !word.starts_with('-') => name = Some(word),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if name.is_some() == rebase {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    match catalog_successor::run(&repo, name, rebase) {
+        Ok(line) => {
+            print!("{line}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("catalog-successor: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 /// `learnings-table [--repo <dir>] [--check]`: the table or the format
-/// check of `scripts/learnings-table.py` (no `--split`); exit 0, 1 on a
+/// check of the retired `scripts/learnings-table.py` (no `--split`); exit 0, 1 on a
 /// problem, 2 on usage.
 fn learnings_table_command(rest: &[std::ffi::OsString]) -> ExitCode {
     let mut repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

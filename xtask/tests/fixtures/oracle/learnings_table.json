@@ -1,0 +1,182 @@
+{
+  "a_diff3_marker_keeps_its_row_at_five_cells#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-10-23 | x | 0 → 1 | 1 | strip the diff3 `\\|\\|\\|\\|\\|\\|\\|` line |\n"
+  },
+  "a_diff3_marker_keeps_its_row_at_five_cells#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "learnings: 1 learning file(s), 0 problem(s)\n"
+  },
+  "an_unreadable_learning_fails_with_the_same_stdout_and_exit#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": ""
+  },
+  "an_unreadable_learning_fails_with_the_same_stdout_and_exit#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": ""
+  },
+  "bad_names_and_dates_are_problems#0": {
+    "code": 0,
+    "stderr": "learnings: skipped .DS_Store: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 0000-01-01-zero.md: 0000-01-01 is not a date\nlearnings: skipped 2023-02-29-noleap.md: 2023-02-29 is not a date\nlearnings: skipped 2026-01-02-Upper.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 2026-01-02-a--b.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 2026-01-02-a.txt: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 2026-01-02.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 2026-02-30-feb.md: 2026-02-30 is not a date\nlearnings: skipped 2026-1-02-a.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: skipped 2026-13-01-month.md: 2026-13-01 is not a date\nlearnings: skipped notes.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-01-03 | A change | fast | faster | measure |\n| 2024-02-29 | A change | fast | faster | measure |\n"
+  },
+  "bad_names_and_dates_are_problems#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: .DS_Store: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 0000-01-01-zero.md: 0000-01-01 is not a date\nlearnings: 2023-02-29-noleap.md: 2023-02-29 is not a date\nlearnings: 2026-01-02-Upper.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2026-01-02-a--b.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2026-01-02-a.txt: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2026-01-02.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2026-02-30-feb.md: 2026-02-30 is not a date\nlearnings: 2026-1-02-a.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2026-13-01-month.md: 2026-13-01 is not a date\nlearnings: notes.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 2 learning file(s), 11 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#0": {
+    "code": 0,
+    "stderr": "learnings: skipped notes.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: notes.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#10": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-order.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-order.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#12": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-empty.md: '## Observed' is empty\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#13": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-empty.md: '## Observed' is empty\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#14": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-extra.md:15: unexpected heading '## Notes' (use Predicted, Observed, Lesson, once each)\nlearnings: skipped 2026-10-23-extra.md:17: text outside a section; start the file with '# <what changed>', then the sections\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#15": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-extra.md:15: unexpected heading '## Notes' (use Predicted, Observed, Lesson, once each)\nlearnings: 2026-10-23-extra.md:17: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 0 learning file(s), 2 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#16": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-stray.md:1: text outside a section; start the file with '# <what changed>', then the sections\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#17": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-stray.md:1: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#2": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-Upper.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-Upper.md: name it <YYYY-MM-DD>-<slug>.md (lower-case words joined by -)\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#4": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-13-40-bad-date.md: 2026-13-40 is not a date\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-13-40-bad-date.md: 2026-13-40 is not a date\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#6": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-no-title.md: no '# <what changed>' line at the top\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-no-title.md: no '# <what changed>' line at the top\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#8": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-10-23-missing.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "each_broken_shape_fails_the_check_and_stays_out_of_the_table#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-10-23-missing.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: 0 learning file(s), 1 problem(s)\n"
+  },
+  "no_folder_and_no_index_print_an_empty_table#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "no_folder_and_no_index_print_an_empty_table#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "learnings: 0 learning file(s), 0 problem(s)\n"
+  },
+  "pipes_whitespace_and_line_breaks_match_python#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-02-03 | Ünïcode ✓ 🙂 | tab | ﻿bom | ok |\n| 2026-02-02 | Crlf | x y z w | o p | l m n q |\n| 2026-02-01 | a \\| b \\| c | `x\\|y` and \\| | spaced second | last\\| |\n"
+  },
+  "pipes_whitespace_and_line_breaks_match_python#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "learnings: 3 learning file(s), 0 problem(s)\n"
+  },
+  "section_rules_match#0": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-01-01-order.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: skipped 2026-01-02-dup.md:4: unexpected heading '## Predicted' (use Predicted, Observed, Lesson, once each)\nlearnings: skipped 2026-01-02-dup.md:5: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: skipped 2026-01-03-unknown.md:4: unexpected heading '##  Extra' (use Predicted, Observed, Lesson, once each)\nlearnings: skipped 2026-01-03-unknown.md:5: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: skipped 2026-01-04-empty.md: '## Predicted' is empty\nlearnings: skipped 2026-01-05-outside.md:1: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: skipped 2026-01-06-notitle.md: no '# <what changed>' line at the top\nlearnings: skipped 2026-01-08-missing.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: skipped 2026-01-09-second.md:2: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: skipped 2026-01-10-empty-file.md: no '# <what changed>' line at the top\nlearnings: skipped 2026-01-10-empty-file.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-01-07 | Real | x | z | w |\n"
+  },
+  "section_rules_match#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-01-01-order.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: 2026-01-02-dup.md:4: unexpected heading '## Predicted' (use Predicted, Observed, Lesson, once each)\nlearnings: 2026-01-02-dup.md:5: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 2026-01-03-unknown.md:4: unexpected heading '##  Extra' (use Predicted, Observed, Lesson, once each)\nlearnings: 2026-01-03-unknown.md:5: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 2026-01-04-empty.md: '## Predicted' is empty\nlearnings: 2026-01-05-outside.md:1: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 2026-01-06-notitle.md: no '# <what changed>' line at the top\nlearnings: 2026-01-08-missing.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: 2026-01-09-second.md:2: text outside a section; start the file with '# <what changed>', then the sections\nlearnings: 2026-01-10-empty-file.md: no '# <what changed>' line at the top\nlearnings: 2026-01-10-empty-file.md: needs the sections ## Predicted, ## Observed, ## Lesson in that order\nlearnings: 1 learning file(s), 12 problem(s)\n"
+  },
+  "stray_index_rows_are_problems_and_headers_are_not#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-01-01 | A change | fast | faster | measure |\n"
+  },
+  "stray_index_rows_are_problems_and_headers_are_not#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: docs/learnings.md:6: a table row; each learning is its own file now. Move it to docs/learnings/<YYYY-MM-DD>-<slug>.md (| 2026-01-01 | row | p | o | l |)\nlearnings: docs/learnings.md:7: a table row; each learning is its own file now. Move it to docs/learnings/<YYYY-MM-DD>-<slug>.md (| 2026-01-01 | ééééééééééééééééééééééééééééééééééééééééééééé)\nlearnings: docs/learnings.md:8: a table row; each learning is its own file now. Move it to docs/learnings/<YYYY-MM-DD>-<slug>.md (|Dates| z |)\nlearnings: 1 learning file(s), 3 problem(s)\n"
+  },
+  "unicode_decimal_dates_fail_as_dates_not_as_slugs#0": {
+    "code": 0,
+    "stderr": "learnings: skipped 2026-٠١-01-title.md: 2026-٠١-01 is not a date\nlearnings: skipped ２０２６-01-01-title.md: ２０２６-01-01 is not a date\n",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n"
+  },
+  "unicode_decimal_dates_fail_as_dates_not_as_slugs#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "learnings: 2026-٠١-01-title.md: 2026-٠١-01 is not a date\nlearnings: ２０２６-01-01-title.md: ２０２６-01-01 is not a date\nlearnings: 0 learning file(s), 2 problem(s)\n"
+  },
+  "valid_files_sort_newest_first_then_by_name#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "| Date | Change | Predicted | Observed | Lesson |\n|---|---|---|---|---|\n| 2026-03-01 | A change | fast | faster | measure |\n| 2026-01-02 | A change | fast | faster | measure |\n| 2026-01-02 | A change | fast | faster | measure |\n| 2025-12-31 | A change | fast | faster | measure |\n"
+  },
+  "valid_files_sort_newest_first_then_by_name#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "learnings: 4 learning file(s), 0 problem(s)\n"
+  }
+}

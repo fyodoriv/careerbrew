@@ -340,7 +340,7 @@ def test_check_steps_runs_only_the_named_steps(tmp_path):
     assert r.returncode == 0, r.stdout + r.stderr
     assert (root / "ran").read_text().split() == ["docs"]
     assert "check.sh: steps docs passed" in r.stdout
-    # learnings, leaks, sources and stories would run uv or scripts the stub repo does not have.
+    # learnings, leaks, sources and stories would run cargo or scripts the stub repo does not have.
     assert "learnings" not in r.stdout + r.stderr
 
 

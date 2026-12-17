@@ -1,0 +1,1 @@
+xtask/tests/catalog_successors.rs,keep-native,rust-00,Checks each frozen action catalog successor against its predecessor without Python
