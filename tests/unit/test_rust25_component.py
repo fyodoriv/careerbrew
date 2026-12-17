@@ -595,6 +595,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("library-list", "library"),
             ("library-page-public", "library.page"),
             ("cards-public", "cards"),
+            ("work-projects-empty", "work.projects"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
