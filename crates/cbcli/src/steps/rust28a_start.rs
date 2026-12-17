@@ -991,3 +991,87 @@ fn cli_error(ctx: &Ctx, message: &str) -> Option<Outcome> {
         emit_event: false,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    //! Watcher state writers racing on threads (from `test_state_concurrency.py`).
+    //! Each call opens its own `day/watch.state.lock` handle, as a separate
+    //! process does, so the `flock` calls really contend.
+    use super::*;
+    use careerbrew_vault::atomic::StoreError;
+
+    /// Plaintext store: the key is never read.
+    fn no_key(_create: bool) -> Result<String, StoreError> {
+        Err(StoreError::NoKey)
+    }
+
+    fn int(pairs: &[(Canon, Canon)], name: &str) -> i64 {
+        match get_pair(pairs, name) {
+            Some(Canon::Int(n)) => n.to_string().parse().unwrap(),
+            other => panic!("{name}: {other:?}"),
+        }
+    }
+
+    /// Two writers each set their own counter 150 times while the other
+    /// writes: no failed call, no lost field, and the shared `state` stays.
+    #[test]
+    fn concurrent_state_writers_lose_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let store = Store::new(&root, false, &no_key);
+        update_state(&store, &root, vec![("state", key("on"))]).unwrap();
+        let writers: Vec<_> = ["a_count", "b_count"]
+            .into_iter()
+            .map(|name| {
+                let root = root.clone();
+                std::thread::spawn(move || {
+                    let store = Store::new(&root, false, &no_key);
+                    for i in 1..=150_i64 {
+                        // An unlocked read next to the other writer never fails.
+                        assert!(read_state(&store, &root).is_some(), "{name} read {i}");
+                        let fields = vec![(name, Canon::Int(i.into()))];
+                        assert!(
+                            update_state(&store, &root, fields).is_some(),
+                            "{name} write {i}"
+                        );
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        let st = read_state(&store, &root).unwrap();
+        assert_eq!(int(&st, "a_count"), 150);
+        assert_eq!(int(&st, "b_count"), 150);
+        assert_eq!(get_pair(&st, "state"), Some(&key("on")));
+    }
+
+    /// Three writers each add 1 to `n` 100 times from the value read under
+    /// the lock: the total is exactly 300.
+    #[test]
+    fn update_state_is_an_atomic_read_modify_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let store = Store::new(&root, false, &no_key);
+        update_state(&store, &root, vec![("n", Canon::Int(0.into()))]).unwrap();
+        let writers: Vec<_> = (0..3)
+            .map(|_| {
+                let root = root.clone();
+                std::thread::spawn(move || {
+                    let store = Store::new(&root, false, &no_key);
+                    for _ in 0..100 {
+                        let next = update_state_with(&store, &root, |pairs| {
+                            Some(vec![("n", Canon::Int((int(pairs, "n") + 1).into()))])
+                        });
+                        assert!(next.is_some());
+                    }
+                })
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap();
+        }
+        assert_eq!(int(&read_state(&store, &root).unwrap(), "n"), 300);
+    }
+}
