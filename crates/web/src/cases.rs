@@ -14,7 +14,7 @@ use careerbrew_vault::json_yaml::json_read;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
-use std::net::TcpStream;
+use std::net::{Shutdown, TcpStream};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -308,9 +308,16 @@ fn browser_log_size(root: &Path) -> u64 {
 }
 
 pub fn send_raw(port: u16, bytes: &[u8]) -> std::io::Result<Vec<u8>> {
+    send_request(port, bytes, false)
+}
+
+fn send_request(port: u16, bytes: &[u8], eof: bool) -> std::io::Result<Vec<u8>> {
     let mut stream = TcpStream::connect(("127.0.0.1", port))?;
     stream.set_read_timeout(Some(Duration::from_secs(30)))?;
     stream.write_all(bytes)?;
+    if eof {
+        stream.shutdown(Shutdown::Write)?;
+    }
     let mut out = Vec::new();
     stream.read_to_end(&mut out)?;
     Ok(out)
@@ -347,7 +354,8 @@ pub fn run_all() -> Result<String, String> {
         apply_setup(&ctx, &setup)?;
         let offset = log_size(&root);
         let opened_at = browser_log_size(&root);
-        let raw = send_raw(port, &request_bytes(case, port, &token));
+        let eof = case["eof"].as_bool().unwrap_or(false);
+        let raw = send_request(port, &request_bytes(case, port, &token), eof);
         let files = take_after(&ctx, case);
         clear_setup(&root, &setup);
         let raw = raw.map_err(|_| "a case request failed")?;

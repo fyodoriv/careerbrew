@@ -860,7 +860,7 @@ impl State {
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
         let length = content_length(req).ok()?;
-        if !(0..=POST_MAX_BYTES).contains(&length) || length as usize != body.len() {
+        if !(0..=POST_MAX_BYTES).contains(&length) || body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
@@ -1012,6 +1012,10 @@ pub fn forward(port: u16, req: &Request, body: &[u8]) -> std::io::Result<Vec<u8>
     let mut bytes: Vec<u8> = head.chars().map(|c| c as u32 as u8).collect();
     bytes.extend_from_slice(body);
     up.write_all(&bytes)?;
+    if body.len() < body_len(req) {
+        // Relay the client's EOF so Python's rfile.read(length) can finish.
+        up.shutdown(Shutdown::Write)?;
+    }
     let mut out = Vec::new();
     up.read_to_end(&mut out)?;
     Ok(out)
@@ -1033,8 +1037,10 @@ fn serve_one(state: &State, stream: TcpStream) {
             return;
         }
     };
-    let mut body = vec![0u8; body_len(&req)];
-    if reader.read_exact(&mut body).is_err() {
+    // Python's rfile.read(length) returns the bytes received before a clean EOF.
+    let limit = body_len(&req);
+    let mut body = Vec::with_capacity(limit);
+    if reader.take(limit as u64).read_to_end(&mut body).is_err() {
         return;
     }
     match state.handle(&req, &body) {

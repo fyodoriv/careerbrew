@@ -992,9 +992,10 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     (exit 2). Anything else exits 64 with `native: unsupported <command>`:
     other commands, root flags, `--`, `--json=x`, combined short flags, help
     at a width other than 80 columns (`COLUMNS` set to another value, or no
-    `COLUMNS` and a terminal), and the text listing when the data root holds
-    an input of Python's `privacy.redact` (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`). With events on it appends Python's
+    `COLUMNS` and a terminal), and the text listing when a source of
+    Python's `privacy.redact` terms could read differently here (see
+    "Native redaction for the listing and the routed commands"). With events
+    on it appends Python's
     content-free `cli.run` row after a successful `actions`; it never sends
     telemetry ([decision 0010](decisions/0010-native-pilot-hooks.md)).
   - The route prelude exists, default Python. `cli.main()` with no argv (the
@@ -4329,6 +4330,51 @@ before any write, and Python then reports the error. To roll back this
 case, restore the encrypted-folder refusal before the snapshot write in
 `changes`.
 
+#### Ladder changes with a case that cannot be assessed (#1013, 2026-12-16)
+
+- **Hypothesis**: At 4a8efac57 the native `changes` command refuses every
+  ladder difference, so it serves 0 of the 3 ladder change kinds (added,
+  changed, removed). When the saved ladder is unknown, or the ladder lacks
+  the saved target level, `promo.assess` raises `LadderError` before it
+  reads evidence. Python then writes no promotion document and no plan.
+  It only records `ladder needs attention`. The native command can serve
+  both error cases from the ladders it already reads for the hash.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`
+  on hosted Linux. Use the shared pinned clock and harness normalization
+  only. For an unknown saved ladder and for a missing target level,
+  compare Python, direct native and routed runs for exit, stdout, files
+  and events. Cover added, changed and removed ladders, alone and mixed
+  with company and page changes, in a plaintext and an encrypted folder.
+  Trace writes across a repeat. With the default settings (a case Python
+  can assess), check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 3/3 ladder change kinds served in both error cases with
+  100% agreement. One snapshot write, zero writes on repeat and zero extra
+  public fields. The assessable case writes 0 files. Component CPU p95 and
+  peak RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep ladder changes on Python after one mismatch, one privacy
+  violation or either ratio above 1.10. Component timing does not measure
+  this CLI route.
+- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
+  [`promo.assess`](../src/careerbrew/work/promo.py) at 4a8efac57.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+The handler keeps the levels of each ladder it hashes. For a ladder
+change it reads the saved `ladder` and `target_level` (defaults
+`generic-swe` and `senior`) and builds the error text as `promo.assess`
+does: `unknown ladder <id>; have [...]` or `level <level> not in [...]`.
+Each ladder row then records `ladder needs attention: <error>`. Ladder
+rows come first, before company and page rows, as in `changes.check`.
+The private log holds the text. The `changes.pivot` event carries only
+the count.
+
+A ladder change with a case Python can assess still returns to Python
+before any write. Python then writes the promotion document and rebuilds
+the plan. Settings that are not text, a saved team that is not text and
+names outside printable ASCII also return to Python. To roll back this
+case, restore the `same_section` check for `ladders` in `changes`.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
@@ -4546,10 +4592,34 @@ with redaction inputs or unsupported YAML.
     lines, line ends included), sent before its `headers`. A forwarded
     request carries only the headers Python would read; a folded value is
     sent folded again.
-  - Still differs from Python: a body shorter than its `Content-Length`,
-    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
-    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
-    `\x1f`, which Python's `int()` strips).
+- **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
+  `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
+  when `read_exact` reaches EOF early. Python parses the bytes it has.
+  - **Hypothesis**: Reading up to Content-Length and relaying EOF will reduce dropped
+    replies for short POST bodies from 100% to 0% without weakening length limits.
+  - **Measurement**: Run `cargo test --locked -p careerbrew-web` and `uv run pytest -q
+    tests/unit/test_rust25_component.py` with tests/fixtures/web/rust25-cases.json. Add
+    short valid, empty and malformed sign-in bodies, a short ported POST, a short forwarded
+    POST and four separator controls. Keep rust-25 normalization unchanged.
+  - **Success**: 9/9 new cases match Python, 0 existing differences and 0 extra writes or
+    opens. Keep CPU p95 and peak RSS at most 1.10 times baseline in the hosted batch.
+  - **Pivot**: Keep Python as default and revisit framing for 1 or more mismatches, privacy
+    failures or duplicate effects, or either ratio above 1.10.
+  - **Anchor**: CPython 3.12 BufferedReader.read (2023),
+    https://docs.python.org/3.12/library/io.html and Kalibera and
+    Jones (2013), doi:10.1145/2464157.2464160.
+  - The Rust server now reads up to the allowed length. On clean EOF it
+    parses the bytes received, including an empty body. On a read error it
+    stops. When forwarding a short body it closes only the write half of
+    the connection so Python can finish reading and send the reply.
+  - The fixture uses `"eof": true` to end the client's writes before reading
+    the reply. Four native short bodies differed before the fix. The fifth
+    exercises the Python fallback. The four controls confirm that Python
+    3.12's `int()` rejects `\x1c` through `\x1f` around a number, even though
+    `str.strip()` removes them. Keep rejecting these lengths.
+  - Python remains the default. To roll back, set `web_server` to `python`
+    and restart. Issue #1073 tracks the remaining capabilities, including
+    cleanup of the Python handler after SIGKILL.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
@@ -4585,8 +4655,9 @@ with redaction inputs or unsupported YAML.
     `backup.verify` (rust-06). With `actions` (rust-03): 7 of 252 actions.
   - A routed run exits 64, and Python runs the command, when: the argv is not
     the bare two-word form; the data root does not resolve as Python resolves
-    it; a `privacy.redact` input exists (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`); the domain handler returns an error;
+    it; a source of the `privacy.redact` terms could read differently, or a
+    printed text could redact differently (see "Native redaction for the
+    listing and the routed commands"); the domain handler returns an error;
     or (`data.status`, `backup.verify`) `HOME` or `CAREERBREW_KEY_FILE` is in a
     form `pathlib` would fold when it prints it (`//`, `/./`, a trailing `/`).
     The console script logs `cli.native_unsupported` for each refusal.
@@ -4594,9 +4665,10 @@ with redaction inputs or unsupported YAML.
     `telemetry.maybe_send` (decision 0010).
   - Proof: `crates/cbcli/tests/parity.rs` checks every registry action has one
     route line, every `native` route has a native handler, and each routed
-    command in 10 synthetic homes (empty, labelled, corporate, plaintext and
-    encrypted connectors, a backup, a plugin, a redaction input, a malformed
-    `machine.yaml`, a doubled-slash key path): 60 cases. Each case compares
+    command in 14 synthetic homes (empty, labelled, corporate, plaintext and
+    encrypted connectors, a backup, a plugin, a redaction input, three homes
+    with a term in the output, a profile that is not a map, a malformed
+    `machine.yaml`, a doubled-slash key path): 84 cases. Each case compares
     stdout, exit code, data-root files and event rows of the console script
     (committed routes) and of the binary (when it serves) with
     `CAREERBREW_NATIVE=off`. Negative controls: a planted corporate/personal
@@ -4907,6 +4979,51 @@ decimal results. They use the public scrubber and suspect-name checks.
 Import takes the lesson directory lock and replaces the file only for new
 lines. Corporate imports, redaction inputs, unfamiliar rules and unsupported
 numbers go to Python before any lesson is written or printed.
+
+#### Native redaction for the listing and the routed commands (#302, 2026-12-16)
+
+- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`), the seven learn commands (`rust12.rs`), the eight settings and approval commands (`rust05.rs`) and the two pairing commands (`rust08.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 26 refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust05 --test step_rust08 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
+- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands, 4 of 4 learn cases, 11 of 11 settings and approval cases and 3 of 3 pairing cases. 0 of 26 commands refuse only because an input file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+Python's `say` is `print(privacy.redact(text))`. The terms come from the data
+root's `sensitive-terms.txt`, the profile (name, employer, email and the
+`sensitive` list) and each plugin's terms file. `say_terms` in
+`crates/cbcli/src/lib.rs` reads the same terms with
+`careerbrew_setup::redaction`. With no input file it reads nothing.
+
+- `actions` (text): each row and the count line are one `say` call, so each
+  line is redacted on its own (`say_lines`).
+- Routed commands: the handler runs first, as in Python. The terms are read
+  only when a line is printed. The handler's lines do not show where one `say`
+  text ends, so `say` compares two results: each line redacted on its own, and
+  the whole text redacted as one piece. When they differ, the run refuses. This
+  covers a term that matches across a line break, and a line that Python would
+  normalize as part of a redacted text.
+
+- Step modules: a module reads the terms first (`Ctx::say_terms`), so a
+  refusal comes before any write. It then passes its outcome to
+  `steps::said` with the form of its `say` calls: `Said::One` (the whole
+  output is one `say` text, as an error line or a note is), `Said::Lines`
+  (one `say` per line) or `Said::Unknown` (the guarded form above; only for a
+  handler that writes no record). `rust02.rs`, `rust05.rs`, `rust08.rs` and
+  `rust12.rs` are the first four modules.
+- A handler that writes its own event row, or that prints more than one
+  `say` text after a write, redacts inside: `config show` redacts each row
+  before its event row, and `pair init` redacts each of its two texts.
+- `approvals list` and `approvals guidance` use the guarded form. A title or
+  a note with a line break and a term to redact goes to Python.
+
+These cases still go to Python (exit 64): a profile that is not a map, a
+`sensitive` value of another type, a terms file with a line break that
+`str.splitlines` reads another way, a plugin lock or manifest that the setup
+crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
+other step module keeps its own refusal (`Ctx::redact_inputs_present`, 51
+calls in 30 files) until it is ported the same way: each one needs a check
+of where Python calls `say`, and of what else it reads from the profile or
+the plugins.
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 

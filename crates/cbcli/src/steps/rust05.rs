@@ -9,13 +9,16 @@
 //! - `approvals list|guidance|show`: readers over `Receipts` (no lock).
 //! - `approvals decide`: `Receipts::decide` under the receipt lock.
 //!
+//! Every line is redacted as Python's `say` does (`super::said`).
+//!
 //! Refusals (exit 64, Python runs the command), always before any write:
-//! a redaction input, a data root or key path the vault context cannot
+//! a redaction source that could read differently from Python
+//! (`Ctx::say_terms`), a data root or key path the vault context cannot
 //! resolve the way Python does, any read or record error, a printed value
 //! that is not a string, and a write that would seal a file (its bytes
 //! cannot match: every seal has a new IV) or that needs a YAML form outside
 //! the small subset `settings_yaml` writes byte-equal to PyYAML.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
 use careerbrew_policy::approvals;
@@ -51,23 +54,27 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Every command prints text through `privacy.redact`.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
+    // Every command prints through `say`. The terms are read first: a
+    // source that could read differently refuses before any write.
+    let terms = ctx.say_terms()?;
     let vault = vault_context()?;
     let store = vault.store();
-    match name {
-        "config.show" => config_show(ctx, &store),
-        "config.set" => config_set(args, ctx, &store),
-        "config.unset" => config_unset(args, ctx, &store),
-        "telemetry.off" => telemetry_off(ctx, &store),
-        "approvals.list" => approvals_list(&store),
-        "approvals.guidance" => approvals_guidance(&store),
-        "approvals.show" => approvals_show(args, ctx, &store),
-        "approvals.decide" => approvals_decide(args, ctx, &store),
-        _ => None,
-    }
+    // How the command's `say` calls split its text (`super::said`). A list
+    // has one call per record and a record's text may hold a line break, so
+    // those two use the guarded form; they write no record before it.
+    let (out, how) = match name {
+        // Redacted inside, before its event row.
+        "config.show" => return config_show(ctx, &store, &terms),
+        "config.set" => (config_set(args, ctx, &store)?, Said::One),
+        "config.unset" => (config_unset(args, ctx, &store)?, Said::One),
+        "telemetry.off" => (telemetry_off(ctx, &store)?, Said::One),
+        "approvals.list" => (approvals_list(&store)?, Said::Unknown),
+        "approvals.guidance" => (approvals_guidance(&store)?, Said::Unknown),
+        "approvals.show" => (approvals_show(args, ctx, &store)?, Said::One),
+        "approvals.decide" => (approvals_decide(args, ctx, &store)?, Said::One),
+        _ => return None,
+    };
+    super::said(out, &terms, how)
 }
 
 fn ok(stdout: String, code: i32) -> Option<Outcome> {
@@ -450,7 +457,7 @@ fn stored_settings(store: &Store) -> Option<Canon> {
     Some(data)
 }
 
-fn config_show(ctx: &Ctx, store: &Store) -> Option<Outcome> {
+fn config_show(ctx: &Ctx, store: &Store, terms: &[String]) -> Option<Outcome> {
     if ctx.team_defaults_present() {
         return None;
     }
@@ -471,6 +478,13 @@ fn config_show(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     if !out.is_ascii() {
         return None;
     }
+    // One `say` per row. A row with a line break and a term to redact
+    // goes to Python, before the event row is written.
+    let out = if terms.is_empty() || out.lines().count() == rows.len() {
+        crate::say_lines(&out, terms)
+    } else {
+        return None;
+    };
     // `cli.main` names this run `config` (see `config_unset`).
     let ms = started.elapsed().as_millis() as u64;
     events::emit_command(&ctx.env.caps, "config", true, ms);

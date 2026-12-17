@@ -184,16 +184,18 @@ fn approvals_readers_refuse_what_they_cannot_match() {
         cli: &[],
         files: files(vec![PLAIN, ("approvals.json", "[{\"id\": \"x\"}]")]),
     });
-    let redaction = prepare_setup(&Setup {
-        id: "redaction-input",
+    // Python prints through `privacy.redact`, which reads the profile. A
+    // profile that is not a map stops Python: native refuses.
+    let odd = prepare_setup(&Setup {
+        id: "odd-profile",
         cli: &[],
         files: files(vec![
             PLAIN,
             ("approvals.json", RECORDS),
-            ("profile.yaml", "name: Synthetic Person\n"),
+            ("profile.yaml", "- one\n- two\n"),
         ]),
     });
-    for home in [&malformed, &redaction] {
+    for home in [&malformed, &odd] {
         for args in [
             &["approvals", "list"][..],
             &["approvals", "guidance"],
@@ -420,7 +422,7 @@ fn config_show_matches_python() {
 fn config_show_refuses_what_it_cannot_match() {
     strict(NOW);
     let cases = [
-        ("redaction-input", "serve_port: 9000\n", true),
+        ("odd-profile", "serve_port: 9000\n", true),
         ("a-float", "synthetic_ratio: 1.5\n", false),
         ("a-map", "synthetic_extra:\n  a: 1\n", false),
         ("not-a-map", "- a\n- b\n", false),
@@ -430,7 +432,7 @@ fn config_show_refuses_what_it_cannot_match() {
     for (id, settings, profile) in cases {
         let mut list = vec![PLAIN, ("settings.yaml", settings)];
         if profile {
-            list.push(("profile.yaml", "name: Synthetic Person\n"));
+            list.push(("profile.yaml", "- one\n- two\n"));
         }
         let home = prepare_setup(&Setup {
             id,
@@ -618,6 +620,145 @@ fn telemetry_off_refuses_before_any_write() {
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
     }
     assert_same(&spaced, &["telemetry", "off"], false, "telemetry.off");
+}
+
+/// A profile whose `sensitive` list names words these commands print.
+const TERMS_PROFILE: (&str, &str) = (
+    "profile.yaml",
+    "name: Synthetic Person\nsensitive:\n  - synthetic\n  - settings\n  - nothing\n  - default\n  - terminal\n  - weekdays\n  - unknown approval\n",
+);
+
+/// Two receipts whose title and note hold a line break.
+const BREAK_RECORDS: &str = r#"[
+  {"at": "2026-11-19T08:00:00+00:00", "by": "agent", "detail": "", "id": "aaaa0001", "note": "", "status": "pending", "title": "Synthetic\npending"},
+  {"at": "2026-11-19T08:01:00+00:00", "by": "agent", "decided_at": "2026-11-19T09:00:00+00:00", "detail": "", "id": "aaaa0002", "note": "only on week\ndays", "status": "approved", "title": "Syn\nthetic approved"}
+]"#;
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "redacted",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("approvals.json", RECORDS),
+            ("settings.yaml", SETTINGS),
+            TERMS_PROFILE,
+        ]),
+    });
+    type Case<'a> = (&'a [&'a str], &'a [(&'a str, &'a str)], &'a str);
+    let cases: [Case; 10] = [
+        (
+            &["config", "set", "serve_port", "8800"],
+            &[],
+            "serve_port = 8800 (saved to [REDACTED].yaml)\n",
+        ),
+        (
+            &["config", "unset", "serve_port"],
+            &[],
+            "serve_port back to its [REDACTED]\n",
+        ),
+        (
+            &["telemetry", "off"],
+            &[],
+            "telemetry off: [REDACTED] is sent\n",
+        ),
+        (
+            &["approvals", "list"],
+            &[],
+            "aaaa0001  pending   [REDACTED] pending\naaaa0002  approved  [REDACTED] approved\naaaa0003  rejected  [REDACTED] rejected\naaaa0004  approved  [REDACTED] four\n",
+        ),
+        (
+            &["approvals", "guidance"],
+            &[],
+            "2 note(s) from your decisions, newest first; agents see them when they ask:\n- approved: [REDACTED] approved \u{b7} only on [REDACTED]\n- rejected: [REDACTED] rejected \u{b7} ask first\n",
+        ),
+        (
+            &["approvals", "show", "aaaa0001"],
+            &[],
+            "aaaa0001 pending: [REDACTED] pending\n",
+        ),
+        (
+            &["approvals", "show", "aaaa0002"],
+            &[],
+            "aaaa0002 approved: [REDACTED] approved \u{b7} note: only on [REDACTED]\n",
+        ),
+        // The error line of `cli.main` is one `say` text too.
+        (
+            &["approvals", "show", "nosuch"],
+            &[],
+            "error: '[REDACTED] nosuch'\n",
+        ),
+        (
+            &["approvals", "decide", "aaaa0001", "approved"],
+            &[],
+            "only you set goals: run this in your own [REDACTED], or use Goals in the web app\n",
+        ),
+        (
+            &["approvals", "decide", "aaaa0001", "approved"],
+            OWNER,
+            "aaaa0001 approved\n",
+        ),
+    ];
+    for (args, extra, line) in cases {
+        assert_same_env(&home, args, extra, true, "redacted");
+        let direct = observe_env(&home, args, &Side::Native, extra);
+        assert_eq!(direct.stdout, line, "{args:?}");
+    }
+    assert_same(&home, &["config", "show"], true, "config.show redacted");
+    let shown = observe_env(&home, &["config", "show"], &Side::Native, &[]);
+    assert!(
+        shown
+            .stdout
+            .lines()
+            .any(|row| row
+                .starts_with("ladder             generic-swe              [REDACTED].yaml ")),
+        "{}",
+        shown.stdout
+    );
+
+    // A profile with only a name gives no term these lines hold.
+    let named = prepare_setup(&Setup {
+        id: "named",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("approvals.json", RECORDS),
+            ("settings.yaml", SETTINGS),
+            ("profile.yaml", "name: Synthetic Person\n"),
+        ]),
+    });
+    for args in [&["config", "show"][..], &["approvals", "list"]] {
+        assert_same(&named, args, true, "named");
+        let direct = observe_env(&named, args, &Side::Native, &[]);
+        assert!(!direct.stdout.contains("[REDACTED]"), "{args:?}");
+    }
+
+    // A record text with a line break is one `say` text over two lines. The
+    // lists cannot tell where each text ends, so they go to Python; `show`
+    // prints one text and is served.
+    let broken = prepare_setup(&Setup {
+        id: "redacted-break",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("approvals.json", BREAK_RECORDS),
+            TERMS_PROFILE,
+        ]),
+    });
+    for args in [&["approvals", "list"][..], &["approvals", "guidance"]] {
+        assert!(refused(&broken, args, &[]), "{args:?} must refuse");
+        assert_same(&broken, args, false, "redacted-break");
+    }
+    assert_same(
+        &broken,
+        &["approvals", "show", "aaaa0002"],
+        true,
+        "redacted-break",
+    );
 }
 
 /// Negative control for the config commands: two different values give a
