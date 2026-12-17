@@ -659,6 +659,22 @@ them for many steps at once.
   edit. `tests/unit/test_migration_records.py` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
 
+### rust-25 action measurement (#1073)
+
+- **Hypothesis:** Building the native CLI next to the web component lets the
+  four native Actions cases run on a clean migration runner. Both record
+  runners should request the same build before verification.
+- **Measurement:** Run `uv run pytest -q tests/unit/test_migration_records.py`,
+  `cargo test --locked -p careerbrew-xtask --test migration_records`, and the
+  hosted rust-25 batch with 30 pairs.
+- **Success:** 242/242 HTTP cases agree, the shell and Rust runners request
+  one CLI build for rust-25 and zero for other steps, and CPU-time p95 and
+  peak RSS stay at most 1.10 times the baseline.
+- **Pivot:** Check the build and fixture boundary for one differing case,
+  one unrelated CLI build or either resource ratio above 1.10.
+- **Anchor:** The branch and unchanged-main batches both reported 238/242
+  matching cases. The component parity test builds both executables.
+
 ### Native migration records (#303)
 
 From the repository root, `cargo xtask migration records steps` lists registered candidates. Use `matrix "rust-14 rust-15" false` after `records` for a Linux job matrix. The runner command `run <step> <pairs> <absolute-new-directory>` still needs the Python reference.
