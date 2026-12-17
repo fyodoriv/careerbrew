@@ -4,7 +4,7 @@
 The manifest lists every Markdown file (`.md`, `.mdx`) in the official repository
 at the pinned revision: its path, git blob id, item id, kind, GitHub URL at that
 commit, and, for a published page, its website URL. It holds no page text.
-`scripts/check-handbook-coverage.py` compares the coverage file with it.
+`cargo xtask handbook` compares the coverage file with it.
 
 Usage (needs network; the check itself does not):
   uv run python scripts/gen-handbook-manifest.py                 # rewrite the manifest at its pinned ref

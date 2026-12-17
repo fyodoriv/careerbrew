@@ -1,4 +1,8 @@
-//! rust-27b: compare the fast checker with the isolated Python oracle.
+//! rust-27b: compare the fast checker with the retired Python oracle
+//! (`scripts/check-activation-anchors.py`, recorded in
+//! `fixtures/oracle/activation_anchors.json`).
+#[path = "support/oracle.rs"]
+mod oracle;
 use std::{
     fs,
     os::unix::fs::symlink,
@@ -47,17 +51,15 @@ fn native(root: &Path, args: &[&str]) -> Output {
         .unwrap()
 }
 
+/// Run the native checker. On a synthetic tree its output must equal the
+/// retired Python script's recorded output; on this repo only its exit code
+/// is fixed, because the tables change with the code.
 fn compare(root: &Path, args: &[&str], code: i32) -> Output {
-    let oracle = Command::new(repo().join(".venv/bin/python"))
-        .arg("-I")
-        .arg(repo().join("scripts/check-activation-anchors.py"))
-        .args(args)
-        .current_dir(root)
-        .output()
-        .unwrap();
-    assert_eq!(oracle.status.code(), Some(code), "{oracle:?}");
     let actual = native(root, args);
-    assert_eq!(actual, oracle);
+    assert_eq!(actual.status.code(), Some(code), "{actual:?}");
+    if root != repo() {
+        assert_eq!(actual, oracle::expected("activation_anchors", root));
+    }
     actual
 }
 
@@ -227,4 +229,149 @@ fn a_link_cannot_supply_an_activation_table() {
     fs::rename(root.join("docs/plans").join(FIRST), root.join("elsewhere")).unwrap();
     symlink(root.join("elsewhere"), root.join("docs/plans").join(FIRST)).unwrap();
     assert_eq!(native(root, &[]).status.code(), Some(1));
+}
+
+/// The controls of the retired `tests/unit/test_activation_anchors.py`
+/// (#378, #934), on its two-table layout.
+mod unit_controls {
+    use super::{compare, fs, Path};
+
+    const HEADER: &str = "activation-manifest-v2\trevision\tpartial\n";
+    const MANIFEST: &str = "2026-11-04-rust-activation-manifest.tsv";
+    const SUPPLEMENT: &str = "2026-11-04-rust-activation-providers.tsv";
+    const SOURCE: &str = "import sys\n\n\ndef run():\n    call()\n\n\ndef call():\n    pass\n";
+    const RUN: &str = "node\tcli.run\trust-26\tsrc/careerbrew/cli.py\n";
+    const EDGES: [&str; 3] = [
+        "cross\tcli.run\thelper.call\t1\tcall()\n",
+        "unresolved\tcli.run\t1\tcall()\tdynamic\n",
+        "data\tsnapshot\tread\tcli.run\t1\tcall()\n",
+    ];
+
+    fn tree(nodes: &str, edges: &str, source: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("docs/plans")).unwrap();
+        fs::create_dir_all(root.join("src/careerbrew")).unwrap();
+        fs::write(root.join("src/careerbrew/cli.py"), source).unwrap();
+        fs::write(
+            root.join("docs/plans").join(MANIFEST),
+            format!("{HEADER}{nodes}"),
+        )
+        .unwrap();
+        fs::write(
+            root.join("docs/plans").join(SUPPLEMENT),
+            format!("{HEADER}{edges}"),
+        )
+        .unwrap();
+        dir
+    }
+
+    fn stderr(root: &Path, code: i32) -> String {
+        String::from_utf8(compare(root, &[], code).stderr).unwrap()
+    }
+
+    #[test]
+    fn edits_outside_the_function_and_shifted_calls() {
+        for edge in EDGES {
+            let dir = tree(RUN, edge, SOURCE);
+            let root = dir.path();
+            let file = root.join("src/careerbrew/cli.py");
+            compare(root, &[], 0);
+            let added = SOURCE.replace("def call():", "def added():\n    pass\n\n\ndef call():");
+            fs::write(&file, "import os\n".repeat(40) + added.as_str()).unwrap();
+            let moved = compare(root, &[], 0);
+            assert!(String::from_utf8(moved.stdout)
+                .unwrap()
+                .contains("2 anchors verified across 2 tables"));
+            fs::write(&file, SOURCE.replace("    call()", "\n    call()")).unwrap();
+            let stale = stderr(root, 1);
+            assert!(
+                stale.contains("src/careerbrew/cli.py:5 (offset 1 from the declaration at line 4)")
+            );
+            assert!(stale.contains("set the offset to 2") && stale.contains(SUPPLEMENT));
+        }
+    }
+
+    #[test]
+    fn decorators_methods_and_outside_anchors() {
+        let source = "import functools\n\n\n@functools.cache\ndef run():\n    return 1\n\n\nclass Handler:\n    # A comment at the margin of the class body.\n\n    def guard(self):\n        return run()\n";
+        let nodes = format!("{RUN}node\tcli.Handler.guard\trust-26\tsrc/careerbrew/cli.py\n");
+        let edges = "unresolved\tcli.run\t-1\t@functools.cache\tcache\nlocal\tcli.Handler.guard\tcli.run\t1\trun()\n";
+        let dir = tree(&nodes, edges, source);
+        let root = dir.path();
+        compare(root, &[], 0);
+        let plans = root.join("docs/plans");
+        let early = format!("{HEADER}unresolved\tcli.run\t-4\timport\tcache\n");
+        fs::write(plans.join(SUPPLEMENT), early).unwrap();
+        assert!(stderr(root, 1).contains("precedes cli.run without being its decorator"));
+        fs::write(plans.join(SUPPLEMENT), format!("{HEADER}{edges}")).unwrap();
+        let other = source.replace("class Handler:", "class Other:");
+        fs::write(root.join("src/careerbrew/cli.py"), other).unwrap();
+        assert!(stderr(root, 1)
+            .contains("must declare 'def guard(' once in class Handler; found nowhere"));
+        let outside = tree(RUN, "cross\tcli.run\thelper.call\t4\tdef call():\n", SOURCE);
+        assert!(
+            stderr(outside.path(), 1).contains("src/careerbrew/cli.py:8 is outside its function")
+        );
+    }
+
+    #[test]
+    fn invalid_rows_and_an_absolute_line_table_are_findings() {
+        let twice = format!("{SOURCE}\n\ndef run():\n    pass\n");
+        let start = SOURCE.replace("def run():", "def start():");
+        let extra = format!("{}\t4\n", RUN.trim_end());
+        let jobs = "node\tjobs.run\trust-26\tsrc/careerbrew/cli.py\n";
+        let cases: [(&str, &str, &str, String); 7] = [
+            (
+                RUN,
+                EDGES[0],
+                &twice,
+                "must declare 'def run(' once at the left margin; found 2 times (lines 4, 12)"
+                    .into(),
+            ),
+            (RUN, EDGES[0], &start, "found nowhere".into()),
+            (
+                jobs,
+                "cross\tjobs.run\thelper.call\t1\tcall()\n",
+                SOURCE,
+                "src/careerbrew/cli.py cannot own this symbol".into(),
+            ),
+            (
+                &extra,
+                EDGES[0],
+                SOURCE,
+                format!("docs/plans/{MANIFEST}:2: invalid row"),
+            ),
+            (
+                RUN,
+                "cross\tcli.run\thelper.call\t+1\tcall()\n",
+                SOURCE,
+                format!("docs/plans/{SUPPLEMENT}:2: invalid cross row"),
+            ),
+            (
+                RUN,
+                "cross\tcli.run\thelper.call\t01\tcall()\n",
+                SOURCE,
+                format!("docs/plans/{SUPPLEMENT}:2: invalid cross row"),
+            ),
+            (
+                RUN,
+                "cross\tcli.run\thelper.call\t900\tcall()\n",
+                SOURCE,
+                "src/careerbrew/cli.py:904 (offset 900 from the declaration at line 4) does not contain 'call()'".into(),
+            ),
+        ];
+        for (nodes, edge, source, finding) in cases {
+            let dir = tree(nodes, edge, source);
+            assert!(stderr(dir.path(), 1).contains(&finding), "{finding}");
+        }
+        let dir = tree(RUN, EDGES[0], SOURCE);
+        fs::write(
+            dir.path().join("docs/plans").join(MANIFEST),
+            "activation-manifest-v1\trevision\tpartial\nnode\tcli.run\trust-26\tsrc/careerbrew/cli.py\t4\n",
+        )
+        .unwrap();
+        let header = format!("docs/plans/{MANIFEST}:1: invalid activation-manifest-v2 header");
+        assert!(stderr(dir.path(), 1).contains(&header));
+    }
 }

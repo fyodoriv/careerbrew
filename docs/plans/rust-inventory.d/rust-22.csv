@@ -1,5 +1,4 @@
 tests/oracles/rust22.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-22 runner-core differential gate
-tests/unit/test_rust22_component.py,keep-native,rust-00,rust-22 native runner core decision-level parity and planted wrong-class control
 tests/fixtures/rust22/cases.json,port,rust-22,Synthetic runner decision comparison grading lifecycle run and validation cases
 crates/exercises/Cargo.toml,keep-native,rust-00,Component-only exercise runner crate manifest
 crates/exercises/src/lib.rs,port,rust-22,Component-only exercise runner core module map

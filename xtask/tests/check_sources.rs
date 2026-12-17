@@ -1,3 +1,5 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 #[path = "support/repository_gate.rs"]
 mod repository_gate;
 use std::{fs, path::Path, process::Command};
@@ -6,26 +8,23 @@ fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
 
+/// Run the native check. On a synthetic repo its output must equal what the
+/// retired `scripts/check-sources.py` printed (`fixtures/oracle`), directly
+/// and as the gate's `sources` step; on this repo it must pass.
 fn compare(repo: &Path, extra: bool, ok: bool) {
-    let run = |native| {
-        let mut cmd = if native {
-            Command::new(env!("CARGO_BIN_EXE_check-sources"))
-        } else {
-            let mut cmd = Command::new(root().join(".venv/bin/python"));
-            cmd.arg("scripts/check-sources.py");
-            cmd
-        };
-        cmd.env("CAREERBREW_EXTRA_KNOWLEDGE", if extra { "1" } else { "0" })
-            .current_dir(repo)
-            .output()
-            .unwrap()
-    };
-    let reference = run(false);
-    assert_eq!(reference.status.success(), ok, "{reference:?}");
-    assert_eq!(run(true), reference);
-    if repo != root() {
-        repository_gate::compare(repo, "sources", extra, &reference);
+    let native = Command::new(env!("CARGO_BIN_EXE_check-sources"))
+        .env("CAREERBREW_EXTRA_KNOWLEDGE", if extra { "1" } else { "0" })
+        .current_dir(repo)
+        .output()
+        .unwrap();
+    assert_eq!(native.status.success(), ok, "{native:?}");
+    if repo == root() {
+        assert!(String::from_utf8_lossy(&native.stdout).contains("0 problem(s)"));
+        return;
     }
+    let reference = oracle::expected("check_sources", repo);
+    assert_eq!(native, reference);
+    repository_gate::compare(repo, "sources", extra, &reference);
 }
 
 #[test]
@@ -42,10 +41,6 @@ fn optional_knowledge_and_negative_controls() {
         fs::create_dir_all(p.parent().unwrap()).unwrap();
         fs::write(p, data).unwrap();
     };
-    write(
-        "scripts/check-sources.py",
-        &fs::read_to_string(root().join("scripts/check-sources.py")).unwrap(),
-    );
     compare(repo, false, false);
     write("knowledge/sources.yaml","sources:\n  z: {title: Example, url: 'https://example.org', checked: 2021-01-01}\n  a: {title: Second, url: 'https://example.org', checked: 2020-03-01}\n");
     write(
@@ -122,4 +117,61 @@ fn gate_rechecks_ignored_knowledge_when_selection_or_content_changes() {
     assert!(run("1").status.success());
     fs::write(repo.join(&extra), invalid).unwrap();
     assert!(!run("1").status.success());
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    fs::create_dir_all(to).unwrap();
+    for entry in fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+/// The control of a retired `tests/unit/test_interview_prep.py` case: the
+/// batch folder `knowledge/companies-extra` counts only with
+/// `CAREERBREW_EXTRA_KNOWLEDGE=1`, and then its unsourced facts fail.
+#[test]
+fn the_batch_folder_counts_only_when_asked() {
+    let tmp = tempfile::tempdir().unwrap();
+    let repo = tmp.path();
+    for folder in ["knowledge/interview", "knowledge/companies", "config"] {
+        copy_tree(&root().join(folder), &repo.join(folder));
+    }
+    for name in ["sources.yaml", "strategy.yaml"] {
+        fs::copy(
+            root().join("knowledge").join(name),
+            repo.join("knowledge").join(name),
+        )
+        .unwrap();
+    }
+    let extra = repo.join("knowledge/companies-extra");
+    fs::create_dir_all(&extra).unwrap();
+    fs::write(extra.join("bad.yaml"), "id: bad\nname: Bad Co\nexamplecity_presence: {value: true}\nloop:\n  - {step: behavioral, notes: n, sources: []}\nsources: []\n").unwrap();
+    let run = |flag: &str| {
+        Command::new(env!("CARGO_BIN_EXE_check-sources"))
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", flag)
+            .current_dir(repo)
+            .output()
+            .unwrap()
+    };
+    let base = run("0");
+    assert!(base.status.success(), "{base:?}");
+    assert!(String::from_utf8(base.stdout)
+        .unwrap()
+        .contains("5 companies, 0 problem(s)"));
+    let batch = run("1");
+    assert_eq!(batch.status.code(), Some(1), "{batch:?}");
+    let out = String::from_utf8(batch.stdout).unwrap();
+    for line in [
+        "6 companies",
+        "company bad loop 1: no sources",
+        "company bad examplecity_presence: no sources",
+    ] {
+        assert!(out.contains(line), "{line}: {out}");
+    }
 }

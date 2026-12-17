@@ -17,8 +17,6 @@ import pytest
 
 from careerbrew import actions
 
-from .test_catalog_successor import current_revision, pair
-
 ROOT = Path(__file__).resolve().parents[2]
 FIX = "fix: uv run python scripts/gen-registry.py"
 
@@ -54,7 +52,10 @@ def test_the_registry_rows_equal_the_parser_walk():
 
 
 def test_the_rows_print_byte_equal_to_the_frozen_actions_reference():
-    reference, _ = pair(ROOT, current_revision())
+    # The first entry of the catalog chain names the current frozen pair.
+    chain = ROOT / "xtask/tests/fixtures/capture/catalog-chain.in"
+    revision = chain.read_text().split('"')[1]
+    reference = chain.with_name(f"actions-reference-{revision}.json")
     assert reference.is_file(), reference
     assert json.dumps(actions.catalog(), indent=1) + "\n" == reference.read_text(encoding="utf-8"), (
         f"`careerbrew actions --json` moved from {reference.name}: a catalog change needs a successor reference pair (AGENTS.md Gotchas, 2026-11-15)"

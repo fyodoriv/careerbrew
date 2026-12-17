@@ -1,4 +1,4 @@
-//! rust-27b slice 5: the native port of `scripts/learnings-table.py` without
+//! rust-27b slice 5: the native port of the retired `scripts/learnings-table.py` without
 //! `--split`: print every learning file as one Markdown table, or `--check`
 //! the gate's format rules. It reads files only and prints the same lines.
 //!
@@ -310,7 +310,7 @@ fn check(repo: &Path) -> Result<Run, String> {
     let (rows, mut problems) = entries(repo)?;
     for (n, line) in stray_rows(repo)? {
         problems.push(format!(
-            "docs/learnings.md:{n}: a table row; each learning is its own file now. Run `uv run python scripts/learnings-table.py --split` ({})",
+            "docs/learnings.md:{n}: a table row; each learning is its own file now. Move it to docs/learnings/<YYYY-MM-DD>-<slug>.md ({})",
             head(&line, 60)
         ));
     }
