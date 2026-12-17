@@ -4981,6 +4981,20 @@ in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
 `test_e2e_results.py` from the original rust-27a list. Keep the actual
 story scripts and the capability report as comparison targets.
 
+#### Installer and doctor tests (#303, 2026-12-16)
+
+`xtask/tests/terminal_install.rs` owns the eight installer cases from
+`test_issue_175.py`. It drives the role prompt on a temporary terminal
+and checks that unattended setup skips it. EOF and EIO both release
+the terminal before the child wait.
+
+`xtask/tests/offline_doctor.rs` covers the 16 readiness cases and 11
+doctor cases from `test_rust_readiness.py` and `test_doctor_rust_deps.py`.
+Each test owns a temporary checkout with a separate tool directory and
+call log. The tests exercise the real shell entrypoints. The doctor
+still uses Python to read metadata and check the Node version.
+See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-tests-303-2026-12-16).
+
 #### Push hook tests (#303, 2026-12-16)
 
 The [push safety controls](migrate-to-public-history.md#push-safety-test-retirement-303-2026-12-16)
@@ -6183,7 +6197,7 @@ draft pull request are not on the public repository.
 | Noise floors and normalization | 6 decide controls (unmeasured floor falls back to the ratio; below-floor within and beyond the ceiling; at-floor ratio; the warm floor does not cover the cold regime; malformed floor and unknown OS refused) and the `noise-floor` measurement control; 2 verify controls (`synthetic-home` normalizes the CLI stdout, with a candidate that serves the Python HTTP driver; an unregistered repo-root path is refused). `rust-03` floors are `unmeasured` until hosted runs (task `rust-00-measure-noise-floors`) | `cargo test -p careerbrew-xtask --test decide --test verify` |
 | Owned-child resources | 4 pre-registered controls: 64 MiB calibration, planted wrong unit refused, CPU burn above 0, `SIGKILL` reported as `signaled` and exit 1. 4 added after registration (marked as such): JSON shape and relative-path refusal; malformed `rusage` fields refused (from draft #64); idle child run through the CLI from a parent that holds 128 MiB does not inherit it; a spawn failure is exit 3 with a JSON error. 2 process-tree controls (unwaited grandchild CPU burn and 64 MiB hold). Ratios: see "Owned-child resource accounting". | `cargo test -p careerbrew-xtask --test resources` |
 | Synthetic store supervisor | 16 controls for the future mixed Python and Rust store race | `cargo test -p careerbrew-xtask --test store_supervisor` |
-| Local Rust readiness | 12 readiness controls and the Serde doctor cases | `uv run pytest -q tests/unit/test_rust_readiness.py tests/unit/test_doctor_rust_deps.py` |
+| Local Rust readiness | Toolchain, setup, Serde and role checks | `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` |
 | Linux observer | one qualified trial on one Linux/arm64 tuple: 5 of 5 event classes, the incomplete (no-follow) trace refused, both real fault controls passed, owned containers absent after cleanup | `heavy-run --exclusive cargo xtask migration observer-probe --image <id>` |
 
 Component experiments, built early as an explicit build-order exception. They
