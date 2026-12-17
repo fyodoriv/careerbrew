@@ -1015,12 +1015,27 @@ The next steps, with their measured sizes, are in issue #1040.
 - **Pivot**: If savings are below 10% or within one pooled standard deviation, drop the cache and measure eliminating an unused release build. If the median total is above 100 minutes after setup, xtask and Rust group changes, evaluate the affected-only Rust gate from #1040.
 - **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), the November 16 trial in [Dependency caches](#dependency-caches), and [baseline run 49778617987](https://github.com/fyodoriv/careerbrew/actions/runs/49778617987).
 
-Run the cache arm with `gh workflow run ci.yml --ref <branch> -f rust_cache=true`.
-Omit `rust_cache` for the control. Both arms keep the normal dependency
-caches. The [pinned Rust cache action](https://github.com/Swatinem/rust-cache/tree/d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+The Linux workflow uses the cache by default. Set `-f rust_cache=false` on
+a manual dispatch for a control with the other dependency caches enabled.
+`cold=true` disables all dependency caches. The
+[pinned Rust cache action](https://github.com/Swatinem/rust-cache/tree/d1527c8f67ef9af357290475d4af4b0fab8f12e0)
 keys compiled dependencies by the Rust environment and Cargo manifests.
-Each part also keys the runner image and its own workload. The gate
-rebuilds workspace crates and runs all tests in both arms.
+Each part also keys the runner image and its own workload. The cache action
+disables incremental compilation. The gate rebuilds workspace crates and
+runs all tests in both arms.
+
+| Arm | Run IDs | Median runner minutes | Median longest part | Median setup + gate + cache |
+|---|---|---:|---:|---:|
+| Control | 50005797310, 50013943119, 50015645487, 50015654575, 50015663962 | 109.67 | 30.08 | 106.33 |
+| Warm | 50013937783, 50015640935, 50015650236, 50015659113, 50015667857 | 93.82 | 25.23 | 90.63 |
+
+All runs used the same revision. Priming run 50005792295 populated six
+cache entries (2.46 GB) and is excluded. The warm median saved 15.70 minutes
+(14.8%) in the measured steps. The pooled standard deviation was 3.99 minutes.
+Run 50015640935 uses its successful browser shard rerun. The first attempt
+failed on the source-health version assertion at
+`web/e2e/live-source-health.spec.ts:38`. The same focused test passed on the
+unchanged base. The table measures one successful pass per gate part.
 
 ### Release build experiment (#1040)
 
@@ -1029,6 +1044,11 @@ rebuilds workspace crates and runs all tests in both arms.
 - **Success**: The two setup steps save at least 240 seconds in total. The native and new-user parts still pass all 1,022 selected Rust tests and all other jobs pass.
 - **Pivot**: A saving below 120 seconds, a changed test outcome, or any dependency on the release executable calls for restoring the build in the affected part.
 - **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [cache-disabled control run 50005797310](https://github.com/fyodoriv/careerbrew/actions/runs/50005797310).
+
+[Run 50019019836](https://github.com/fyodoriv/careerbrew/actions/runs/50019019836)
+reduced the two setup steps from 396 to 29 seconds (367 seconds saved).
+The native part passed 1,014 tests and the new-user part passed 8, matching
+the control's selections. The other four parts kept their release build.
 
 ### Parallel xtask experiment (#1040)
 

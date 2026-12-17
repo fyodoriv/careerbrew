@@ -38,7 +38,7 @@ on:
         type: boolean
         default: false
       rust_cache:
-        description: try the compiled Rust dependency cache (#1040)
+        description: reuse compiled Rust dependencies
         type: boolean
         default: false
 

@@ -30,9 +30,9 @@ on:
         type: boolean
         default: false
       rust_cache:
-        description: try the compiled Rust dependency cache (#1040)
+        description: reuse compiled Rust dependencies (turn off for a control run)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
@@ -86,7 +86,7 @@ jobs:
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
       skip_release: ${{ matrix.part.skip_release == true }}
-      rust_cache: ${{ inputs.rust_cache == true }}
+      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   gate-linux:

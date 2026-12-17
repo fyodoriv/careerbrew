@@ -227,6 +227,20 @@ def test_both_oses_run_their_parts_through_the_one_part_workflow():
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
 
+def test_linux_reuses_compiled_dependencies_with_a_manual_control():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    assert workflow[True]["workflow_dispatch"]["inputs"]["rust_cache"]["default"] is True
+    linux = workflow["jobs"]["linux"]
+    assert linux["with"]["rust_cache"] == "${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}"
+    part = yaml.safe_load((ROOT / linux["uses"]).read_text())
+    assert part[True]["workflow_call"]["inputs"]["rust_cache"]["default"] is False
+    cache = next(step for step in part["jobs"]["part"]["steps"] if step.get("name") == "Cache compiled Rust dependencies")
+    assert cache["if"] == "${{ inputs.rust_cache && !inputs.cold }}"
+    assert cache["with"]["cache-workspace-crates"] is False
+    assert cache["with"]["env-vars"] == "ImageOS ImageVersion"
+    assert cache["with"]["key"] == "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
+
+
 def test_only_native_and_new_user_linux_parts_skip_the_release_build():
     assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "new-user"}
     assert all(not p.get("skip_release") for p in _parts("macos"))
