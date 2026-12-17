@@ -264,8 +264,8 @@ def _messages(messages: list[mail.Message]) -> list[dict[str, Any]]:
 
 def _mail_readers(base: Path) -> dict[str, Any]:
     w = Workspace(base, "mail")
-    graph = mail.graph({"name": "graph", "kind": "graph", "token": "env:CB_TEST_TOKEN"}, 7)
-    jmap = mail.jmap({"name": "jmap", "kind": "jmap", "token": "env:CB_TEST_TOKEN"}, 7)
+    graph = mail.graph({"name": "graph", "kind": "graph", "token": "env:CB_TEST_TOKEN"}, 7).messages
+    jmap = mail.jmap({"name": "jmap", "kind": "jmap", "token": "env:CB_TEST_TOKEN"}, 7).messages
     holder: list[FakeImap] = []
 
     def factory(host: str, port: int) -> FakeImap:
@@ -273,7 +273,7 @@ def _mail_readers(base: Path) -> dict[str, Any]:
         holder.append(conn)
         return conn
 
-    imap = mail.imap({"name": "imap", "kind": "imap", "host": "127.0.0.1", "port": 1143, "user": "env:CB_TEST_TOKEN", "password": "env:CB_TEST_TOKEN"}, 7, factory)
+    imap = mail.imap({"name": "imap", "kind": "imap", "host": "127.0.0.1", "port": 1143, "user": "env:CB_TEST_TOKEN", "password": "env:CB_TEST_TOKEN"}, 7, factory).messages
     classes = mail.classify(graph + jmap + imap)
     near_misses = [mail.Message(subject, "sender@example.com", subject, "", "synthetic") for subject in ["assessments", "offering", "assessment", "offer", "take-home", "take home", "next steps"]]
     near_miss_classes = {name: [m.subject for m in rows] for name, rows in mail.classify(near_misses).items()}
@@ -301,7 +301,7 @@ def _source_isolation(base: Path) -> dict[str, Any]:
         events, calendar_errors = calendar.events_for(date(2026, 10, 19))
     store.write_yaml(w.root / "mail.yaml", {"accounts": [{"name": "good", "kind": "graph", "token": "env:CB_TEST_TOKEN"}, {"name": "bad", "kind": "jmap", "token": "env:CB_TEST_TOKEN", "session_url": "https://absent.example.com/session"}]})
     with _patched(machine, role=lambda: "personal"), _patched(connectors, graph_sources=lambda _kind: []):
-        messages, mail_errors = mail.fetch()
+        scan = mail.fetch()
     literal_ics = _error(lambda: calendar._ics_text({"url": "https://calendar.example.com/private.ics"}))
     literal_token = _error(lambda: connectors.run({"kind": "github", "token": "literal-not-reported", "user": "me"}, "user"))
     restricted = Workspace(base, "restrictive-policy")
@@ -314,8 +314,8 @@ def _source_isolation(base: Path) -> dict[str, Any]:
     return {
         "calendar_titles": [e.title for e in events],
         "calendar_errors": calendar_errors,
-        "mail_ids": [m.id for m in messages],
-        "mail_errors": mail_errors,
+        "mail_ids": [m.id for m in scan.messages],
+        "mail_errors": scan.errors,
         "literal_ics": literal_ics,
         "literal_token": literal_token,
         "restrictive": {"source": restricted_source, "calendar": restricted_calendar, "mail": restricted_mail, "connect": restricted_connect},
