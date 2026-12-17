@@ -195,6 +195,17 @@ fn measure(root: &Path, step: &str, pairs: &str, out: &str) -> Result<bool> {
     if !build(cmd.args(["-p", package, "--bins"])) {
         return Ok(false);
     }
+    if step == "rust-25" {
+        // The web Actions cases use the CLI next to the candidate.
+        let mut cli = cargo();
+        cli.args(["build", "--locked"]);
+        if profile == "target/release" {
+            cli.arg("--release");
+        }
+        if !build(cli.args(["-p", "careerbrew-cli", "--bin", "careerbrew-native"])) {
+            return Ok(false);
+        }
+    }
     let mut ok = true;
     let file = |name: &str| dir.join(format!("{name}.json"));
     for action in RECORDS {

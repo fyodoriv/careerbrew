@@ -636,8 +636,9 @@ them for many steps at once.
   `macos-15` job per step).
 - **What a job does**: one job per step and OS. It builds xtask and every bin
   of the package that holds the step's candidate (some verifies need a helper
-  next to it, such as rust-22's `exercise-fixture-runner`), with the profile
-  the candidate's registry path names, then runs
+  next to it, such as rust-22's `exercise-fixture-runner`). For rust-25 it
+  also builds `careerbrew-native` for the Actions cases. The job uses the
+  profile named in the candidate's registry path, then runs
   `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
   and `decide`, each into a new file under the runner's temp folder, in fresh
   synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
