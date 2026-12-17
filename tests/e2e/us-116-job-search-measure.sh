@@ -121,6 +121,17 @@ expect "$json" '"target_source": "plan"' "the target names its source"
 cb jobs week >/dev/null
 expect "$(cb report latest)" "target 120 from the saved plan" "the weekly page shows the same target"
 
+# 7d. A saved plan longer than the 2x pivot never reports pivot before its own target (issue 763).
+plan_home="$SCRATCH/plan-pivot"
+mkdir -p "$plan_home"
+CAREERBREW_HOME="$plan_home" cb init >/dev/null
+CAREERBREW_HOME="$plan_home" cb jobs search-start --date 2026-11-30 >/dev/null
+printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
+CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-04-26T10:00+00:00" cb jobs week --json >"$SCRATCH/week22.json"
+"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert (d["baseline"]["target_weeks"], d["baseline"]["pivot_weeks"]) == (24.0, 24.0); assert not lines["past-pivot"]["tripped"] and d["status"] != "pivot", d["status"]' "$SCRATCH/week22.json" || fail "week 22 of a 24-week plan must not report pivot"
+CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-05-17T10:00+00:00" cb jobs week --json >"$SCRATCH/week25.json"
+"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert lines["past-pivot"]["tripped"] and d["status"] == "pivot", d["status"]' "$SCRATCH/week25.json" || fail "past the 24-week plan with no offer must report pivot"
+
 # The switch strategy sets each date and budget. Its task text stays in Command center.
 "$ROOT/.venv/bin/python" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({"version":1,"companies":[],"weeks":[{"week":i+1,"date":(start+d.timedelta(weeks=i)).isoformat(),"hours":4 if i<8 else 3,"main":"strategy-text-canary"} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json
 plan="$(cb jobs plan --json)"

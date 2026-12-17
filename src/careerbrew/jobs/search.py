@@ -9,7 +9,8 @@ Both compare with a baseline the owner sets once (default: the last search, abou
 for 39 weeks, 234 hours). The target is 3x better (78 hours, 13 weeks), unless a saved job-switch
 plan (`out/reports/job-switch-<day>.json`) sets its own: then the target is the sum of its weeks'
 hours and its week count, as on the plan page. The pivot line is 2x (117 hours, 19.5 weeks):
-below 2x, the approach changes, not only the plan.
+below 2x, the approach changes, not only the plan. When a saved plan sets a longer target, the
+pivot moves to at least that target, so a plan is never at pivot before its own target (issue 763).
 
 Leading numbers: the funnel (applied -> screen -> onsite -> offer, by company), drill scores
 over time, and card retention. Hours come from two clocks, added together:
@@ -345,16 +346,17 @@ def compute(at: date | None = None) -> dict[str, Any]:
     }
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
+    pivot_hours, pivot_weeks = _pivot(target, bh, bw)
     lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, weeks_elapsed, _plan_weeks(target, since, today))
 
     def comparison(base: float | None, goal: float, pivot: float, line: str) -> dict[str, Any]:
         return {"baseline": base, "target": goal, "pivot": pivot, "line": line}
 
-    hours_limit = comparison(bh, target["hours"], round(bh / PIVOT_FACTOR, 1), "past-pivot-hours")
+    hours_limit = comparison(bh, target["hours"], pivot_hours, "past-pivot-hours")
     comparisons = {
         "hours-total": hours_limit,
         "hours-per-offer": hours_limit,
-        "weeks-to-offer": comparison(bw, target["weeks"], round(bw / PIVOT_FACTOR, 1), "past-pivot"),
+        "weeks-to-offer": comparison(bw, target["weeks"], pivot_weeks, "past-pivot"),
         "hours-week": comparison(round(bh / bw, 3), s["hours_per_week"], s["cap_hours_week"], "over-cap"),
     }
     history = {}
@@ -382,7 +384,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "baseline_funnel": prior,
         "comparisons": comparisons,
         "values": values,
-        "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": round(bh / PIVOT_FACTOR, 1), "pivot_weeks": round(bw / PIVOT_FACTOR, 1)},
+        "baseline": {"hours": bh, "weeks": bw, "target_hours": target["hours"], "target_weeks": target["weeks"], "target_source": target["source"], "pivot_hours": pivot_hours, "pivot_weeks": pivot_weeks},
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
         "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw) if (today - since).days >= 6 else None},
         "used_pct": {"hours": round(total / bh * 100, 1), "weeks": round(weeks_elapsed / bw * 100, 1)},
@@ -417,6 +419,14 @@ def plan_target(today: date) -> dict[str, Any] | None:
     return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"]}
 
 
+def _pivot(target: dict[str, Any], base_hours: float, base_weeks: float) -> tuple[float, float]:
+    """The pivot hours and weeks: 2x the baseline, never before a saved plan's own target (issue 763).
+
+    A plan longer than 2x the baseline is still on track until its own target passes.
+    """
+    return max(round(base_hours / PIVOT_FACTOR, 1), target["hours"]), max(round(base_weeks / PIVOT_FACTOR, 1), target["weeks"])
+
+
 def _plan_weeks(target: dict[str, Any], since: date, today: date) -> tuple[int, int] | None:
     """Issue 765: a saved plan's week target counts from the plan's first week, not from the search start.
     Returns (weeks of the plan begun by today, the search week in which the plan's target day falls), or None
@@ -434,9 +444,11 @@ def _lines(
 ) -> list[dict[str, Any]]:
     n = len(weeks)
     over = [w["hours"] > cap for w in weeks[:-1]]
-    pivot_hours = round(base_hours / PIVOT_FACTOR, 1)
-    pivot_weeks = round(base_weeks / PIVOT_FACTOR, 1)
+    pivot_hours, pivot_weeks = _pivot(target, base_hours, base_weeks)
     source = "saved plan's" if target["source"] == "plan" else "3x"
+    plan_pivot = plan_weeks if target["source"] == "plan" and pivot_weeks == target["weeks"] else None
+    week_why = f"past the {source} pivot" if plan_pivot is not None else "under 2x better"
+    hours_why = f"past the {source} pivot" if pivot_hours > round(base_hours / PIVOT_FACTOR, 1) else "under 2x better"
     rules = [
         ("over-cap", 1, f"two weeks in a row over {cap:g} h: cut scope, do not add hours", any(a and b for a, b in zip(over, over[1:], strict=False))),
         ("few-screens", 6, "by week 6, 10+ applications but under 1 screen per 5: change positioning or ask for referrals", n >= 6 and f["applied"] >= 10 and f["screen"] * 5 < f["applied"]),
@@ -447,9 +459,14 @@ def _lines(
             f"past week {target['weeks']:g} with no offer: the {source} target is missed",
             not has_offer and (plan_weeks[0] if plan_weeks else elapsed) > target["weeks"],
         ),
-        ("past-pivot", int(pivot_weeks) + 1, f"past week {pivot_weeks:g} with no offer: under 2x better, pivot the approach", not has_offer and elapsed > pivot_weeks),
+        (
+            "past-pivot",
+            plan_pivot[1] if plan_pivot else int(pivot_weeks) + 1,
+            f"past week {pivot_weeks:g} with no offer: {week_why}, pivot the approach",
+            not has_offer and (plan_pivot[0] if plan_pivot else elapsed) > pivot_weeks,
+        ),
         ("past-target-hours", 1, f"over {target['hours']:g} h with no offer: the {source} hours target is missed", not has_offer and hours > target["hours"]),
-        ("past-pivot-hours", 1, f"over {pivot_hours:g} h with no offer: under 2x better, pivot the approach", not has_offer and hours > pivot_hours),
+        ("past-pivot-hours", 1, f"over {pivot_hours:g} h with no offer: {hours_why}, pivot the approach", not has_offer and hours > pivot_hours),
     ]
     return [{"id": line, "from_week": week, "rule": rule, "tripped": crossed} for line, week, rule, crossed in rules]
 
