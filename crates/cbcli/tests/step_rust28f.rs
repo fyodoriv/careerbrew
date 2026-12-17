@@ -128,10 +128,15 @@ fn search_start_matches_python() {
         &["jobs", "search-start", "--date", "2026-12-01"],
         "future search start",
     );
+    same(
+        &h,
+        &["jobs", "search-start", "--hours-per-week", "10"],
+        "search-start raises the cap for a longer weekly pace",
+    );
     refused(
         &h,
-        &["jobs", "search-start", "--hours-per-week", "9"],
-        "search-start over the cap",
+        &["jobs", "search-start", "--hours-per-week", "169"],
+        "search-start refuses more hours than a week contains",
     );
     refused(
         &h,
