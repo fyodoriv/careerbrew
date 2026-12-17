@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from careerbrew import __version__
+
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust25.py"
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json").read_text())
@@ -134,8 +136,7 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
     command, extra = server.serve_command(8999)
     assert command[:4] == [str(fake), "serve", "--port", "8999"]
     assert command[command.index("--python") + 1] == sys.executable
-    assert extra["CAREERBREW_HOME"] == str(tmp_path / "data")
-    assert "CAREERBREW_SERVE_TOKEN" not in extra
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:
@@ -309,6 +310,8 @@ def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_pat
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    rows_on_disk = (tmp_path / "data" / "logs" / "events.jsonl").read_text().splitlines()
+    assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
         assert expected[case] == actual[case], case
         events = json.loads(actual[case])["events"]
@@ -491,8 +494,13 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
-    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    python_rows = log.read_bytes()
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
+    native_rows = log.read_bytes()[len(python_rows) :]
+    assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
+    assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
     differing = sorted(case for case in NATIVE if expected[case] != actual[case])
     assert differing == []

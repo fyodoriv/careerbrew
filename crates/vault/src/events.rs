@@ -8,6 +8,14 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+/// The version from the same package manifest Python's metadata reads.
+pub fn project_version() -> &'static str {
+    include_str!("../../../pyproject.toml")
+        .lines()
+        .find_map(|line| line.strip_prefix("version = "))
+        .map_or("0.0.0", |value| value.trim().trim_matches('"'))
+}
+
 const ALLOWED_STRING_KEYS: &[&str] = &[
     "event",
     "story",

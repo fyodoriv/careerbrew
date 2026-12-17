@@ -4608,6 +4608,9 @@ with redaction inputs or unsupported YAML.
     contract difference, or either resource ratio above 1.10.
   - **Anchor:** The Python event version uses installed package metadata from
     `pyproject.toml`. The native CLI already reads the same manifest.
+  - Native web and CLI events now share the manifest reader in
+    `crates/vault/src/events.rs`. The Python launcher no longer supplies
+    `CAREERBREW_VERSION` to the web front.
 
 - **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
   `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
