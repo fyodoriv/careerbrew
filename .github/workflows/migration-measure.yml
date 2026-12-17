@@ -16,6 +16,10 @@ name: migration measure
 on:
   workflow_dispatch:
     inputs:
+      unit_benchmark:
+        description: run the #1040 Python unit worker and dev build benchmark
+        type: boolean
+        default: false
       steps:
         description: "Space-separated step ids (rust-14 rust-15). Empty: every step with a registered candidate."
         type: string
@@ -42,6 +46,7 @@ env:
 
 jobs:
   plan:
+    if: ${{ !inputs.unit_benchmark }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
@@ -125,3 +130,25 @@ jobs:
             ${{ runner.temp }}/migration/${{ matrix.step }}/decide.json
           if-no-files-found: warn
           retention-days: 30
+
+  unit-benchmark:
+    if: inputs.unit_benchmark
+    name: unit (${{ matrix.arm.name }}, sample ${{ matrix.sample }})
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        sample: [1, 2, 3, 4, 5]
+        arm:
+          - { name: two-workers, jobs: 2, prebuild: false }
+          - { name: four-workers, jobs: 4, prebuild: false }
+          - { name: dev-prebuild, jobs: 2, prebuild: true }
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+      rust_cache: false
+      unit_jobs: ${{ matrix.arm.jobs }}
+      unit_prebuild: ${{ matrix.arm.prebuild }}
+      gitleaks_asset: linux_x64
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb

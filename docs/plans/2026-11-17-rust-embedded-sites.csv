@@ -194,6 +194,7 @@ embedded,tests/e2e/us-129-proof-store.sh,"ID=""$(cb work proofs list --role led 
 workflow-run,.github/workflows/career-ops-drift.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked --workspace --bins",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27

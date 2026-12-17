@@ -33,6 +33,14 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
+      unit_jobs:
+        description: pytest worker count
+        type: number
+        default: 2
+      unit_prebuild:
+        description: measure one dev build before running the checks part
+        type: boolean
+        default: false
       skip_release:
         description: skip the release CLI build in parts that build their own Rust test binaries
         type: boolean
@@ -51,7 +59,7 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  UNIT_JOBS: "2"
+  UNIT_JOBS: ${{ inputs.unit_jobs }}
   E2E_JOBS: "2"
   GITLEAKS_VERSION: "8.30.1"
   # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
@@ -181,6 +189,10 @@ jobs:
         # needs `careerbrew` on PATH.
         run: |
           PATH="$RUNNER_TEMP/bin:$PATH" CAREERBREW_BIN_DIR="$RUNNER_TEMP/bin" scripts/setup.sh
+
+      - name: Build shared dev binaries before checks
+        if: inputs.unit_prebuild
+        run: cargo build --locked --workspace --bins
 
       # A hung apt or download once held a gate part for its whole 60-minute
       # limit. Each try gets 10 minutes; a failed or stuck first try runs once more.
