@@ -152,6 +152,95 @@ fn open_and_notify_open_reuse_the_running_web_app() {
 }
 
 #[test]
+fn open_starts_and_reuses_the_selected_native_front() {
+    const TOKEN: &str = "synthetic-open-token-0123456789";
+    let port = free_port();
+    let settings = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] = Box::leak(
+        vec![
+            ("settings.yaml", &*settings),
+            PLAIN,
+            (
+                "day/web-token.json",
+                r#"{"token":"synthetic-open-token-0123456789","created":"2026-11-20T09:00:00+00:00"}"#,
+            ),
+        ]
+        .into_boxed_slice(),
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "native-open-start",
+        cli: &[],
+        files,
+    });
+    let checkout = h._dir.path().join("fixture-checkout");
+    let dist = checkout.join("web/dist");
+    std::fs::create_dir_all(&dist).unwrap();
+    std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
+    let fixture = h.home.join("front.py");
+    std::fs::write(
+        &fixture,
+        r#"import os
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path != "/api/ping" or self.headers.get("X-Careerbrew-Token") != "synthetic-open-token-0123456789":
+            self.send_error(401)
+            return
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b'{"ok":true}')
+
+port = int(sys.argv[sys.argv.index("--port") + 1])
+server = HTTPServer(("127.0.0.1", port), Handler)
+with Path(os.environ["CAREERBREW_FRONT_MARKER"]).open("a") as log:
+    log.write("started\n")
+server.serve_forever()
+"#,
+    )
+    .unwrap();
+    fake_tools(
+        &mut h,
+        &[(
+            "web-stub",
+            r#"exec "$CAREERBREW_NATIVE_PYTHON" "$CAREERBREW_FRONT_FIXTURE" "$@""#,
+        )],
+    );
+    let binary = h._dir.path().join("fake-bin/web-stub");
+    let marker = h.home.join("front.log");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", binary.to_str().unwrap());
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    with_env(
+        &mut h,
+        "CAREERBREW_NATIVE_PYTHON",
+        repo().join(".venv/bin/python").to_str().unwrap(),
+    );
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    with_env(
+        &mut h,
+        "CAREERBREW_FRONT_FIXTURE",
+        fixture.to_str().unwrap(),
+    );
+    with_env(&mut h, "CAREERBREW_FRONT_MARKER", marker.to_str().unwrap());
+
+    let browser = fake_browser(&h.home);
+    let _server = Server(h.data.clone());
+    let first = run(&h, &browser, &["open"], true);
+    assert_eq!(first.code, Some(0), "native open must start the front");
+    let tracked = std::fs::read(h.data.join("day/web.json")).unwrap();
+    let second = run(&h, &browser, &["open"], true);
+    assert_eq!(second.code, Some(0));
+    assert_eq!(std::fs::read(h.data.join("day/web.json")).unwrap(), tracked);
+    assert_eq!(lines(&marker), ["started"]);
+    assert_eq!(first.links.len(), 1);
+    assert_eq!(first.links, second.links);
+    assert!(!first.stdout.contains(TOKEN) && !second.stdout.contains(TOKEN));
+    assert!(first.links[0].ends_with(&format!("&token={TOKEN}")));
+}
+
+#[test]
 fn open_and_notify_open_refuse_when_they_would_start_or_write() {
     let h = prepare_setup(&Setup {
         id: "rust28a-refuse",

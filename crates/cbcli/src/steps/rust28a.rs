@@ -2,12 +2,12 @@
 //!
 //! `open` and `notify open` with no id: under `day/web.lock`, as
 //! `server.start_background` does, the native binary reuses the tracked web
-//! app when it answers to the stored token, or starts the checkout's
-//! `python -m careerbrew serve` (detached, tracked in `day/web.json`) when
-//! nothing listens on the port, then hands the signed-in link to the browser
+//! app when it answers to the stored token. If the port is free, it starts
+//! the selected backend in the background and records its pid in `day/web.json`.
+//! Then it hands the signed-in link to the browser
 //! (`BROWSER`, then the platform opener). Rare cases refuse (exit 64) and
 //! Python runs them: no token yet or an expired one, a program on the port,
-//! a slow tracked server, `web_server` native, a server that does not answer
+//! a slow tracked server, a missing native build, a server that does not answer
 //! in time, a notification id (marked read first), and a run page.
 //!
 //! `checkup --offline` runs natively for the usual personal run
@@ -124,12 +124,11 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// The configured port and `server.app_url(port, view)`. Under `day/web.lock`
 /// it reuses the tracked server when it answers to the stored, unexpired
 /// token, and otherwise starts one as `server.start_background` does: the
-/// checkout's `python -m careerbrew serve --port N`, detached, its stderr in
-/// `logs/web.log`, tracked in `day/web.json` before the wait. None refuses
-/// (Python runs it): no token yet or an expired one (Python writes a new
-/// one), a tracked pid that still listens but is slow, any program on the
-/// port (Python stops or names it), `web_server` other than python, no
-/// checkout Python, or a server that did not answer within the wait (the
+/// chosen front or Python server, detached, with stderr in `logs/web.log`
+/// and its pid stored in `day/web.json` before the wait. None refuses when
+/// Python must create or refresh a token, handle a slow tracked process or
+/// find who owns the port. It also refuses an unavailable launcher or a
+/// server that did not answer within the wait (the
 /// child is stopped and `day/web.json` cleared first, as Python does).
 fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
     running_url_into(ctx, view, &mut false)
@@ -198,7 +197,7 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
 /// `server.START_WAIT_SECONDS`.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// The start half of `server.start_background` for `web_server` python.
+/// The start half of `server.start_background` for the selected backend.
 fn start_server(
     vault: &Context,
     ctx: &Ctx,
@@ -210,12 +209,19 @@ fn start_server(
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
     let saved = token::settings(vault)?;
-    match field(&saved, "web_server") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Str(v)) if v == "python" => {}
+    let use_native = match field(&saved, "web_server") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Str(value)) if value == "python" => false,
+        Some(Canon::Str(value)) if value == "native" => true,
         Some(_) => return None,
-    }
-    let python = python()?;
+    };
+    let mut cmd = if use_native {
+        native_serve_command(i64::from(port), ctx)?
+    } else {
+        let mut python = Command::new(python()?);
+        python.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
+        python
+    };
     let logs = ctx.root.join("logs");
     std::fs::create_dir_all(&logs).ok()?;
     let log = OpenOptions::new()
@@ -226,9 +232,7 @@ fn start_server(
     extern "C" {
         fn setsid() -> std::ffi::c_int;
     }
-    let mut cmd = Command::new(python);
-    cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()])
-        .env_remove("CAREERBREW_SERVE_TOKEN")
+    cmd.env_remove("CAREERBREW_SERVE_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(log);
