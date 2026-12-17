@@ -4593,6 +4593,25 @@ with redaction inputs or unsupported YAML.
     lines, line ends included), sent before its `headers`. A forwarded
     request carries only the headers Python would read; a folded value is
     sent folded again.
+- **Web event version (rust-25, #1073):** pre-registered before the fix.
+  - **Hypothesis:** Reading the version from the package manifest at build
+    time will make native web event versions agree with Python when the
+    launcher's environment is missing a version or supplies an old one.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_rust25_component.py`.
+    Compare the raw event versions for the synthetic native cases with the
+    Python package version. Run with the override absent and with a conflicting
+    value. Use the hosted rust-25 batch to check resource ratios.
+  - **Success:** Both environment conditions have at least one event and zero
+    wrong versions. Maintain zero new HTTP or event parity differences and
+    CPU-time p95 and peak RSS at most 1.10 times the baseline in the batch.
+  - **Pivot:** Revisit the version source for one wrong version, one new
+    contract difference, or either resource ratio above 1.10.
+  - **Anchor:** The Python event version uses installed package metadata from
+    `pyproject.toml`. The native CLI already reads the same manifest.
+  - Native web and CLI events now share the manifest reader in
+    `crates/vault/src/events.rs`. The Python launcher no longer supplies
+    `CAREERBREW_VERSION` to the web front.
+
 - **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
   `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
   when `read_exact` reaches EOF early. Python parses the bytes it has.
