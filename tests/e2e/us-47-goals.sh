@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # US-47: only the owner sets goals, and changing the upcoming goal re-plans the schedule at once.
 source "$(dirname "$0")/lib.sh"
+export CAREERBREW_NOW=2026-10-19T09:00
 browser_story  # own port and output folder: browser stories run in parallel
 "$ROOT/.venv/bin/careerbrew" init >/dev/null
 expect "$(CAREERBREW_TEST_OWNER= cb goals set "Learn hashing" --kind learn </dev/null || true)" "only you set goals" "an agent (no terminal) cannot set goals"

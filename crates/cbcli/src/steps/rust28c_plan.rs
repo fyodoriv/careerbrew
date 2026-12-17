@@ -410,7 +410,9 @@ fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
     let (mut start, end) = (at(day, 0, inputs.start_min), at(day, 0, inputs.end_min));
     if let Some(now) = now {
         if now > start {
-            start = now.max(start).min(end);
+            // The schedule displays whole minutes. Start at or after the clock time.
+            let next_minute = now + (MIN_US - now.rem_euclid(MIN_US)).rem_euclid(MIN_US);
+            start = next_minute.min(end);
         }
     }
     let b = Block { start, end };

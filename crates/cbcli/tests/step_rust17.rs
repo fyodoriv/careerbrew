@@ -848,6 +848,23 @@ fn work_promise_stats_refuses_what_it_cannot_match() {
     }
 }
 
+/// Both outcome actions answer with a JSON object in a new home, served
+/// natively (from `test_issue_389_baseline.py`).
+#[test]
+fn outcome_actions_are_available() {
+    strict(NOW);
+    let home = prepare_setup(&EMPTY);
+    for args in [
+        &["work", "promise", "outcomes", "--json"][..],
+        &["work", "promise", "stats", "--days", "7", "--json"],
+    ] {
+        let seen = observe(&home, args, &Side::Native);
+        assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+        let value: serde_json::Value = serde_json::from_str(&seen.stdout).unwrap();
+        assert!(value.is_object(), "{args:?}: {}", seen.stdout);
+    }
+}
+
 #[test]
 fn work_promise_accept_without_yes_matches_python() {
     strict(NOW);
