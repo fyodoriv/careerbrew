@@ -992,9 +992,10 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     (exit 2). Anything else exits 64 with `native: unsupported <command>`:
     other commands, root flags, `--`, `--json=x`, combined short flags, help
     at a width other than 80 columns (`COLUMNS` set to another value, or no
-    `COLUMNS` and a terminal), and the text listing when the data root holds
-    an input of Python's `privacy.redact` (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`). With events on it appends Python's
+    `COLUMNS` and a terminal), and the text listing when a source of
+    Python's `privacy.redact` terms could read differently here (see
+    "Native redaction for the listing and the routed commands"). With events
+    on it appends Python's
     content-free `cli.run` row after a successful `actions`; it never sends
     telemetry ([decision 0010](decisions/0010-native-pilot-hooks.md)).
   - The route prelude exists, default Python. `cli.main()` with no argv (the
@@ -4609,8 +4610,9 @@ with redaction inputs or unsupported YAML.
     `backup.verify` (rust-06). With `actions` (rust-03): 7 of 252 actions.
   - A routed run exits 64, and Python runs the command, when: the argv is not
     the bare two-word form; the data root does not resolve as Python resolves
-    it; a `privacy.redact` input exists (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`); the domain handler returns an error;
+    it; a source of the `privacy.redact` terms could read differently, or a
+    printed text could redact differently (see "Native redaction for the
+    listing and the routed commands"); the domain handler returns an error;
     or (`data.status`, `backup.verify`) `HOME` or `CAREERBREW_KEY_FILE` is in a
     form `pathlib` would fold when it prints it (`//`, `/./`, a trailing `/`).
     The console script logs `cli.native_unsupported` for each refusal.
@@ -4618,9 +4620,10 @@ with redaction inputs or unsupported YAML.
     `telemetry.maybe_send` (decision 0010).
   - Proof: `crates/cbcli/tests/parity.rs` checks every registry action has one
     route line, every `native` route has a native handler, and each routed
-    command in 10 synthetic homes (empty, labelled, corporate, plaintext and
-    encrypted connectors, a backup, a plugin, a redaction input, a malformed
-    `machine.yaml`, a doubled-slash key path): 60 cases. Each case compares
+    command in 14 synthetic homes (empty, labelled, corporate, plaintext and
+    encrypted connectors, a backup, a plugin, a redaction input, three homes
+    with a term in the output, a profile that is not a map, a malformed
+    `machine.yaml`, a doubled-slash key path): 84 cases. Each case compares
     stdout, exit code, data-root files and event rows of the console script
     (committed routes) and of the binary (when it serves) with
     `CAREERBREW_NATIVE=off`. Negative controls: a planted corporate/personal
@@ -4931,6 +4934,51 @@ decimal results. They use the public scrubber and suspect-name checks.
 Import takes the lesson directory lock and replaces the file only for new
 lines. Corporate imports, redaction inputs, unfamiliar rules and unsupported
 numbers go to Python before any lesson is written or printed.
+
+#### Native redaction for the listing and the routed commands (#302, 2026-12-16)
+
+- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`), the seven learn commands (`rust12.rs`), the eight settings and approval commands (`rust05.rs`) and the two pairing commands (`rust08.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 26 refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust05 --test step_rust08 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
+- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands, 4 of 4 learn cases, 11 of 11 settings and approval cases and 3 of 3 pairing cases. 0 of 26 commands refuse only because an input file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+Python's `say` is `print(privacy.redact(text))`. The terms come from the data
+root's `sensitive-terms.txt`, the profile (name, employer, email and the
+`sensitive` list) and each plugin's terms file. `say_terms` in
+`crates/cbcli/src/lib.rs` reads the same terms with
+`careerbrew_setup::redaction`. With no input file it reads nothing.
+
+- `actions` (text): each row and the count line are one `say` call, so each
+  line is redacted on its own (`say_lines`).
+- Routed commands: the handler runs first, as in Python. The terms are read
+  only when a line is printed. The handler's lines do not show where one `say`
+  text ends, so `say` compares two results: each line redacted on its own, and
+  the whole text redacted as one piece. When they differ, the run refuses. This
+  covers a term that matches across a line break, and a line that Python would
+  normalize as part of a redacted text.
+
+- Step modules: a module reads the terms first (`Ctx::say_terms`), so a
+  refusal comes before any write. It then passes its outcome to
+  `steps::said` with the form of its `say` calls: `Said::One` (the whole
+  output is one `say` text, as an error line or a note is), `Said::Lines`
+  (one `say` per line) or `Said::Unknown` (the guarded form above; only for a
+  handler that writes no record). `rust02.rs`, `rust05.rs`, `rust08.rs` and
+  `rust12.rs` are the first four modules.
+- A handler that writes its own event row, or that prints more than one
+  `say` text after a write, redacts inside: `config show` redacts each row
+  before its event row, and `pair init` redacts each of its two texts.
+- `approvals list` and `approvals guidance` use the guarded form. A title or
+  a note with a line break and a term to redact goes to Python.
+
+These cases still go to Python (exit 64): a profile that is not a map, a
+`sensitive` value of another type, a terms file with a line break that
+`str.splitlines` reads another way, a plugin lock or manifest that the setup
+crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
+other step module keeps its own refusal (`Ctx::redact_inputs_present`, 51
+calls in 30 files) until it is ported the same way: each one needs a check
+of where Python calls `say`, and of what else it reads from the profile or
+the plugins.
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
