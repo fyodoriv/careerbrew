@@ -2,6 +2,10 @@
 
 Run every command from the repo root.
 
+Native commands that use the generated argument parser accept both
+`report list --top=3` and `report list --top 3`. Use switches such as
+`--json` alone. Repeat a list option for each value.
+
 | Task | Command |
 |---|---|
 | Start everything (watcher, web app, refresh) | `uv run careerbrew` (agents: `/careerbrew`) |

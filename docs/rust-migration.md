@@ -4686,8 +4686,9 @@ with redaction inputs or unsupported YAML.
     plaintext file content; `assert_same` checks native and console runs
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
     from the registry spec: exact `--flag` names, plain decimals and listed
-    choices only, so an abbreviation, a `--flag=value` or a bad value
-    refuses with exit 64 and Python prints its own error. Python also handles
+    choices only. Value options accept `--flag value` and `--flag=value`.
+    An abbreviation, a value on a switch or an invalid value returns 64.
+    Python handles the fallback and prints its own errors. It also handles
     an extra word after a multi-value option and a positional list split by
     an option (#850). Put the project before `--match` and keep exercise
     slugs together to stay on the native path. Native `report list`
@@ -4906,6 +4907,20 @@ and `tests/unit/test_launcher.py`.
   Python and fails in Rust on the same tree, keeps its module in the tree.
 - **Anchor**: DeMillo, Lipton and Sayward (1978),
   [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
+
+#### Attached option values (#302, 2026-12-17)
+
+- **Hypothesis**: Exact long options with attached values can use the
+  existing native parser without changing value conversion or command effects.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-cli --lib --test parity`
+  and `git ls-files '*.py' | wc -l`. At 00a3c0297 the registry contains
+  312 value options on 130 commands. The parser rejects the equals form.
+- **Success**: All 130 generated command comparisons match, at least five
+  end-to-end cases agree with Python, zero malformed controls are accepted
+  and the Python count remains 491.
+- **Pivot**: Keep the refusal for any option class with one disagreement or
+  one unexpected write. Keep the default launcher until full parity.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Native CLI repository checks (#302, 2026-12-17)
 

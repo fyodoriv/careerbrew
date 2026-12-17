@@ -2,7 +2,7 @@
 //! command's argument spec in the generated registry.
 //!
 //! It accepts only forms whose meaning is certain: exact `--flag` names
-//! (no abbreviations, no `--flag=value`), plain decimal numbers, values
+//! (separate or attached values, no abbreviations), plain decimal numbers, values
 //! that do not start with `-` (except signed `report list --top` integers),
 //! and listed choices. Anything else returns
 //! `None`, so the command refuses (exit 64) and Python parses it, prints
@@ -181,22 +181,38 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
     while i < rest.len() {
         let arg = rest[i].as_str();
         if arg.starts_with('-') {
-            if arg == "-" || arg == "--" || arg.contains('=') {
+            if !arg.starts_with("--") || arg == "--" {
                 return None;
             }
-            let spec = specs.iter().find(|s| s.flag == Some(arg))?;
+            let (flag, attached) = match arg.split_once('=') {
+                Some((flag, value)) => (flag, Some(value)),
+                None => (arg, None),
+            };
+            let spec = specs.iter().find(|s| s.flag == Some(flag))?;
             // Once argparse reaches a trailing list, it cannot resume it
             // after an option, even if the list took zero words.
             positionals_closed |= inner_optional
                 || (trailing_list && !words.is_empty() && words.len() >= inner.len());
             given.push(spec.name);
             if spec.kind == "flag" {
+                if attached.is_some() {
+                    return None;
+                }
                 values.insert(spec.name.to_owned(), Value::Flag(true));
                 i += 1;
                 continue;
             }
-            let word = rest.get(i + 1)?;
-            let signed_limit = name == "report.list" && arg == "--top" && spec.kind == "int";
+            // Advance to the first unconsumed token in either spelling.
+            i += 1;
+            let word = match attached {
+                Some(word) => word,
+                None => {
+                    let word = rest.get(i)?.as_str();
+                    i += 1;
+                    word
+                }
+            };
+            let signed_limit = name == "report.list" && flag == "--top" && spec.kind == "int";
             if word.starts_with('-') && !signed_limit {
                 return None;
             }
@@ -204,7 +220,7 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             if spec.many {
                 // An extend option with nargs="+" consumes the next word
                 // too. The registry cannot distinguish it from append.
-                if rest.get(i + 2).is_some_and(|next| !next.starts_with('-')) {
+                if rest.get(i).is_some_and(|next| !next.starts_with('-')) {
                     return None;
                 }
                 let Value::Text(text) = value else {
@@ -217,7 +233,6 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             } else {
                 values.insert(spec.name.to_owned(), value);
             }
-            i += 2;
         } else {
             if positionals_closed {
                 return None;
@@ -307,11 +322,76 @@ mod tests {
     }
 
     #[test]
+    fn attached_and_separate_values_agree_across_the_registry() {
+        let r = reg();
+        let mut commands = 0;
+        let mut options = 0;
+        for row in &r.rows {
+            let name = row.get("name").unwrap().as_str().unwrap();
+            let specs = specs(row).unwrap();
+            let mut split = Vec::new();
+            let mut joined = Vec::new();
+            // Supply positional arguments first, so no list is split by an option.
+            for spec in specs.iter().filter(|s| s.flag.is_none()).chain(
+                specs
+                    .iter()
+                    .filter(|s| s.flag.is_some() && s.kind != "flag"),
+            ) {
+                let word = match spec.kind {
+                    "choice" => spec.choices.as_ref().unwrap()[0],
+                    "int" => "2",
+                    "number" => "1.5",
+                    "text" => "a=b",
+                    kind => panic!("unhandled {name} {kind}"),
+                };
+                if let Some(flag) = spec.flag {
+                    options += 1;
+                    split.push(flag.to_owned());
+                    joined.push(format!("{flag}={word}"));
+                } else {
+                    joined.push(word.to_owned());
+                }
+                split.push(word.to_owned());
+            }
+            if split == joined {
+                continue;
+            }
+            let expected = parse(&r, name, &split).unwrap_or_else(|| panic!("{name} {split:?}"));
+            assert_eq!(parse(&r, name, &joined), Some(expected), "{name}");
+            commands += 1;
+        }
+        assert!(
+            commands >= 130 && options >= 312,
+            "{commands} commands, {options} options"
+        );
+    }
+
+    #[test]
+    fn attached_text_is_one_value_and_repeats_keep_order() {
+        let r = reg();
+        let got = parse(
+            &r,
+            "work.priority.set",
+            &words("tools --match=a=b --rank=1 --match c --match="),
+        )
+        .unwrap();
+        assert_eq!(got.list("match"), ["a=b", "c", ""]);
+        assert_eq!(got.int("rank"), Some(1));
+        assert!(parse(&r, "day.check", &words("--json=false")).is_none());
+        assert!(parse(&r, "work.project.list", &words("--status=invalid")).is_none());
+    }
+
+    #[test]
     fn refuses_every_uncertain_form() {
         let r = reg();
         for argv in [
             "acme --rank two",
-            "acme --rank=2",
+            "acme --rank=two",
+            "acme --rank=",
+            "acme --rank=2=3",
+            "acme --ran=2",
+            "acme --match=one extra",
+            "acme --match=--help",
             "acme --ran 2",
             "acme --rank -2x",
             "acme extra",
