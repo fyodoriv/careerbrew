@@ -21,6 +21,16 @@ use common::*;
 
 const NOW: &str = "2026-11-20T09:00:00";
 
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+/// Terms these commands print. `wrap up` matches `wrap-up` across its
+/// hyphen.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "wrap up\npromise\nhandoff\nloop\nquestions\nresults\nplan for\nsynthetic\nnothing fits\nhistory\nsuggestion\ngroup\ntour\nalpha\nno open\ndraft\nstaged\ntitles hidden\nrecorded\n",
+);
+
 const QUESTIONS_TODAY: &str = concat!(
     "{\"day\": \"2026-11-20\", \"handled\": {}, \"questions\": [",
     "{\"closed\": \"\", \"closedAt\": \"\", \"createdAt\": \"2026-11-20T08:10:00+00:00\", ",
@@ -100,10 +110,7 @@ const QUESTIONS_SEALED: Setup = Setup {
 const REDACTION: Setup = Setup {
     id: "redaction-input",
     cli: &[],
-    files: &[
-        (".plaintext", ""),
-        ("profile.yaml", "name: Synthetic Person\n"),
-    ],
+    files: &[(".plaintext", ""), ODD_PROFILE],
 };
 
 const FLOAT_DAY: Setup = Setup {
@@ -682,7 +689,7 @@ const PROMISES_REDACTION: Setup = Setup {
     cli: &[],
     files: &[
         (".plaintext", ""),
-        ("profile.yaml", "name: Synthetic Person\n"),
+        ODD_PROFILE,
         ("work/projects.yaml", PROJECTS_YAML),
     ],
 };
@@ -897,7 +904,7 @@ const FEED_REDACTION: Setup = Setup {
     cli: &[],
     files: &[
         (".plaintext", ""),
-        ("profile.yaml", "name: Synthetic Person\n"),
+        ODD_PROFILE,
         ("work/feed/events.jsonl", FEED_EVENTS),
         ("work/feed/originals.jsonl", FEED_ORIGINALS),
         ("work/projects.yaml", TRACKED_YAML),
@@ -1312,11 +1319,7 @@ const INBOX_SEALED: Setup = Setup {
 const INBOX_REDACTION: Setup = Setup {
     id: "inbox-redaction",
     cli: &[],
-    files: &[
-        (".plaintext", ""),
-        ("profile.yaml", "name: Synthetic Person\n"),
-        ("day/inbox.json", INBOX),
-    ],
+    files: &[(".plaintext", ""), ODD_PROFILE, ("day/inbox.json", INBOX)],
 };
 
 const INBOX_ODD: Setup = Setup {
@@ -2197,4 +2200,122 @@ fn the_planner_comparison_detects_a_planted_difference() {
     assert_eq!(stored.stdout, open.stdout);
     assert_ne!(stored.files, open.files);
     assert_ne!(stored.events, open.events);
+}
+
+const SAY_HOME: Setup = Setup {
+    id: "say-terms",
+    cli: &[],
+    files: &[(".plaintext", ""), SAY_TERMS],
+};
+
+const SAY_PLAN: Setup = Setup {
+    id: "say-plan",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "run_pages: false\ntimezone: Etc/UTC\n"),
+        SAY_TERMS,
+    ],
+};
+
+/// One running loop, and a term (`pass running`) that matches across the
+/// line break between two `say` texts of `day loop status`.
+const SAY_LOOP: Setup = Setup {
+    id: "say-loop",
+    cli: &[&["day", "loop", "add", "--kind", "cron", "--id", "c1"]],
+    files: &[
+        (".plaintext", ""),
+        ("sensitive-terms.txt", "pass running\nloop\n"),
+    ],
+};
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines. A `--json` text printed with `print` stays as
+/// it is.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&SAY_HOME);
+    let native = |home: &Home, args: &[&str]| observe(home, args, &Side::Native).stdout;
+    let cases: [(&[&str], &str); 13] = [
+        (
+            &["day", "wrap"],
+            "[REDACTED]: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n",
+        ),
+        (&["day", "question", "list"], "[REDACTED]: 0 open\n"),
+        // An `error:` line is one `say` text too.
+        (
+            &["day", "question", "close", "q-missing"],
+            "error: [REDACTED] question q-missing (see: careerbrew day question list) (breaks US-104)\n",
+        ),
+        (
+            &["day", "loop", "status"],
+            "watch [REDACTED]: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day [REDACTED] pass\n0 [REDACTED](s) running; end of day: careerbrew day [REDACTED] end\n",
+        ),
+        (
+            &["day", "loop", "add", "--kind", "cron", "--id", "c9", "--step", "standup"],
+            "[REDACTED] cron c9: end of day checks it stopped (careerbrew day [REDACTED] end)\n",
+        ),
+        (
+            &["day", "loop", "end"],
+            "end of day: 0 stopped, 0 [REDACTED](s) running\n",
+        ),
+        (
+            &["day", "history"],
+            "work day [REDACTED] 2026-11-14 to 2026-11-20: 0 day(s), 0 step(s)\n",
+        ),
+        (
+            &["work", "promise", "scan"],
+            "[REDACTED]s: 0 new from 0 sent message(s) still kept\n",
+        ),
+        (&["day", "suggestions"], "no plugin [REDACTED]s\n"),
+        (
+            &["day", "accept-all", "grp-0000000000"],
+            "[REDACTED] [REDACTED] grp-0000000000 (see: careerbrew day inbox)\n",
+        ),
+        (
+            &["day", "handoff", "show"],
+            "[REDACTED]: none from an earlier day\n",
+        ),
+        (
+            &["day", "handoff", "add", "nowhere", "text"],
+            "error: unknown section 'nowhere'; use one of: calendar, prs, waiting, [REDACTED], [REDACTED]s, unverified, lessons, gotchas, projects (breaks US-85)\n",
+        ),
+        (
+            &["day", "next"],
+            "next: 510 min free and [REDACTED]: review a PR or clear your inbox.\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&home, args, true, "say-terms"), "{args:?}");
+        assert_eq!(native(&home, args), line, "{args:?}");
+    }
+    for args in [
+        &["day", "wrap", "--json"][..],
+        &["day", "loop", "status", "--json"],
+        &["day", "handoff", "show", "--json"],
+    ] {
+        assert!(assert_same(&home, args, true, "say-terms json"), "{args:?}");
+        assert!(!native(&home, args).contains("[REDACTED]"), "{args:?}");
+    }
+    let plan = prepare_setup(&SAY_PLAN);
+    assert!(assert_same(&plan, &["day", "plan"], true, "say-plan"));
+    assert_eq!(
+        native(&plan, &["day", "plan"]),
+        "[REDACTED] 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n"
+    );
+    // The reader refuses when a term could match across two `say` texts.
+    // The writer redacts each text on its own, so it never refuses.
+    let running = prepare_setup(&SAY_LOOP);
+    refuses(&running, &["day", "loop", "status"], "say-loop status");
+    assert!(assert_same(
+        &running,
+        &["day", "loop", "end"],
+        true,
+        "say-loop end"
+    ));
+    assert_eq!(
+        native(&running, &["day", "loop", "end"]),
+        "  still running cron c1 (since 09:00 on 2026-11-20): stop it with its own tool, then careerbrew day [REDACTED] stop --id c1\nend of day: 0 stopped, 1 [REDACTED](s) running\n"
+    );
 }

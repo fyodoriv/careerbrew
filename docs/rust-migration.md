@@ -5134,6 +5134,41 @@ then names the form of its `say` calls for `steps::said`.
 After this change `Ctx::redact_inputs_present` has 49 calls in 28 step files
 (51 in 30 before, −3.9% and −6.7%).
 
+#### Native redaction in the day, promise and session steps (#302, 2026-12-16)
+
+- **Hypothesis**: 44 commands print the same bytes as Python in a home with a profile or a terms file: the 21 of `rust16.rs` (day wrap, loops, history, handoff, plan, promise writers), the 12 of `rust17.rs` (results, promise lists, learn answers) and 11 of the 13 of `rust15.rs` (session handoff and ask, day check, day update, day questions). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust15 --test step_rust16 --test step_rust17`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source 2ca495b63.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 13 exact texts for `rust15.rs`, 15 for `rust16.rs`, 7 for `rust17.rs`, and 6 `--json` texts with no redaction. A home with terms serves as many cases as the same home without them. 0 of the 44 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the part above.
+
+- A `--json` text is printed with `print` and stays as it is (`day wrap`,
+  `day loop status`, `day handoff show`, `day history`, `day check`,
+  `day question recheck`, `work promise list`).
+- A note after a write and an `error:` line are one `say` text. They are
+  redacted as one text, so they never refuse after the write.
+- `day loop end`, `learn start`, `day check`, `day update` and
+  `day question recheck` print more than one text after a write or an event
+  row. Each one redacts its texts inside the handler (`steps::say_text`).
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`day loop status`, `day history`, `day suggestions`,
+  `day question list`, `day handoff show`, `day results`,
+  `work promise list`, `work promise outcomes`). It refuses when a term
+  matches across two texts.
+- `day render` and `day end` keep their refusal on a redaction input: the
+  run report cuts each text to a length after it redacts it
+  (`report._clip`).
+- The home checks of the history, the planner and the work day plan now
+  allow `profile.yaml` and `sensitive-terms.txt`. Python reads these two
+  files only to redact what it prints.
+- A plugin lock still goes to Python: `plan.build` and
+  `may_show_business()` read it.
+
+After this change `Ctx::redact_inputs_present` has 35 calls in 28 step files
+(49 in 28 before, −28.6% and 0.0%).
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
