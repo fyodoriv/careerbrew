@@ -5127,6 +5127,36 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
+
+- **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust10 --test step_rust19 --test step_rust23`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Sources 9d5b27095, 02bc38a21 and 875cf7fc0.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 21 exact texts for `rust10.rs`, 6 for `rust19.rs`, 3 for `rust23.rs`. A home with terms serves as many cases as the same home without them. 0 of the 22 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the parts above.
+
+- The `--json` text of `draft fit`, of `work claim list` and of a saved
+  `draft replace` is printed with `print` and stays as it is.
+- The JSON of `work agent show`, `jobs strategy`, `interview-patterns` and
+  `prep check` is printed with `say`. It is redacted as one text, so a term
+  can hide a key or a value.
+- A note after a write and an `error:` line are one `say` text. An error of
+  `draft replace --json` is a `say` text too.
+- `draft fit`, `jobs strategy`, `prep check` and `day watch status` print
+  more than one text after a write or an event row, or with a known text
+  per line. They redact each text inside the handler (`steps::say_text`).
+- `mail scan` prints one `say` text per line after its event row.
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`work claim list`, `work agent show`, `interview-patterns`,
+  `research stale`, `jobs interview-gaps`). It refuses when a term matches
+  across two texts.
+- A plugin lock still goes to Python.
+
+After this change `Ctx::redact_inputs_present` has 30 calls in 23 step files
+(33 in 26 before, −9.1% and −11.5%).
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
