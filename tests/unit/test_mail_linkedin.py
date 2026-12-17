@@ -61,17 +61,17 @@ class FakeImap:
 
 
 def test_graph_jmap_and_imap_read_metadata_only(accounts):
-    g = mail.graph(mail.accounts()[0], 7)
+    g = mail.graph(mail.accounts()[0], 7).messages
     assert g[0].sender == "recruiter@northco.example.com" and g[0].subject.startswith("Interview invite")
-    j = mail.jmap(mail.accounts()[1], 7)
+    j = mail.jmap(mail.accounts()[1], 7).messages
     assert {m.sender for m in j} == {"jobalerts-noreply@linkedin.com", "jobs-noreply@linkedin.com"}
-    p = mail.imap(mail.accounts()[2], 7, factory=FakeImap)
+    p = mail.imap(mail.accounts()[2], 7, factory=FakeImap).messages
     assert p[0].subject == "Next steps: technical screen" and p[0].sender == "talent@cedarco.example.com"
     assert "select INBOX readonly=True" in FakeImap.log and "starttls" in FakeImap.log and FakeImap.log[-1] == "logout"
 
 
 def test_classify_groups(accounts):
-    msgs = mail.graph(mail.accounts()[0], 7) + mail.jmap(mail.accounts()[1], 7) + mail.imap(mail.accounts()[2], 7, factory=FakeImap)
+    msgs = mail.graph(mail.accounts()[0], 7).messages + mail.jmap(mail.accounts()[1], 7).messages + mail.imap(mail.accounts()[2], 7, factory=FakeImap).messages
     groups = mail.classify(msgs)
     assert len(groups["linkedin_alert"]) == 1 and len(groups["linkedin_application"]) == 1
     assert {m.sender for m in groups["interview"]} == {"recruiter@northco.example.com", "talent@cedarco.example.com"}
@@ -139,14 +139,14 @@ def test_received_inbox_only(accounts, monkeypatch, kind):
             return {"methodResponses": [["Mailbox/query", {"ids": ["box1"]}, "0"]]}
         assert method == "Email/query" and "after" in args["filter"]
         messages = [rows[0], rows[-1]] if args["filter"].get("inMailbox") == "box1" else rows
-        return {"methodResponses": [["Email/get", {"list": messages}, "1"]]}
+        return {"methodResponses": [["Email/query", {"ids": [m["id"] for m in messages], "total": len(messages)}, "0"], ["Email/get", {"list": messages}, "1"]]}
 
     monkeypatch.setattr(mail.connectors, "http_json", http)
     acc = next(a for a in mail.accounts() if a["kind"] == kind)
     monkeypatch.setattr(mail, "accounts", lambda: [{**acc, "me": ["me@example.com"]}])
-    messages, errors = mail.fetch()
-    assert not errors
-    assert [m.id for m in messages] == ["inbox"]
+    scan = mail.fetch()
+    assert not scan.errors
+    assert [m.id for m in scan.messages] == ["inbox"]
 
 
 def test_missing_inbox_never_falls_back_to_all_mail(accounts, monkeypatch):

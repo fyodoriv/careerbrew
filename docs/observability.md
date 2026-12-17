@@ -134,7 +134,7 @@ reading user data. Built in from the first commit, not added later.
 | `day.plan` | daily plan built | `tasks`, `meetings` |
 | `web.api` | the web app's API answered a read, or a request failed on a broken file or a bug (`status: error`, answered 500, issues #841, #840) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`, the write control, such as `promises.done` or `actions.run`, or `session`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory, reads only), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, `fail` when one or more warm views raised, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `failed` (how many warm views raised, issue #840), `ms` |
-| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
+| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error`; `mail.fetch` has `status=partial` if an account failed or had unread pages |
 | `prep.check` | preparation check run | `score`, `gaps` |
 
 A cold PM read can create an empty sent-day control lock. That file is not a
