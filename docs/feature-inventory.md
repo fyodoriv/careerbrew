@@ -232,6 +232,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (1/5)** — A company, stage, interview context or story.
 
+- **Behavioral check** — Six complete stories covering four distinct competencies.
 - **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
 - **Stories** — `US-18`
 

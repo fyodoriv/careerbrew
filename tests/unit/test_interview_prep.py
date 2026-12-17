@@ -50,11 +50,33 @@ def test_prep_measures_readiness_and_stories_and_tracks_trend(home):
     assert "behavioral:stories" in gap_ids and "coding-onsite:readiness" in gap_ids
     assert first["gaps"][0]["weight"] == max(g["weight"] for g in first["gaps"])
     for i in range(6):
-        prep.add_story(f"S{i}", ["leadership", "conflict", "impact", "ownership"])
+        prep.add_story(f"S{i}", ["leadership", "conflict", "impact", "ownership"], "situation", "action", "result")
     asks = [i["id"] for i in prep.checklist("Amazon")["items"] if not i["auto"]]
     second = prep.run("Amazon", answers=dict.fromkeys(asks, True))
+    gate = next(item for item in second["items"] if item["id"] == "behavioral:stories")
+    assert "now 6 stories, 4 competencies" in gate["text"]
+    assert gate["done"] is True
     assert "behavioral:stories" not in {g["id"] for g in second["gaps"]}
     assert second["score"] > first["score"] and second["trend"] == [first["score"], second["score"]]
+
+
+@pytest.mark.parametrize("missing_field", ["situation", "action", "result"])
+def test_story_gate_normalizes_competencies_and_needs_star_fields(home, missing_field):
+    fields = {"situation": "situation", "action": "action", "result": "result"}
+    legacy_story = {**fields, "competencies": ["leadership", " Leadership", "LEADERSHIP ", "conflict", " "]}
+    incomplete = {**fields, missing_field: " \t", "competencies": ["ownership"]}
+    prep.store.write_yaml(prep.stories_path(), {"stories": [legacy_story] * 5 + [incomplete]})
+
+    items = prep.checklist("Amazon")["items"]
+    gate = next(item for item in items if item["id"] == "behavioral:stories")
+    assert "now 5 stories, 2 competencies" in gate["text"]
+    assert gate["done"] is False
+
+
+def test_add_story_saves_normalized_competencies(home):
+    prep.add_story("Story", [" LeadErship ", "leadership", " ", " CONFLICT"])
+
+    assert prep.stories()[0]["competencies"] == ["leadership", "conflict"]
 
 
 def test_prep_interactive_ask_defaults_to_last_answer(home):

@@ -2573,7 +2573,7 @@ def cmd_prep_check(a: argparse.Namespace) -> int:
 def cmd_prep_story(a: argparse.Namespace) -> int:
     from . import prep
 
-    s = prep.add_story(a.title, [c for c in a.competencies.split(",") if c], a.situation or "", a.action or "", a.result or "")
+    s = prep.add_story(a.title, a.competencies.split(","), a.situation or "", a.action or "", a.result or "")
     say(f"story {s['id']} saved ({len(prep.stories())} in the bank)")
     return 0
 

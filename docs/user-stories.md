@@ -233,6 +233,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given a company, when I run `careerbrew prep check <company>`, then every step's checklist is asked (or read from `--yes`), a readiness score is shown, and gaps are sorted by weight with the action that closes each.
   - Given drill readiness and my story bank, when the check runs, then those items are measured, not asked.
+  - Given saved stories, the behavioral check counts stories with a situation, action, and result. It ignores case and surrounding spaces when counting distinct competencies from those stories.
   - Given repeated checks, when I run it again, then the score trend shows.
 - **Metric**: `prep_score` in `careerbrew review` (latest prep score, companies checked in 14 days). **Target**: >= 0.8.
 - **Skill**: `skills/careerbrew-interview-coach`
