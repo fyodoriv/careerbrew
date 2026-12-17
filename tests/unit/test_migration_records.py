@@ -128,7 +128,15 @@ def test_the_workflow_uploads_only_the_four_records_and_keeps_the_safety_rules()
     assert "permissions:\n  contents: read" in text
     assert "secrets." not in text
     assert set(re.findall(r"runs-on: (.+)", text)) == {"ubuntu-24.04", "${{ matrix.os }}"}
-    for action in re.findall(r"uses: (\S+)", text):
+    reusable = "./.github/workflows/gate-part.yml"
+    actions = re.findall(r"uses: (\S+)", text)
+    assert actions.count(reusable) == 1
+    actions.remove(reusable)
+    part = (ROOT / reusable).read_text(encoding="utf-8")
+    assert "permissions:\n  contents: read" in part
+    assert "secrets." not in part and "upload-artifact" not in part
+    actions.extend(re.findall(r"uses: (\S+)", part))
+    for action in actions:
         assert re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", action), action
     paths = re.findall(r"\$\{\{ runner\.temp \}\}/migration/\$\{\{ matrix\.step \}\}/(\S+)", text)
     assert paths == [f"{record}.json" for record in RECORDS]

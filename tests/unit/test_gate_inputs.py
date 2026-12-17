@@ -40,6 +40,7 @@ MENTIONS = {
     ("web/e2e/indie-board.ts", "TASKS.md"): "a synthetic board's source label; no file is read",
     (".github/workflows/public-readiness.yml", "RECURRING.md"): "the PR path filter selects the docs checks outside the gate cache",
     (".github/workflows/public-readiness.yml", "docs/learnings"): "the name of the learnings step in CHECK_STEPS",
+    (".github/workflows/migration-measure.yml", "docs/learnings"): "the temporary unit benchmark names the learnings step, not its folder",
     (".github/workflows/ci.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
     (".github/workflows/macos-nightly.yml", "docs/learnings"): "the step names `docs learnings` in a CHECK_STEPS list, not the folder",
     ("xtask/tests/fixtures/oracle/learnings_table.json", "docs/learnings"): "the retired learnings script's recorded output; the xtask tests read it and check only temporary folders",
