@@ -254,12 +254,14 @@ macOS all build the release CLI.
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Linux tests three disjoint package groups. `xtask` and `cli` each select one
-package and `workspace-libs` selects every other package. macOS runs
+Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
+select one package and `workspace-libs` selects every other package. The CLI
+part runs its tests with pinned nextest and runs doctests with Cargo.
+macOS runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
-skips those names. Each group builds the companion binaries its integration
-tests call.
+skips those names. Each group builds the binaries its integration tests
+call. The CLI part uses its own binary from Cargo's test build.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,

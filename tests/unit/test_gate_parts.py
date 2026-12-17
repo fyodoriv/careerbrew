@@ -344,7 +344,7 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     root = _check_repo(tmp_path)
     (root / "Cargo.toml").touch()
     cargo = root / "cargo"
-    cargo.write_text('#!/bin/sh\n[ "$1" != test ] || echo "$*" >> ran\n')
+    cargo.write_text('#!/bin/sh\ncase "$1" in test|nextest) echo "$*" >> ran ;; esac\n')
     cargo.chmod(0o755)
     env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-test", CHECK_EVALS="0")
     parts = [part for part in _parts(os_name) if "rust-test" in part["steps"].split()]
@@ -355,7 +355,8 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     expected = ["test -p careerbrew-xtask"]
     if os_name == "linux":
         expected += [
-            "test -p careerbrew-cli",
+            "nextest run -p careerbrew-cli --no-fail-fast",
+            "test --doc -p careerbrew-cli",
             "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
         ]
     else:

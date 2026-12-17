@@ -64,7 +64,7 @@ jobs:
             skip_release: true
           - name: native-cli
             steps: rust-test
-            rust_group: cli
+            rust_group: cli-nextest
             skip_release: true
           - name: xtask
             steps: rust-test
