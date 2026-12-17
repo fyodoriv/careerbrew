@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
 
 import pytest
@@ -157,6 +160,35 @@ def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Pat
         out, err = proc.communicate(timeout=10)
     assert "careerbrew web app (native): http://127.0.0.1:" in line
     assert "synthetic-pinned-token" not in line + out + err
+
+
+@pytest.mark.parametrize("stop_signal", [signal.SIGKILL, signal.SIGTERM])
+def test_front_shutdown_stops_python_handler(candidate: Path, tmp_path: Path, stop_signal: signal.Signals) -> None:
+    oracle = _oracle_module()
+    port = oracle._free_port()
+    token = "synthetic-handler-lifetime-token"
+    env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
+    proc = subprocess.Popen(  # noqa: S603
+        [str(candidate), "serve", "--port", str(port), "--python", sys.executable],
+        cwd=ROOT,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+    )
+    try:
+        oracle._wait(port, token, proc)
+        # Signal only the front. Python inherits stderr, so EOF also requires
+        # the handler to release its copy. Waiting on the front alone can pass.
+        proc.send_signal(stop_signal)
+        proc.communicate(timeout=5)
+    except BaseException:
+        # Clean up the synthetic process group even if the handler is orphaned.
+        with suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate(timeout=5)
+        raise
+    assert proc.returncode == (-signal.SIGKILL if stop_signal == signal.SIGKILL else 0)
 
 
 def _oracle_module():
