@@ -4330,6 +4330,51 @@ before any write, and Python then reports the error. To roll back this
 case, restore the encrypted-folder refusal before the snapshot write in
 `changes`.
 
+#### Ladder changes with a case that cannot be assessed (#1013, 2026-12-16)
+
+- **Hypothesis**: At 4a8efac57 the native `changes` command refuses every
+  ladder difference, so it serves 0 of the 3 ladder change kinds (added,
+  changed, removed). When the saved ladder is unknown, or the ladder lacks
+  the saved target level, `promo.assess` raises `LadderError` before it
+  reads evidence. Python then writes no promotion document and no plan.
+  It only records `ladder needs attention`. The native command can serve
+  both error cases from the ladders it already reads for the hash.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`
+  on hosted Linux. Use the shared pinned clock and harness normalization
+  only. For an unknown saved ladder and for a missing target level,
+  compare Python, direct native and routed runs for exit, stdout, files
+  and events. Cover added, changed and removed ladders, alone and mixed
+  with company and page changes, in a plaintext and an encrypted folder.
+  Trace writes across a repeat. With the default settings (a case Python
+  can assess), check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 3/3 ladder change kinds served in both error cases with
+  100% agreement. One snapshot write, zero writes on repeat and zero extra
+  public fields. The assessable case writes 0 files. Component CPU p95 and
+  peak RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep ladder changes on Python after one mismatch, one privacy
+  violation or either ratio above 1.10. Component timing does not measure
+  this CLI route.
+- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
+  [`promo.assess`](../src/careerbrew/work/promo.py) at 4a8efac57.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+The handler keeps the levels of each ladder it hashes. For a ladder
+change it reads the saved `ladder` and `target_level` (defaults
+`generic-swe` and `senior`) and builds the error text as `promo.assess`
+does: `unknown ladder <id>; have [...]` or `level <level> not in [...]`.
+Each ladder row then records `ladder needs attention: <error>`. Ladder
+rows come first, before company and page rows, as in `changes.check`.
+The private log holds the text. The `changes.pivot` event carries only
+the count.
+
+A ladder change with a case Python can assess still returns to Python
+before any write. Python then writes the promotion document and rebuilds
+the plan. Settings that are not text, a saved team that is not text and
+names outside printable ASCII also return to Python. To roll back this
+case, restore the `same_section` check for `ladders` in `changes`.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
