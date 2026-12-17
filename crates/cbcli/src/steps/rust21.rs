@@ -1,7 +1,9 @@
 //! Native CLI handlers owned by `rust-21` (see `steps/mod.rs`): the
 //! teacher's feedback, proposals, lesson selection and the goal guard.
 //!
-//! Each handler refuses (Python then runs the command) on a redaction input,
+//! Each handler redacts what it prints as Python's `say` does. It refuses
+//! (Python then runs the command) on a plugin lock, a redaction source that
+//! could read differently from Python (`Ctx::say_terms`),
 //! a corporate machine role, a pinned clock it cannot read, or any input
 //! where Python's text handling differs from Rust's. A refusal always comes
 //! before a write.
@@ -38,7 +40,7 @@
 //!
 //! The small value helpers here are private copies of the ones in
 //! `rust20.rs`: step modules may not share code outside their own file.
-use super::Ctx;
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_teacher::teacher;
@@ -80,28 +82,38 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    // A plugin can add rubrics and knowledge files (`plugins.resources`),
+    // which this module does not read.
+    if ctx.plugins_present() {
         return None;
     }
+    // Every line prints through `say`. The terms are read before any write.
+    let terms = ctx.say_terms()?;
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     // `goals` is not a personal-only group: Python reads no machine role.
     if name == "goals.show" {
-        return goals_show(&vault);
+        // One `say` per goal; a title may hold a line break.
+        return super::said(goals_show(&vault)?, &terms, Said::Unknown);
     }
     personal(&vault)?;
-    match name {
-        "teach.feedback" => feedback(args, &vault),
-        "teach.improvements" => improvements(&vault),
-        "teach.next" => teach_next(args, &vault),
-        "goals.add-long-term" | "goals.set" => not_owner(),
-        "drill.answer" => drill_answer(args, ctx, &vault),
-        "drill.speak" => drill_speak(args, &vault),
-        "drill.session" => drill_session(args, &vault),
-        _ => None,
-    }
+    let (out, how) = match name {
+        "teach.feedback" => (feedback(args, &vault)?, Said::One),
+        // One `say` per proposal, and no write.
+        "teach.improvements" => (improvements(&vault)?, Said::Unknown),
+        // `next: ...` and `why: ...` are one `say` text.
+        "teach.next" => (teach_next(args, &vault)?, Said::One),
+        "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
+        // Only the `error:` line of `cli.main` is served.
+        "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::One),
+        // These two redact each `say` text inside.
+        "drill.speak" => return drill_speak(args, &vault, &terms),
+        "drill.session" => return drill_session(args, &vault, &terms),
+        _ => return None,
+    };
+    super::said(out, &terms, how)
 }
 
 fn ok(stdout: String, code: i32) -> Option<Outcome> {
@@ -1296,7 +1308,12 @@ fn speech_command(
 
 /// Show a worked lesson, or propose a grade. The existing teacher owns item
 /// lookup. The voice adapter only proposes a grade.
-fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+fn drill_speak(
+    args: &Parsed,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
+    let say = |text: &str| say_text(text, terms);
     let item_id = args.text("item")?;
     // `Path(a.audio) if a.audio else None`: an empty value is no audio.
     let audio = match args.get("audio") {
@@ -1314,7 +1331,9 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     let Some((_, item)) = items.iter().find(|(id, _)| id == item_id) else {
         tutor_dir(vault)?;
         return ok(
-            format!("unknown item {item_id} (see `careerbrew drill list`)\n"),
+            say(&format!(
+                "unknown item {item_id} (see `careerbrew drill list`)"
+            )),
             1,
         );
     };
@@ -1325,14 +1344,14 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
         && answer.is_none()
         && !aloud
     {
-        let mut out = print_item(&repo, item_id, item)?;
-        out.push_str(&format!(
-            "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\"\n"
-        ));
+        let mut out = print_item(&repo, item_id, item, &say)?;
+        out.push_str(&say(&format!(
+            "Practice the question: careerbrew drill speak {item_id} --text \"<your answer>\""
+        )));
         tutor_dir(vault)?;
         return ok(out, 0);
     }
-    let mut stdout = format!("Question: {prompt}\n");
+    let mut stdout = say(&format!("Question: {prompt}"));
     let seconds = args.int("seconds");
     let engine = if let Some(path) = audio {
         if path.starts_with('~') || path.starts_with("//") {
@@ -1369,7 +1388,8 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     // after the question line and before the answer is read.
     if aloud {
         if let Err(error) = voice::read_aloud(prompt) {
-            return ok(format!("{stdout}error: {}\n", error.message), 1);
+            let line = say(&format!("error: {}", error.message));
+            return ok(format!("{stdout}{line}"), 1);
         }
     }
     let (said, source) = if let Some((path, cmd)) = engine {
@@ -1381,16 +1401,15 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
                 } else {
                     "local speech-to-text failed"
                 };
-                return ok(format!("{stdout}error: {message}\n"), 1);
+                let line = say(&format!("error: {message}"));
+                return ok(format!("{stdout}{line}"), 1);
             }
         }
     } else if let Some(typed) = answer.filter(|t| !careerbrew_policy::text::strip(t).is_empty()) {
         (typed.to_owned(), "typed")
     } else {
-        return ok(
-            format!("{stdout}error: give an answer: --audio <file> or --text <answer>\n"),
-            1,
-        );
+        let line = say("error: give an answer: --audio <file> or --text <answer>");
+        return ok(format!("{stdout}{line}"), 1);
     };
     let (out, fields) = voice::proposal(&all, item_id, said, source, seconds);
     let fields = Canon::Map(
@@ -1408,11 +1427,12 @@ fn drill_speak(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Op
     )
     .is_err()
     {
-        return ok(format!("{stdout}error: could not write voice event\n"), 1);
+        let line = say("error: could not write voice event");
+        return ok(format!("{stdout}{line}"), 1);
     }
+    // Each call is one `say` text (a transcript may hold a line break).
     voice::print_proposal(&out, item_id, seconds, |line| {
-        stdout.push_str(line);
-        stdout.push('\n');
+        stdout.push_str(&say(line));
     });
     ok(stdout, 0)
 }
@@ -1430,8 +1450,8 @@ fn stdin_is_null() -> bool {
     stdin.file_type().is_char_device() && stdin.rdev() == null.rdev()
 }
 
-/// `_print_item` for a new item (`mode` learn).
-fn print_item(repo: &Path, id: &str, item: &Canon) -> Option<String> {
+/// `_print_item` for a new item (`mode` learn): four `say` texts at most.
+fn print_item(repo: &Path, id: &str, item: &Canon, say: &dyn Fn(&str) -> String) -> Option<String> {
     let topic = text(item, "topic")?;
     let round = text(item, "round")?;
     let prompt = text(item, "prompt")?;
@@ -1445,22 +1465,29 @@ fn print_item(repo: &Path, id: &str, item: &Canon) -> Option<String> {
         .into_iter()
         .map(|(id, words)| format!("{id}: {words}"))
         .collect();
-    let mut out = format!("[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}\n");
+    let mut out = say(&format!(
+        "[learn] {id} \u{b7} topic: {topic} \u{b7} round: {round}"
+    ));
     if let Some(teach) = teach {
-        out.push_str(&format!("Lesson: {teach}\n"));
+        out.push_str(&say(&format!("Lesson: {teach}")));
     }
-    out.push_str(&format!("Question: {prompt}\n"));
-    out.push_str(&format!("Rubric (binary): {}\n", parts.join("; ")));
+    out.push_str(&say(&format!("Question: {prompt}")));
+    out.push_str(&say(&format!("Rubric (binary): {}", parts.join("; "))));
     Some(out)
 }
 
 /// `careerbrew drill session` with nothing to grade: a count of 0 or less,
 /// or input that ends at the first prompt while no item has a card yet.
-fn drill_session(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+fn drill_session(
+    args: &Parsed,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
+    let say = |text: &str| say_text(text, terms);
     let count = args.int("count")?;
-    let done = "session done: 0 item(s). Progress: careerbrew drill progress\n";
+    let done = say("session done: 0 item(s). Progress: careerbrew drill progress");
     if count <= 0 {
-        return ok(done.to_owned(), 0);
+        return ok(done, 0);
     }
     if !stdin_is_null() {
         return None;
@@ -1491,10 +1518,12 @@ fn drill_session(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> 
     };
     let mut out = String::new();
     if let Some((id, item)) = pool.into_iter().min_by(|a, b| a.0.cmp(&b.0)) {
-        out.push_str(&print_item(&repo, id, item)?);
-        out.push_str("Answer out loud or on paper, then press Enter to grade... \n");
+        out.push_str(&print_item(&repo, id, item, &say)?);
+        // `input()` writes its prompt as it is; `say("")` ends the line.
+        out.push_str("Answer out loud or on paper, then press Enter to grade... ");
+        out.push_str(&say(""));
     }
-    out.push_str(done);
+    out.push_str(&done);
     tutor_dir(vault)?;
     ok(out, 0)
 }
