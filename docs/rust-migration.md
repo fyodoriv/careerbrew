@@ -5366,6 +5366,29 @@ a folder in `out/reports`. Parity cases:
 The sealed import case checks the encryption marker and compares the
 decrypted project records after masking each generated identity.
 
+**rust-29n source add (2026-12-16, #452, `rust28absorb::source`, routed by
+`crates/cbcli/src/steps/rust24.rs`):** `work project source <name> <kind>
+<ref>` with a known kind now adds the source in Rust, in a plaintext or a
+sealed folder. It saves the ref in its canonical form
+(`projects._source_ref`: a tracker link becomes its key, a GitHub path its
+`owner/repo`, `#C0123` the channel id `C0123`, a Google Docs link its id),
+saves a `repo` link under `/pages/` as a `url`, and compares the next add
+with the canonical ref. It prints Python's lines for a duplicate, an
+unknown project, and an item link added as another kind ("source link has
+kind url, not repo"), with the same stored record and `work.project` rows.
+`projects::add_promise` saves a tracker link as its key and keeps it a
+reference. An unknown kind keeps its native error line. Still Python
+(exit 64): saved sources that `normalize_sources` would rewrite,
+`--remove`, `--undo-remove`, a missing kind or ref, and text that is not
+printable ASCII or has spaces around the ref. The
+test_issue_309 cases now run natively or as Rust library tests: the source
+add, the item-link refusal and the absorb channel id in
+`crates/cbcli/tests/step_rust28absorb.rs`; the sync repair, the malformed
+link and both promise cases in `crates/memory/tests/component.rs`. The
+`[refresh]` case still needs Python: the refresh reads the repaired sources
+with `research.read`, which has no Rust port yet, so
+`tests/unit/test_issue_309.py` stays.
+
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
 **rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.

@@ -962,6 +962,66 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `projects._source_ref("tracker", link)`: a `/browse/KEY` link saves its
+/// ticket key; a link of another kind (as `research.detect` reads it) is
+/// refused; any other text is kept as given, stripped.
+fn tracker_ref(link: &str) -> Result<String> {
+    let link = link.trim();
+    let Some((_, rest)) = link.split_once("://") else {
+        return Ok(link.to_owned());
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let authority = &rest[..end];
+    let tail = &rest[end..];
+    let path = if tail.starts_with('/') {
+        tail.split(['?', '#']).next().unwrap_or(tail)
+    } else {
+        ""
+    };
+    let host = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or(authority)
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let found = |pattern: &str| {
+        regex::Regex::new(pattern)
+            .expect("source link regex")
+            .captures(path)
+            .map(|hit| hit[1].to_owned())
+    };
+    let parts = path
+        .split('/')
+        .filter(|p| !p.is_empty())
+        .collect::<Vec<_>>();
+    let kind = if path.starts_with("/pages/") {
+        "url"
+    } else if let Some(key) = found(r"/browse/([A-Z][A-Z0-9]+-\d+)") {
+        return Ok(key);
+    } else if host == "github.com" || host.starts_with("github.") {
+        let item = parts.len() >= 4
+            && matches!(parts[2], "pull" | "issues")
+            && !parts[3].is_empty()
+            && parts[3].chars().all(|c| c.is_ascii_digit());
+        if item || parts.len() < 2 {
+            "url"
+        } else {
+            "repo"
+        }
+    } else if host == "docs.google.com" && found(r"/d/([\w-]+)").is_some() {
+        "doc"
+    } else if host.ends_with("slack.com") && found(r"/archives/(\w+)").is_some() {
+        "chat"
+    } else {
+        "url"
+    };
+    Err(ProjectError::project(format!(
+        "source link has kind {kind}, not tracker; use work project source <name> {kind} <ref>"
+    )))
+}
+
 pub fn add_promise(
     root: &Path,
     name: &str,
@@ -993,7 +1053,12 @@ pub fn add_promise(
         record["promise"] = promise;
         set_optional(&mut record, "parent", parent);
         if !link.is_empty() {
-            record["sources"] = json!([{"kind": source_kind, "ref": link, "checked_at": null, "status": "", "reference": true}]);
+            let reference = if source_kind == "tracker" {
+                tracker_ref(link)?
+            } else {
+                link.to_owned()
+            };
+            record["sources"] = json!([{"kind": source_kind, "ref": reference, "checked_at": null, "status": "", "reference": true}]);
         }
         every[name] = record;
         save(root, &every)

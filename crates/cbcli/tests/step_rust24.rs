@@ -539,6 +539,11 @@ fn work_project_update_source_check_and_prd_match_python() {
             vec!["work", "project", "prd", "alpha", "--slot", "520.5"],
             "work.project.prd slot fraction",
         ),
+        // #452: a source add with a known kind is served natively.
+        (
+            vec!["work", "project", "source", "alpha", "doc", "synthetic-ref"],
+            "work.project.source real write",
+        ),
     ] {
         same(&home, &args, label);
     }
@@ -546,10 +551,6 @@ fn work_project_update_source_check_and_prd_match_python() {
         (
             vec!["work", "project", "update", "alpha", "team", "Synthetic"],
             "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "source", "alpha", "doc", "synthetic-ref"],
-            "work.project.source real write",
         ),
         (
             vec!["work", "project", "check", "alpha"],
