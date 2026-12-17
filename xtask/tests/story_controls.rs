@@ -1,0 +1,442 @@
+//! Story discovery, isolated homes and process contracts for the browser suite.
+#[path = "support/browser.rs"]
+mod browser;
+use browser::{command, root, run};
+use regex::Regex;
+use std::{
+    collections::HashSet,
+    fs,
+    os::unix::fs::PermissionsExt,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn tracked(pattern: &str) -> Vec<(String, String)> {
+    let out = Command::new("git")
+        .current_dir(root())
+        .args(["ls-files", "-z", "--", pattern])
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout)
+        .unwrap()
+        .split_terminator('\0')
+        .map(|file| {
+            let path = root().join(file);
+            (
+                path.file_name().unwrap().to_str().unwrap().to_owned(),
+                fs::read_to_string(path).unwrap(),
+            )
+        })
+        .collect()
+}
+
+const DISCOVER: &str = r#"env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --list --reporter=json >/dev/null || fail "machine-readable test discovery""#;
+const COUNT: &str = r#"total="$(unset CAREERBREW_HOME CAREERBREW_PUBLIC_CARDS; pw_total e2e)""#;
+const RECEIPTS: &str = r#""$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once""#;
+
+fn valid_discovery(text: &str) -> bool {
+    let active = text
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && !s.starts_with('#'));
+    let direct: Vec<_> = active
+        .clone()
+        .filter(|s| s.contains("playwright test") && s.contains("--list"))
+        .collect();
+    direct == [DISCOVER]
+        && [COUNT, RECEIPTS]
+            .iter()
+            .all(|expected| active.clone().filter(|s| s == expected).count() == 1)
+}
+
+#[test]
+fn only_complete_receipt_discovery_can_list_without_pw_total() {
+    let good = [DISCOVER, COUNT, RECEIPTS].join("\n");
+    assert!(valid_discovery(&good));
+    for invalid in [
+        format!("{good}\n{DISCOVER}"),
+        good.replace(" --list", " -g subset --list"),
+        good.replace(COUNT, &format!("# {COUNT}")),
+        good.replace(RECEIPTS, &format!("# {RECEIPTS}")),
+        good.replace("pw_total e2e", "pw_total e2e -g subset"),
+        good.replace(RECEIPTS, &format!("echo {RECEIPTS}")),
+    ] {
+        assert!(!valid_discovery(&invalid));
+    }
+}
+
+#[test]
+fn story_runs_cover_the_suite_and_start_with_isolated_seeds() {
+    let writes = Regex::new(r#"(^|[\s(;&|"])(cb|\S*careerbrew) "#).unwrap();
+    let grep = Regex::new(r#"(?:-g|--grep)[ =](?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap();
+    let spec = Regex::new(r"e2e/([\w.-]+\.spec\.ts)").unwrap();
+    let starts = Regex::new(r"(?m)^browser_story\b").unwrap();
+    let mut whole = false;
+    let mut feedback = false;
+    let mut week = false;
+    let mut discovery = false;
+    for (story, text) in tracked("tests/e2e/us-*.sh") {
+        let receipt = story == "us-72-every-control.sh";
+        if receipt {
+            assert!(valid_discovery(&text));
+            discovery = true;
+        }
+        let mut wrote = false;
+        for (n, line) in text.lines().enumerate() {
+            if line.trim_start().starts_with('#') {
+                continue;
+            }
+            if let Some((_, args)) = line.split_once("playwright test") {
+                assert!(
+                    !wrote || line.contains("-u CAREERBREW_HOME"),
+                    "{story}:{}",
+                    n + 1
+                );
+                assert!(receipt || !line.contains("--list"), "{story}:{}", n + 1);
+                let pattern = grep.captures(args).map(|m| {
+                    let s = m.iter().skip(1).flatten().next().unwrap().as_str();
+                    regex::RegexBuilder::new(s)
+                        .case_insensitive(true)
+                        .build()
+                        .unwrap()
+                });
+                let files: Vec<_> = spec.captures_iter(args).map(|c| c[1].to_owned()).collect();
+                if pattern.is_none() && files.is_empty() {
+                    whole = true;
+                    assert!(
+                        starts.is_match(&text) && text.contains("-u CAREERBREW_HOME"),
+                        "{story}"
+                    );
+                }
+                feedback |= story == "us-58-action-feedback.sh"
+                    && pattern.is_none()
+                    && files == ["feedback.spec.ts", "blocks.spec.ts"];
+                week |= story == "us-36-plan-ahead.sh"
+                    && pattern.is_some_and(|p| p.as_str() == "Week plans ahead");
+            }
+            wrote |= writes.is_match(line);
+        }
+    }
+    assert!(whole && feedback && week && discovery);
+    assert!(include_str!("../../tests/e2e/us-75-visual-stories.sh").contains("pw_total "));
+}
+
+#[test]
+fn every_control_names_a_literal_or_generated_browser_test() {
+    let calls = Regex::new(r"(?m)^\s*test\(").unwrap();
+    // Match the closing quote of each title without relying on backreferences.
+    let titles = Regex::new(r#"(?m)^\s*test\((?:"(.+?)"|'(.+?)'|\x60(.+?)\x60)\s*,"#).unwrap();
+    let slot = Regex::new(r"\$\{[^}]*\}").unwrap();
+    let mut literal = HashSet::new();
+    let mut loops = Vec::new();
+    let mut names = Vec::new();
+    for (file, text) in tracked("web/e2e/*.spec.ts") {
+        assert!(
+            !text.contains("test.describe("),
+            "{file}: include describe titles in matching"
+        );
+        assert_eq!(
+            titles.find_iter(&text).count(),
+            calls.find_iter(&text).count(),
+            "{file}"
+        );
+        for m in titles.captures_iter(&text) {
+            let title = m.iter().skip(1).flatten().next().unwrap().as_str();
+            names.push(format!("{file} {}", slot.replace_all(title, "0")));
+            let name = format!("{file} › {title}");
+            if m.get(3).is_some() && name.contains("${") {
+                let parts = slot
+                    .split(&name)
+                    .map(regex::escape)
+                    .collect::<Vec<_>>()
+                    .join("[^›]+");
+                loops.push(Regex::new(&format!("^{parts}$")).unwrap());
+            } else {
+                literal.insert(name);
+            }
+        }
+    }
+    assert!(names.len() >= 35);
+    assert!(names.iter().any(|s| s
+        == "app.spec.ts at 0 px every view fits its width without sideways scrolling (issue #67)"));
+    let generated = |name: &str| loops.iter().any(|pattern| pattern.is_match(name));
+    let retry="blocks.spec.ts › Today: loading label at once, an error with Retry, the last data on a reload, gaps between cards";
+    assert!(
+        !literal.contains(retry) && generated(retry) && !generated(&retry.replace("Retry", "Undo"))
+    );
+    assert!(literal.contains("inputs.spec.ts › Week: a new task's hours and due date reach the planner, and Add task waits for a title"));
+    let coverage: serde_json::Value =
+        serde_json::from_str(include_str!("../../web/e2e/controls.json")).unwrap();
+    let controls = coverage["controls"].as_object().unwrap();
+    assert!(controls.len() > 50);
+    let patterns = coverage["generated"].as_array().unwrap();
+    for row in patterns {
+        Regex::new(row["match"].as_str().unwrap()).unwrap();
+        assert!(!row["why"].as_str().unwrap().is_empty());
+    }
+    for item in controls
+        .values()
+        .chain(patterns.iter().map(|row| &row["test"]))
+    {
+        let title = item.as_str().unwrap();
+        assert!(literal.contains(title) || generated(title), "{title}");
+    }
+}
+
+fn stub(path: &Path, body: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn library(dir: &Path, body: &str) -> Command {
+    let mut cmd = command(dir, "/bin/bash");
+    cmd.args(["-c", &format!("source tests/e2e/lib.sh\n{body}")]);
+    cmd
+}
+
+#[test]
+fn early_matches_in_large_output_survive_pipefail() {
+    let tmp = tempfile::tempdir().unwrap();
+    let big = r#"big="needle"$'\n'"$(seq 400000)""#;
+    let (out, _) = run(
+        &mut library(
+            tmp.path(),
+            &format!("{big}\nexpect \"$big\" needle 'early needle'; echo OK"),
+        ),
+        60,
+        0,
+    );
+    assert_eq!(out.trim(), "OK");
+    let (out, err) = run(
+        &mut library(
+            tmp.path(),
+            &format!("{big}\nrefute \"$big\" needle 'early needle'; echo MISSED"),
+        ),
+        60,
+        1,
+    );
+    assert!(err[err.len().saturating_sub(300)..].contains("FAIL: early needle (found: needle)"));
+    assert!(!out.contains("MISSED"));
+}
+
+#[test]
+fn story_cache_and_cli_home_are_in_scratch() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    stub(&dir.join(".venv/bin/careerbrew"), r#"echo "$HOME""#);
+    let (out, _) = run(
+        &mut library(
+            dir,
+            r#"
+browser_story
+printf "%s\n%s\n" "${PWTEST_CACHE_DIR:-}" "$SCRATCH"
+ROOT="$TMPDIR"
+export HOME=synthetic-browser-home
+client_home="$(cb where)"
+[ "$client_home" = "$SCRATCH/client-home" ] && [ "$HOME" = synthetic-browser-home ]"#,
+        ),
+        60,
+        0,
+    );
+    let lines: Vec<_> = out.lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines[0].starts_with(&format!("{}/", lines[1])));
+}
+
+fn cache_entries(dir: &Path, entries: &mut Vec<PathBuf>) {
+    for file in fs::read_dir(dir).unwrap() {
+        let file = file.unwrap();
+        if file.file_type().unwrap().is_dir() {
+            cache_entries(&file.path(), entries);
+        } else if file
+            .file_name()
+            .to_str()
+            .unwrap()
+            .ends_with("_us24daynextspec.js")
+        {
+            entries.push(file.path());
+        }
+    }
+}
+
+#[test]
+fn missing_visual_spec_in_compile_cache_is_named() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let cache = dir.join("cache");
+    let count = |code| {
+        let mut cmd = library(
+            dir,
+            r#"cd "$ROOT/web"
+total="$(pw_total visual -c playwright.visual.config.ts)"
+echo "total=$total""#,
+        );
+        run(
+            cmd.env("PWTEST_CACHE_DIR", &cache)
+                .env("CAREERBREW_E2E_OUT", dir.join("out"))
+                .env("npm_config_offline", "true"),
+            180,
+            code,
+        )
+    };
+    let (out, _) = count(0);
+    let total = out.trim().strip_prefix("total=").unwrap();
+    assert!(total.chars().all(|c| c.is_ascii_digit()) && total.parse::<u32>().unwrap() >= 90);
+    let mut entries = Vec::new();
+    cache_entries(&cache, &mut entries);
+    assert_eq!(entries.len(), 1);
+    fs::write(&entries[0], "").unwrap();
+    let (_, err) = count(1);
+    assert!(err.contains("FAIL: Playwright lists a test from every spec file in visual/ (none from: us-24-day-next.spec.ts)")&&err.contains("Total: "));
+}
+
+fn fixture(dir: &Path, name: &str) -> Command {
+    let story = dir.join("story-source");
+    let scripts = story.join("tests/e2e");
+    for path in [".venv/bin", "scripts", "evals", "tests/e2e"] {
+        fs::create_dir_all(story.join(path)).unwrap();
+    }
+    for file in ["lib.sh", name] {
+        fs::copy(root().join("tests/e2e").join(file), scripts.join(file)).unwrap();
+    }
+    let owner = dir.join("pretend-owner");
+    let bin = owner.join("bin");
+    stub(&bin.join("careerbrew"), "echo pretend-owner");
+    let mut cmd = command(dir, "/bin/bash");
+    cmd.current_dir(&story)
+        .env("HOME", &owner)
+        .env("CAREERBREW_BIN_DIR", &bin)
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()));
+    cmd
+}
+
+#[test]
+fn setup_installs_its_own_launcher_in_an_empty_client_home() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    let mut cmd = fixture(dir, "us-01-setup.sh");
+    let owner = dir.join("pretend-owner");
+    let launcher = owner.join("bin/careerbrew");
+    let before = fs::read(&launcher).unwrap();
+    let receipt = dir.join("setup-receipt");
+    stub(
+        &dir.join("story-source/scripts/setup.sh"),
+        r#"mkdir -p .metrics "$CAREERBREW_BIN_DIR"
+preseeded=no
+for p in "$HOME/.claude" "$HOME/.codex" "$HOME/.config/agentbrew/state.yaml"; do
+  [ ! -e "$p" ] || preseeded=yes
+done
+printf '#!/bin/sh\necho copied-launcher\n' > "$CAREERBREW_BIN_DIR/careerbrew"
+chmod +x "$CAREERBREW_BIN_DIR/careerbrew"
+printf '%s\n' "$HOME" "$CAREERBREW_BIN_DIR" "$(command -v careerbrew)" "$preseeded" > "$SETUP_RECEIPT"
+echo 'doctor: all checks passed'"#,
+    );
+    run(
+        cmd.arg("tests/e2e/us-01-setup.sh")
+            .env("SETUP_RECEIPT", &receipt),
+        20,
+        0,
+    );
+    assert_eq!(before, fs::read(launcher).unwrap());
+    let text = fs::read_to_string(receipt).unwrap();
+    let fields: Vec<_> = text.lines().collect();
+    assert_eq!(fields.len(), 4);
+    let home = Path::new(fields[0]);
+    let bin = Path::new(fields[1]);
+    assert_ne!(home, owner);
+    assert!(bin.starts_with(home));
+    assert_eq!(Path::new(fields[2]), bin.join("careerbrew"));
+    assert_eq!(fields[3], "no");
+}
+
+#[test]
+fn seeder_and_server_share_a_child_home_and_leave_parent_settings_alone() {
+    for explicit in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut cmd = fixture(dir, "web-seed-and-serve.sh");
+        let owner = dir.join("pretend-owner");
+        let receipt = dir.join("server-receipt");
+        let child = if explicit {
+            dir.join("declared-client")
+        } else {
+            dir.join("browser-data/client-home")
+        };
+        if explicit {
+            cmd.env("CAREERBREW_CLIENT_HOME", &child);
+        }
+        let configs = ["CAREERBREW_CLAUDE_CONFIG", "CAREERBREW_CODEX_CONFIG"].map(|key| {
+            let file = owner.join(key);
+            fs::write(&file, "owner sentinel").unwrap();
+            cmd.env(key, &file);
+            file
+        });
+        for name in ["python", "careerbrew"] {
+            stub(
+                &dir.join("story-source/.venv/bin").join(name),
+                r#"printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG" >> "$SERVER_RECEIPT""#,
+            );
+        }
+        let (out, _) = run(
+            cmd.env("CAREERBREW_HOME", dir.join("browser-data/records"))
+                .env("SERVER_RECEIPT", &receipt)
+                .args([
+                    "-ec",
+                    r#"bash tests/e2e/web-seed-and-serve.sh 8799
+printf '%s\n' "$HOME" "$CAREERBREW_CLAUDE_CONFIG" "$CAREERBREW_CODEX_CONFIG""#,
+                ]),
+            20,
+            0,
+        );
+        let text = fs::read_to_string(receipt).unwrap();
+        let paths: Vec<_> = text.lines().map(Path::new).collect();
+        assert_eq!(paths.len(), 6);
+        for record in paths.as_chunks::<3>().0 {
+            assert_eq!(record[0], child);
+            assert!(record[1..].iter().all(|p| p.starts_with(&child)));
+        }
+        assert_eq!(
+            out.lines().map(Path::new).collect::<Vec<_>>(),
+            [&owner, &configs[0], &configs[1]]
+        );
+        for file in configs {
+            assert_eq!(fs::read_to_string(file).unwrap(), "owner sentinel");
+        }
+    }
+}
+
+#[test]
+fn failed_story_stages_keep_both_streams_and_exit_status() {
+    for (name, stage) in [
+        ("us-01-setup.sh", "setup"),
+        ("us-27-stories-skills.sh", "checker"),
+        ("us-27-stories-skills.sh", "evals"),
+        ("us-34-skill-practice.sh", "evals"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut cmd = fixture(dir, name);
+        let source = dir.join("story-source");
+        let failed = "echo synthetic-child-stdout\necho synthetic-child-stderr >&2\nexit 7";
+        for file in ["scripts/setup.sh", "evals/run.sh"] {
+            stub(&source.join(file), failed);
+        }
+        let checker = if stage == "checker" {
+            failed
+        } else {
+            "echo '0 problem(s) job helper=1 job search=1'"
+        };
+        stub(&dir.join("pretend-owner/bin/cargo"), "exit 0");
+        for file in [".venv/bin/python", "target/debug/check-stories"] {
+            stub(&source.join(file), checker);
+        }
+        let (out, err) = run(cmd.arg(source.join("tests/e2e").join(name)), 20, 7);
+        let text = out + &err;
+        assert!(
+            text.contains("synthetic-child-stdout") && text.contains("synthetic-child-stderr"),
+            "{name} {stage}"
+        );
+    }
+}

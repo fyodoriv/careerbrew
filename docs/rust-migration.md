@@ -5004,6 +5004,25 @@ in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
 `test_e2e_results.py` from the original rust-27a list. Keep the actual
 story scripts and the capability report as comparison targets.
 
+#### Browser harness tests (#303, 2026-12-17)
+
+Rust owns the assertions from four Python modules. The Python server and
+one-process seeder still supply the current runtime behavior. The browser
+repair fixture remains TypeScript.
+
+- `xtask/tests/browser_fixtures.rs` covers `test_playwright_server.py` and
+  `test_web_seed.py`. Hold a loopback port to reject false readiness and
+  check the input and clock across seed calls.
+- `xtask/tests/story_controls.rs` covers `test_e2e_lib.py`. Check the
+  tracked stories, spec titles, control mappings and discovery receipts.
+  Only the test's temporary Playwright cache gets a damaged entry.
+- `xtask/tests/repair_fixture.rs` covers `test_mcp_browser_fixture.py`.
+  The Node probe injects process errors and records object identity.
+  Rust checks the original error, process exits and bounded diagnostics.
+
+Run these tests with the web dependencies installed from the lockfile.
+Every invocation uses a temporary home. See [the prediction and commands](agent-hosts.md#browser-harness-tests-303-2026-12-17).
+
 #### Repository checkup tests (#303, 2026-12-17)
 
 - `xtask/tests/open_work.rs` checks five cases from `test_open_work.py`.
