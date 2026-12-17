@@ -241,8 +241,8 @@ def test_linux_reuses_compiled_dependencies_with_a_manual_control():
     assert cache["with"]["key"] == "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
 
 
-def test_only_native_and_new_user_linux_parts_skip_the_release_build():
-    assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "new-user"}
+def test_only_linux_workspace_parts_skip_the_release_build():
+    assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "native-cli"}
     assert all(not p.get("skip_release") for p in _parts("macos"))
     job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["linux"]
     assert job["with"]["skip_release"] == "${{ matrix.part.skip_release == true }}"
@@ -344,7 +344,7 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     root = _check_repo(tmp_path)
     (root / "Cargo.toml").touch()
     cargo = root / "cargo"
-    cargo.write_text('#!/bin/sh\ncase "$1" in test|nextest) echo "$*" >> ran ;; esac\n')
+    cargo.write_text('#!/bin/sh\n[ "$1" != test ] || echo "$*" >> ran\n')
     cargo.chmod(0o755)
     env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-test", CHECK_EVALS="0")
     parts = [part for part in _parts(os_name) if "rust-test" in part["steps"].split()]
@@ -352,17 +352,17 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     for part in parts:
         env["RUST_TEST_GROUP"] = part["rust_group"]
         subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
-    expected = [
-        "test --workspace --exclude careerbrew-xtask -- --skip new_user",
-        "test --workspace --exclude careerbrew-xtask -- new_user",
-    ]
+    expected = ["test -p careerbrew-xtask"]
     if os_name == "linux":
         expected += [
-            "nextest run -p careerbrew-xtask --no-fail-fast",
-            "test --doc -p careerbrew-xtask",
+            "test -p careerbrew-cli",
+            "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
         ]
     else:
-        expected.append("test -p careerbrew-xtask")
+        expected += [
+            "test --workspace --exclude careerbrew-xtask -- --skip new_user",
+            "test --workspace --exclude careerbrew-xtask -- new_user",
+        ]
     assert sorted((root / "ran").read_text().splitlines()) == sorted(expected)
 
 

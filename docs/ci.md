@@ -240,7 +240,7 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native` and `new-user` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
+Linux `native` and `native-cli` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
 the locked Rust dependencies, and both parts build their test binaries.
 Normal setup, the Linux `checks`, `xtask` and browser parts, and nightly
 macOS all build the release CLI.
@@ -248,17 +248,18 @@ macOS all build the release CLI.
 | Part | Steps | Rust tests |
 |---|---|---|
 | `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
-| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-rest`. |
+| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
-| `xtask` and `new-user` (Linux only) | `rust-test` | One group per job |
+| `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
+| `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Both systems run the same Rust tests across three groups. Linux runs the
-`careerbrew-xtask` package with pinned nextest and runs its doctests with Cargo.
-macOS runs that package with Cargo, including the Darwin resource tests.
-The other two groups exclude that package. The `new-user` group selects tests whose
-names contain `new_user`. The `workspace-rest` group skips that same string.
-Each group builds the companion binaries its integration tests call.
+Linux tests three disjoint package groups. `xtask` and `cli` each select one
+package and `workspace-libs` selects every other package. macOS runs
+`careerbrew-xtask`, including Darwin resource tests. For the other packages,
+`new-user` selects tests whose names contain `new_user` and `workspace-rest`
+skips those names. Each group builds the companion binaries its integration
+tests call.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
