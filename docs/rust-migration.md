@@ -4686,8 +4686,9 @@ with redaction inputs or unsupported YAML.
     plaintext file content; `assert_same` checks native and console runs
     against Python). Arguments arrive parsed by `crates/cbcli/src/args.rs`
     from the registry spec: exact `--flag` names, plain decimals and listed
-    choices only, so an abbreviation, a `--flag=value` or a bad value
-    refuses with exit 64 and Python prints its own error. Python also handles
+    choices only. Value options accept `--flag value` and `--flag=value`.
+    An abbreviation, a value on a switch or an invalid value returns 64.
+    Python handles the fallback and prints its own errors. It also handles
     an extra word after a multi-value option and a positional list split by
     an option (#850). Put the project before `--match` and keep exercise
     slugs together to stay on the native path. Native `report list`

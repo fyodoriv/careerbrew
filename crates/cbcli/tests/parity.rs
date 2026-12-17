@@ -390,3 +390,33 @@ fn ambiguous_lists_solved_across_option() {
         "three-sum",
     ]);
 }
+
+#[test]
+fn attached_options_match_python_including_writes_and_errors() {
+    let mut home = prepare_setup(&Setup {
+        id: "attached-options",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    for args in [
+        &["machine", "set", "personal", "--label=desk-1"][..],
+        &["machine", "set", "personal", "--label="],
+        &["report", "list", "--top=-1"],
+        &["work", "project", "list", "--status=inactive"],
+        &[
+            "work",
+            "priority",
+            "set",
+            "tools",
+            "--rank=2",
+            "--match=a=b",
+            "--match=docs",
+        ],
+    ] {
+        assert_same(&home, args, true, "attached value");
+    }
+    assert_usage_error(&["work", "priority", "set", "tools", "--rank=bad"]);
+    assert_usage_error(&["work", "project", "list", "--status=invalid"]);
+    assert_usage_error(&["day", "check", "--json=1"]);
+}
