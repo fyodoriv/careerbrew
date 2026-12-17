@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet
 from careerbrew import backup, vault
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE_SHA = "3a35a118bd7d89bb2de85e7e5728c6bfd7c0b8b7369482e2303b63321b997e3e"
+SOURCE_SHA = "102d19636c417a4e373131696c4c0474fa2a789c5b9b5dca0f501acaf7055085"
 KEY = base64.urlsafe_b64encode(bytes(range(32)))
 WRONG_KEY = base64.urlsafe_b64encode(bytes(range(1, 33)))
 PAYLOADS = [b"", b"CBV1", b"CBV1X", "é😀".encode(), bytes(range(256)), *[b"x" * n for n in (15, 16, 17, 31, 32, 33)], b"z" * 4096]

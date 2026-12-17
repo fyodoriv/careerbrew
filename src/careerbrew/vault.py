@@ -109,8 +109,10 @@ def encode(path: Path, text: str) -> bytes:
     return seal_bytes(raw) if enabled() and sealable(path) else raw
 
 
-def decode(raw: bytes, *, create_key: bool = True) -> str:
-    return open_bytes(raw, create_key=create_key).decode("utf-8")
+def decode(raw: bytes, *, create_key: bool = True, path: Path | None = None) -> str:
+    if path is None:
+        return open_bytes(raw, create_key=create_key).decode("utf-8")
+    return open_file_bytes(path, raw, create_key=create_key).decode("utf-8")
 
 
 def open_file_bytes(path: Path, raw: bytes, *, create_key: bool = True) -> bytes:

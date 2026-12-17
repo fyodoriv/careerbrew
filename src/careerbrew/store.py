@@ -38,7 +38,7 @@ _SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 def read_text(path: Path, default: str | None = None, *, create_key: bool = True) -> str | None:
     if not path.exists():
         return default
-    return vault.open_file_bytes(path, path.read_bytes(), create_key=create_key).decode("utf-8")
+    return vault.decode(path.read_bytes(), create_key=create_key, path=path)
 
 
 def read_text_nofollow(path: Path, *, create_key: bool = True) -> str:
@@ -50,7 +50,7 @@ def read_text_nofollow(path: Path, *, create_key: bool = True) -> str:
     with os.fdopen(fd, "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise ValueError("data file is not a regular file")
-        return vault.open_file_bytes(path, stream.read(), create_key=create_key).decode("utf-8")
+        return vault.decode(stream.read(), create_key=create_key, path=path)
 
 
 def write_text(path: Path, text: str) -> None:
