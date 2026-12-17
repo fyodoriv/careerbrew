@@ -6619,6 +6619,9 @@ Each file below has exactly one owner step. The owner step ports it, or (for a
 data file or a kept TypeScript file) keeps it valid when its step changes the
 code around it.
 
+The mail scan pagination and cutoff tests in `tests/unit/test_issue_804.py`
+belong to the `rust-27a` shared test harness.
+
 **Count: 955 files mapped of 955 files in scope (100%).** Generated on
 2026-11-15 from `git ls-files` at `ecbbb7fc`.
 
@@ -7025,8 +7028,6 @@ The table records the original assignments. The lists below track retirements.
 - `cli.py` stays listed here, but `rust-26` ports only the dispatcher, argument parsing, the action registry wiring and the final switch. The 168 domain handlers port in the steps above. Every handler calls a domain module, so none is left for `rust-26`.
 
 #### rust-27: Port developer tools, test harnesses, installers and release checks (460 files)
-
-- Mail scan pagination and cutoff regression tests in `tests/unit/test_issue_804.py` belong to the shared test harness.
 
 - **rust-27a, shared test harness** (274 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
