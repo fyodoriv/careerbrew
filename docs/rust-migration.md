@@ -4500,7 +4500,7 @@ with redaction inputs or unsupported YAML.
   action, a terminal-only one, a missing confirm, `values` that is not an
   object, and each `argv_for` check (unknown fields, a required value, one
   value, a choice, a whole number or number, a flag, a leading `-`). Each
-  check has a case on a live action: `test_rust29m_actions.py` fails when a
+  check has a case on a live action. The Rust `actions_run` tests fail when a
   case names an action the registry no longer has, which would only repeat
   the unknown-action answer (issue #676). It runs
   `config.show`, `config.set`, `config.unset` and `approvals.list` in the
@@ -4621,6 +4621,27 @@ with redaction inputs or unsupported YAML.
   - Python remains the default. To roll back, set `web_server` to `python`
     and restart. Issue #1073 tracks the remaining capabilities, including
     cleanup of the Python handler after SIGKILL.
+
+#### Native action dispatch checks (#302, 2026-12-17)
+
+- **Hypothesis**: Rust can own the web action dispatch checks and exercise
+  the full terminal-only and confirmation lists without losing the Python
+  comparison for native requests.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-web --lib actions_run`,
+  `heavy-run cargo test -p careerbrew-xtask --test rust25 action_dispatch`
+  and `git ls-files '*.py' | wc -l`. Baseline at 00a3c0297.
+- **Success**: All 20 terminal-only and 33 other confirmation refusals match.
+  All 18 native action cases answer without a Python handler. All 61 selected
+  response and event lines match Python. Tracked Python files fall 491 → 490.
+- **Pivot**: Keep the Python test for one missing guard, event or case, or a
+  single response difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The web crate checks the native run list against the live console and
+the registry. It submits missing confirmations and terminal-only requests
+directly to the native dispatch function. The rust25 integration test runs
+the web binary without a Python handler and compares normalized responses
+and event sequences with a separate Python reference process.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
