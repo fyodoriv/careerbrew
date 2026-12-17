@@ -68,7 +68,7 @@ jobs:
             skip_release: true
           - name: xtask
             steps: rust-test
-            rust_group: xtask
+            rust_group: xtask-nextest
           - name: e2e-1
             steps: e2e
             shard: 1/2

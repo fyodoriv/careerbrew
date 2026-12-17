@@ -330,7 +330,7 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     root = _check_repo(tmp_path)
     (root / "Cargo.toml").touch()
     cargo = root / "cargo"
-    cargo.write_text('#!/bin/sh\n[ "$1" != test ] || echo "$*" >> ran\n')
+    cargo.write_text('#!/bin/sh\ncase "$1" in test|nextest) echo "$*" >> ran ;; esac\n')
     cargo.chmod(0o755)
     env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-test", CHECK_EVALS="0")
     parts = [part for part in _parts(os_name) if "rust-test" in part["steps"].split()]
@@ -338,11 +338,18 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     for part in parts:
         env["RUST_TEST_GROUP"] = part["rust_group"]
         subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
-    assert sorted((root / "ran").read_text().splitlines()) == [
+    expected = [
         "test --workspace --exclude careerbrew-xtask -- --skip new_user",
         "test --workspace --exclude careerbrew-xtask -- new_user",
-        "test -p careerbrew-xtask",
     ]
+    if os_name == "linux":
+        expected += [
+            "nextest run -p careerbrew-xtask --no-fail-fast",
+            "test --doc -p careerbrew-xtask",
+        ]
+    else:
+        expected.append("test -p careerbrew-xtask")
+    assert sorted((root / "ran").read_text().splitlines()) == sorted(expected)
 
 
 def test_check_steps_runs_only_the_named_steps(tmp_path):

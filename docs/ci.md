@@ -253,9 +253,10 @@ macOS all build the release CLI.
 | `xtask` and `new-user` (Linux only) | `rust-test` | One group per job |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Both systems run the same three Rust groups. The `xtask` group runs the
-`careerbrew-xtask` package, including Darwin resource tests on macOS.
-The other two exclude that package. The `new-user` group selects tests whose
+Both systems run the same Rust tests across three groups. Linux runs the
+`careerbrew-xtask` package with pinned nextest and runs its doctests with Cargo.
+macOS runs that package with Cargo, including the Darwin resource tests.
+The other two groups exclude that package. The `new-user` group selects tests whose
 names contain `new_user`. The `workspace-rest` group skips that same string.
 Each group builds the companion binaries its integration tests call.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.

@@ -384,6 +384,14 @@ fn rust_group(group: &str) -> bool {
             run("cargo", &["build", "--workspace", "--bins"])
                 && run("cargo", &["test", "-p", "careerbrew-xtask"])
         }
+        "xtask-nextest" => {
+            run("cargo", &["build", "--workspace", "--bins"])
+                && run(
+                    "cargo",
+                    &["nextest", "run", "-p", "careerbrew-xtask", "--no-fail-fast"],
+                )
+                && run("cargo", &["test", "--doc", "-p", "careerbrew-xtask"])
+        }
         group @ ("new-user" | "workspace-rest") => {
             let mut args = vec!["test", "--workspace", "--exclude", "careerbrew-xtask", "--"];
             if group == "workspace-rest" {

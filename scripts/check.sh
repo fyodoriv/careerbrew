@@ -209,6 +209,11 @@ if [ -f Cargo.toml ]; then
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      xtask-nextest)
+        cargo build --workspace --bins &&
+          cargo nextest run -p careerbrew-xtask --no-fail-fast &&
+          cargo test --doc -p careerbrew-xtask
+        ;;
       new-user | workspace-rest)
         local filter=(new_user)
         if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
