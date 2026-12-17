@@ -383,6 +383,7 @@ tests/e2e/us-69-project-push.sh,port,rust-27,Port each assertion/helper with its
 tests/e2e/us-70-task-links.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-71-web-sign-in.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-72-every-control.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
+tests/e2e/us-72-more-controls.sh,port,rust-27,Port the second functional browser shard with the first
 tests/e2e/us-73-page-order-and-paging.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-74-inbox-for-new-users.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/e2e/us-75-visual-stories.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

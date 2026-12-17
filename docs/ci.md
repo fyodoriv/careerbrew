@@ -272,8 +272,8 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 - `E2E_SHARD=i/n` runs one share of the story files. A story's line
   `# e2e: weight: <seconds>` gives its usual time on a hosted runner (no line
   means 10). The heaviest story goes first, each to the share with the least
-  weight so far. US-72 (the whole browser suite, about 12 minutes) is the
-  longest part, so it has a share almost to itself.
+  weight so far. The two US-72 stories have the largest weights, so each
+  hosted e2e job gets one share of the functional browser suite.
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
