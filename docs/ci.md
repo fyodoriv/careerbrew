@@ -1029,6 +1029,14 @@ rebuilds workspace crates and runs all tests in both arms.
 - **Pivot**: A saving below 120 seconds, a changed test outcome, or any dependency on the release executable calls for restoring the build in the affected part.
 - **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [cache-disabled control run 50005797310](https://github.com/fyodoriv/careerbrew/actions/runs/50005797310).
 
+### Parallel xtask experiment (#1040)
+
+- **Hypothesis** — Running xtask tests across binaries uses more of the Linux runner and shortens the longest part. Keep the same tests and run doctests separately.
+- **Measurement** — Compare the xtask job, setup step and gate step in `gh run view <run-id> --json jobs`. Compare passed and ignored counts with a cache-disabled Cargo run on the same source. Read any failing assertions in the job log.
+- **Success** — The xtask job takes at most 20 minutes at the median, with the same 809 passed tests and one ignored test as control run 50005797310.
+- **Pivot** — Drop parallel execution if a test depends on binary-level ordering, an assertion becomes unreliable, or the median job saves less than four minutes.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and the [nextest runner reference](https://www.nexte.st/docs/running/).
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
