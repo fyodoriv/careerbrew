@@ -131,6 +131,8 @@ pub fn checked_path(path: &Path) -> Result<PathBuf> {
 
 /// `_read_resolved`: an O_NOFOLLOW read.
 pub fn read_resolved(resolved: &Path) -> Result<String> {
+    // Refuse targets without a usable flag at build time.
+    const { assert!(libc::O_NOFOLLOW != 0) };
     let mut file = std::fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW)
@@ -201,6 +203,23 @@ pub fn skill_text(name: &str) -> Result<String> {
 pub fn write(path: &Path, body: &str) -> Result<()> {
     let parent_raw = path.parent().unwrap_or(Path::new("."));
     let parent = checked_path(parent_raw)?;
+    write_resolved(path, body, parent, |temporary, target| {
+        temporary
+            .persist(target)
+            .map_err(|error| Error::from(error.error))?;
+        Ok(())
+    })
+}
+
+// Create files only under the parent that passed the first check. Recheck
+// the caller's path before publication to detect a redirected directory.
+fn write_resolved(
+    path: &Path,
+    body: &str,
+    parent: PathBuf,
+    publish: impl FnOnce(tempfile::NamedTempFile, &Path) -> Result<()>,
+) -> Result<()> {
+    let parent_raw = path.parent().unwrap_or(Path::new("."));
     let target = parent.join(path.file_name().unwrap_or_default());
     checked_path(&target)?;
     std::fs::create_dir_all(&parent)?;
@@ -217,10 +236,7 @@ pub fn write(path: &Path, body: &str) -> Result<()> {
     temporary.write_all(body.as_bytes())?;
     temporary.flush()?;
     checked_path(&target)?;
-    temporary
-        .persist(&target)
-        .map_err(|error| Error::from(error.error))?;
-    Ok(())
+    publish(temporary, &target)
 }
 
 pub fn parse_verdict(reply: &str) -> Verdict {
@@ -925,6 +941,51 @@ pub fn show_text(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_label_publication_keeps_the_original_and_drops_the_temp_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("labels.jsonl");
+        std::fs::write(&file, "original").unwrap();
+        let result = write_resolved(
+            &file,
+            "replacement",
+            checked_path(dir.path()).unwrap(),
+            |temp, target| {
+                assert_eq!(std::fs::read_to_string(temp.path()).unwrap(), "replacement");
+                assert_eq!(target, file.canonicalize().unwrap());
+                Err(Error::from(std::io::Error::other(
+                    "synthetic publish failure",
+                )))
+            },
+        );
+        assert_eq!(result.unwrap_err().class, "OSError");
+        assert_eq!(std::fs::read_to_string(file).unwrap(), "original");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn swapped_parent_cannot_redirect_directory_creation() {
+        use std::{fs, os::unix::fs::symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("outside");
+        let protected = dir.path().join("protected");
+        let link = dir.path().join("link");
+        fs::create_dir(&outside).unwrap();
+        fs::create_dir(&protected).unwrap();
+        symlink(&outside, &link).unwrap();
+        let file = link.join("nested/labels.jsonl");
+        let checked = checked_path(file.parent().unwrap()).unwrap();
+        fs::remove_file(&link).unwrap();
+        symlink(&protected, &link).unwrap();
+        let error = write_resolved(&file, "synthetic", checked, |_, _| {
+            panic!("published after swap")
+        })
+        .unwrap_err();
+        assert_eq!(error.class, "LLMError");
+        assert!(error.message.contains("changed"));
+        assert_eq!(fs::read_dir(protected).unwrap().count(), 0);
+    }
 
     #[test]
     fn agreement_requires_enough_current_labels_and_includes_the_boundary() {

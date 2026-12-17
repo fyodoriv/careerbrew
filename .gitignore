@@ -96,6 +96,7 @@ __pycache__/
 !/crates/voice/tests/
 /crates/voice/tests/*
 !/crates/voice/tests/fake_judge.rs
+!/crates/voice/tests/eval_limits.rs
 !/crates/vault/
 /crates/vault/*
 !/crates/vault/Cargo.toml

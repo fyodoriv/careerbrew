@@ -4997,6 +4997,21 @@ Python test modules. The receipt tests compare both commands on nested
 reports and write failures. Keep the Python command for the documented
 depth difference above 900 JSON levels.
 
+#### Judge and path controls (#303, 2026-12-17)
+
+`crates/voice/tests/eval_limits.rs` covers the [judge and path checks](../evals/rubric.md#judge-and-path-checks-303-2026-12-17)
+from `test_llm_evals.py`, `test_issue_423_eval_inputs.py` and
+`test_issue_423_eval_output.py`. Each test child owns its synthetic repo,
+clock, data root, cache and labels. The native runner gives each CLI case a
+separate process environment. Tests check cleanup after success, nonzero
+exit and termination. They also check the restored root at the label read.
+
+The judge requires a nonzero `O_NOFOLLOW` at compile time. The tests swap
+a file for a symlink after resolving its path. Unit tests in `judge.rs`
+change a parent link before directory creation and fail the final write
+to check that the original file survives. Keep the existing rust-23
+comparison against the Python judge until runtime cutover.
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
