@@ -7026,6 +7026,8 @@ The table records the original assignments. The lists below track retirements.
 
 #### rust-27: Port developer tools, test harnesses, installers and release checks (460 files)
 
+- Mail scan pagination and cutoff regression tests in `tests/unit/test_issue_804.py` belong to the shared test harness.
+
 - **rust-27a, shared test harness** (274 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
   - `tests/` (1): `__init__.py`
