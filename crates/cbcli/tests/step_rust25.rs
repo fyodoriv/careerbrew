@@ -1304,3 +1304,91 @@ fn changes_ladder_pivot_refuses_what_python_assesses() {
         assert_eq!(native.files, before);
     }
 }
+
+#[test]
+fn changes_ladder_replan_matches_python() {
+    strict(NOW);
+    for files in [
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "work/evidence.jsonl",
+                "{\"title\":\"Shipped synthetic feature\",\"at\":\"2026-11-19T10:30:00+00:00\",\"tags\":[\"delivery\"]}\n",
+            ),
+        ] as &[(&str, &str)],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "settings.yaml",
+                "ladder: synthetic-ladder\ntarget_level: two\nwork_end: '16:00'\n",
+            ),
+        ],
+    ] {
+        let mut home = ladder_home(files);
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        common::with_env(&mut home, "TZ", "UTC");
+        assert_same(&home, &["changes"], true, "offline ladder replan");
+        let trace = home._dir.path().join("writes");
+        common::with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", trace.to_str().unwrap());
+        let first = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(first.code, Some(0));
+        assert_eq!(first.stdout.matches("today's plan rebuilt").count(), 3);
+        let metrics = std::fs::read_to_string(home.data.join("metrics.jsonl")).unwrap();
+        assert_eq!(metrics.matches("promo_coverage").count(), 3);
+        for event in ["work.promo", "day.plan"] {
+            assert_eq!(
+                first
+                    .events
+                    .iter()
+                    .filter(|row| row.contains(event))
+                    .count(),
+                3
+            );
+        }
+        let writes = std::fs::read_to_string(&trace).unwrap();
+        let paths: Vec<_> = writes.lines().collect();
+        assert_eq!(paths.len(), 2);
+        assert!(paths[0].ends_with("/changes/snapshot.json"));
+        assert!(paths[1].ends_with("/day/plan-2026-11-20.json"));
+        let again = common::observe_current(&home, &["changes"], &Side::Native);
+        assert_eq!(again.code, Some(0));
+        assert!(again.stdout.starts_with("no changes"));
+        assert_eq!(again.files, first.files);
+        assert_eq!(std::fs::read_to_string(&trace).unwrap(), writes);
+    }
+}
+
+#[test]
+fn changes_ladder_replan_refuses_before_writing() {
+    strict(NOW);
+    for files in [
+        &[PLAIN, LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
+        &[
+            PLAIN,
+            LADDER,
+            (
+                "metrics.jsonl",
+                "{\"metric\":\"estimate_ratio\",\"value\":1.5}\n",
+            ),
+        ],
+        &[
+            PLAIN,
+            LADDER,
+            ("work/evidence.jsonl", "{\"at\":\"2026-11-19T10:30:00\"}\n"),
+        ],
+    ] {
+        let mut home = ladder_home(files);
+        common::with_env(&mut home, "CAREERBREW_LLM", "off");
+        common::with_env(&mut home, "TZ", "UTC");
+        let data = home._dir.path().join("snap/data");
+        let mut before = Vec::new();
+        common::walk(&data, &data, &mut before);
+        before.sort();
+        let native = observe(&home, &["changes"], &Side::Native);
+        assert_eq!(native.code, Some(64));
+        assert!(native.stdout.is_empty() && native.events.is_empty());
+        assert_eq!(native.files, before);
+    }
+}
