@@ -242,3 +242,18 @@ Resource measurements wait for the hosted migration batch.
 - **Success**: 12 of 12 tests pass on hosted CI, each ported assertion has one Rust line, and the count is 604.
 - **Pivot**: 1 assertion with no Rust owner keeps its Python module in the tree.
 - **Anchor**: DeMillo, Lipton and Sayward (1978), [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
+
+#### Install and doctor regression tests (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can drive the installer on a terminal and without
+  one, detect an invalid toolchain before fetch and verify doctor output
+  for each machine role. These checks can replace three Python modules
+  at `015f0f0ed`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test terminal_install --test offline_doctor`
+  and `git ls-files '*.py' | wc -l`. Use temporary checkouts and tool
+  stubs to count calls to the selected and unverified Cargo programs.
+- **Success**. Preserve 100% of the assertions with zero calls to an
+  unverified Cargo and zero leaked terminal handles. Reduce tracked
+  Python files from 521 to 518.
+- **Pivot**. Retain any module with even one lost control.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
