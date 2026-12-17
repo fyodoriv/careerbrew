@@ -4909,6 +4909,17 @@ and `tests/unit/test_launcher.py`.
 
 #### Native console queries (#302, 2026-12-17)
 
+`careerbrew-native --version` prints the version compiled from the project
+metadata. `careerbrew-native where` resolves the launcher's absolute
+`CAREERBREW_NATIVE_REPO` or the checkout above the running binary's
+`target/<profile>` directory. Both the console module and project metadata
+must exist there. A missing or invalid checkout returns 64. Neither command
+needs the action registry or writes an event.
+
+`crates/cbcli/tests/cli.rs` owns the console and package version checks.
+It probes the Python shim while the shim owns the default launch path.
+The two queries remain outside the action catalog. No launcher changes here.
+
 - **Hypothesis**: The direct binary can answer exact `--version` and `where`
   queries before registry parsing, with the same bytes and exit code as
   the console and no event or data writes.
