@@ -53,6 +53,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
 
+Today's plan uses the time left in the workday. The `day plan` report lists tasks that need to be split or moved.
+
 **Setup (2/5)** — Projects and calendar improve the plan.
 
 - **Actions** — `day.plan`, `day.next`, `work.plan`

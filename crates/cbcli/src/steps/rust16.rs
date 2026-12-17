@@ -3496,7 +3496,7 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let free = plan.free_minutes(None);
+    let free = plan.free_minutes((day == plan.today).then_some(plan.now));
     let text = empty_plan(&day, free);
     plan.context
         .store()

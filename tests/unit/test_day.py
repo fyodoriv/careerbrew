@@ -44,6 +44,32 @@ def test_literal_ics_link_is_refused(home):
     assert evs == [] and errors == ["ics: SecretError"]
 
 
+def test_plan_uses_remaining_hours_only_for_today(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T15:00")
+    tasks = [priorities.add(f"Task {i}", 3, 3, 2, [])["id"] for i in range(3)]
+
+    for requested_day in (None, DAY):
+        plan = planner.build(requested_day, persist=False)
+        assert (plan["free_minutes"], plan["focus_minutes"]) == (150, 120)
+        assert [block["task"] for block in plan["schedule"]] == tasks[:1]
+        assert [block["start"][11:16] for block in plan["schedule"]] == ["15:00"]
+        assert plan["unplaced"] == tasks[1:]
+
+    for other_day in (date(2026, 10, 18), date(2026, 10, 20)):
+        plan = planner.build(other_day, persist=False)
+        assert plan["free_minutes"] == 510
+        assert plan["schedule"][0]["start"][11:16] == "09:00"
+        assert plan["unplaced"] == []
+
+
+def test_plan_remaining_hours_start_at_the_next_full_minute(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T15:00:01")
+    priorities.add("Short task", 3, 3, 1, [])
+    plan = planner.build(persist=False)
+    assert plan["free_minutes"] == 149
+    assert plan["schedule"][0]["start"][11:16] == "15:01"
+
+
 def test_plan_uses_free_blocks_calibration_and_carry_over(cal):
     priorities.add("write design doc", 3, 3, 2, ["design"])
     priorities.add("fix flaky test", 3, 3, 1, [])
