@@ -263,9 +263,39 @@ pub fn draft_replace(
     session: &str,
     as_json: bool,
 ) -> (i32, String) {
+    draft_replace_with(
+        root,
+        target,
+        file,
+        session,
+        as_json,
+        &drafts::LocalBackend::new(root),
+    )
+}
+
+/// `draft_replace` that writes through `backend`: a test passes a store
+/// that fails to clear or to read back.
+pub fn draft_replace_with(
+    root: &Path,
+    target: &str,
+    file: &Path,
+    session: &str,
+    as_json: bool,
+    backend: &dyn drafts::Backend,
+) -> (i32, String) {
     let result = read_file(file)
         .map_err(|message| crate::error("ValueError", message))
-        .and_then(|text| drafts::replace(root, target, &text, false, session));
+        .and_then(|text| {
+            drafts::replace_at(
+                root,
+                target,
+                &text,
+                backend,
+                drafts::LOCK_WAIT,
+                false,
+                session,
+            )
+        });
     let row = match result {
         Ok(row) => row,
         Err(error) => {

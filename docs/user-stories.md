@@ -423,7 +423,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee, **I want** a time-blocked plan from my meetings, free time, deadlines, promotion gaps, and how long tasks really take, **so that** my plan survives the day.
 - **Acceptance criteria**:
   - Given Outlook or ICS calendars, when I run `day plan`, then tasks are placed in free blocks only, inflated by my real estimate ratio, with yesterday's unfinished tasks first.
-  - Given a task too big for today, when I plan, then it is listed as not today.
+  - Given a plan for today, when I run it at 15:00 with no meetings and a 17:30 work end, then it uses the 150 minutes left. Any task that no longer fits shows under “No room today.” Plans for other dates use their full work hours.
   - Given a literal private ICS link in config, when I plan, then it is refused.
 - **Metric**: `plan_done_rate` in `careerbrew review` (last workday's planned tasks done). **Target**: >= 70%.
 - **Skill**: `skills/careerbrew-day-planner`

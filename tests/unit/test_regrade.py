@@ -21,7 +21,8 @@ def test_hours_must_be_finite_and_sane(home, bad):
         priorities.done("t001", bad)
 
 
-def test_legacy_bad_estimates_cannot_break_planning(home):
+def test_legacy_bad_estimates_cannot_break_planning(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T09:00")
     priorities.save([{"id": f"t00{i}", "title": f"legacy {i}", "impact": 3, "urgency": 3, "estimate_h": v, "competencies": [], "status": "open"} for i, v in enumerate([float("nan"), float("inf"), -1, "abc", None], 1)])
     (home / "metrics.jsonl").write_text(json.dumps({"metric": "estimate_ratio", "value": float("nan"), "at": "2026-10-18T10:00:00+00:00"}) + "\n")
     priorities.plan({})

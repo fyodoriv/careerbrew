@@ -814,7 +814,7 @@ fn plan_time(root: &Path, wall: i64) -> Option<String> {
     ))
 }
 
-/// A standalone plan starts at work opening, even when requested later.
+/// A standalone plan uses the remaining time in today's work hours.
 pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if ctx.terminal()
         || ctx.team_defaults_present()
@@ -841,7 +841,7 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     let home = home(root, today.day, true, true, &|rel| rel == ".plaintext")?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
     let day = today.day.0;
-    let built = planner.build(day, day * DAY_US);
+    let built = planner.build(day, today.now);
     let plan = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
     Some((today.day.to_string(), plan, built.schedule.len()))
 }
