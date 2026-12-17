@@ -365,6 +365,8 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Job search · Rank 30.** `careerbrew mail scan`. [Workflow guide](integrations.md).
 
+The scan reads later inbox pages and names each account where the scan stopped early.
+
 **Setup (3/5)** — Personal role and authorized mailbox access.
 
 - **Actions** — `mail.scan`

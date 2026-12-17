@@ -107,3 +107,98 @@ fn public_and_local_proof_preserve_the_surrounding_document() {
         compare(root, &["proof", "check"], i32::from(mode == "missing"));
     }
 }
+
+fn proof_command(dir: &Path, action: &str, code: i32) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+        .args(["proof", action])
+        .current_dir(dir)
+        .env_remove("PROOF_FIELD")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn public_proof_matches_readme_and_contains_no_field_totals() {
+    let root = Path::new(ROOT);
+    proof_command(root, "check", 0);
+    let data: Value =
+        serde_json::from_slice(&fs::read(root.join("docs/proof/metrics.json")).unwrap()).unwrap();
+    for (name, metric) in data["metrics"].as_object().unwrap() {
+        assert!(!name.starts_with("field_"), "{name}");
+        assert!(
+            metric["history"].as_array().is_some_and(|h| !h.is_empty()),
+            "{name}"
+        );
+        assert!(
+            metric["value"].is_number() || metric["value"].is_string(),
+            "{name}"
+        );
+        assert!(!metric.to_string().contains("private/"), "{name}");
+    }
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let table = readme
+        .split_once("<!-- proof:start -->")
+        .unwrap()
+        .1
+        .split_once("**Engineering health**")
+        .unwrap()
+        .0;
+    assert_eq!(
+        table
+            .matches("your own number: run `careerbrew metrics field`")
+            .count(),
+        4
+    );
+    assert!(!table.contains("Machines so far"));
+    assert!(!table.to_lowercase().contains("field recording on since"));
+    // Collection still lives in the script. Verify its opt-in default independently of rendering.
+    let default = Command::new("python3")
+        .args([
+            "-I",
+            "-c",
+            "import runpy; print(runpy.run_path('scripts/proof.py')['FIELD'])",
+        ])
+        .current_dir(root)
+        .env_remove("PROOF_FIELD")
+        .output()
+        .unwrap();
+    assert!(default.status.success());
+    assert_eq!(default.stdout, b"False\n");
+}
+
+#[test]
+fn incomplete_proof_reports_each_gap_and_never_substitutes_unit_counts() {
+    let tmp = fixture();
+    let root = tmp.path();
+    let readme = root.join("README.md");
+    fs::write(&readme, "<!-- proof:start --><!-- proof:end -->").unwrap();
+    let metrics = root.join("docs/proof/metrics.json");
+    fs::write(
+        &metrics,
+        json!({"metrics":{"unit_tests":{"value":5,"unit":"unit tests","date":"","kind":null}}})
+            .to_string(),
+    )
+    .unwrap();
+    proof_command(root, "render", 0);
+    assert_eq!(
+        proof_command(root, "check", 1),
+        "proof: unit_tests: no date\nproof: unit_tests: no kind\nproof: unit_tests: no command\nproof: 3 problem(s)\n"
+    );
+    let since = json!({"metrics": {
+        "field_recording_since": {"value": "2026-10-26"},
+        "unit_tests": {"value": 1345, "unit": "unit tests"}
+    }});
+    fs::write(metrics, since.to_string()).unwrap();
+    proof_command(root, "render", 0);
+    let output = fs::read_to_string(readme).unwrap();
+    let table = output.split_once("**Engineering health**").unwrap().0;
+    assert_eq!(
+        table
+            .matches("not measured yet (field recording on since 2026-10-26)")
+            .count(),
+        4
+    );
+    assert!(!table.contains("1345"));
+}
