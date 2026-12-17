@@ -4788,6 +4788,13 @@ entry point stays unchanged.
 
 #### Native positional arguments after the option separator (#302, 2026-12-17)
 
+The generated parser accepts a single `--` before all positional arguments.
+It parses the options first, so a missing option value cannot consume the
+first positional. It still checks types, choices and the number of words.
+An empty tail, words on both sides, dash-prefixed values and the script
+remainder of `ops run` still go to Python. The separate catalog parser
+accepts `actions -- day` and `actions --json -- day`.
+
 - **Hypothesis**: The native dispatcher can read the `--` separator that
   `actions.argv_for` inserts before plain positional values without treating
   a value as a switch.
