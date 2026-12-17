@@ -4510,6 +4510,10 @@ with redaction inputs or unsupported YAML.
     unexpected write or disclosure, or a ratio above 1.10.
   - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
     and [decision 0009](decisions/0009-web-token-lasts-across-restarts.md).
+  - The native command confirms the request through the existing CLI, holds
+    `day/web.lock` until it has saved the new encrypted token, and emits one
+    `web.token` request event. The console falls back to Python when the lock
+    is busy or the server settings need Python's parser.
 
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
