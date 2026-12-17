@@ -309,8 +309,10 @@ def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_pat
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    log.unlink()
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    rows_on_disk = (tmp_path / "data" / "logs" / "events.jsonl").read_text().splitlines()
+    rows_on_disk = log.read_text().splitlines()
     assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
         assert expected[case] == actual[case], case
@@ -496,9 +498,10 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
     log = tmp_path / "data" / "logs" / "events.jsonl"
     python_rows = log.read_bytes()
+    log.unlink()
     native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
-    native_rows = log.read_bytes()[len(python_rows) :]
+    native_rows = log.read_bytes()
     assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
     assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
