@@ -4622,6 +4622,28 @@ with redaction inputs or unsupported YAML.
     and restart. Issue #1073 tracks the remaining capabilities, including
     cleanup of the Python handler after SIGKILL.
 
+- **Python handler lifetime (rust-25, #1073):** pre-registered before the fix.
+  - **Hypothesis:** Give the native front sole ownership of a pipe writer so
+    the Python handler can detect front exit even after SIGKILL. This should
+    reduce surviving handlers after SIGKILL from one to zero while keeping
+    normal shutdown and requests through the Python handler working.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    with a synthetic home. Wait for a forwarded ping, then stop the front
+    with SIGKILL or SIGTERM and measure closure of the inherited stderr pipe.
+    Keep the existing parity checks and use the hosted rust-25 migration batch
+    for resource ratios.
+  - **Success:** 2/2 shutdown cases close the pipe within five seconds, zero
+    parity differences, and CPU-time p95 and peak RSS at most 1.10 times the
+    baseline in the hosted batch.
+  - **Pivot:** Revisit process ownership if one handler survives the deadline,
+    one existing contract differs, or either resource ratio exceeds 1.10.
+  - **Anchor:** [POSIX read](https://pubs.opengroup.org/onlinepubs/9799919799/functions/read.html)
+    and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+  - The native front owns the writer of the Python handler's stdin pipe. The
+    handler starts a thread that waits for end of file. When the front exits,
+    even after SIGKILL, the operating system closes the writer and the handler
+    stops. Standalone `careerbrew serve` uses its normal shutdown path.
+
 ### rust-26: Complete native CLI coverage and default entry point
 
 - **Depends on:** `rust-25` and every step that ports a CLI handler: `rust-02`
