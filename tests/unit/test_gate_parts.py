@@ -227,6 +227,17 @@ def test_both_oses_run_their_parts_through_the_one_part_workflow():
     assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
 
 
+def test_only_native_and_new_user_linux_parts_skip_the_release_build():
+    assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "new-user"}
+    assert all(not p.get("skip_release") for p in _parts("macos"))
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["linux"]
+    assert job["with"]["skip_release"] == "${{ matrix.part.skip_release == true }}"
+    workflow = yaml.safe_load((ROOT / job["uses"]).read_text())
+    assert workflow[True]["workflow_call"]["inputs"]["skip_release"]["default"] is False
+    setup = next(step for step in workflow["jobs"]["part"]["steps"] if step.get("name") == "Setup (scripts/setup.sh)")
+    assert setup["env"]["SETUP_SKIP_RELEASE"] == "${{ inputs.skip_release && '1' || '0' }}"
+
+
 @pytest.mark.parametrize("os_name", ["linux", "macos"])
 def test_the_parts_run_every_gate_step_exactly_once(os_name):
     steps = _gate_steps()

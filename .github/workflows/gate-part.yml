@@ -33,6 +33,10 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
+      skip_release:
+        description: skip the release CLI build in parts that build their own Rust test binaries
+        type: boolean
+        default: false
       rust_cache:
         description: try the compiled Rust dependency cache (#1040)
         type: boolean
@@ -157,6 +161,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
       - name: Setup (scripts/setup.sh)
+        env:
+          SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
         # needs `careerbrew` on PATH.
         run: |

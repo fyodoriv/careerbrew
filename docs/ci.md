@@ -240,6 +240,10 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
+Linux `native` and `new-user` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
+the locked Rust dependencies, and both parts build their test binaries.
+Normal setup, the Linux `checks`, `xtask` and browser parts, and nightly
+macOS all build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
