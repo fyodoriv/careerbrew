@@ -1075,6 +1075,19 @@ saving line, so xtask uses Cargo.
 - **Pivot** — If one workspace part still takes over 20 minutes or the combined time rises by two minutes, inspect the per-binary timings before changing the split again.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [release-skip control run 50019019836](https://github.com/fyodoriv/careerbrew/actions/runs/50019019836).
 
+In cache-disabled run 50036998565, the library part took 9m 24s and the
+CLI part took 16m 20s. Together they passed 290 and 732 tests with no name
+filters. Both parts met the 20-minute line. Their combined time rose by
+67 seconds from the release-skip control.
+
+### CLI test runner experiment (#1040)
+
+- **Hypothesis** — The CLI suite can run tests from multiple binaries at once. Its integration tests use the CLI binary Cargo builds, so the CLI job can also skip building xtask's companion binaries.
+- **Measurement** — Compare the cache-disabled CLI part with run 50036998565. Read the gate step, nextest totals and Cargo doctest receipt. Track slow test timings from the job log.
+- **Success** — The CLI job takes 12 minutes or less and runs all 732 tests, with the same doctest outcome.
+- **Pivot** — Restore Cargo execution if the job saves less than two minutes, test coverage changes, or parallel execution introduces failures.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). In run 50036998565, `references` took 111 seconds in the library part. The CLI binaries `step_rust28l`, `step_rust28c` and `step_rust20` took 49, 48 and 44 seconds.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
