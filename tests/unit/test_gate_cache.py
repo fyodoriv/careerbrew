@@ -59,7 +59,8 @@ def repo(tmp_path):
         _stub(root / "scripts" / name)
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    for tool in ("uv", "gitleaks"):
+    # cargo runs the native content checks (cargo xtask check-sources and others, #452).
+    for tool in ("uv", "gitleaks", "cargo"):
         _stub(bin_dir / tool)
     (root / ".gitignore").write_text(".metrics/\n")
     (root / "notes.txt").write_text("one\n")
@@ -278,6 +279,11 @@ def test_inherited_shell_startup_keeps_fixture_tools(repo, tmp_path, monkeypatch
 # programs. Each case owns its environment, process groups and retained evidence.
 RUST_PRIMARY = {"G01": ("format", "rust-fmt"), "G02": ("lint", "rust-clippy"), "G03": ("unit", "rust-test")}
 RUST_CARGO_VECTORS = {
+    ("xtask", "check-activation-anchors"): "activation-anchors",
+    ("xtask", "learnings-table", "--check"): "learnings",
+    ("xtask", "check-sources"): "sources",
+    ("xtask", "handbook"): "handbook",
+    ("xtask", "check-stories"): "stories",
     ("run", "--locked", "--quiet", "--bin", "check-card-code"): "card-code",
     ("run", "--locked", "--quiet", "--bin", "exercise-reference-runner", "--", "--check"): "exercises",
     ("fmt", "--all", "--check"): "format",
@@ -287,11 +293,6 @@ RUST_CARGO_VECTORS = {
     ("test", "--workspace", "--locked", "--offline"): "unit",
 }
 RUST_UV_VECTORS = (
-    ("run", "--quiet", "python", "-I", "scripts/check-activation-anchors.py"),
-    ("run", "--quiet", "python", "scripts/learnings-table.py", "--check"),
-    ("run", "--quiet", "python", "scripts/check-sources.py"),
-    ("run", "--quiet", "python", "scripts/check-handbook-coverage.py"),
-    ("run", "--quiet", "python", "scripts/check-stories.py"),
     ("run", "ruff", "format", "--check", "."),
     ("run", "ruff", "check", "."),
     ("run", "--quiet", "pyright", "--version"),

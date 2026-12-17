@@ -10,7 +10,7 @@ description: Gathers fresh, sourced facts about companies, their hiring process,
 3. For plain HTML pages, try `careerbrew research page <url>` first: it records the text hash and `fetched_at`, and flags changes. Use the browser only when the page needs JavaScript.
 4. In the browser, open the official careers or interview page first, then the engineering blog, then well-known guides. Read the text with `get_page_text` or a snapshot. Never sign in, never bypass a bot check, never use cookies from the user's accounts.
 5. Write facts to `knowledge/research/interview-research-<batch>.yaml` with `meta: {researched_on: <today as YYYY-MM-DD>}` (required; a file edit without re-reading never refreshes it), companies with loop steps from the shared step ids, notes marked official or third-party, each step and each `{text, sources}` tip citing its own URLs, values, and company sources; write AI policies to a batch file, `knowledge/research/ai-policy-research-<batch>.yaml` (never the base `ai-policy-research.yaml`), each with `checked: <today>`. Git ignores the batch files and what the importer builds from them; `git status --porcelain knowledge/` prints nothing.
-6. Run `uv run python scripts/import-research.py` and `uv run python scripts/check-sources.py`. Fix every FAIL line. Then `careerbrew changes` so plans pivot on what changed.
+6. Run `uv run python scripts/import-research.py` and `cargo xtask check-sources`. Fix every FAIL line. Then `careerbrew changes` so plans pivot on what changed.
 7. Report what changed since the last check, and what could not be verified.
 
 <!-- careerbrew:dual-host-shared-memory -->

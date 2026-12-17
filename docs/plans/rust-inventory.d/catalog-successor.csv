@@ -1,3 +1,2 @@
-scripts/catalog-successor.py,port,rust-26,Rebuilds catalog references from the CLI parser
-tests/unit/test_catalog_successor.py,port,rust-27,Verifies parallel catalog rebuilds in a scratch repository
+xtask/src/catalog_successor.rs,keep-native,rust-00,rust-26: native catalog successor command and its unit tests; replaces scripts/catalog-successor.py and its tests/unit module
 xtask/tests/fixtures/capture/catalog.rs,keep-native,rust-00,Reads the shared catalog reference chain for capture controls

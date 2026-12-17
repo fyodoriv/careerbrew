@@ -14,7 +14,7 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
    - `slow-step`, `skipped`: change the step order or size in `src/careerbrew/teacher.py` with a test in `tests/unit/test_teacher.py`.
    - `card-leech`: rewrite the card smaller, or improve its public explanation with the `careerbrew-card-explainer` skill.
    - `written`: treat the owner's words as a defect report; fix it and say what changed.
-3. Best practices: once a month, check the rules in `knowledge/teaching.yaml` against current learning-science and interview-prep sources (use `careerbrew-browser-research`; every new source goes through `knowledge/research/` and `scripts/check-sources.py`). Change a rule only with a source or a measured reason; the rules hash in every teacher log row shows its effect.
+3. Best practices: once a month, check the rules in `knowledge/teaching.yaml` against current learning-science and interview-prep sources (use `careerbrew-browser-research`; every new source goes through `knowledge/research/` and `cargo xtask check-sources`). Change a rule only with a source or a measured reason; the rules hash in every teacher log row shows its effect.
 4. Agents never decide approvals, set goals, or choose jobs. To ask the owner for something, run `uv run careerbrew approvals request "<title>" --detail "<what and why>"` and stop; act only when `uv run careerbrew approvals show <id>` exits 0.
 5. Run `scripts/check.sh fast`, commit public content changes (exercises, teaching rules, code); nothing from `private/`.
 6. Report counts only: proposals fixed, rules changed, exercises changed.

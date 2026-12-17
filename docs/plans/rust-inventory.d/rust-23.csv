@@ -1,5 +1,4 @@
 tests/oracles/rust23.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-23 differential gate
-tests/unit/test_rust23_component.py,keep-native,rust-00,rust-23 native component and exact report differential assertions
 crates/voice/Cargo.toml,keep-native,rust-00,Component-only voice models and judge crate manifest
 crates/voice/src/lib.rs,port,rust-23,Component-only error mapping typed report and path helpers
 crates/voice/src/shlex.rs,port,rust-23,POSIX shlex split and quote for the speech-to-text command

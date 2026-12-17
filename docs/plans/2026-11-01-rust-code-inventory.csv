@@ -166,8 +166,6 @@ scripts/api-timing.py,port,rust-27,Port each assertion/helper with its domain sl
 scripts/batch-gate.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check-deployed-commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check-docs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/check-sources.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/check-stories.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/gen-registry.py,port,rust-26,Generates the action registry from the argparse tree; retires when rust-26 makes the registry generate the parser
 scripts/hosted-gate.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -179,7 +177,6 @@ scripts/input-key.sh,port,rust-27,Port each assertion/helper with its domain sli
 scripts/install-launcher.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/install.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/leak-check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/learnings-table.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/metrics.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/migrate-history.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/open-prs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -429,7 +426,6 @@ tests/unit/test_agent_skill_declaration.py,port,rust-27,Port each assertion/help
 tests/unit/test_api_cache.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_batch_gate.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_cards.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_check_stories.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_checkup.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_checkup_html.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_clock_reads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -444,8 +440,6 @@ tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domai
 tests/unit/test_deployed_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_drill_session_input_ends.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_e2e_lib.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_results.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_runner.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_every_action_has_an_e2e.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_cache_runtime_probe.py,port,rust-27,Port exercise runtime-cache refusal controls with the gate
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -560,7 +554,6 @@ tests/unit/test_jira_connector.py,port,rust-27,Port each assertion/helper with i
 tests/unit/test_launcher.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_learn.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_learn_replay_tour.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_learnings_table.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_llm_evals.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mail_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -852,9 +845,6 @@ tests/unit/test_judge_completion.py,port,rust-27,Port evaluation completion and 
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
 scripts/verify-push-context.py,port,rust-27,Bound and validate pre-push context
-tests/unit/test_push_context.py,port,rust-27,Exercise native push context and strict scan
-tests/unit/test_pre_push_root_guard.py,port,rust-27,Exercise the public first-commit guard of the push context
-tests/unit/test_pre_push_secret_range.py,port,rust-27,Exercise the secret scan of every pushed commit
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts
 tests/unit/test_issue_426.py,port,rust-27,Check invocation-scoped update discovery and Git behavior
 tests/unit/test_issue_423_metadata_temp.py,port,rust-27,Check owned temporary metadata publication and cleanup
@@ -870,8 +860,6 @@ tests/unit/test_issue_389_outcomes.py,port,rust-27,Port each assertion/helper wi
 tests/unit/test_issue_389_resolution.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_432.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_438.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_promise_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_rules_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 web/e2e/open-asks-refresh-click.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/project-rules.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
 web/e2e/standup-teardown.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
@@ -897,8 +885,6 @@ tests/unit/test_public_readiness.py,port,rust-27,Check each planted public-readi
 tests/unit/test_redirect_host_policy.py,port,rust-27,Check a redirect obeys the host policy and keeps a token on its origin
 tests/unit/test_visual_pictures.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/telemetry-install.sh,port,rust-24,Setup's local install numbers for the telemetry capability; ports with it
-tests/unit/test_telemetry_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_indie_reference_successor.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_telemetry_tiles.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/release.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_version.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

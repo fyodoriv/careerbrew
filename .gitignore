@@ -282,8 +282,10 @@ __pycache__/
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
+!/xtask/tests/component_parity.rs
 !/xtask/tests/proof_report.rs
 !/xtask/tests/capture_actions.rs
+!/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
 !/xtask/tests/baseline.rs
@@ -331,6 +333,7 @@ __pycache__/
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*
 !/xtask/tests/fixtures/fake-docker.sh
+!/xtask/tests/fixtures/component-parity.json
 !/xtask/tests/fixtures/oracle/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
@@ -404,6 +407,7 @@ __pycache__/
 !/xtask/tests/capture_http.rs
 
 !/xtask/src/capture_http.rs
+!/xtask/src/catalog_successor.rs
 !/xtask/tests/fixtures/capture/http_driver.py
 !/xtask/tests/fixtures/capture/http-v1.json
 

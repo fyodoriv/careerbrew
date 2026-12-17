@@ -333,7 +333,13 @@ def test_story_capture_keeps_output_and_child_exit(tmp_path, name, stage):
     env["TEST_FAIL_STAGE"] = stage
     failed = "echo synthetic-child-stdout\necho synthetic-child-stderr >&2\nexit 7\n"
     _executable(root / "scripts/setup.sh", failed)
-    _executable(root / ".venv/bin/python", 'if [ "$TEST_FAIL_STAGE" = checker ]; then\n' + failed + "fi\necho '0 problem(s) job helper=1 job search=1'\n")
+    checker = 'if [ "$TEST_FAIL_STAGE" = checker ]; then\n' + failed + "fi\necho '0 problem(s) job helper=1 job search=1'\n"
+    _executable(root / ".venv/bin/python", checker)
+    # us-27 builds the native check-stories binary (#452): a cargo stub and a prebuilt stand-in replace the build.
+    env.pop("CARGO_TARGET_DIR", None)
+    _executable(Path(env["CAREERBREW_BIN_DIR"]) / "cargo", "exit 0\n")
+    (root / "target/debug").mkdir(parents=True)
+    _executable(root / "target/debug/check-stories", checker)
     _executable(root / "evals/run.sh", failed)
     result = subprocess.run(["bash", str(story)], env=env, capture_output=True, text=True, timeout=20)
     assert result.returncode == 7, result.stdout + result.stderr
