@@ -213,7 +213,7 @@ pub struct State {
     /// server, held only in this process's memory.
     pub tab_key: String,
     pub dist: PathBuf,
-    asks_cache: crate::asks_cache::AsksCache,
+    response_cache: crate::response_cache::ResponseCache,
     /// The Python handler's private port; 0 while none answers.
     pub backend: AtomicU16,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
@@ -427,7 +427,7 @@ impl State {
             tokens: TokenSource::new(pinned),
             tab_key: new_tab_key(),
             dist,
-            asks_cache: Default::default(),
+            response_cache: Default::default(),
             backend: AtomicU16::new(0),
             views_seen: Mutex::new(HashSet::new()),
         }
@@ -799,9 +799,9 @@ impl State {
         std::thread::spawn(move || {
             let mut last = None;
             while let Some(state) = state.upgrade() {
-                state.asks_cache.warm_if_changed(&state.ctx, &mut last);
+                state.response_cache.warm_if_changed(&state.ctx, &mut last);
                 drop(state);
-                std::thread::sleep(crate::asks_cache::POLL);
+                std::thread::sleep(crate::response_cache::POLL);
             }
         });
     }
@@ -821,31 +821,39 @@ impl State {
                 }
                 let native = match owner("GET", &path) {
                     Some(Native) => Some(self.native_get(&path).expect("native GET route")),
-                    Some(Ported(step)) if path == crate::asks_cache::PATH => {
-                        let target = req.target.split('#').next().unwrap_or(&req.target);
-                        let target = match target.split_once('?') {
-                            Some((path, "")) => path,
-                            _ => target,
-                        };
-                        let Some((body, hit)) = self.asks_cache.respond(&self.ctx, target) else {
-                            return Outcome::Forward(step);
-                        };
-                        self.api_read(t0, &path, hit);
-                        let status = if hit { "hit" } else { "miss" };
-                        return Outcome::Answer(send(
-                            200,
-                            body,
-                            "application/json",
-                            &[("X-Careerbrew-Cache".into(), status.into())],
-                        ));
-                    }
-                    Some(Ported(step)) => match self.native_read(&path) {
-                        Some(Ok(data)) => Some(data),
-                        Some(Err((status, message))) => {
-                            return Outcome::Answer(send_json(status, &json::error(message), &[]))
+                    Some(Ported(step)) => {
+                        if let Some(view) = crate::response_cache::View::from_path(&path) {
+                            let target = req.target.split('#').next().unwrap_or(&req.target);
+                            let target = match target.split_once('?') {
+                                Some((path, "")) => path,
+                                _ => target,
+                            };
+                            let Some((body, hit)) =
+                                self.response_cache.respond(&self.ctx, view, target)
+                            else {
+                                return Outcome::Forward(step);
+                            };
+                            self.api_read(t0, &path, hit);
+                            let status = if hit { "hit" } else { "miss" };
+                            return Outcome::Answer(send(
+                                200,
+                                body,
+                                "application/json",
+                                &[("X-Careerbrew-Cache".into(), status.into())],
+                            ));
                         }
-                        None => return Outcome::Forward(step),
-                    },
+                        match self.native_read(&path) {
+                            Some(Ok(data)) => Some(data),
+                            Some(Err((status, message))) => {
+                                return Outcome::Answer(send_json(
+                                    status,
+                                    &json::error(message),
+                                    &[],
+                                ))
+                            }
+                            None => return Outcome::Forward(step),
+                        }
+                    }
                     Some(Python(step)) => return Outcome::Forward(step),
                     None => None,
                 };
@@ -914,7 +922,7 @@ impl State {
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {
-            self.asks_cache.clear();
+            self.response_cache.clear();
             self.clear_python_cache(req);
         }
         // Only a known control leaves a `web.act` row (`telemetry.WEB_ACTS`).
@@ -1105,7 +1113,7 @@ fn serve_one(state: &State, stream: TcpStream) {
                             || serde_json::from_slice::<serde_json::Value>(&body)
                                 .is_ok_and(|value| value.is_object()))
                     {
-                        state.asks_cache.clear();
+                        state.response_cache.clear();
                     }
                     let raw = if req.http09 {
                         http::body_of(&raw)

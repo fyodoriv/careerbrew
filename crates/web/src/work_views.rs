@@ -29,23 +29,18 @@ type Pairs = [(Canon, Canon)];
 pub fn serves(path: &str) -> bool {
     matches!(
         path,
-        "/api/promises"
-            | "/api/priority"
-            | "/api/checklist"
-            | "/api/time-saved"
-            | "/api/work/projects"
+        "/api/promises" | "/api/priority" | "/api/checklist" | "/api/time-saved"
     )
 }
 
 /// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
 pub fn cached(path: &str) -> bool {
-    matches!(path, "/api/priority" | "/api/work/projects")
+    path == "/api/priority"
 }
 
 /// The view of one served route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
-        "/api/work/projects" => work_projects(ctx).map(Ok),
         "/api/promises" => promises(ctx).map(Ok),
         "/api/priority" => priority(ctx).map(Ok),
         "/api/checklist" => checklist(ctx).map(Ok),
@@ -56,7 +51,7 @@ pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
 
 /// Projects without coach-specific prep state. All records are read before any
 /// response is returned so an unsupported record can keep using Python.
-fn work_projects(ctx: &Context) -> Option<J> {
+pub(crate) fn work_projects(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
     }

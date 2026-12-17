@@ -167,7 +167,7 @@ def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Pat
     assert "synthetic-pinned-token" not in line + out + err
 
 
-def test_native_asks_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
+def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
     oracle = _oracle_module()
     token = "synthetic-cache-token"
     env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
@@ -200,11 +200,15 @@ def test_native_asks_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp
             assert ask(view) == (200, "miss")
             assert ask(view, cache_token="wrong-token") == (401, None)
             assert ask(view) == (200, "hit")
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
             config_body = '{"key":"no_such_setting","value":"1"}'
             assert ask("/api/config", cache_token="wrong-token", body=config_body) == (401, None)
             assert ask("/api/timing", body='{"saves":"pm_update","step":"copy","seconds":2}') == (200, None)
             assert ask(view) == (200, "hit")
             assert ask("/api/config", body=config_body) == (400, None)
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
             assert ask(view) == (200, "miss")
             assert ask(view) == (200, "hit")
             (tmp_path / "data" / "synthetic-cache-input.txt").write_text("changed", encoding="utf-8")
