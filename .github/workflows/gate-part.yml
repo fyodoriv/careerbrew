@@ -70,7 +70,7 @@ jobs:
           enable-cache: ${{ !inputs.cold }}
           cache-dependency-glob: uv.lock
           # The frozen HTTP reference (xtask/tests/fixtures/capture) holds this exact
-          # version in its Server header; tests/unit/test_hosted_ci.py keeps them equal.
+          # version in its Server header; xtask/tests/repo_controls.rs keeps them equal.
           python-version: "3.12.16"
 
       # The offline Rust bootstrap asks uv for its cache with a cleared environment.

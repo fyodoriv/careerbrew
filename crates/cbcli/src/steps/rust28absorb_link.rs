@@ -316,6 +316,12 @@ pub(super) fn source_ref(kind: &str, reference: &str) -> Option<Result<String, (
     })
 }
 
+/// `urlsplit(ref).path.startswith("/pages/")`: `add_source` saves such a
+/// `repo` link as a `url`. None where this port cannot judge.
+pub(super) fn pages_link(reference: &str) -> Option<bool> {
+    Some(urlsplit(reference)?.path.starts_with("/pages/"))
+}
+
 /// `projects.no_reader(ref, kind)` with no plugin installed (every host is
 /// allowed and no plugin reads for the agent): the sign-in host reason, or
 /// "" when careerbrew can try.

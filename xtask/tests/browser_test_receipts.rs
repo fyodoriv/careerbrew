@@ -549,3 +549,121 @@ fn existing_files_and_symlinks_are_never_replaced_and_temp_files_are_removed() {
         }));
     }
 }
+
+fn nested(executed: bool) -> Value {
+    let spec = |id: &str| {
+        let mut test = report(executed)["suites"][0]["specs"][0]["tests"][0].clone();
+        test["projectId"] = json!("");
+        if !executed {
+            test["status"] = json!("skipped");
+            test["results"] = json!([]);
+        }
+        json!({"id":id,"tests":[test]})
+    };
+    json!({"suites":[{"specs":[spec("a")],"suites":[{"specs":[spec("b")]}]}],"errors":[]})
+}
+
+#[test]
+fn nested_reports_require_exactly_one_pass_for_each_discovery() {
+    assert!(same(nested(false), nested(true)).status.success());
+    for case in [
+        "missing",
+        "duplicate",
+        "skipped",
+        "failed",
+        "unexpected",
+        "discovery_duplicate",
+        "expected_skip",
+        "outcome",
+        "retry",
+        "multiple",
+        "errors",
+        "empty",
+    ] {
+        let mut discovery = nested(false);
+        let mut execution = nested(true);
+        let specs = &mut execution["suites"][0]["specs"];
+        let test = &mut specs[0]["tests"][0];
+        match case {
+            "missing" => *specs = json!([]),
+            "duplicate" => *specs = json!([specs[0], specs[0]]),
+            "skipped" | "failed" => test["results"][0]["status"] = json!(case),
+            "unexpected" => specs[0]["id"] = json!("unexpected"),
+            "discovery_duplicate" => {
+                let original = &mut discovery["suites"][0]["specs"];
+                *original = json!([original[0], original[0]]);
+            }
+            "expected_skip" => test["expectedStatus"] = json!("skipped"),
+            "outcome" => test["status"] = json!("unexpected"),
+            "retry" => test["results"][0]["retry"] = json!(1),
+            "multiple" => test["results"] = json!([test["results"][0], test["results"][0]]),
+            "errors" => execution["errors"] = json!([{"message":"synthetic"}]),
+            "empty" => discovery["suites"] = json!([]),
+            _ => unreachable!(),
+        }
+        assert_eq!(same(discovery, execution).status.code(), Some(1), "{case}");
+    }
+}
+
+#[test]
+fn nested_receipts_are_private_atomic_and_never_overwritten() {
+    use std::os::unix::fs::PermissionsExt;
+    for engine in [native, python] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        write_reports(root, &nested(false), &nested(true));
+        let dir = root.join("receipts");
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("receipt.json");
+        let out = engine(root, Some(&path));
+        assert!(out.status.success(), "{out:?}");
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&bytes).unwrap(),
+            json!({"version":1,"identities":[["a",""],["b",""]]})
+        );
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(engine(root, Some(&path)).status.code(), Some(1));
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert_eq!(engine(root, Some(&link)).status.code(), Some(1));
+        assert!(link.is_symlink());
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(dir).unwrap().count(), 2);
+    }
+}
+
+#[test]
+fn a_failed_write_removes_the_temporary_receipt() {
+    for rust in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        write_reports(dir, &nested(false), &nested(true));
+        let receipts = dir.join("receipts");
+        std::fs::create_dir(&receipts).unwrap();
+        // Limit the child only. Its temporary file can be created but cannot grow.
+        let mut cmd = Command::new("/bin/bash");
+        cmd.args(["-ec", r#"trap '' XFSZ; ulimit -f 0; exec "$@""#, "receipt"]);
+        if rust {
+            cmd.args([XTASK, "browser-test-receipts"]);
+        } else {
+            cmd.arg(root().join(".venv/bin/python"))
+                .arg(root().join("scripts/browser-test-receipts.py"));
+        }
+        let out = cmd
+            .current_dir(dir)
+            .env_remove("BASH_ENV")
+            .env_remove("ENV")
+            .env("CAREERBREW_BROWSER_RECEIPT", receipts.join("receipt.json"))
+            .args(["discovery.json", "execution.json"])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert_eq!(
+            out.stderr,
+            b"browser test receipts: incomplete or mismatched reports\n"
+        );
+        assert_eq!(std::fs::read_dir(receipts).unwrap().count(), 0);
+    }
+}

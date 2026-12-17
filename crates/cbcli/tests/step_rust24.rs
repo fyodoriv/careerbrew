@@ -19,6 +19,7 @@ const NOW: &str = "2026-11-20T09:00:00";
 const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 /// The marker that keeps a data folder plaintext (`Store::encryption_enabled`).
 const PLAIN: (&str, &str) = (".plaintext", "");
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
 
 /// Two plain projects (one with standing rules) and one prep project.
 const PROJECTS: &[&[&str]] = &[
@@ -67,12 +68,13 @@ fn projects_home(id: &'static str) -> Home {
     })
 }
 
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result. The profile is
+/// planted after the setup commands, which print with `say`.
 fn redact_home(id: &'static str) -> Home {
-    prepare_setup(&Setup {
-        id,
-        cli: PROJECTS,
-        files: &[ZONE, ("sensitive-terms.txt", "synthetic\n")],
-    })
+    let home = projects_home(id);
+    plant(&home, ODD_PROFILE.0, ODD_PROFILE.1);
+    home
 }
 
 #[test]
@@ -537,6 +539,11 @@ fn work_project_update_source_check_and_prd_match_python() {
             vec!["work", "project", "prd", "alpha", "--slot", "520.5"],
             "work.project.prd slot fraction",
         ),
+        // #452: a source add with a known kind is served natively.
+        (
+            vec!["work", "project", "source", "alpha", "doc", "synthetic-ref"],
+            "work.project.source real write",
+        ),
     ] {
         same(&home, &args, label);
     }
@@ -544,10 +551,6 @@ fn work_project_update_source_check_and_prd_match_python() {
         (
             vec!["work", "project", "update", "alpha", "team", "Synthetic"],
             "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "source", "alpha", "doc", "synthetic-ref"],
-            "work.project.source real write",
         ),
         (
             vec!["work", "project", "check", "alpha"],
@@ -563,7 +566,8 @@ fn work_project_update_source_check_and_prd_match_python() {
 }
 
 /// Negative controls: the comparison sees a real difference between two
-/// served results, and a redaction input makes every command refuse.
+/// served results, and a profile Python cannot read makes every command
+/// refuse.
 #[test]
 fn the_comparison_detects_a_planted_difference() {
     strict(NOW);
@@ -1806,7 +1810,7 @@ fn signals_refuses_what_it_cannot_prove() {
     let redact = prepare_setup(&Setup {
         id: "signals-redact",
         cli: &[],
-        files: &[ZONE, PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        files: &[ZONE, PLAIN, ODD_PROFILE],
     });
     refused(&redact, &["signals"], "signals with a redaction input");
     let sealed = prepare_setup(&Setup {
@@ -2104,15 +2108,11 @@ fn telemetry_status_refuses_what_it_cannot_prove() {
         TRACK_NO_KEY,
     );
     assert_eq!(direct.code, Some(64), "telemetry.status consent stamp");
-    // A redaction input.
+    // A profile that is not a map.
     let terms = prepare_setup(&Setup {
         id: "tel-terms",
         cli: &[],
-        files: files(vec![
-            PLAIN,
-            ("telemetry.json", state("")),
-            ("sensitive-terms.txt", "synthetic\n"),
-        ]),
+        files: files(vec![PLAIN, ("telemetry.json", state("")), ODD_PROFILE]),
     });
     assert!(!same_env(
         &terms,
@@ -2199,6 +2199,122 @@ fn telemetry_on_refuses_before_any_write() {
     });
     let direct = observe_env(&sealed, &["telemetry", "on"], &Side::Native, NO_KEY);
     assert_eq!(direct.code, Some(64), "telemetry.on sealed");
+}
+
+/// Terms these commands print. `stale after` matches the flag name across
+/// its hyphen.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "alpha\nstanding rules\nproject\nbaseline\ngetting started\ntelemetry\nstale after\nnothing is sent\n",
+);
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines. A `--json` form printed with `print` stays as
+/// it is.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-terms",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+            SAY_TERMS,
+        ]),
+    });
+    let native = |args: &[&str]| observe_env(&home, args, &Side::Native, NO_KEY).stdout;
+    let cases: [(&[&str], &str); 5] = [
+        (
+            &["time", "baseline", "pm_update", "12"],
+            "[REDACTED] pm_update: 12 min (measured)\n",
+        ),
+        // The `error:` line of `cli.main` is one `say` text too.
+        (
+            &["time", "baseline", "inbox", "abc"],
+            "error: time_[REDACTED]_inbox: invalid literal for int() with base 10: 'abc'\n",
+        ),
+        (
+            &["work", "project", "list"],
+            "no [REDACTED]s yet: careerbrew work [REDACTED] add <name>\n",
+        ),
+        (&["work", "project", "list", "--json"], "[]\n"),
+        (
+            &["work", "project", "add", "alpha", "--stale-after", "0"],
+            "error: [REDACTED] must look like 7d or 2w, not '0'\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(same_env(&home, args, NO_KEY, true, "say-terms"), "{args:?}");
+        assert_eq!(native(args), line, "{args:?}");
+    }
+    assert!(same_env(&home, &["checklist"], NO_KEY, true, "say-terms"));
+    let list = native(&["checklist"]);
+    assert!(
+        list.starts_with("[REDACTED]: 0 of 6 done\n[ ] Connect a work tool: "),
+        "{list}"
+    );
+    assert!(same_env(
+        &home,
+        &["telemetry", "status"],
+        NO_KEY,
+        true,
+        "say-terms"
+    ));
+    let status = native(&["telemetry", "status"]);
+    assert!(
+        status.starts_with("[REDACTED]: off (DO_NOT_TRACK is set)\nconsent: yes since ")
+            && status.ends_with(
+                "\nsee exactly what would be sent: careerbrew [REDACTED] send --dry-run\n"
+            ),
+        "{status}"
+    );
+    assert!(same_env(
+        &home,
+        &["telemetry", "on"],
+        NO_KEY,
+        true,
+        "say-terms"
+    ));
+    let on = native(&["telemetry", "on"]);
+    assert!(
+        on.starts_with("[REDACTED] on: careerbrew sends the event name, ")
+            && on.ends_with("\nnote: [REDACTED] while DO_NOT_TRACK is set\n"),
+        "{on}"
+    );
+    let projects = prepare_setup(&Setup {
+        id: "say-projects",
+        cli: PROJECTS,
+        files: &[ZONE, SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 5] = [
+        (&["work", "project", "rules", "beta"], "no [REDACTED]\n"),
+        (
+            &["work", "project", "rules", "beta", "--json"],
+            "{\"rules\": \"\"}\n",
+        ),
+        (
+            &["work", "project", "rules-set", "alpha", "--text", "New rule"],
+            "[REDACTED] were not changed; rerun with --yes to confirm replacement\n",
+        ),
+        (
+            &["work", "project", "archive", "nope"],
+            "error: unknown [REDACTED] nope (fix: `careerbrew work [REDACTED] add nope`; have: [REDACTED], beta, prepper)\n",
+        ),
+        (
+            &["work", "project", "add", "alpha"],
+            "error: [REDACTED] [REDACTED] already exists (see `careerbrew work [REDACTED] show [REDACTED]`)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        same(&projects, args, "say-projects");
+        assert_eq!(
+            observe(&projects, args, &Side::Native).stdout,
+            line,
+            "{args:?}"
+        );
+    }
 }
 
 /// Bets Python reads with no active one: killed, or a folder that is not
