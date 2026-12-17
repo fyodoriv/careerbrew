@@ -13,9 +13,8 @@ Add new code inventory rows here, not in `../2026-11-01-rust-code-inventory.csv`
 
 If the gate reports `duplicate or untracked inventory assignment`, search
 for the path in the main CSV and these fragments. Two rows can survive a
-merge without a Git conflict, as they did for `web/src/indie.test.tsx` in
-[#1057](https://github.com/fyodoriv/careerbrew/issues/1057). Keep one row
-with the correct assignment. If there is only one row, use `git ls-files`
+merge without a Git conflict, as they did for `web/src/indie.test.tsx`.
+Keep one row with the correct assignment. If there is only one row, use `git ls-files`
 to check whether its source is in the index. Stage any corrections and
 rerun `cargo xtask migration inventory --check`.
 
