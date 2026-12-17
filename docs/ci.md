@@ -1010,6 +1010,13 @@ The next steps, with their measured sizes, are in issue #1040.
 - **Pivot**: If savings are below 10% or within one pooled standard deviation, drop the cache and measure eliminating an unused release build. If the median total is above 100 minutes after setup, xtask and Rust group changes, evaluate the affected-only Rust gate from #1040.
 - **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), the November 16 trial in [Dependency caches](#dependency-caches), and [baseline run 49778617987](https://github.com/fyodoriv/careerbrew/actions/runs/49778617987).
 
+Run the cache arm with `gh workflow run ci.yml --ref <branch> -f rust_cache=true`.
+Omit `rust_cache` for the control. Both arms keep the normal dependency
+caches. The [pinned Rust cache action](https://github.com/Swatinem/rust-cache/tree/d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+keys compiled dependencies by the Rust environment and Cargo manifests.
+Each part also keys the runner image and its own workload. The gate
+rebuilds workspace crates and runs all tests in both arms.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.

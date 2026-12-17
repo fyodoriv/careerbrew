@@ -33,6 +33,10 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
+      rust_cache:
+        description: try the compiled Rust dependency cache (#1040)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -103,6 +107,16 @@ jobs:
           # RUSTUP_TOOLCHAIN, and the supervisor tests refuse that override.
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
+
+      - name: Cache compiled Rust dependencies
+        if: ${{ inputs.rust_cache && !inputs.cold }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: careerbrew-1040
+          key: ${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}
+          env-vars: ImageOS ImageVersion
+          cache-bin: false
+          cache-workspace-crates: false
 
       - name: Cache gitleaks release tarball
         if: ${{ !inputs.cold }}

@@ -29,6 +29,10 @@ on:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
         default: false
+      rust_cache:
+        description: try the compiled Rust dependency cache (#1040)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +83,7 @@ jobs:
       shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
+      rust_cache: ${{ inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   gate-linux:
