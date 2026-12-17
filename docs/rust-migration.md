@@ -4728,6 +4728,8 @@ with redaction inputs or unsupported YAML.
 - **Native sign-in story prediction (rust-25d, issue #1073):**
   - Hypothesis: The same US-71 browser assertions hold when native commands
     start the tracked front, restart it after SIGKILL, and rotate its token.
+    The native fixture creates its sealed token through the native CLI and
+    checks the tracked executable on each open, including after the restart.
   - Measurement: Build `careerbrew-native` and `web-component`, then run
     `heavy-run env CAREERBREW_E2E_WEB_SERVER=native bash tests/e2e/us-71-web-sign-in.sh`
     and repeat with the Python launcher. Compare all 3 browser checks and the
