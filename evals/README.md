@@ -76,3 +76,11 @@ with fresh scratch paths. The process publishes its loopback port after binding.
 Use synthetic prompts only. Stop the process after the story. The log contains
 the request path, answer or judge kind, and model name. US-66 keeps the current
 fixture until the story runner switches.
+
+### Eval harness migration (#303, 2026-12-17)
+
+- **Hypothesis**. Can the Rust harness catch the same invalid cases, skill declarations and incomplete replies while serving US-66? Compare the case documents, rejection points, response bodies, request logs and cache hits.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-voice --test eval_cases --test fake_judge`, `heavy-run bash tests/e2e/us-66-llm-evals.sh` and `git ls-files '*.py' | wc -l`.
+- **Success**. Preserve all assertions with zero extra model calls on a cache hit, zero accepted incomplete replies and zero differences in valid fixture responses or request logs. Remove four Python files from the 491 at 00a3c0297.
+- **Pivot**. Keep the affected file on one missed control, response mismatch or failed story.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
