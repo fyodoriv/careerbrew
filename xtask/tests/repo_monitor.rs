@@ -137,3 +137,210 @@ fn upstream_failures_and_rate_limits() {
         );
     }
 }
+
+// Each run has a fresh report store. Only the renderer and checkup are real.
+// Resolve the existing project interpreter without syncing a temporary project.
+fn report_fixture(dir: &Path) {
+    let python = Command::new("uv")
+        .current_dir(root())
+        .args([
+            "run",
+            "--offline",
+            "--no-sync",
+            "python",
+            "-I",
+            "-c",
+            "import sys; print(sys.executable)",
+        ])
+        .output()
+        .unwrap();
+    assert!(python.status.success(), "{python:?}");
+    let interpreter = String::from_utf8(python.stdout).unwrap();
+    fs::create_dir_all(dir.join("scripts")).unwrap();
+    fs::create_dir_all(dir.join(".metrics")).unwrap();
+    for script in ["scripts/checkup.sh", "scripts/report-html.sh"] {
+        fs::copy(root().join(script), dir.join(script)).unwrap();
+    }
+    // Invoke the original path so Python retains its project environment.
+    fs::write(dir.join("interpreter"), interpreter.trim()).unwrap();
+    stub(
+        dir,
+        "project-python",
+        r#"exec "$(cat "$HOME/interpreter")" "$@""#,
+    );
+    stub(
+        dir,
+        "uv",
+        r#"
+[ "$1 $2" = 'run --quiet' ] || exit 91
+shift 2
+if [ "$1" = --project ]; then shift 2; fi
+[ "$1" = python ] || exit 92
+shift
+exec "$HOME/project-python" "$@""#,
+    );
+    stub(dir, "git", "exit 0");
+    stub(dir, "gh", "echo '- #7 Synthetic issue'");
+    for (script, body) in [
+        ("open-prs", "echo none"),
+        ("open-work", "echo none"),
+        ("metrics", "echo 'step runs avg_s'"),
+        (
+            "doctor",
+            "echo 'FAIL  gitleaks missing -> fix: brew install gitleaks'; exit 1",
+        ),
+        (
+            "check",
+            "touch local-gate-ran; echo 'check.sh: full gate passed'",
+        ),
+    ] {
+        stub(dir, &format!("scripts/{script}.sh"), body);
+    }
+}
+
+fn report_command(dir: &Path, command: &str) -> Command {
+    let mut cmd = Command::new(command);
+    isolated(dir, &mut cmd);
+    cmd.env("CAREERBREW_HOME", dir.join("synthetic-home"))
+        .env("CAREERBREW_EVENTS", "off")
+        .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .env("XDG_STATE_HOME", dir.join("state"));
+    cmd
+}
+
+#[test]
+fn checkup_log_renders_verdict_blockers_next_steps_and_escaped_output() {
+    let checkup = include_str!("../../scripts/checkup.sh");
+    assert!(checkup.contains("scripts/report-html.sh \"careerbrew checkup\""));
+    assert!(checkup.contains(".metrics/checkup.html"));
+    assert!(include_str!("../../.gitignore")
+        .lines()
+        .any(|s| s.trim().trim_matches('/') == ".metrics"));
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    report_fixture(dir);
+    fs::write(
+        dir.join("checkup.log"),
+        r#"
+== Open work
+PR #3 has a red check
+-> finish these first: conflicts, red checks
+
+== Health
+✗ node missing — fix: brew install node
+
+== Gate
+all passed <ok> & done
+
+checkup: needs work (see above)
+"#,
+    )
+    .unwrap();
+    let out = report_command(dir, "/bin/bash")
+        .args([
+            "scripts/report-html.sh",
+            "demo checkup",
+            "checkup.log",
+            "out/checkup.html",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let page = fs::read_to_string(dir.join("out/checkup.html")).unwrap();
+    for part in [
+        "<strong>Verdict:</strong> needs work (see above)",
+        "<li>Health</li>",
+        "<li>finish these first: conflicts, red checks</li>",
+        "all passed &lt;ok&gt; &amp; done",
+        "prefers-color-scheme: dark",
+    ] {
+        assert!(page.contains(part), "{part}");
+    }
+}
+
+#[test]
+fn checkup_page_reports_the_gate_command_and_recovery_action() {
+    use std::{process::Stdio, time::Duration};
+    use wait_timeout::ChildExt;
+    let success = "echo 'hosted-gate: main 0123abcd passed (run 42, push)'";
+    let pending="echo 'hosted-gate: main 0123abcd pending: ci.yml run 9 is in_progress -> wait: gh run watch 9'; exit 1";
+    let failed="echo 'hosted-gate: main 0123abcd failure (run 7, push) -> read it: gh run view 7 --log-failed'; exit 1";
+    for (hosted, local, section, label, expected) in [
+        (
+            success,
+            false,
+            "done",
+            "Gate passed",
+            "scripts/hosted-gate.sh",
+        ),
+        (success, true, "done", "Gate passed", "scripts/check.sh"),
+        (
+            pending,
+            false,
+            "blockers",
+            "Gate pending on main's tip",
+            "gh run watch 9",
+        ),
+        (
+            failed,
+            false,
+            "blockers",
+            "Gate failed",
+            "gh run view 7 --log-failed",
+        ),
+    ] {
+        for native in [false, true] {
+            // Only the shell supports the explicit local option. It runs a marker stub here.
+            if local && native {
+                continue;
+            }
+            let tmp = tempfile::tempdir().unwrap();
+            let dir = tmp.path();
+            report_fixture(dir);
+            stub(dir, "scripts/hosted-gate.sh", hosted);
+            let mut cmd = if native {
+                report_command(dir, env!("CARGO_BIN_EXE_repo-checkup"))
+            } else {
+                let mut cmd = report_command(dir, "/bin/bash");
+                cmd.arg("scripts/checkup.sh");
+                cmd
+            };
+            if local {
+                cmd.env("CHECKUP_LOCAL_GATE", "1");
+            }
+            let mut child = cmd
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            if child
+                .wait_timeout(Duration::from_secs(120))
+                .unwrap()
+                .is_none()
+            {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("checkup timed out");
+            }
+            // The synthetic doctor fails independently in all cases.
+            let out = child.wait_with_output().unwrap();
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert_eq!(dir.join("local-gate-ran").exists(), local);
+            assert!(dir.join(".metrics/checkup.html").is_file(), "{out:?}");
+            let read_latest = "import json; from careerbrew import report; print(json.dumps(report.latest('repo-checkup')))";
+            let latest = report_command(dir, "project-python")
+                .args(["-c", read_latest])
+                .output()
+                .unwrap();
+            assert!(latest.status.success(), "{latest:?}");
+            let report: serde_json::Value = serde_json::from_slice(&latest.stdout).unwrap();
+            let items = report[section].as_array().unwrap();
+            let item = items
+                .iter()
+                .find(|item| item["label"] == label)
+                .unwrap_or_else(|| panic!("missing {label}: {items:?}"));
+            assert_eq!(item["command"], expected);
+        }
+    }
+}

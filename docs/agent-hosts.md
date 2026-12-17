@@ -279,3 +279,17 @@ end marker. Both reject a complete block with a wrong checksum.
   Python files from 517 to 514.
 - **Pivot**. Retain any module with even one lost control.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Repository checkup tests (#303, 2026-12-17)
+
+- **Hypothesis**. The native test harness can verify open branches, the
+  two hosted workflows and the commands on the checkup page in place
+  of three Python test modules at `1e8ffe89c`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test open_work --test hosted_status --test repo_monitor`
+  and `git ls-files '*.py' | wc -l`. Use disposable Git histories, fake
+  workflow results and the real report renderer in a synthetic home.
+- **Success**. Keep all 19 cases. Accept zero false passes on pending or
+  failed runs. Reduce the Python file count from 511 to 508.
+- **Pivot**. Retain a module for even one missed branch classification,
+  status, report command or output check.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
