@@ -67,8 +67,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `say` would read it), a readable data context, and a clock and time
 /// zone that Python and the domain crates read the same way.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
-    !ctx.redact_inputs_present()
-        && careerbrew_vault::transfer::Context::from_env().is_ok()
+    !ctx.redact_inputs_present() && context_ok(ctx)
+}
+
+/// `inputs_ok` without the redaction check, for a module that redacts what
+/// it prints itself (`steps::said`).
+pub(super) fn context_ok(ctx: &Ctx) -> bool {
+    careerbrew_vault::transfer::Context::from_env().is_ok()
         && pinned_clock_ok()
         && zone_ok(&ctx.root)
 }

@@ -14,6 +14,31 @@ const OPEN: &[&[&str]] = &[
     &["work", "session", "open", "synth-proj", "--id", "sess-1"],
 ];
 
+/// A profile that is not a mapping: Python's `say` cannot read its terms
+/// and stops, so the native handler refuses.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "work day\ncareerbrew\nquestion\nready\nsession\nhandoff\nsynth proj\nrunning\nrecheck\n",
+);
+
+/// A plain-text home with the terms.
+const SAY_FILES: &[(&str, &str)] = &[(".plaintext", ""), SAY_TERMS];
+
+/// Writes one data-root file into the live home and its snapshot, after
+/// the setup commands (they print with `say`, so they need a profile that
+/// Python can read).
+fn plant(home: &Home, rel: &str, text: &str) {
+    let live = home.home.parent().unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        let path = root.join("data").join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
 const OPEN_TWICE: &[&[&str]] = &[
     &["work", "project", "add", "synth-proj"],
     &["work", "session", "open", "synth-proj", "--id", "sess-1"],
@@ -136,8 +161,9 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
     let redact = prepare_setup(&Setup {
         id: "handoff-redaction",
         cli: OPEN,
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
+        files: &[],
     });
+    plant(&redact, ODD_PROFILE.0, ODD_PROFILE.1);
     assert!(!assert_same(
         &redact,
         &["work", "session", "handoff", "sess-1", "status"],
@@ -662,11 +688,9 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
     let redact = prepare_setup(&Setup {
         id: "ask-refuse-redaction",
         cli: OPEN,
-        files: &[
-            (".plaintext", ""),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
+        files: PLAIN,
     });
+    plant(&redact, ODD_PROFILE.0, ODD_PROFILE.1);
     for (label, at, argv) in [
         (
             "two records of one id in a day",
@@ -1347,6 +1371,10 @@ fn day_end_on_an_ended_day_matches_python() {
     }
 }
 
+const PAGES_OFF_TERMS: &[(&str, &str)] = &[PAGES_OFF[0], PAGES_OFF[1], SAY_TERMS];
+
+const ENDED_TERMS: &[(&str, &str)] = &[ENDED[0], ENDED[1], SAY_TERMS];
+
 #[test]
 fn wave_nine_refuses_what_it_cannot_copy() {
     strict(NOW);
@@ -1383,7 +1411,21 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         cli: ASKED,
         files: &[],
     });
+    // The page and the end-of-day lines cut a redacted text to a length:
+    // with terms to redact these two commands stay with Python.
+    let page_terms = prepare_setup(&Setup {
+        id: "wave9-refuse-page-terms",
+        cli: &[],
+        files: PAGES_OFF_TERMS,
+    });
+    let ended_terms = prepare_setup(&Setup {
+        id: "wave9-refuse-ended-terms",
+        cli: &[],
+        files: ENDED_TERMS,
+    });
     let cases: &[(&str, &Home, &[&str])] = &[
+        ("terms and a page", &page_terms, &["day", "render"]),
+        ("terms and an end", &ended_terms, &["day", "end"]),
         ("sealed recheck", &sealed, &["day", "question", "recheck"]),
         (
             "a command recheck",
@@ -1722,4 +1764,96 @@ fn route302_question_check_text() {
         true,
         "no recheck",
     );
+}
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines. A `--json` text printed with `print` stays as
+/// it is.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let native = |home: &Home, args: &[&str]| observe(home, args, &Side::Native).stdout;
+    let day = prepare_setup(&Setup {
+        id: "say-day",
+        cli: &[],
+        files: SAY_FILES,
+    });
+    let cases: [(&[&str], &str); 10] = [
+        // Two `say` texts, each redacted on its own.
+        (
+            &["day", "check"],
+            "[REDACTED]: /[REDACTED]\n[REDACTED] check: 0 [REDACTED], 0 to retry, 0 failed after a timeout\n",
+        ),
+        (
+            &["day", "update", "/careerbrew", "--status", "running"],
+            "[REDACTED]: /[REDACTED] is [REDACTED] (0/1 done); the page: [REDACTED] day render\n",
+        ),
+        (
+            &["day", "update", "/careerbrew", "--status", "blocked", "--needs-you", "pick one"],
+            "[REDACTED]: /[REDACTED] is blocked; needs you (0/1 done); the page: [REDACTED] day render\n  next: answer the ask in the end-of-steps [REDACTED]s, then run /[REDACTED] again\n",
+        ),
+        (
+            &["day", "update", "/careerbrew", "--status", "failed", "--error-class", "tool"],
+            "[REDACTED]: /[REDACTED] is failed (tool) (0/1 done); the page: [REDACTED] day render\n  next: read the log of /[REDACTED], fix the tool or the step, then run /[REDACTED] again\n",
+        ),
+        // An `error:` line is one `say` text too.
+        (
+            &["day", "update", "/synth-missing", "--status", "running"],
+            "error: step /synth-missing is not in today's plan (steps: /[REDACTED]; see `[REDACTED] day run`) (breaks US-94)\n",
+        ),
+        (
+            &["day", "question", "add", "/careerbrew", " "],
+            "error: the [REDACTED] text is empty (breaks US-104)\n",
+        ),
+        (
+            &["day", "question", "add", "/careerbrew", "q"],
+            "error: supply --[REDACTED] so the ask can be checked before it reaches the owner (breaks US-104)\n",
+        ),
+        (
+            &["day", "question", "recheck"],
+            "[REDACTED]s: 0 to ask, 0 dropped as closed, 0 for an agent to check\n",
+        ),
+        (
+            &["day", "question", "stamp", "q-nope", "--evidence", "https://example.com/x"],
+            "error: no matching [REDACTED] (breaks US-104)\n",
+        ),
+        (
+            &["day", "question", "check-text", "is the page up?"],
+            "error: ask needs exactly one matching [REDACTED] (breaks US-104)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&day, args, true, "say-day"), "{args:?}");
+        assert_eq!(native(&day, args), line, "{args:?}");
+    }
+    for args in [
+        &["day", "check", "--json"][..],
+        &["day", "question", "recheck", "--json"],
+    ] {
+        assert!(assert_same(&day, args, true, "say-day json"), "{args:?}");
+        assert!(!native(&day, args).contains("[REDACTED]"), "{args:?}");
+    }
+    let session = prepare_setup(&Setup {
+        id: "say-session",
+        cli: OPEN,
+        files: SAY_FILES,
+    });
+    let cases: [(&[&str], &str); 3] = [
+        (
+            &["work", "session", "handoff", "sess-1", "draft is ready; next: ask for review"],
+            "[REDACTED] written for [REDACTED] sess-1 (Project [REDACTED]s in [REDACTED] day [REDACTED] show); end it: [REDACTED] work [REDACTED] end sess-1\n",
+        ),
+        (
+            &["work", "session", "ask", "sess-9", "q"],
+            "error: no open [REDACTED] 'sess-9': open one with `[REDACTED] work [REDACTED] open <project> --id <[REDACTED] id>` ([REDACTED] work [REDACTED] list shows them) (breaks US-107)\n",
+        ),
+        (
+            &["work", "session", "open", "nope", "--id", "sess-2"],
+            "error: unknown project: add it first with `[REDACTED] work project add <name>` ([REDACTED] work project list shows them) (breaks US-107)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&session, args, true, "say-session"), "{args:?}");
+        assert_eq!(native(&session, args), line, "{args:?}");
+    }
 }
