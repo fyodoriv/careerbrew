@@ -8,6 +8,7 @@ server's address line, which `careerbrew serve` prints only after it holds the p
 import os
 import queue
 import re
+import runpy
 import socket
 import subprocess
 import sys
@@ -79,6 +80,62 @@ def _dist(tmp_path: Path, built: bool) -> Path:
     if built:
         (dist / "index.html").write_text("<!doctype html>", encoding="utf-8")
     return dist
+
+
+@pytest.mark.parametrize("backend", ["python", "native"])
+def test_seeded_browser_launcher_honors_backend(tmp_path: Path, backend: str) -> None:
+    seed = tmp_path / "tests/e2e/web-seed-and-serve.sh"
+    seed.parent.mkdir(parents=True)
+    source = CONFIG.parents[1] / "tests/e2e/web-seed-and-serve.sh"
+    seed.write_text(source.read_text())
+    tools = tmp_path / ".venv/bin"
+    tools.mkdir(parents=True)
+    python = tools / "python"
+    python.write_text("#!/bin/sh\ncase \" $* \" in *' --serve-native '*) echo native ;; esac\n")
+    command = tools / "careerbrew"
+    command.write_text("#!/bin/sh\necho python\n")
+    for stub in (python, command):
+        stub.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(seed), "8799"],
+        env={"PATH": "/usr/bin:/bin", "CAREERBREW_HOME": str(tmp_path / "data"), "CAREERBREW_E2E_WEB_SERVER": backend},
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == backend
+
+
+@pytest.mark.parametrize("front_port", [8799, 8798])
+def test_native_browser_ready_requires_its_front_and_handler(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], front_port: int) -> None:
+    from careerbrew import server
+
+    seed = runpy.run_path(str(CONFIG.parents[1] / "tests/e2e/web_seed.py"))
+    serve_native = seed["serve_seeded_native"]
+    monkeypatch.setitem(serve_native.__globals__, "cb", lambda *_: None)
+    monkeypatch.setenv("CAREERBREW_SERVE_TOKEN", "synthetic-browser-token")
+    checked = tmp_path / "handler-checked"
+    front = tmp_path / "front.py"
+    address = f"http://127.0.0.1:{front_port}/"
+    front.write_text(f"import sys, time\nfrom pathlib import Path\nprint('careerbrew web app (native): {address}', flush=True)\nwhile not Path(sys.argv[1]).exists():\n    time.sleep(0.05)\n")
+    monkeypatch.setattr(server, "serve_command", lambda _: ([sys.executable, str(front), str(checked)], {}))
+
+    def ping(port: int, token: str) -> bool:
+        assert (port, token) == (8799, "synthetic-browser-token")
+        checked.touch()
+        return True
+
+    monkeypatch.setattr(server, "_ping", ping)
+    if front_port == 8799:
+        assert serve_native(8799) == 0
+        assert _ready_line(8799).search(capsys.readouterr().out)
+        assert checked.exists()
+    else:
+        with pytest.raises(SystemExit, match="did not announce its own port"):
+            serve_native(8799)
+        assert not capsys.readouterr().out
+        assert not checked.exists()
 
 
 def test_the_run_is_ready_only_on_its_own_servers_line():
