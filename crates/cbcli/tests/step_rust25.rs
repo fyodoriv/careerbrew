@@ -2,11 +2,19 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Setup, Side};
+use common::{assert_same, observe, prepare_setup, strict, Home, Setup, Side};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
-const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "careerbrew\ntrials\nalpha\ntarget\nhypothesis\nbookmark\nbaseline\nrecorded\nbatch the merges\n",
+);
 
 /// A goal and three income rows, written by the Python CLI (sealed when
 /// the vault is on): 2026-10 is 25.05% of the target, 2026-09 33.3%.
@@ -70,7 +78,7 @@ fn web_rotate_token_matches_python() {
     let terms = Setup {
         id: "rotate-terms",
         cli: &[],
-        files: &[TERMS],
+        files: &[ODD_PROFILE],
     };
     refuses(
         &terms,
@@ -284,7 +292,7 @@ fn indie_bets_matches_python() {
         &Setup {
             id: "bets-terms",
             cli: &[],
-            files: &[BETS, TERMS],
+            files: &[BETS, ODD_PROFILE],
         },
         &["indie", "bets"],
         "indie.bets redaction",
@@ -711,7 +719,7 @@ fn indie_scan_matches_python() {
         &Setup {
             id: "scan-terms",
             cli: &[],
-            files: &[SCAN_BETS, TERMS],
+            files: &[SCAN_BETS, ODD_PROFILE],
         },
         &["indie", "scan"],
         "indie.scan redaction",
@@ -832,8 +840,8 @@ fn changes_refuses_what_python_must_run() {
         ),
         (
             "changes-terms",
-            BASELINE,
-            &[PLAIN, TERMS],
+            &[],
+            &[PLAIN, ODD_PROFILE],
             &["changes"],
             "changes redaction",
         ),
@@ -1119,4 +1127,115 @@ fn changes_sealed_pivot_preserves_encryption_and_content() {
         };
         assert_eq!(read(Side::Python), read(Side::Native));
     }
+}
+
+fn native(home: &Home, args: &[&str]) -> String {
+    observe(home, args, &Side::Native).stdout
+}
+
+/// A goal and two income rows: 2026-10 is 25.0% of the target.
+const INCOME_TWO: &[&[&str]] = &[
+    &["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"],
+    &["indie", "income", "--month", "2026-10", "--amount", "250"],
+    &["indie", "income", "--month", "2026-09", "--amount", "333"],
+];
+
+/// Every text line prints through `say`: with terms to redact, the native
+/// lines are Python's lines. The `--json` text of an `indie` command is a
+/// plain `print` and stays as it is; the JSON of `peer experiment` is a
+/// `say` text and is redacted.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-bets",
+        cli: &[],
+        files: &[BETS, MEASURES, TRIALS, SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 8] = [
+        (
+            &["web", "rotate-token"],
+            "this signs out every open web app tab and [REDACTED] (they need a new link from `[REDACTED] open`); rerun with --yes to confirm\n",
+        ),
+        (
+            &["indie", "goal"],
+            "goal: not set. You type it (it stays encrypted, and is never printed): [REDACTED] indie goal --monthly <amount> --by YYYY-MM-DD\n",
+        ),
+        // One `say` per bet, then the count line: the guarded form.
+        (
+            &["indie", "bets"],
+            "  [REDACTED]                    active    product    PIVOT    HELD  lacks: measure\n  beta                     proposed  -          no-data   lacks: kind, [REDACTED], metric, success, pivot, measure\nbets: 2, 1 active, 1 waiting for a [REDACTED]\n",
+        ),
+        // An `error:` line is one `say` text.
+        (
+            &["indie", "bet", "nobody"],
+            "error: no bet nobody ([REDACTED] indie bets; [REDACTED] indie scan finds new repos) (breaks US-112)\n",
+        ),
+        (
+            &["indie", "decide", "alpha", "pause"],
+            "error: a decision on a bet is the owner's: add --yes after the owner says so ([REDACTED] indie decide [REDACTED] pause --yes) (breaks US-112)\n",
+        ),
+        (
+            &["indie", "scan"],
+            "bets: 2 (0 new, 2 with no folder)\n",
+        ),
+        (
+            &["peer", "experiment"],
+            "  x-indie-1    hours_per_outcome    KEEP     [REDACTED]\n  x-work-1     step_fail_rate       open     check the gate first, tri\u{e9}\n[REDACTED]: 2, 1 open, 1 kept\n",
+        ),
+        (
+            &["peer", "experiment", "--start", "try the batch order"],
+            "error: --start needs --side and --metric (breaks US-113)\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&home, args, true, "say-bets"), "{args:?}");
+        assert_eq!(native(&home, args), line, "{args:?}");
+    }
+    for args in [
+        &["indie", "goal", "--json"][..],
+        &["indie", "bets", "--json"],
+        &["indie", "scan", "--json"],
+    ] {
+        assert!(assert_same(&home, args, true, "say-bets json"), "{args:?}");
+        assert!(!native(&home, args).contains("[REDACTED]"), "{args:?}");
+    }
+    let json = ["peer", "experiment", "--json"];
+    assert!(assert_same(&home, &json, true, "say-bets peer json"));
+    let text = native(&home, &json);
+    assert_eq!(text.matches("\"[REDACTED]\": ").count(), 2, "{text}");
+    assert!(text.contains("\"change\": \"[REDACTED]\""), "{text}");
+    let goal = prepare_setup(&Setup {
+        id: "say-goal",
+        cli: INCOME_TWO,
+        files: &[SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 2] = [
+        (
+            &["indie", "goal"],
+            "goal: set for 2027-06-30; 2026-10: 25.0% of the [REDACTED] (2 month(s) [REDACTED])\n",
+        ),
+        (
+            &["indie", "income"],
+            "income: 2 month(s) [REDACTED]; 2026-10: 25.0% of the [REDACTED]\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&goal, args, true, "say-goal"), "{args:?}");
+        assert_eq!(native(&goal, args), line, "{args:?}");
+    }
+    let raw = ["indie", "income", "--json"];
+    assert!(assert_same(&goal, &raw, true, "say-goal json"));
+    assert!(!native(&goal, &raw).contains("[REDACTED]"));
+    // The first run writes the baseline, then prints one `say` text.
+    let plain = prepare_setup(&Setup {
+        id: "say-changes",
+        cli: &[],
+        files: &[PLAIN, SAY_TERMS],
+    });
+    assert!(assert_same(&plain, &["changes"], true, "say-changes"));
+    assert_eq!(
+        native(&plain, &["changes"]),
+        "no changes since the last check (the first run only records a [REDACTED])\n"
+    );
 }

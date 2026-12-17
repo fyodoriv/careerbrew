@@ -33,14 +33,21 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, on a corporate role for `indie`, and on a redaction input. A
+//! crash on, on a corporate role for `indie`, and on a plugin lock. A
 //! refusal always comes before a write.
+//!
+//! Every text line goes through Python's `say`, which redacts it. The
+//! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
+//! text as Python does. The `--json` text of an `indie` command is printed
+//! with `print` and stays as it is; the JSON of `peer experiment` is a
+//! `say` text. The two lists (`indie bets`, `peer experiment`) do not show
+//! where one `say` text ends, so they use the guarded form.
 //!
 //! Left in Python, with the reason:
 //! - `start`: the whole start-up (watcher, web server, refresh, run page).
 //! - `indie.run`, `indie.review`, `peer.status`: git subprocesses (every
 //!   form) and run pages.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -83,9 +90,29 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    // `may_show_business()` and the knowledge files read a plugin lock.
+    if ctx.plugins_present() {
         return None;
     }
+    // Read before any write: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    let out = handle(name, args, ctx)?;
+    let json = args.flag("json");
+    let how = match name {
+        // The `error:` line of `cmd_indie` and `cmd_peer`.
+        _ if out.code == 2 => Said::One,
+        // `_indie` prints its JSON with `print`: nothing is redacted.
+        _ if json && name.starts_with("indie.") => return Some(out),
+        // One `say` per row over stored text, and no write: the guarded form.
+        "indie.bets" => Said::Unknown,
+        "peer.experiment" if !json => Said::Unknown,
+        // One `say` text: one line, or the JSON text of `peer experiment`.
+        _ => Said::One,
+    };
+    super::said(out, &terms, how)
+}
+
+fn handle(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "web.rotate-token" {
         return rotate_token(args);
     }
