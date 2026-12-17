@@ -4460,6 +4460,9 @@ with redaction inputs or unsupported YAML.
     process, or either resource ratio above 1.10.
   - **Anchor:** The existing `console.NATIVE_EXEC` contract keeps the CLI
     process id when a server takes over. See [Native front](web.md).
+  - The CLI passes the port, checkout UI path and Python interpreter to the
+    built native front. The delegated Python process serves forwarded routes
+    without re-entering native dispatch.
 
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
