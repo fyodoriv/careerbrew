@@ -260,7 +260,7 @@ during the run. `scripts/metrics.sh capability-coverage` runs each distinct stor
 report, even after a green gate. It shares a result only among duplicate rows
 in that report; external inputs can change between runs without changing the
 repository key. It prints the number of distinct stories run
-(`tests/unit/test_e2e_results.py`). Other saved-result consumers still report
+(`xtask/tests/story_batches.rs`). Other saved-result consumers still report
 their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)

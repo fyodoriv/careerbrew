@@ -992,9 +992,10 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     (exit 2). Anything else exits 64 with `native: unsupported <command>`:
     other commands, root flags, `--`, `--json=x`, combined short flags, help
     at a width other than 80 columns (`COLUMNS` set to another value, or no
-    `COLUMNS` and a terminal), and the text listing when the data root holds
-    an input of Python's `privacy.redact` (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`). With events on it appends Python's
+    `COLUMNS` and a terminal), and the text listing when a source of
+    Python's `privacy.redact` terms could read differently here (see
+    "Native redaction for the listing and the routed commands"). With events
+    on it appends Python's
     content-free `cli.run` row after a successful `actions`; it never sends
     telemetry ([decision 0010](decisions/0010-native-pilot-hooks.md)).
   - The route prelude exists, default Python. `cli.main()` with no argv (the
@@ -1079,7 +1080,7 @@ value exits 64, so Python runs and keeps its own behavior.
 #### Catalog successors
 
 After editing the CLI, regenerate its registry with `uv run python scripts/gen-registry.py`.
-Run `uv run python scripts/catalog-successor.py <name>` with a new lowercase name such as
+Run `cargo xtask catalog-successor <name>` with a new lowercase name such as
 `review-help-v17`. Review and commit the two JSON fixtures and `catalog-chain.in`.
 The first entry pins the current action and HTTP files, action count and Python source count.
 When only Python files change, update the first entry's last number to the count from
@@ -1091,13 +1092,35 @@ If another catalog change reaches main first, commit your branch work and run:
 
 ```sh
 git fetch origin main
-uv run python scripts/catalog-successor.py --rebase
+cargo xtask catalog-successor --rebase
 ```
 
 The command starts a merge from the fetched main and leaves it open for review.
 If feature files conflict, resolve the source edits, regenerate the registry and stage those resolutions.
 Leave the catalog chain conflicted, then rerun the same command. It rebuilds and stages only the branch's
 reference pair and the merged chain. Review the staged changes before committing the merge.
+
+The command is native since 2026-12-16 (#302). It replaced
+`scripts/catalog-successor.py` and starts no Python process. It writes the
+catalog from the `rows` of `crates/cbcli/registry/registry.json`, in the form
+`careerbrew actions --json` prints. The capture tests still compare the
+frozen file with the Python output.
+
+- **Hypothesis**: The native command writes the same bytes and gives the
+  same exit codes as the Python script, so the script and its Python test
+  can go. Tracked Python files fall by 2.
+- **Measurement**: run the script and the command on the same synthetic
+  two-branch repository (a refused name, two successors, a merge with a
+  chain conflict, a refused rebuild over an edited file, the rebuild, two
+  usage errors). Compare each exit code, each printed line and every file
+  in the fixture folder. Also write the committed pair back with the new
+  code and compare the bytes. `git ls-files '*.py' | wc -l` before and after.
+- **Success**: 9 of 9 exit codes and 3 of 3 printed lines equal; 7 of 7
+  fixture files byte-equal; the committed pair is written back with 0
+  changed bytes; the count falls by 2.
+- **Pivot**: 1 different byte or exit code keeps the script in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ### rust-04: Port privacy, policy and approval enforcement
 
@@ -1566,8 +1589,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     storage JSON retain their existing behavior.
   - `tests/oracles/rust05.py` now exercises these providers beside the existing
     receipts. The `receipt-events` case still contains only the original
-    request and decision rows. `tests/unit/test_rust05g_component.py` checks
-    exact Python/Rust reports, sealed settings, rewrite and disabled-event
+    request and decision rows. The `rust05` entry of
+    `xtask/tests/component_parity.rs` checks exact Python/Rust reports, sealed settings, rewrite and disabled-event
     identity, sorted output, identifier boundaries, exact float bytes and
     privacy. All rust-05f cases and the ten DATA
     cases remain in the same verifier and measurement workload.
@@ -1618,8 +1641,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     scoped observed-files walker records a retained symlink as the digest of
     its `read_link` target bytes without following it, including a dangling-
     link control. Shared capture and source-tree scans remain strict.
-  - `tests/oracles/rust05.py` and
-    `tests/unit/test_rust05h_component.py` compare the complete stateful
+  - `tests/oracles/rust05.py` and the `rust05` entry of
+    `xtask/tests/component_parity.rs` compare the complete stateful
     Python/Rust reports, including retained settings, events, receipts,
     storage, no-op identities and all ten DATA cases. New source files are in
     `docs/plans/rust-inventory.d/rust-05h.csv`; the rust-05 baseline and
@@ -1670,8 +1693,8 @@ the crate until the rust-05 and rust-07 closure is native, so
     mediation points only; a direct call that bypasses all injected boundaries
     remains outside the proof. No business value or operation error text enters
     the report.
-  - `tests/oracles/rust05.py` and
-    `tests/unit/test_rust05i_component.py` compare 19 bulk cases plus the
+  - `tests/oracles/rust05.py` and the `rust05` entry of
+    `xtask/tests/component_parity.rs` compare 19 bulk cases plus the
     denied-host case, including semantic state digests, modes, key presence,
     marker state, failure ordering and mutation-free refusals. Raw Fernet
     bundle output is normalized as a semantic bundle marker rather than
@@ -2968,7 +2991,8 @@ decision was `activate`. Fetch the four records with
     Rechecking shutdown every five seconds will prevent a pass after end.
   - **Measurement:** Add real synthetic commands and a supplied sleep to
     `loop-pass`. Run the hosted `migration-measure.yml` for `rust-16` and
-    compare the complete records in `tests/unit/test_rust16_component.py`.
+    compare the complete records in the `rust16` entry of
+    `xtask/tests/component_parity.rs`.
   - **Success:** 100% command and sleep receipts agree, 1 completed pass,
     1 five-second sleep, 0 dispatches after end and 0 child output bytes.
   - **Pivot:** At 1 leaked byte, duplicate pass or mismatch, keep real
@@ -3972,6 +3996,79 @@ The Python oracles stay: the parity run still needs them until `rust-28`.
 - **Anchor**: McKeeman (1998),
   [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Component parity checks in Rust, second batch (#302, 2026-12-16)
+
+`xtask/tests/component_parity.rs` now also owns the component tests of steps
+`rust-14`, `rust-16`, `rust-20`, `rust-22`, `rust-23` and `rust-24`. The data
+file gains 282 value checks and these harness options:
+
+- `mask_ids` hides the two id fields that `rust-14` makes new on each run.
+- `floats` compares the `rust-20` reports leaf by leaf. Only float leaves may
+  differ, by at most 0.00001 absolute or 0.000001 relative, and at least 8
+  leaves must be compared.
+- `float_count` fixes the number of float leaves in the `rust-23` report (8).
+- `ordered` fixes the case order (`rust-22`, `rust-23`).
+- `plants` runs one case again with a planted defect in the Rust component.
+  The answer must differ from the honest one (3 plants in `rust-16`, 1 in
+  `rust-22`).
+
+Two retired tests only started `cargo test` for the tutor component test and
+the voice crate. No row replaces them: the hosted `workspace-rest` part
+already runs both with `cargo test --workspace --exclude careerbrew-xtask`.
+
+- **Hypothesis**: The Rust test keeps every assertion of the six modules, so
+  deleting them loses no check. Tracked Python files fall from 604 to 598.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (21 tests); the count of assert statements per module
+  against the rows and harness steps made from them; each row checked on the
+  real output of both engines before the push.
+- **Success**: 21 of 21 tests pass on hosted CI; 226 of 228 assert statements
+  have a row, a harness step or a Rust unit test, and the other 2 are the
+  `cargo test` starters above; 282 of 282 rows hold on the output of both
+  engines; the 4 plants change their answers; the count is 598.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on either engine,
+  keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Component parity checks in Rust, third batch (#302, 2026-12-16)
+
+`xtask/tests/component_parity.rs` now also owns five more component tests:
+`rust-05g`, `rust-05h` and `rust-05i` (one shared `rust05` entry, plus
+`rust05-bulk-faults` for the Rust-only fault run), `rust-17` and `rust-21`.
+The data file gains 800 value checks and these harness options:
+
+- `?field=text` in a pointer picks the first list item whose field holds that
+  text (the state row of one file, for example).
+- `rows` lets a check read the whole case row, not only its result.
+- `subset` asks only that the listed cases exist; `id_counts` fixes how many
+  case ids start with a prefix.
+- `tree_markers` scans every plain file that a run left. No file outside the
+  sealed ones and the key file may hold one of the listed values.
+- `engines` and `args` run one engine with other arguments (`--bulk-faults`).
+- `refusals` fixes the exit code and the output for arguments that the
+  component must refuse (`--case nope` exits 2 with no output).
+- A plant may compare with the answer from the full Python run
+  (`python-all`), as the `rust-21` UTC-day plant does.
+
+The checks of `rust-17` name record ids from the real output. The ids come
+from the fixed clock, so they are the same on every run.
+
+- **Hypothesis**: The Rust test keeps every assertion of the five modules, so
+  deleting them loses no check. Tracked Python files fall from 598 to 593.
+- **Measurement**: `git ls-files '*.py' | wc -l`; the hosted `cargo test` run
+  of `component_parity` (25 tests); the count of assert statements per module
+  against the rows and harness steps made from them; each row checked on the
+  real output of both engines before the push; two generator runs compared.
+- **Success**: 25 of 25 tests pass on hosted CI; 245 of 245 assert statements
+  have a row, a harness step or a Rust unit test; 800 of 800 rows hold on the
+  output of both engines (the fault run has one engine); the plant changes
+  its answer; two generator runs give the same data file; the count is 593.
+- **Pivot**: 1 assertion without a row, or 1 row that fails on either engine,
+  keeps its Python module in the tree.
+- **Anchor**: McKeeman (1998),
+  [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Parity gaps outside the component cases (#299, 2026-12-15)
 
 Baseline at `7a036b661`: the native client speaks plain HTTP only, reads
@@ -4233,6 +4330,51 @@ before any write, and Python then reports the error. To roll back this
 case, restore the encrypted-folder refusal before the snapshot write in
 `changes`.
 
+#### Ladder changes with a case that cannot be assessed (#1013, 2026-12-16)
+
+- **Hypothesis**: At 4a8efac57 the native `changes` command refuses every
+  ladder difference, so it serves 0 of the 3 ladder change kinds (added,
+  changed, removed). When the saved ladder is unknown, or the ladder lacks
+  the saved target level, `promo.assess` raises `LadderError` before it
+  reads evidence. Python then writes no promotion document and no plan.
+  It only records `ladder needs attention`. The native command can serve
+  both error cases from the ladders it already reads for the hash.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --test step_rust25 changes`
+  on hosted Linux. Use the shared pinned clock and harness normalization
+  only. For an unknown saved ladder and for a missing target level,
+  compare Python, direct native and routed runs for exit, stdout, files
+  and events. Cover added, changed and removed ladders, alone and mixed
+  with company and page changes, in a plaintext and an encrypted folder.
+  Trace writes across a repeat. With the default settings (a case Python
+  can assess), check that the native run refuses (exit 64) before any
+  write. Run the hosted rust-24 component batch (verify, measure 30
+  pairs, decide) separately.
+- **Success**: 3/3 ladder change kinds served in both error cases with
+  100% agreement. One snapshot write, zero writes on repeat and zero extra
+  public fields. The assessable case writes 0 files. Component CPU p95 and
+  peak RSS each stay at or below 1.10 times Python.
+- **Pivot**: Keep ladder changes on Python after one mismatch, one privacy
+  violation or either ratio above 1.10. Component timing does not measure
+  this CLI route.
+- **Anchor**: [Python pivot (2026)](../src/careerbrew/changes.py) and
+  [`promo.assess`](../src/careerbrew/work/promo.py) at 4a8efac57.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+The handler keeps the levels of each ladder it hashes. For a ladder
+change it reads the saved `ladder` and `target_level` (defaults
+`generic-swe` and `senior`) and builds the error text as `promo.assess`
+does: `unknown ladder <id>; have [...]` or `level <level> not in [...]`.
+Each ladder row then records `ladder needs attention: <error>`. Ladder
+rows come first, before company and page rows, as in `changes.check`.
+The private log holds the text. The `changes.pivot` event carries only
+the count.
+
+A ladder change with a case Python can assess still returns to Python
+before any write. Python then writes the promotion document and rebuilds
+the plan. Settings that are not text, a saved team that is not text and
+names outside printable ASCII also return to Python. To roll back this
+case, restore the `same_section` check for `ladders` in `changes`.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
@@ -4450,10 +4592,34 @@ with redaction inputs or unsupported YAML.
     lines, line ends included), sent before its `headers`. A forwarded
     request carries only the headers Python would read; a folded value is
     sent folded again.
-  - Still differs from Python: a body shorter than its `Content-Length`,
-    SIGKILL cleanup of the Python handler, and `Content-Length` whitespace
-    (`token::py_int` trims Rust whitespace, which leaves out `\x1c` to
-    `\x1f`, which Python's `int()` strips).
+- **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
+  `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
+  when `read_exact` reaches EOF early. Python parses the bytes it has.
+  - **Hypothesis**: Reading up to Content-Length and relaying EOF will reduce dropped
+    replies for short POST bodies from 100% to 0% without weakening length limits.
+  - **Measurement**: Run `cargo test --locked -p careerbrew-web` and `uv run pytest -q
+    tests/unit/test_rust25_component.py` with tests/fixtures/web/rust25-cases.json. Add
+    short valid, empty and malformed sign-in bodies, a short ported POST, a short forwarded
+    POST and four separator controls. Keep rust-25 normalization unchanged.
+  - **Success**: 9/9 new cases match Python, 0 existing differences and 0 extra writes or
+    opens. Keep CPU p95 and peak RSS at most 1.10 times baseline in the hosted batch.
+  - **Pivot**: Keep Python as default and revisit framing for 1 or more mismatches, privacy
+    failures or duplicate effects, or either ratio above 1.10.
+  - **Anchor**: CPython 3.12 BufferedReader.read (2023),
+    https://docs.python.org/3.12/library/io.html and Kalibera and
+    Jones (2013), doi:10.1145/2464157.2464160.
+  - The Rust server now reads up to the allowed length. On clean EOF it
+    parses the bytes received, including an empty body. On a read error it
+    stops. When forwarding a short body it closes only the write half of
+    the connection so Python can finish reading and send the reply.
+  - The fixture uses `"eof": true` to end the client's writes before reading
+    the reply. Four native short bodies differed before the fix. The fifth
+    exercises the Python fallback. The four controls confirm that Python
+    3.12's `int()` rejects `\x1c` through `\x1f` around a number, even though
+    `str.strip()` removes them. Keep rejecting these lengths.
+  - Python remains the default. To roll back, set `web_server` to `python`
+    and restart. Issue #1073 tracks the remaining capabilities, including
+    cleanup of the Python handler after SIGKILL.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
@@ -4489,8 +4655,9 @@ with redaction inputs or unsupported YAML.
     `backup.verify` (rust-06). With `actions` (rust-03): 7 of 252 actions.
   - A routed run exits 64, and Python runs the command, when: the argv is not
     the bare two-word form; the data root does not resolve as Python resolves
-    it; a `privacy.redact` input exists (`sensitive-terms.txt`,
-    `profile.yaml`, `plugins.lock.json`); the domain handler returns an error;
+    it; a source of the `privacy.redact` terms could read differently, or a
+    printed text could redact differently (see "Native redaction for the
+    listing and the routed commands"); the domain handler returns an error;
     or (`data.status`, `backup.verify`) `HOME` or `CAREERBREW_KEY_FILE` is in a
     form `pathlib` would fold when it prints it (`//`, `/./`, a trailing `/`).
     The console script logs `cli.native_unsupported` for each refusal.
@@ -4498,9 +4665,10 @@ with redaction inputs or unsupported YAML.
     `telemetry.maybe_send` (decision 0010).
   - Proof: `crates/cbcli/tests/parity.rs` checks every registry action has one
     route line, every `native` route has a native handler, and each routed
-    command in 10 synthetic homes (empty, labelled, corporate, plaintext and
-    encrypted connectors, a backup, a plugin, a redaction input, a malformed
-    `machine.yaml`, a doubled-slash key path): 60 cases. Each case compares
+    command in 14 synthetic homes (empty, labelled, corporate, plaintext and
+    encrypted connectors, a backup, a plugin, a redaction input, three homes
+    with a term in the output, a profile that is not a map, a malformed
+    `machine.yaml`, a doubled-slash key path): 84 cases. Each case compares
     stdout, exit code, data-root files and event rows of the console script
     (committed routes) and of the binary (when it serves) with
     `CAREERBREW_NATIVE=off`. Negative controls: a planted corporate/personal
@@ -4689,9 +4857,12 @@ that `json.dumps` writes: `, ` between items, `: ` after a key, and a
 `\uXXXX` escape for each character outside printable ASCII. A test compares
 this count with the header that Python recorded in each pinned HTTP fixture.
 
-One assertion stays in Python, because it reads the live Python catalog:
-`test_the_live_catalog_equals_the_latest_successor`. It moved to
-`tests/unit/test_catalog_successor.py`.
+One assertion needed no port: `test_the_live_catalog_equals_the_latest_successor`
+compared the live Python catalog with the newest frozen pair as JSON values.
+`test_the_rows_print_byte_equal_to_the_frozen_actions_reference` in
+`tests/unit/test_action_registry.py` compares the same two byte for byte, so
+the weaker check left with its module when the catalog successor tool moved
+to Rust.
 
 Observed: 28 of 28 tests pass. The planted change fails
 `feed_analysis_changes_only_its_own_actions`.
@@ -4760,6 +4931,21 @@ Observed: 28 of 28 tests pass. The planted change fails
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Story runner tests (#303, 2026-12-16)
+
+The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
+in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
+`test_e2e_results.py` from the original rust-27a list. Keep the actual
+story scripts and the capability report as comparison targets.
+
+#### Push hook tests (#303, 2026-12-16)
+
+The [push safety controls](migrate-to-public-history.md#push-safety-test-retirement-303-2026-12-16)
+now run in Rust. Three entries in the historical rust-27a list below
+(`test_pre_push_root_guard.py`, `test_pre_push_secret_range.py` and
+`test_push_context.py`) retired. The live inventory tracks the two
+existing native integration suites.
+
 #### Gate cache controls (#303, 2026-12-16)
 
 - **Hypothesis**. Rust can cover all ten external runner and Git identity
@@ -4793,6 +4979,51 @@ decimal results. They use the public scrubber and suspect-name checks.
 Import takes the lesson directory lock and replaces the file only for new
 lines. Corporate imports, redaction inputs, unfamiliar rules and unsupported
 numbers go to Python before any lesson is written or printed.
+
+#### Native redaction for the listing and the routed commands (#302, 2026-12-16)
+
+- **Hypothesis**: `actions` (text), the six routed commands, the two telemetry commands (`rust02.rs`), the seven learn commands (`rust12.rs`), the eight settings and approval commands (`rust05.rs`) and the two pairing commands (`rust08.rs`) print the same bytes as Python in a home with a redaction input (`sensitive-terms.txt`, `profile.yaml`, `plugins.lock.json`). Before this change each of the 26 refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test parity --test cli --test step_rust02 --test step_rust05 --test step_rust08 --test step_rust12` and `heavy-run cargo test -p careerbrew-cli --lib said`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source d789234ac.
+- **Success**: In the five parity homes with a readable redaction input, native service is required in 26 of 26 cases (five readers in four homes, all six commands in the home with a backup), with 100% agreement. The step tests require native service with a redacted line for 2 of 2 telemetry commands, 4 of 4 learn cases, 11 of 11 settings and approval cases and 3 of 3 pairing cases. 0 of 26 commands refuse only because an input file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+Python's `say` is `print(privacy.redact(text))`. The terms come from the data
+root's `sensitive-terms.txt`, the profile (name, employer, email and the
+`sensitive` list) and each plugin's terms file. `say_terms` in
+`crates/cbcli/src/lib.rs` reads the same terms with
+`careerbrew_setup::redaction`. With no input file it reads nothing.
+
+- `actions` (text): each row and the count line are one `say` call, so each
+  line is redacted on its own (`say_lines`).
+- Routed commands: the handler runs first, as in Python. The terms are read
+  only when a line is printed. The handler's lines do not show where one `say`
+  text ends, so `say` compares two results: each line redacted on its own, and
+  the whole text redacted as one piece. When they differ, the run refuses. This
+  covers a term that matches across a line break, and a line that Python would
+  normalize as part of a redacted text.
+
+- Step modules: a module reads the terms first (`Ctx::say_terms`), so a
+  refusal comes before any write. It then passes its outcome to
+  `steps::said` with the form of its `say` calls: `Said::One` (the whole
+  output is one `say` text, as an error line or a note is), `Said::Lines`
+  (one `say` per line) or `Said::Unknown` (the guarded form above; only for a
+  handler that writes no record). `rust02.rs`, `rust05.rs`, `rust08.rs` and
+  `rust12.rs` are the first four modules.
+- A handler that writes its own event row, or that prints more than one
+  `say` text after a write, redacts inside: `config show` redacts each row
+  before its event row, and `pair init` redacts each of its two texts.
+- `approvals list` and `approvals guidance` use the guarded form. A title or
+  a note with a line break and a term to redact goes to Python.
+
+These cases still go to Python (exit 64): a profile that is not a map, a
+`sensitive` value of another type, a terms file with a line break that
+`str.splitlines` reads another way, a plugin lock or manifest that the setup
+crate refuses, and a data root that `CAREERBREW_HOME` does not name. Each
+other step module keeps its own refusal (`Ctx::redact_inputs_present`, 51
+calls in 30 files) until it is ported the same way: each one needs a check
+of where Python calls `say`, and of what else it reads from the profile or
+the plugins.
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 

@@ -29,9 +29,16 @@ pub fn compare(repo: &Path, step: &str, extra: bool, expected: &Output) {
             .unwrap()
             .success());
     }
-    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+    command.env_clear();
+    // The source fixture and direct checker use the test process's calendar.
+    if step == "sources" {
+        if let Some(zone) = std::env::var_os("TZ") {
+            command.env("TZ", zone);
+        }
+    }
+    let out = command
         .current_dir(repo)
-        .env_clear()
         .env("PATH", tools.path())
         .env("NO_CACHE", "1")
         .env("CAREERBREW_EXTRA_KNOWLEDGE", if extra { "1" } else { "0" })

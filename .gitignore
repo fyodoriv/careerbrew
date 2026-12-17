@@ -407,6 +407,7 @@ __pycache__/
 !/xtask/tests/capture_http.rs
 
 !/xtask/src/capture_http.rs
+!/xtask/src/catalog_successor.rs
 !/xtask/tests/fixtures/capture/http_driver.py
 !/xtask/tests/fixtures/capture/http-v1.json
 

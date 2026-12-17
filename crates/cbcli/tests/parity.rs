@@ -22,6 +22,10 @@ use common::*;
 const CONNECTORS: &str =
     "connectors:\n- kind: github\n  token: env:SYNTHETIC_GH\n- kind: jira\n  token: keychain:synthetic\n";
 
+/// A profile with two terms that the routed commands print: the synthetic
+/// plugin's name and a connector kind.
+const PROFILE_TERMS: &str = "name: Synthetic Person\nsensitive:\n  - acme\n  - github\n";
+
 /// The routed commands that read only the data root (no backup).
 const READERS: &[&str] = &[
     "machine.show",
@@ -93,20 +97,67 @@ const SCENARIOS: &[Scenario] = &[
         must_refuse: false,
         odd_key_path: false,
     },
+    // Python's `say` reads its redaction terms in the next six homes. The
+    // native binary reads the same terms and serves each reader (#302).
     Scenario {
         id: "plugin-installed",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[],
-        serves: &[],
-        must_refuse: true,
+        serves: READERS,
+        must_refuse: false,
         odd_key_path: false,
     },
     Scenario {
         id: "redaction-input",
         cli: &[],
         files: &[("profile.yaml", "name: Synthetic Person\n")],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-label",
+        cli: &[&["machine", "set", "personal", "--label", "desk-1"]],
+        files: &[("sensitive-terms.txt", "desk-1\n")],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ("profile.yaml", PROFILE_TERMS),
+            ("work/connectors.yaml", CONNECTORS),
+        ],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-encrypted",
+        cli: &[
+            &["machine", "set", "personal"],
+            &["data", "encrypt"],
+            &["backup", "create"],
+        ],
+        files: &[
+            ("profile.yaml", PROFILE_TERMS),
+            ("sensitive-terms.txt", "encryption\n"),
+            ("work/connectors.yaml", CONNECTORS),
+        ],
+        serves: ALL,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    // Python stops with an error on a profile that is not a map. The native
+    // binary refuses each command that prints a line.
+    Scenario {
+        id: "odd-profile",
+        cli: &[],
+        files: &[("profile.yaml", "- one\n- two\n")],
         serves: &[],
-        must_refuse: true,
+        must_refuse: false,
         odd_key_path: false,
     },
     Scenario {
@@ -277,6 +328,30 @@ fn the_parity_comparison_detects_a_planted_difference() {
     let python = observe(&odd, &["data", "status"], &Side::Python);
     assert!(python.stdout.contains("/backup.key"));
     assert!(!python.stdout.contains("//backup.key"));
+    // The redaction homes print redacted lines on both sides, so the
+    // scenarios compare real redaction. A profile that is not a map is
+    // refused, not guessed.
+    let label = prepare(scenario("redacted-label"));
+    for side in [Side::Python, Side::Native] {
+        let shown = observe(&label, &["machine", "show"], &side);
+        assert_eq!(shown.stdout, "role: personal label: [REDACTED]\n");
+    }
+    let plugin = prepare(scenario("redacted-plugin"));
+    for (args, line) in [
+        (["plugin", "verify"], "ok  [REDACTED]\n"),
+        (
+            ["connectors", "list"],
+            "[REDACTED]   secret=env allowed_by_policy=True\n",
+        ),
+    ] {
+        let shown = observe(&plugin, &args, &Side::Native);
+        assert!(shown.stdout.starts_with(line), "{args:?}: {}", shown.stdout);
+    }
+    let profile = prepare(scenario("odd-profile"));
+    for args in [["machine", "show"], ["connectors", "list"]] {
+        assert_eq!(observe(&profile, &args, &Side::Native).code, Some(64));
+        assert_ne!(observe(&profile, &args, &Side::Python).code, Some(0));
+    }
 }
 
 fn assert_usage_error(args: &[&str]) {

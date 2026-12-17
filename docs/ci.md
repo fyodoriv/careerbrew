@@ -1076,3 +1076,38 @@ which now calls `cargo xtask check-activation-anchors`,
 Python scripts are deleted. The tests compare native output with the
 Python output recorded in `xtask/tests/fixtures/oracle/*.json`
 (`xtask/tests/support/oracle.rs`).
+
+### Story scheduling and result tests (#303, 2026-12-16)
+
+- **Hypothesis**. The Rust tests can preserve all 24 cases in the story
+  runner and results modules at `c77cbd714`, taking 542 Python files to 540.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test story_batches`
+  and `git ls-files '*.py' | wc -l`. Run synthetic stories in per-test
+  temporary directories. Check overlap with marker files, single-worker
+  order, serial isolation, log attribution, saved results and fresh
+  capability counts. Ignore elapsed seconds and parallel completion order.
+- **Success**. Match 100% of assertions, with no stale results or missing
+  failures. Check missing and malformed worker files on the shell runner.
+  The native scheduler takes child status directly from each worker.
+- **Pivot**. Keep any module with one or more lost controls.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each scenario owns its temporary repository, run log and external
+failure marker until teardown. Shared inputs stay outside the checkout
+so a failing story can change outcome without changing the repository
+key. The base moved to `4a8efac57` before retirement, so the two
+deletions take the count from 539 to 537.
+
+### Source age checks across dates (#303, 2026-12-16)
+
+- **Hypothesis**. Keeping the two synthetic sources the same age as at
+  recording preserves exact warning output after a calendar change.
+  Fixed input dates made both ages grow by a day at midnight.
+- **Measurement**. Run `heavy-run env TZ=UTC cargo test -p careerbrew-xtask --test check_sources`
+  and repeat with `TZ=America/Toronto`. Compare the direct command and
+  the selected gate step with the recorded bytes.
+- **Success**. Both runs pass with zero mismatches. Keep all five
+  recorded cases and the tracked Python count of 524 at `b9facad31`.
+- **Pivot**. Reject a fix that masks a single incorrect age or changes
+  how the checker reads the clock.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
