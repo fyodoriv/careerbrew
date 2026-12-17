@@ -5946,7 +5946,7 @@ home does not hold (goals, sessions), and the forms the day start refuses.
 - **Pivot.** Keep the fallback or the original test for any case with one
   or more differences.
 - **Anchor.** [Python 3.12 string methods (2023)](https://docs.python.org/3.12/library/stdtypes.html#str.split)
-  and [the route contract (2026)](https://github.com/fyodoriv/careerbrew/issues/452).
+  and the route contract in #452 (2026).
 
 The native reader accepts UTF-8 topics and multiline plans. It uses Python's
 whitespace rules to find the first word and keeps the original trimmed
