@@ -8,13 +8,20 @@
 //!   carriage return, which Python's universal newlines would rewrite on
 //!   read, and none of the separators `str.isspace` and Rust disagree on);
 //! - no path starts with `~` (Python's `expanduser`);
-//! - no file Python's `privacy.redact` reads is present (`say` redacts);
 //! - every read succeeds, except a missing `draft check` file, whose error
 //!   line is fixed text plus the file name.
 //!
 //! Anything else returns None before any write, and Python runs it.
+//!
+//! Python prints every text line through `say`, which redacts the terms of
+//! `sensitive-terms.txt` and `profile.yaml`. `run` reads those terms before
+//! any write and redacts the same way (`steps::said`). `draft fit` appends
+//! its event row itself, so it redacts each text inside the handler. A
+//! `--json` text is a plain `print` and stays as it is, except the one of
+//! `work agent show`, which Python prints with `say`. A plugin lock still
+//! refuses: `may_show_business()` reads the plugin policy.
 //! The work itself is the rust-10 component (`careerbrew_sessions`).
-use super::Ctx;
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::registry::{self, Json};
 use crate::{events, Outcome};
@@ -47,23 +54,40 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
-    match name {
-        "draft.fit" => draft_fit(args, ctx),
-        "draft.check" => draft_check(args),
-        "work.agent.event" => work::agent_event(args, ctx),
-        "work.claim.take" => work::claim_take(args, ctx),
-        "work.claim.release" => work::claim_release(args, ctx),
-        "work.claim.list" => work::claim_list(args, ctx),
-        "work.agent.show" => work::agent_show(args, ctx),
-        "draft.show" => work::draft_show(args, ctx),
-        "draft.replace" => work::draft_replace(args, ctx),
-        "research.page" => hunt::research_page(args, ctx),
-        "mail.scan" => hunt::mail_scan(args, ctx),
-        _ => None,
-    }
+    // Read before any write: a refusal here leaves the home as it was.
+    let terms = ctx.say_terms()?;
+    let json = args.flag("json");
+    let (out, how) = match name {
+        "draft.fit" => return draft_fit(args, ctx, &terms),
+        "draft.check" => (draft_check(args)?, Said::One),
+        "work.agent.event" => (work::agent_event(args, ctx)?, Said::One),
+        "work.claim.take" => (work::claim_take(args, ctx)?, Said::One),
+        "work.claim.release" => (work::claim_release(args, ctx)?, Said::One),
+        // A plain `print`: not redacted.
+        "work.claim.list" if json => return work::claim_list(args, ctx),
+        "work.claim.list" => (work::claim_list(args, ctx)?, Said::Unknown),
+        // This JSON is one `say` text.
+        "work.agent.show" if json => (work::agent_show(args, ctx)?, Said::One),
+        "work.agent.show" => (work::agent_show(args, ctx)?, Said::Unknown),
+        "draft.show" => (work::draft_show(args, ctx)?, Said::One),
+        "draft.replace" => {
+            let out = work::draft_replace(args, ctx)?;
+            // The JSON of a saved draft is a plain `print`; an error line
+            // is a `say` text with or without `--json`.
+            if json && out.code == 0 {
+                return Some(out);
+            }
+            (out, Said::One)
+        }
+        "research.page" => (hunt::research_page(args, ctx)?, Said::One),
+        // Fixed words and counts, one `say` per line, after the event row.
+        "mail.scan" => (hunt::mail_scan(args, ctx)?, Said::Lines),
+        _ => return None,
+    };
+    super::said(out, &terms, how)
 }
 
 fn served(stdout: String, code: i32) -> Option<Outcome> {
@@ -277,7 +301,7 @@ fn append_event(ctx: &Ctx, line: &str) {
     }
 }
 
-fn draft_fit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let thread = args.text("thread")?;
     if !plain_path(thread) || !plain_thread(&read_text(thread)?) {
         return None;
@@ -330,20 +354,25 @@ fn draft_fit(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let stdout = if args.flag("json") {
         json
     } else {
-        let mut out = format!("draft: {kind} ({reason})\n");
+        // One `say` per text, redacted here: no refusal may follow the
+        // event row below.
+        let say = |text: &str| say_text(text, terms);
+        let mut out = say(&format!("draft: {kind} ({reason})"));
         if let Some(emoji) = emoji {
-            out.push_str(&format!("emoji: :{emoji}:\n"));
+            out.push_str(&say(&format!("emoji: :{emoji}:")));
         }
         if let Some(text) = text {
-            out.push_str(&format!("text: {text}\n"));
+            out.push_str(&say(&format!("text: {text}")));
         }
         if stale {
-            out.push_str(&format!(
-                "stale: {newer} newer message(s) since the one your draft answers\n"
-            ));
+            out.push_str(&say(&format!(
+                "stale: {newer} newer message(s) since the one your draft answers"
+            )));
         }
         if matches!(kind, "ack" | "stop" | "reply") && (text.is_some() || keep) {
-            out.push_str("save it: careerbrew draft replace <target> --file <draft file>\n");
+            out.push_str(&say(
+                "save it: careerbrew draft replace <target> --file <draft file>",
+            ));
         }
         out
     };
