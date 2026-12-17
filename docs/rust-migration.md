@@ -5934,6 +5934,20 @@ a terminal or a redaction run, a plugin's step, a machine record that is
 not a mapping, sent PM text or a PM-update promise, any other file the plan
 home does not hold (goals, sessions), and the forms the day start refuses.
 
+**Day run arguments and session instructions (#452, 2026-12-17).**
+
+- **Hypothesis.** Native dispatch can handle Unicode and multiline `/work`
+  arguments while preserving track selection and session instructions.
+- **Measurement.** Run `heavy-run cargo test -p careerbrew-cli --test step_rust29o`
+  and `git ls-files '*.py' | wc -l`. Compare text, JSON, exit status, files
+  and events with Python in synthetic homes.
+- **Success.** Zero differences and three fewer Python tests (499 to 496
+  tracked Python files at the starting revision).
+- **Pivot.** Keep the fallback or the original test for any case with one
+  or more differences.
+- **Anchor.** [Python 3.12 string methods (2023)](https://docs.python.org/3.12/library/stdtypes.html#str.split)
+  and [the route contract (2026)](https://github.com/fyodoriv/careerbrew/issues/452).
+
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
 it as `prepare_save(ctx, extra)` (every check and the whole log before any
