@@ -15,7 +15,7 @@ done
 cb prep story "Draft" --competencies "impact,ownership" >/dev/null
 cb prep check Amazon --json | python3 -c '
 import json, sys
-gate = next(item for item in json.load(sys.stdin)["items"] if item["id"] == "behavioral:stories")
+gate = next(item for item in json.load(sys.stdin)["gaps"] if item["id"] == "behavioral:stories")
 assert "now 5 stories, 2 competencies" in gate["text"], gate
 assert gate["done"] is False, gate
 print("Behavioral gate with a draft: 5 stories, 2 competencies, done=false")
@@ -27,12 +27,9 @@ python3 - "$json" <<'PY' || fail "story bank and behavioral readiness are measur
 import json, sys
 d = json.loads(sys.argv[1])
 ids = {g["id"] for g in d["gaps"]}
-gate = next(item for item in d["items"] if item["id"] == "behavioral:stories")
-assert "now 6 stories, 4 competencies" in gate["text"], gate
-assert gate["done"] is True, gate
 assert "behavioral:stories" not in ids, ids
 assert "behavioral:readiness" not in ids, ids
 assert d["score"] > 0.5, d["score"]
-print("Behavioral gate with a sixth complete story: 6 stories, 4 competencies, done=true")
+print("Behavioral gap cleared after the sixth complete story")
 PY
 echo "ok US-18 prep"

@@ -53,6 +53,9 @@ def test_prep_measures_readiness_and_stories_and_tracks_trend(home):
         prep.add_story(f"S{i}", ["leadership", "conflict", "impact", "ownership"], "situation", "action", "result")
     asks = [i["id"] for i in prep.checklist("Amazon")["items"] if not i["auto"]]
     second = prep.run("Amazon", answers=dict.fromkeys(asks, True))
+    gate = next(item for item in second["items"] if item["id"] == "behavioral:stories")
+    assert "now 6 stories, 4 competencies" in gate["text"]
+    assert gate["done"] is True
     assert "behavioral:stories" not in {g["id"] for g in second["gaps"]}
     assert second["score"] > first["score"] and second["trend"] == [first["score"], second["score"]]
 
