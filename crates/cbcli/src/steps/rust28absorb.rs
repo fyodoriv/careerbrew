@@ -397,7 +397,9 @@ fn append_source(every: &mut [(String, Canon)], name: &str, kind: &str, norm: &s
 /// when `normalize_sources` would change nothing, for a printable ref with
 /// no space around it. The caller (`rust24`) has checked the kind.
 pub(super) fn source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let name = args.text("name").filter(|n| !n.is_empty() && printable(n))?;
+    let name = args
+        .text("name")
+        .filter(|n| !n.is_empty() && printable(n))?;
     let given = args.text("kind")?;
     let raw = args.text("ref")?;
     if raw.is_empty() || !printable(raw) || raw.trim() != raw {
