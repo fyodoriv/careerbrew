@@ -4497,8 +4497,10 @@ with redaction inputs or unsupported YAML.
     paths remain pre-write refusals.
   - **Pivot:** Keep the Python handoff for a start shape that shows one
     unexpected write, process, or contract difference.
-  - **Anchor:** [US-89](user-stories.md#us-89-see-which-steps-my-workday-takes)
+  - **Anchor:** [US-35](user-stories.md#us-35-use-careerbrew-as-a-web-app-with-several-views)
     and the existing start preflight in `rust28a_start.rs`.
+  - Native start now accepts the same backend setting as native open and
+    checks the chosen launch command before it writes start state.
 
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
