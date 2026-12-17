@@ -4464,6 +4464,22 @@ with redaction inputs or unsupported YAML.
     built native front. The delegated Python process serves forwarded routes
     without re-entering native dispatch.
 
+- **Opening the native front (rust-25, #1073):** pre-registered
+  before implementation. Depends on the foreground serve capability.
+  - **Hypothesis:** With a valid stored token and a built front, native
+    `careerbrew open` can start or reuse the selected server. It should
+    open the same signed-in link and keep the token out of stdout.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a open` with a synthetic home, fake browser and local
+    front fixture. Start twice and compare the tracked process and links.
+  - **Success:** Both opens return exit zero. Exactly one server starts,
+    both browser links agree and zero token bytes appear on stdout. Keep
+    Python fallback when a stored token is missing or expired.
+  - **Pivot:** Revisit the shared launch path for one duplicate process,
+    changed link, token disclosure or missing refusal.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and the existing `day/web.lock` start contract.
+
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
   a shape the native view serves; any other shape (a delegated validator, a
