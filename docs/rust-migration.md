@@ -4981,6 +4981,22 @@ in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
 `test_e2e_results.py` from the original rust-27a list. Keep the actual
 story scripts and the capability report as comparison targets.
 
+#### Repository checkup tests (#303, 2026-12-17)
+
+- `xtask/tests/open_work.rs` checks five cases from `test_open_work.py`.
+  Both implementations read the same temporary Git history. Only the
+  fixture owns the local and remote-tracking refs.
+- `xtask/tests/hosted_status.rs` and `xtask/tests/repo_monitor.rs` cover
+  the 12 `test_hosted_gate.py` cases. The shell and native commands read
+  fake workflow results. Checkup still uses the Python report renderer.
+  Only the shell offers the local gate option. The test uses a marker
+  script in its place.
+- `repo_monitor` also covers both `test_checkup_html.py` cases. It checks
+  the verdict, blockers, next steps, escaping and output location.
+  Each run owns a fresh temporary report store.
+
+See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
+
 #### Installer and doctor tests (#303, 2026-12-16)
 
 `xtask/tests/terminal_install.rs` owns the eight installer cases from
