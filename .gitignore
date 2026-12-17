@@ -329,6 +329,7 @@ __pycache__/
 !/xtask/tests/browser_test_receipts.rs
 !/xtask/tests/learnings_table.rs
 !/xtask/tests/install_checks.rs
+!/xtask/tests/terminal_install.rs
 !/xtask/tests/native_dispatch.rs
 !/xtask/tests/fixtures/
 /xtask/tests/fixtures/*

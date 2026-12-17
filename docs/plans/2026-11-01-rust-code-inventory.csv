@@ -464,7 +464,6 @@ tests/unit/test_issue_141.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_145.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_147.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_172.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_175.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_180.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_180_threads.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_183.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -587,7 +586,6 @@ tests/unit/test_regrade.py,port,rust-27,Port each assertion/helper with its doma
 tests/unit/test_regrade_notion.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_repo_health.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_run_pages.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_rust_readiness.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_second_user.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_slow_start.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -802,7 +800,6 @@ xtask/tests/observer_parser.rs,keep-native,rust-00,Fixed Linux observer capabili
 xtask/src/observer_probe/transport.rs,keep-native,rust-00,Bounded fixed observer tmpfs snapshot transport; no production dispatch
 xtask/tests/observer_transport.rs,keep-native,rust-00,Local real-producer byte and refusal controls; no Docker or kernel qualification
 xtask/tests/fixtures/linux-observer/export.py,port,rust-27,Temporary pinned fixed oracle byte exporter; retire with Python migration oracle
-tests/unit/test_doctor_rust_deps.py,port,rust-27,Synthetic dependency doctor refusal and success controls
 web/e2e/comfort-fixtures.ts,keep-ui,,Keep test-scoped Playwright screen fixture in TypeScript
 web/e2e/comfort-screen.ts,keep-ui,,Keep per-test browser-context ownership and cleanup in TypeScript
 web/src/comfort-screen.test.ts,keep-ui,,Keep actual browser-context ownership helper unit controls in TypeScript

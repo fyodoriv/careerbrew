@@ -264,3 +264,18 @@ a local download stub. Each test owns its temporary cache and runner
 folders. The picture tests reject a cut log before writing any file.
 The shell reports a checksum error. The native parser reports the missing
 end marker. Both reject a complete block with a wrong checksum.
+
+#### Install and doctor regression tests (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can drive the installer on a terminal and without
+  one, detect an invalid toolchain before fetch and verify doctor output
+  for each machine role. These checks can replace three Python modules
+  at `7527a2aec`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test terminal_install --test offline_doctor`
+  and `git ls-files '*.py' | wc -l`. Use temporary checkouts and tool
+  stubs to count calls to the selected and unverified Cargo programs.
+- **Success**. Preserve 100% of the assertions with zero calls to an
+  unverified Cargo and zero leaked terminal handles. Reduce tracked
+  Python files from 517 to 514.
+- **Pivot**. Retain any module with even one lost control.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
