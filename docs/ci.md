@@ -1058,6 +1058,22 @@ the control's selections. The other four parts kept their release build.
 - **Pivot** — Drop parallel execution if a test depends on binary-level ordering, an assertion becomes unreliable, or the median job saves less than four minutes.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and the [nextest runner reference](https://www.nexte.st/docs/running/).
 
+[Run 50029134182](https://github.com/fyodoriv/careerbrew/actions/runs/50029134182)
+passed 809 tests across 98 binaries. It skipped the same ignored test and
+ran Cargo doctests separately. The job took 26m 44s, down 2m 58s from
+run 50019019836. Some tests took longer while running in parallel.
+The rust22 candidate test took 250 seconds versus a recent 103-second
+median for its Cargo test binary. The trial fell below the four-minute
+saving line, so xtask uses Cargo.
+
+### Workspace split experiment (#1040)
+
+- **Hypothesis** — Selecting the CLI package in its own part keeps its tests together with the new-user tests and avoids building the whole workspace test suite twice. The remaining workspace part runs the existing Rust checks.
+- **Measurement** — Compare the combined job minutes and the longest job of the two Linux workspace parts with the native and new-user jobs from cache-disabled run 50019019836. Sum Rust test result counts and confirm that nightly still runs all its original groups.
+- **Success** — Both workspace parts take 20 minutes or less, their combined time falls by at least two minutes, and they pass the same 1,022 Rust tests.
+- **Pivot** — If one workspace part still takes over 20 minutes or the combined time rises by two minutes, inspect the per-binary timings before changing the split again.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [release-skip control run 50019019836](https://github.com/fyodoriv/careerbrew/actions/runs/50019019836).
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
