@@ -104,11 +104,11 @@ pub fn base(cmd: &mut Command, home: &Home) {
         .env("DO_NOT_TRACK", "1")
         .env("COLUMNS", "80")
         .env("LINES", "24");
-    for (key, value) in &home.env {
-        cmd.env(key, value);
-    }
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
+    }
+    for (key, value) in &home.env {
+        cmd.env(key, value);
     }
     // A step test that needs a PostHog read key value (empty: no key) sets
     // `CAREERBREW_TEST_POSTHOG_PERSONAL_KEY`; both sides then see it.
