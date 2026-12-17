@@ -7,12 +7,14 @@
 //! - the argv is not the exact bare form of the command (any flag or extra
 //!   argument),
 //! - the data root cannot be resolved the way Python resolves it,
-//! - Python's `privacy.redact` would read an input (`REDACT_INPUTS`), or
+//! - a source of Python's `privacy.redact` terms could read differently
+//!   here, or a printed text could redact differently (`say_terms`, `say`),
+//!   or
 //! - the domain handler returns an error (Python prints its own `error:`
 //!   line and exit 2).
 //!
 //! Every routed command is read-only, so a refusal never follows a write.
-use crate::{events, Env, Outcome, REDACT_INPUTS, UNSUPPORTED};
+use crate::{events, say, say_terms, Env, Outcome, UNSUPPORTED};
 
 /// The routed commands, as route-table keys. The parity test fails when a
 /// `native` route in `config/native-routes.txt` is not listed here.
@@ -60,9 +62,6 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     let Some(root) = env.caps.data_root() else {
         return Some(refuse(name));
     };
-    if REDACT_INPUTS.iter().any(|file| root.join(file).exists()) {
-        return Some(refuse(name));
-    }
     // The domain crates read the data root from `CAREERBREW_HOME`, as the
     // synthetic components do. `main` sets it from `Caps` before `run`.
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
@@ -92,33 +91,45 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
                 ctx.cmd_backup_verify(None)
             };
             return Some(match out {
-                Ok(stdout) => Outcome {
-                    stdout,
-                    stderr: String::new(),
-                    code: 0,
-                    emit_event: true,
-                },
+                Ok(stdout) => said(name, &root, stdout, 0),
                 Err(_) => refuse(name),
             });
         }
         _ => return Some(refuse(name)),
     };
     Some(match result {
-        Ok((stdout, code)) => Outcome {
+        Ok((stdout, code)) => said(name, &root, stdout, code),
+        Err(_) => refuse(name),
+    })
+}
+
+/// The outcome of a handler that printed `stdout`, with each line redacted
+/// as Python's `say` does. The terms are read after the handler, as in
+/// Python, and not at all when nothing is printed.
+fn said(name: &str, root: &std::path::Path, stdout: String, code: i32) -> Outcome {
+    let stdout = if stdout.is_empty() {
+        Some(stdout)
+    } else {
+        say_terms(root).and_then(|terms| say(stdout, &terms))
+    };
+    match stdout {
+        Some(stdout) => Outcome {
             stdout,
             stderr: String::new(),
             code,
             emit_event: true,
         },
-        Err(_) => refuse(name),
-    })
+        None => refuse(name),
+    }
 }
 
 /// Sets `CAREERBREW_HOME` to the data root Python resolves (`~` expanded,
-/// or the default `<repo>/private`) for a routed argv. Called once in
-/// `main`, before any thread starts.
+/// or the default `<repo>/private`) for a routed argv and for `actions`
+/// (its text listing reads the redaction terms). Called once in `main`,
+/// before any thread starts.
 pub fn export_home(args: &[String], caps: &events::Caps) {
-    if command_of(args).is_none() && crate::steps::command_of(args).is_none() {
+    let actions = args.first().map(String::as_str) == Some("actions");
+    if !actions && command_of(args).is_none() && crate::steps::command_of(args).is_none() {
         return;
     }
     if let Some(home) = &caps.home {

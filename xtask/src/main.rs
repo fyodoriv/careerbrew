@@ -6,6 +6,7 @@ mod capture_actions;
 #[cfg(not(test))]
 mod capture_data;
 mod capture_http;
+mod catalog_successor;
 mod check_docs;
 mod check_steps;
 mod decide;
@@ -154,6 +155,9 @@ fn main() -> ExitCode {
     }
     if args.first().is_some_and(|a| a == "gate-steps") {
         return check_steps::command(&args[1..]);
+    }
+    if args.first().is_some_and(|a| a == "catalog-successor") {
+        return catalog_successor_command(&args[1..]);
     }
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
@@ -443,6 +447,7 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
     eprintln!("       cargo xtask leak-check [--staged] [--repo <dir>] (--terms-file <file> | --configured)");
     eprintln!("       cargo xtask learnings-table [--repo <dir>] [--check]");
+    eprintln!("       cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase)");
     eprintln!("       cargo xtask migration inventory --check");
     eprintln!("       cargo xtask hosted-gate | open-prs");
     eprintln!("       cargo xtask migration inventory --embedded-check");
@@ -495,6 +500,45 @@ fn check_docs_command(rest: &[std::ffi::OsString]) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// `catalog-successor [--repo <dir>] (<name> | --rebase)`: freeze the action
+/// catalog under a new name, or rebuild a branch's frozen pair during a
+/// merge from main; exit 0, 1 on a refusal, 2 on usage.
+fn catalog_successor_command(rest: &[std::ffi::OsString]) -> ExitCode {
+    const USAGE: &str = "usage: cargo xtask catalog-successor [--repo <dir>] (<name> | --rebase)";
+    let mut repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mut name: Option<&str> = None;
+    let mut rebase = false;
+    let mut args = rest.iter();
+    while let Some(arg) = args.next() {
+        match (arg.to_str(), args.len()) {
+            (Some("--repo"), 1..) => repo = args.next().unwrap().into(),
+            (Some("--rebase"), _) if !rebase => rebase = true,
+            (Some(word), _) if name.is_none() && !word.starts_with('-') => name = Some(word),
+            _ => {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    if name.is_some() == rebase {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
+    }
+    match catalog_successor::run(&repo, name, rebase) {
+        Ok(line) => {
+            print!("{line}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("catalog-successor: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 

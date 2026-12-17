@@ -19,10 +19,8 @@ pub const STEP: super::Step = super::Step {
 /// Only the cases where an off switch makes Python return at once are
 /// served: nothing is read, written or sent there.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `say` redacts through the sensitive-terms files.
-    if ctx.redact_inputs_present() {
-        return None;
-    }
+    // Each command prints one `say` text. The terms are read first.
+    let terms = ctx.say_terms()?;
     let why = env_off()?;
     let line = match name {
         // `telemetry.send()` returns `off` on `env_off()` first, before any
@@ -47,12 +45,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         _ => return None,
     };
-    Some(Outcome {
+    let out = Outcome {
         stdout: line,
         stderr: String::new(),
         code: 0,
         emit_event: true,
-    })
+    };
+    super::said(out, &terms, super::Said::One)
 }
 
 /// `telemetry.env_off()`: Some(Some(why)) when a switch is set, Some(None)

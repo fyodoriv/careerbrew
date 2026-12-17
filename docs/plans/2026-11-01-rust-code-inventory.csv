@@ -440,8 +440,6 @@ tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domai
 tests/unit/test_deployed_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_drill_session_input_ends.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_e2e_lib.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_results.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_runner.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_every_action_has_an_e2e.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_cache_runtime_probe.py,port,rust-27,Port exercise runtime-cache refusal controls with the gate
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -846,9 +844,6 @@ tests/unit/test_judge_completion.py,port,rust-27,Port evaluation completion and 
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
 scripts/verify-push-context.py,port,rust-27,Bound and validate pre-push context
-tests/unit/test_push_context.py,port,rust-27,Exercise native push context and strict scan
-tests/unit/test_pre_push_root_guard.py,port,rust-27,Exercise the public first-commit guard of the push context
-tests/unit/test_pre_push_secret_range.py,port,rust-27,Exercise the secret scan of every pushed commit
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts
 tests/unit/test_issue_426.py,port,rust-27,Check invocation-scoped update discovery and Git behavior
 tests/unit/test_issue_423_metadata_temp.py,port,rust-27,Check owned temporary metadata publication and cleanup
