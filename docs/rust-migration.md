@@ -4376,6 +4376,22 @@ the plan. Settings that are not text, a saved team that is not text and
 names outside printable ASCII also return to Python. To roll back this
 case, restore the `same_section` check for `ladders` in `changes`.
 
+#### Offline promotion replanning after ladder changes (#1079)
+
+- **Hypothesis**: At `8d142e8f2`, the native `changes` route serves 0 of 3
+  assessable ladder change kinds. Reusing the native promotion renderer and
+  empty day planner will serve all 3 when the model is off and no scheduling
+  inputs are present.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust25 changes_ladder_replan`
+  compares Python, direct native and routed runs on synthetic data. Compare
+  file bytes and events, repeat the check, and test the refusal controls.
+- **Success**: 3/3 kinds served with 100% agreement, one metrics row per
+  pivot, and zero writes on repeat or refusal.
+- **Pivot**: Keep the case on Python after 1 mismatch or extra write.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) and
+  [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
 #### Project activation and deactivation (#302)
 
 - **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
