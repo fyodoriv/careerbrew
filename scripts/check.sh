@@ -13,7 +13,7 @@
 # NO_CACHE=1 forces a full run (do it after a tool upgrade). CHECK_OFFLINE=1
 # skips steps that need the network.
 # The cache lives in .metrics/cache/<step>, one file per step, per checkout.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
   echo "Usage: scripts/check.sh [full|fast] or scripts/check.sh inputs [STEP ...]"
@@ -35,7 +35,7 @@ mode="${1:-full}"
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)
   case "$1" in
-    # unit reads every file: test_no_conflict_markers.py scans each tracked file.
+    # Keep unit inputs complete. The Rust repository checks also scan all tracked text.
     format | lint | types | registry | public-cards | card-code | exercises | web-* | e2e) printf '%s\n' "${NOT_READ[@]}" ;;
   esac
 }

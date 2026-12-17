@@ -1,5 +1,4 @@
 import json
-import time
 import urllib.error
 import urllib.request
 
@@ -112,23 +111,27 @@ def test_840_a_broken_data_file_in_a_post_answers_500_and_logs_error_events(api,
 
 
 def test_1054_web_act_is_logged_before_the_post_reply(api, home, monkeypatch):
-    """Issue #1054: a slow web.act write still lands before the reply, so a client that reads the log after it sees the row."""
+    """Issues #1053 and #1054: check the #840 failure at the start of each reply, independent of client timing."""
     from careerbrew import events
 
     monkeypatch.setenv("CAREERBREW_EVENTS", "on")
-    emit = events.emit
-
-    def slow_emit(event, **fields):
-        if event == "web.act":
-            time.sleep(0.5)
-        emit(event, **fields)
-
-    monkeypatch.setattr(events, "emit", slow_emit)
     (home / "work").mkdir(parents=True, exist_ok=True)
     (home / "work" / "projects.yaml").write_text("projects: [CANARY-1054\n", encoding="utf-8")
-    assert api("/api/promises/p1/done", body={})[0] == 500
-    rows = [json.loads(line) for line in events.log_path().read_text(encoding="utf-8").splitlines()]
-    assert [(r["route"], r["status"]) for r in rows if r["event"] == "web.act"] == [("promises.done", "error")]
+    send_response = server.Handler.send_response
+    before_reply = []
+
+    def capture_reply(handler, code, message=None):
+        # Read only rows added since the last reply. Assert on the client thread.
+        before_reply.extend(log.readlines())
+        send_response(handler, code, message)
+
+    monkeypatch.setattr(server.Handler, "send_response", capture_reply)
+    with events.log_path().open("a+", encoding="utf-8") as log:
+        for attempt in range(1, 201):
+            before_reply.clear()
+            assert api("/api/promises/p1/done", body={})[0] == 500
+            rows = [json.loads(line) for line in before_reply]
+            assert [(r["route"], r["status"]) for r in rows if r["event"] == "web.act"] == [("promises.done", "error")], attempt
 
 
 def test_post_task_done_and_watch(api, monkeypatch):

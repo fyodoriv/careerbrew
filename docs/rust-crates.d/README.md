@@ -22,7 +22,7 @@ A file has a `#` heading with the crate's path, then three fields:
 
 "Production use" starts with `none` until the crate ships. A crate whose
 production use is anything else must be on `scripts/rust-shipped-crates.txt`,
-so that setup rebuilds it after a pull (`tests/unit/test_rust_shipped_crates.py`).
+so that setup rebuilds it after a pull (`xtask/tests/rust_layout.rs`).
 
 Read every crate at once: `cat docs/rust-crates.d/[!R]*.md`.
 

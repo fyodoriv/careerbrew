@@ -1006,7 +1006,7 @@ fn lines_are_redacted_as_say_does() {
     ));
     let proposals = native(&["teach", "improvements"]);
     assert!(
-        proposals.contains("1 [REDACTED](s) [REDACTED] \u{b7} teaching rules "),
+        proposals.contains("1 [REDACTED](s) proposed \u{b7} teaching rules "),
         "{proposals}"
     );
     // After the engine runs, `drill speak` cannot refuse: each text is

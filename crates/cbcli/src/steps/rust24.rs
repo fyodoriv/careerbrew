@@ -19,6 +19,8 @@
 //!   (an unknown project, a project that is not a prep project, a bad kind
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
 //!   `@_writes` takes;
+//! - `work project source <name> <kind> <ref>` with a known kind: the add
+//!   (`rust28absorb::source`, #452) with its canonical ref and errors;
 //! - `work project check --since --status`, and `work project prd --slot`
 //!   out of range (Python's `SystemExit`);
 //! - wave 4 writers in a plaintext data folder, saved with
@@ -732,8 +734,11 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     printable_name(args)?;
     let kind = args.text("kind")?;
     args.text("ref")?;
-    if !printable(kind) || SOURCE_KINDS.contains(&kind) {
+    if !printable(kind) {
         return None;
+    }
+    if SOURCE_KINDS.contains(&kind) {
+        return super::rust28absorb::source(args, ctx);
     }
     writer_early_error(
         ctx,

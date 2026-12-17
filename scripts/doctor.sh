@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Health check. One line per check: "ok", or "FAIL" plus the exact fix.
 # Exit 0 only when every check passes. Content-free: never prints user data.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 

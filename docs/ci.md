@@ -331,7 +331,7 @@ If apt still holds it, the wait step fails. The macOS retry starts immediately.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
-(`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so
+(`xtask/tests/repo_controls.rs` keeps the two equal). The uv cache is off, so
 uv uses its default cache path, which a capture test needs: it runs uv with a
 cleared environment.
 
@@ -1097,3 +1097,17 @@ failure marker until teardown. Shared inputs stay outside the checkout
 so a failing story can change outcome without changing the repository
 key. The base moved to `4a8efac57` before retirement, so the two
 deletions take the count from 539 to 537.
+
+### Source age checks across dates (#303, 2026-12-16)
+
+- **Hypothesis**. Keeping the two synthetic sources the same age as at
+  recording preserves exact warning output after a calendar change.
+  Fixed input dates made both ages grow by a day at midnight.
+- **Measurement**. Run `heavy-run env TZ=UTC cargo test -p careerbrew-xtask --test check_sources`
+  and repeat with `TZ=America/Toronto`. Compare the direct command and
+  the selected gate step with the recorded bytes.
+- **Success**. Both runs pass with zero mismatches. Keep all five
+  recorded cases and the tracked Python count of 524 at `b9facad31`.
+- **Pivot**. Reject a fix that masks a single incorrect age or changes
+  how the checker reads the clock.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
