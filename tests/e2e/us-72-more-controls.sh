@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# e2e: weight: 300  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
+# e2e: weight: 185  (usual seconds on a hosted runner; scripts/e2e.sh E2E_SHARD)
 # US-72: second share of the functional Playwright spec files.
 source "$(dirname "$0")/lib.sh"
 browser_story  # own port and output folder: browser stories run in parallel

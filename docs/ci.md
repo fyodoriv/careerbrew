@@ -1105,6 +1105,19 @@ failed on the source-health version assertion at
 - **Pivot** — A missing or duplicate test blocks the split. If a test depends on another spec's seed writes, isolate its fixture before using it in a separate shard.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [Playwright file-level sharding](https://playwright.dev/docs/test-sharding#balancing-shards).
 
+[Run 50048436689](https://github.com/fyodoriv/careerbrew/actions/runs/50048436689)
+passed both e2e jobs. The US-72 stories took 593 and 183 seconds. The jobs
+took 15m 28s and 11m 59s, saving 51 seconds together. The longer job missed
+the 15-minute line. The story weights now reflect these measured durations.
+
+### Python unit workers experiment (#1040)
+
+- **Hypothesis** — Four pytest workers shorten the checks job on Linux. Building shared dev binaries once may also save time otherwise spent on Cargo calls inside tests.
+- **Measurement** — Run each of three arms on five fresh Linux runners using the full checks part. Use two workers, four workers, and two workers after a shared dev build. Collect the pytest time and test counts from the logs and the job and step durations from `gh run view <run-id> --json jobs`. Charge the prebuild step to its arm. Keep compiled-dependency caching off for every arm.
+- **Success** — The chosen arm saves at least 10% at the median for pytest plus any shared dev build. The full checks time holds or falls and the same tests pass in every sample.
+- **Pivot** — Keep two workers if neither arm clears the improvement line or either introduces new failures.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
