@@ -4786,6 +4786,19 @@ stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
 
+#### Console routing controls in Rust (#302, 2026-12-17)
+
+- **Hypothesis**: A Rust harness can verify every registered command path
+  against the console and preserve the rollback, process and privacy checks.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test console_routes`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Preserve 35 cases across 29 test functions. At least 281 route
+  names agree. One attempt on a native refusal, zero leaked child output,
+  one process ID across the server handoff. Python files fall 491 → 490.
+- **Pivot**: Keep the Python suite for one lost assertion, inconsistent
+  route, extra attempt, leaked line or changed process ID.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Native route before the CLI import (#302)
 
 - **Hypothesis**: When the console script (or `python -m careerbrew`) hands
