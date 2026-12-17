@@ -4639,6 +4639,10 @@ with redaction inputs or unsupported YAML.
     one existing contract differs, or either resource ratio exceeds 1.10.
   - **Anchor:** [POSIX read](https://pubs.opengroup.org/onlinepubs/9799919799/functions/read.html)
     and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+  - The native front owns the writer of the Python handler's stdin pipe. The
+    handler starts a thread that waits for end of file. When the front exits,
+    even after SIGKILL, the operating system closes the writer and the handler
+    stops. Standalone `careerbrew serve` uses its normal shutdown path.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
