@@ -4483,6 +4483,25 @@ with redaction inputs or unsupported YAML.
     serve when it can use the stored token. It tracks the selected front
     before checking readiness and reuses that process on later opens.
 
+- **Starting the selected native web front (rust-25, #1073):**
+  pre-registered before implementation. Depends on the foreground serve and
+  native open launch capabilities.
+  - **Hypothesis:** A native `careerbrew start` that can serve the current
+    workflow can honor `web_server native`. It should reuse a healthy tracked
+    process or validate the chosen launcher before writing start state.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28j` with a synthetic home and a tracked native-mode listener.
+    Compare command status, run page, events, and data writes with Python.
+  - **Success:** The native-mode reuse matches Python and does not start or
+    stop an extra server. All existing start tests pass. Missing launcher
+    paths remain pre-write refusals.
+  - **Pivot:** Keep the Python handoff for a start shape that shows one
+    unexpected write, process, or contract difference.
+  - **Anchor:** [US-35](user-stories.md#us-35-use-careerbrew-as-a-web-app-with-several-views)
+    and the existing start preflight in `rust28a_start.rs`.
+  - Native start now accepts the same backend setting as native open and
+    checks the chosen launch command before it writes start state.
+
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
   a shape the native view serves; any other shape (a delegated validator, a
