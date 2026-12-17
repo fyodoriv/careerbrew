@@ -1090,6 +1090,21 @@ filters. Both parts met the 20-minute line. Their combined time rose by
 - **Pivot** — Restore Cargo execution if the job saves less than two minutes, test coverage changes, or parallel execution introduces failures.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). In run 50036998565, `references` took 111 seconds in the library part. The CLI binaries `step_rust28l`, `step_rust28c` and `step_rust20` took 49, 48 and 44 seconds.
 
+[Run 50040652903](https://github.com/fyodoriv/careerbrew/actions/runs/50040652903)
+passed all 732 CLI tests across 60 binaries and ran the Cargo doctest step.
+The CLI job took 12m 44s, saving 3m 36s against run 50036998565. The saving
+cleared the two-minute pivot line. The same run's second browser job
+failed on the source-health version assertion at
+`web/e2e/live-source-health.spec.ts:38`.
+
+### Browser suite split experiment (#1040)
+
+- **Hypothesis** — Putting half of the functional browser suite in each e2e job reduces the longer job without dropping a spec. Keep an isolated seeded server for each story and run the route-owner error probe once.
+- **Measurement** — Compare the two e2e jobs and the US-72 story durations in the hosted logs. Use Playwright discovery identities to compare both shards with the unfiltered suite. The cache-disabled baseline run 50036998565 took 15m 21s and 12m 57s.
+- **Success** — Every discovered identity runs once in the two US-72 stories, with 0 skips or retries. The longer e2e job takes at most 15 minutes and the two jobs add at most one minute to their combined time.
+- **Pivot** — A missing or duplicate test blocks the split. If a test depends on another spec's seed writes, isolate its fixture before using it in a separate shard.
+- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [Playwright file-level sharding](https://playwright.dev/docs/test-sharding#balancing-shards).
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
