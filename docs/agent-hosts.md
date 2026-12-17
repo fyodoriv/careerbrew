@@ -293,3 +293,19 @@ end marker. Both reject a complete block with a wrong checksum.
 - **Pivot**. Retain a module for even one missed branch classification,
   status, report command or output check.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Browser harness tests (#303, 2026-12-17)
+
+- **Hypothesis**. Rust can own browser story coverage, server readiness,
+  seed isolation and fixture cleanup without dropping a failure case
+  from the four Python test modules at `8d142e8f2`.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test story_controls --test browser_fixtures --test repair_fixture`
+  and `git ls-files '*.py' | wc -l`. Hold a loopback port, damage one
+  temporary compile cache entry and inject cleanup errors in the test
+  process. Check the exit status, diagnostics and surviving children.
+- **Success**. Keep 100% of the assertions. Expect zero false ready
+  signals, zero leaked children and zero leaked diagnostic canaries.
+  Reduce tracked Python files from 499 to 495.
+- **Pivot**. Keep any module with a single missed assertion, surviving
+  child or unverified runtime dependency.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
