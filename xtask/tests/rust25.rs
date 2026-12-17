@@ -16,6 +16,8 @@ fn rust_25_registers_the_release_candidate_and_effective_inputs() {
         "crates/web/src/server.rs",
         "crates/web/src/token.rs",
         "crates/web/src/version.rs",
+        "crates/web/src/asks_cache.rs",
+        "crates/web/src/work_rest.rs",
         "crates/web/src/mime.rs",
         "crates/web/src/http.rs",
         "crates/web/src/cases.rs",
