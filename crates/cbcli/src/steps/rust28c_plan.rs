@@ -541,17 +541,32 @@ impl Planner {
     pub fn next_task(&self, plan: &[String], day: i64, window: i64) -> Option<NextTask> {
         #[allow(clippy::cast_precision_loss)]
         let fits = |ri: usize| self.need_f(self.ranked[ri].task) <= window as f64;
-        if let Some(planned) = plan.iter().filter_map(|id| self.ranked_of(id)).find(|&ri| fits(ri)) {
-            let urgent = self.ranked.iter().enumerate().take(planned).find(|&(ri, ranked)| {
-                let task = &self.tasks[ranked.task];
-                ranked.score > self.ranked[planned].score
-                    && !plan.contains(&task.id)
-                    && task.due.as_deref().and_then(|due| due_days(due, day)).is_some_and(|days| days <= 0)
-                    && fits(ri)
-            });
+        if let Some(planned) = plan
+            .iter()
+            .filter_map(|id| self.ranked_of(id))
+            .find(|&ri| fits(ri))
+        {
+            let urgent = self
+                .ranked
+                .iter()
+                .enumerate()
+                .take(planned)
+                .find(|&(ri, ranked)| {
+                    let task = &self.tasks[ranked.task];
+                    ranked.score > self.ranked[planned].score
+                        && !plan.contains(&task.id)
+                        && task
+                            .due
+                            .as_deref()
+                            .and_then(|due| due_days(due, day))
+                            .is_some_and(|days| days <= 0)
+                        && fits(ri)
+                });
             return Some(urgent.map_or(NextTask::Planned(planned), |(ri, _)| NextTask::Urgent(ri)));
         }
-        (0..self.ranked.len()).find(|&ri| fits(ri)).map(NextTask::Fallback)
+        (0..self.ranked.len())
+            .find(|&ri| fits(ri))
+            .map(NextTask::Fallback)
     }
 }
 
