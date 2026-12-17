@@ -4494,6 +4494,23 @@ with redaction inputs or unsupported YAML.
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+- **Confirmed token rotation (rust-25, #1073):** pre-registered before
+  implementation.
+  - **Hypothesis:** Native `web rotate-token --yes` can replace the encrypted
+    token under the existing web lock. It should match the Python command's
+    output, stored timestamp, and content-free event without a handoff.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust25 web_rotate_token` in synthetic homes. Compare confirmation,
+    confirmed rotation, sealed storage, and a locked home. Check the
+    existing US-71 sign-in story and the hosted rust-25 migration batch.
+  - **Success:** All four lifecycle cases pass, with zero token disclosures,
+    duplicate writes, or HTTP contract differences from this change. CPU-time
+    p95 and peak RSS stay at most 1.10 times baseline in the batch.
+  - **Pivot:** Keep the Python fallback for any mismatched behavior, one
+    unexpected write or disclosure, or a ratio above 1.10.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and [decision 0009](decisions/0009-web-token-lasts-across-restarts.md).
+
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
   makes every refusal `actions.run` and `server.post` make: an unknown
