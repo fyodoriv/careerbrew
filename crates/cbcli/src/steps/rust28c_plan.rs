@@ -106,6 +106,7 @@ pub struct Ranked {
     promo_bonus: f64,
 }
 
+#[derive(Clone, Copy)]
 pub enum NextTask {
     Planned(usize),
     Urgent(usize),
