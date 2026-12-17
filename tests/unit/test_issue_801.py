@@ -10,7 +10,7 @@ from careerbrew import connectors, mail
 from careerbrew.cli import main
 
 SESSION = {"primaryAccounts": {"urn:ietf:params:jmap:mail": "acc-1"}, "apiUrl": "https://api.fastmail.com/jmap/api/"}
-JMAP_NULLS = {"methodResponses": [["Email/get", {"list": [{"id": "j1", "messageId": None, "from": None, "subject": None, "receivedAt": None}]}, "1"]]}
+JMAP_NULLS = {"methodResponses": [["Email/query", {"ids": ["j1"], "total": 1}, "0"], ["Email/get", {"list": [{"id": "j1", "messageId": None, "from": None, "subject": None, "receivedAt": None}]}, "1"]]}
 GRAPH_NULLS = {"value": [{"id": "g1", "internetMessageId": None, "from": {"emailAddress": {"address": None}}, "subject": None, "receivedDateTime": None}]}
 GRAPH_INTERVIEW = {"value": [{"id": "g2", "from": {"emailAddress": {"address": "Talent@Northco.example.com"}}, "subject": "Interview invite", "receivedDateTime": "2026-10-17T10:00:00Z"}]}
 
@@ -32,8 +32,8 @@ def test_null_subject_sender_and_date_read_as_empty_text(home, monkeypatch):
     monkeypatch.setenv("CB_FM", "test-value")
     monkeypatch.setenv("CB_GRAPH", "test-value")
     monkeypatch.setattr(connectors, "http_json", _fake_http(GRAPH_NULLS))
-    j = mail.jmap({"name": "fastmail", "kind": "jmap", "token": "env:CB_FM"}, 7)
-    g = mail.graph({"name": "work", "kind": "graph", "token": "env:CB_GRAPH"}, 7)
+    j = mail.jmap({"name": "fastmail", "kind": "jmap", "token": "env:CB_FM"}, 7).messages
+    g = mail.graph({"name": "work", "kind": "graph", "token": "env:CB_GRAPH"}, 7).messages
     for m in j + g:
         assert (m.subject, m.sender, m.received) == ("", "", "")
     assert [m.id for m in j + g] == ["j1", "g1"]

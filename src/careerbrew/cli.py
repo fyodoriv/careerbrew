@@ -2582,15 +2582,18 @@ def cmd_prep_story(a: argparse.Namespace) -> int:
 def cmd_mail_scan(a: argparse.Namespace) -> int:
     from . import mail
 
-    msgs, errors = mail.fetch(a.days)
-    groups = mail.classify(msgs)
-    say(f"mail: {len(msgs)} message(s) from {len(mail.accounts())} account(s) in {a.days} day(s): " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))
+    scan = mail.fetch(a.days)
+    groups = mail.classify(scan.messages)
+    coverage = " (partial scan)" if scan.errors or scan.cuts else ""
+    say(f"mail: {len(scan.messages)} message(s) from {scan.account_count} account(s) in {a.days} day(s){coverage}: " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))
+    for cut in scan.cuts:
+        say(f"  {cut}")
     if machine.role() == "corporate":
         say("corporate machine: job-hunt mail is not processed here")
     elif groups["interview"]:
         mail.save_interviews(groups["interview"])
         say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
-    for err in errors:
+    for err in scan.errors:
         say(f"  account error {err}")
     return 0
 

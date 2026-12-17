@@ -244,12 +244,13 @@ def _src_mail(day, *, days: int = 1, errors: list[str] | None = None) -> list[di
 
     if not mail.accounts():
         return []
-    msgs, failed = mail.fetch(days=days)
+    scan = mail.fetch(days=days)
     if errors is not None:
-        errors.extend(failed)
+        errors.extend(scan.errors)
+        errors.extend(scan.cuts)
     if machine.role() == "corporate":
         return []
-    interviews = mail.classify(msgs)["interview"]
+    interviews = mail.classify(scan.messages)["interview"]
     if not interviews:
         return []
     seen = {row.get("id") for row in store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))}
