@@ -4534,6 +4534,10 @@ with redaction inputs or unsupported YAML.
     browser failure caused by the native path, or either ratio above 1.10.
   - **Anchor:** [US-35](user-stories.md#us-35-use-careerbrew-as-a-web-app-with-several-views)
     and the browser gate's own-server readiness check.
+  - Build both `web-component` and `careerbrew-native` in the checkout. Run
+    `CAREERBREW_E2E_WEB_SERVER=native heavy-run bash tests/e2e/us-35-web-app.sh`
+    to drive the built UI with the native front. The seeded launcher still
+    defaults to Python.
 
 - **Request line and sign-in body (rust-25, 2026-12-15, issue #301):**
   pre-registered before the code. The front reads the request line as
