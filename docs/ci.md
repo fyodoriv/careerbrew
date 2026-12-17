@@ -331,7 +331,7 @@ If apt still holds it, the wait step fails. The macOS retry starts immediately.
 
 The uv step pins the exact Python version, because the frozen HTTP reference
 of the Rust capture tests holds it in a `Server` header
-(`tests/unit/test_hosted_ci.py` keeps the two equal). The uv cache is off, so
+(`xtask/tests/repo_controls.rs` keeps the two equal). The uv cache is off, so
 uv uses its default cache path, which a capture test needs: it runs uv with a
 cleared environment.
 

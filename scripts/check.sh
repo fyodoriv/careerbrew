@@ -35,7 +35,7 @@ mode="${1:-full}"
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)
   case "$1" in
-    # unit reads every file: test_no_conflict_markers.py scans each tracked file.
+    # Keep unit inputs complete. The Rust repository checks also scan all tracked text.
     format | lint | types | registry | public-cards | card-code | exercises | web-* | e2e) printf '%s\n' "${NOT_READ[@]}" ;;
   esac
 }
