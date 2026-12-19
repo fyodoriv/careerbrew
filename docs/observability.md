@@ -299,3 +299,11 @@ From the repo root run `cargo xtask metrics` to summarize step timings.
 `cargo xtask proof check` verifies the required metric fields and the
 README proof block. `cargo xtask proof render` updates that block using
 the existing proof JSON. Neither command collects fresh measurements.
+
+### Native gate regression checks (#303)
+
+- **Hypothesis**: Rust tests can preserve batch decisions and cache invalidation even when the file tree stays unchanged. This retires two Python test modules.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test gate_cache_runtime --test batch_gate` against temporary repositories with stub steps. Compare statuses, merge order, event flags and G01 to G03 failure evidence. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 lost refusals, 0 hidden failures, 3 of 3 native failures observed, 0 surviving fixture groups and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected module for 1 missed invalidation, refusal, cleanup or evidence check.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
