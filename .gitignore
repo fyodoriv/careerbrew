@@ -298,6 +298,7 @@ __pycache__/
 !/xtask/tests/ci_planning.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/push_context.rs
+!/xtask/tests/migrate_history.rs
 !/xtask/tests/hook_checks.rs
 !/xtask/tests/rust05.rs
 !/xtask/tests/stage_launcher.rs
