@@ -211,20 +211,22 @@ fn working_tree_changes_invalidate_every_step() {
 
 #[test]
 fn note_edits_rerun_all_unqualified_steps_and_code_edits_rerun_everything() {
-    for note in ["RECURRING.md", "docs/learnings/2026-10-28-x.md"] {
+    for (folder, filename) in [("", "RECURRING.md"), ("docs/learnings", "2026-10-28-x.md")] {
         let r = repo();
         r.write("pyproject.toml", "[project]\nname='stub'\n");
         r.write("Cargo.toml", "[workspace]\n");
-        fs::create_dir_all(r.root().join(note).parent().unwrap()).unwrap();
-        r.write(note, "one\n");
-        r.git(&["add", note]);
+        let directory = r.root().join(folder);
+        fs::create_dir_all(&directory).unwrap();
+        let note = directory.join(filename);
+        fs::write(&note, "one\n").unwrap();
+        r.git(&["add", note.to_str().unwrap()]);
         let run = || {
             r.events_for(true, |cmd| {
                 cmd.env("CHECK_OFFLINE", "1");
             })
         };
         all_fresh(&run());
-        r.write(note, "two\n");
+        fs::write(&note, "two\n").unwrap();
         let after = run();
         for step in [
             "exercises",
