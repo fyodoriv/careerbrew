@@ -101,3 +101,11 @@ The runner checks the complete output first. A blank line or more text
 after an exact match still fails. Use the
 [native eval probe](ci.md#native-docs-privacy-and-eval-gate-steps-303)
 to check which invocations still require the reference implementation.
+
+### Python source checks in Rust (#303, 2026-12-19)
+
+- **Hypothesis**. Can a native source reader preserve affected test selection and detect the same unpinned clock calls? Compare selected paths, refusal and cancellation status, and read counts by scope.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --bin tests-affected --test affected --test clock_reads` and `git ls-files '*.py' | wc -l`. Compare both selectors on synthetic repositories before removing the script.
+- **Success**. Match all seven histories, select no unsafe test, leave zero child processes after cancellation and preserve every clock count and alias control. Retire three Python files from the 491 at 00a3c0297.
+- **Pivot**. Keep the affected Python implementation or test at one missed reader, unsafe access, orphaned child or missed clock read.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
