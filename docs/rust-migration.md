@@ -4470,6 +4470,45 @@ with redaction inputs or unsupported YAML.
   hosted run (owner decision 2026-11-27). Not yet done: the remaining native
   views, the browser stories against `web_server native`, and the follow-ups
   listed in the `rust-25` task.
+- **Foreground serve without Python handoff (rust-25, #1073):**
+  pre-registered before implementation.
+  - **Hypothesis:** With the native setting and a built web front, `careerbrew
+    serve` can replace its CLI process with that front. Requests can still
+    reach the Python handler without re-entering native serve.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a serve` using isolated launchers. Check the front receives
+    the requested port, checkout UI and Python path. Verify the default and
+    missing-front cases use the existing Python launcher.
+  - **Success:** 3/3 launcher cases pass, with no duplicate server launch and
+    zero new request contract failures in the rust-25 batch. CPU-time p95
+    and peak RSS remain at most 1.10 times baseline.
+  - **Pivot:** Retain the fallback for one wrong launch, unexpected extra
+    process, or either resource ratio above 1.10.
+  - **Anchor:** The existing `console.NATIVE_EXEC` contract keeps the CLI
+    process id when a server takes over. See [Native front](web.md).
+  - The CLI passes the port, checkout UI path and Python interpreter to the
+    built native front. The delegated Python process serves forwarded routes
+    without re-entering native dispatch.
+
+- **Opening the native front (rust-25, #1073):** pre-registered
+  before implementation. Depends on the foreground serve capability.
+  - **Hypothesis:** With a valid stored token and a built front, native
+    `careerbrew open` can start or reuse the selected server. It should
+    open the same signed-in link and keep the token out of stdout.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust28a open` with a synthetic home, fake browser and local
+    front fixture. Start twice and compare the tracked process and links.
+  - **Success:** Both opens return exit zero. Exactly one server starts,
+    both browser links agree and zero token bytes appear on stdout. Keep
+    Python fallback when a stored token is missing or expired.
+  - **Pivot:** Revisit the shared launch path for one duplicate process,
+    changed link, token disclosure or missing refusal.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and the existing `day/web.lock` start contract.
+  - Native `careerbrew open` now uses the same launch command as foreground
+    serve when it can use the stored token. It tracks the selected front
+    before checking readiness and reuses that process on later opens.
+
 - **Native views (2026-12-01, issue #452):** a route marked `Ported(step)` in
   `server::ROUTES` is answered by `crates/web/src/views.rs` when its input has
   a shape the native view serves; any other shape (a delegated validator, a
@@ -4520,6 +4559,27 @@ with redaction inputs or unsupported YAML.
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+- **Confirmed token rotation (rust-25, #1073):** pre-registered before
+  implementation.
+  - **Hypothesis:** Native `web rotate-token --yes` can replace the encrypted
+    token under the existing web lock. It should match the Python command's
+    output, stored timestamp, and content-free event without a handoff.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust25 web_rotate_token` in synthetic homes. Compare confirmation,
+    confirmed rotation, sealed storage, and a locked home. Check the
+    existing US-71 sign-in story and the hosted rust-25 migration batch.
+  - **Success:** All four lifecycle cases pass, with zero token disclosures,
+    duplicate writes, or HTTP contract differences from this change. CPU-time
+    p95 and peak RSS stay at most 1.10 times baseline in the batch.
+  - **Pivot:** Keep the Python fallback for any mismatched behavior, one
+    unexpected write or disclosure, or a ratio above 1.10.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and [decision 0009](decisions/0009-web-token-lasts-across-restarts.md).
+  - The native command confirms the request through the existing CLI, holds
+    `day/web.lock` until it has saved the new encrypted token, and emits one
+    `web.token` request event. The console falls back to Python when the lock
+    is busy or the server settings need Python's parser.
+
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
   makes every refusal `actions.run` and `server.post` make: an unknown
@@ -4683,6 +4743,44 @@ with redaction inputs or unsupported YAML.
   - Pivot: One failed cache outcome, disagreement or ratio over 1.10 keeps the
     affected route on the Python cache.
   - Anchor: US-64 and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+
+- **Python handler lifetime (rust-25, #1073):** pre-registered before the fix.
+  - **Hypothesis:** Give the native front sole ownership of a pipe writer so
+    the Python handler can detect front exit even after SIGKILL. This should
+    reduce surviving handlers after SIGKILL from one to zero while keeping
+    normal shutdown and requests through the Python handler working.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    with a synthetic home. Wait for a forwarded ping, then stop the front
+    with SIGKILL or SIGTERM and measure closure of the inherited stderr pipe.
+    Keep the existing parity checks and use the hosted rust-25 migration batch
+    for resource ratios.
+  - **Success:** 2/2 shutdown cases close the pipe within five seconds, zero
+    parity differences, and CPU-time p95 and peak RSS at most 1.10 times the
+    baseline in the hosted batch.
+  - **Pivot:** Revisit process ownership if one handler survives the deadline,
+    one existing contract differs, or either resource ratio exceeds 1.10.
+  - **Anchor:** [POSIX read](https://pubs.opengroup.org/onlinepubs/9799919799/functions/read.html)
+    and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+  - The native front owns the writer of the Python handler's stdin pipe. The
+    handler starts a thread that waits for end of file. When the front exits,
+    even after SIGKILL, the operating system closes the writer and the handler
+    stops. Standalone `careerbrew serve` uses its normal shutdown path.
+
+- **Native sign-in story prediction (rust-25d, issue #1073):**
+  - Hypothesis: The same US-71 browser assertions hold when native commands
+    start the tracked front, restart it after SIGKILL, and rotate its token.
+    The native fixture creates its sealed token through the native CLI and
+    checks the tracked executable on each open, including after the restart.
+  - Measurement: Build `careerbrew-native` and `web-component`, then run
+    `heavy-run env CAREERBREW_E2E_WEB_SERVER=native bash tests/e2e/us-71-web-sign-in.sh`
+    and repeat with the Python launcher. Compare all 3 browser checks and the
+    rust-25 verification and 30-pair Linux measurement.
+  - Success: 3 of 3 browser checks pass in each mode. Zero lost sessions,
+    unexpected cross-site access, leaked tokens, or retained handler processes
+    after the restart. CPU p95 and peak RSS stay within 1.10 times Python.
+  - Pivot: Keep the Python fixture if a browser assertion, process ownership
+    check, or resource threshold fails.
+  - Anchor: US-71 and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
