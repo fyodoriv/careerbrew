@@ -7,14 +7,18 @@ they are green. Nobody waits for a full gate on their own machine.
 
 PRs use Linux only. The required check is called `local-gate` for compatibility
 with branch protection. GitHub Actions runs it. It requires public readiness
-and the six Linux parts. A failed readiness check stops the matrix.
+and the selected Linux parts. A failed readiness check stops both matrices.
 
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Only then
 can the matrix be skipped. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
-An empty diff runs everything. A missing decision fails the gate.
+A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
+and `e2e-2`. It skips `native`, `native-cli`, and `xtask`. A mixed or
+empty diff runs all six parts. Pushes to `main`, scheduled CI, manual
+dispatches, and macOS nightly retain full coverage. A missing decision
+fails the required check.
 
 **CI is Linux only; macOS coverage is the local gate and the nightly job.**
 No job on a `pull_request`, `push` or `merge_group` trigger uses a macOS
@@ -1118,6 +1122,20 @@ the 15-minute line. The story weights now reflect these measured durations.
 - **Pivot** — Keep two workers if neither arm clears the improvement line or either introduces new failures.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
 
+[Run 50066243643](https://github.com/fyodoriv/careerbrew/actions/runs/50066243643)
+passed all 15 checks jobs. Each sample ran 4,819 passing and 3 skipped
+pytest cases. Times below are medians in seconds.
+
+| Arm | Samples | Pytest | Pytest plus prebuild | Gate plus prebuild | Checks job |
+|---|---:|---:|---:|---:|---:|
+| Two workers | 5 | 531.47 | 531.47 | 616 | 835 |
+| Four workers | 5 | 422.30 | 422.30 | 504 | 728 |
+| Two workers plus dev prebuild | 5 | 461.50 | 593.50 | 670 | 901 |
+
+Four workers saved 20.5% in pytest and 107 seconds for the whole job.
+Linux `checks` uses four workers. macOS keeps two. The median dev build
+cost 132 seconds and raised the median combined time by 62.03 seconds.
+
 ### Web-only pull request routing experiment (#1040)
 
 - **Hypothesis** — A change wholly under `web/` needs the checks and browser jobs. Skipping the three dedicated Rust parts saves runner time while changes outside `web/` retain full coverage.
@@ -1125,6 +1143,11 @@ the 15-minute line. The story weights now reflect these measured durations.
 - **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
 - **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
 - **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), step 6.
+
+The workflow tests exercise the diff classifier and required-check shell
+code on synthetic Git histories and job outcomes. The web-only route
+keeps three Linux parts. Unknown paths, cross-directory renames and mixed
+changes retain all six, and a failed classification stops the required check.
 
 ## PR runner time experiment (#911)
 
