@@ -215,6 +215,8 @@ __pycache__/
 !/xtask/src/bin/
 /xtask/src/bin/*
 !/xtask/src/bin/release-checks.rs
+!/xtask/src/bin/release-checks/
+!/xtask/src/bin/release-checks/driver.rs
 !/xtask/src/bin/store_supervisor_fixture.rs
 !/xtask/src/bin/stage-launcher.rs
 !/xtask/src/bin/resource_fixture.rs
@@ -294,6 +296,7 @@ __pycache__/
 !/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs
 !/xtask/tests/release_checks.rs
+!/xtask/tests/release_driver.rs
 !/xtask/tests/measure.rs
 !/xtask/tests/ci_planning.rs
 !/xtask/tests/verify.rs
@@ -337,6 +340,7 @@ __pycache__/
 /xtask/tests/fixtures/*
 !/xtask/tests/fixtures/fake-docker.sh
 !/xtask/tests/fixtures/component-parity.json
+!/xtask/tests/fixtures/release-policy.json
 !/xtask/tests/fixtures/oracle/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*

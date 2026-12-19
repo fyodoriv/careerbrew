@@ -452,16 +452,18 @@ on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
 manual `workflow_dispatch`. One concurrency group (`release-on-need-<repo>`, no
 cancel-in-progress) serializes runs so two releases never race.
 
-Two gates run before anything is tagged; either one not passing exits 0 with a
-notice:
+The workflow builds `release-checks` with the pinned toolchain before
+running either gate. Each command opens its output file for one invocation.
+The safe gate owns its polling deadline. Both gates must pass before
+tagging. A refusal prints a notice and exits successfully.
 
-1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
+1. **Safe gate** (`release-checks gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
-2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
+2. **Need gate** (`release-checks plan`): since the highest reachable
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
    or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
    while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
