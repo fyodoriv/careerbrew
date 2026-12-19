@@ -773,6 +773,8 @@ impl State {
         match path {
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
+            "/api/feed/asks" => crate::work_rest::feed_asks(&self.ctx).map(Ok),
+            "/api/work/projects" => crate::work_views::work_projects(&self.ctx).map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             _ => self.native_get(path).map(Ok),
         }
@@ -828,8 +830,11 @@ impl State {
                                 Some((path, "")) => path,
                                 _ => target,
                             };
+                            // Cacheable native views return data or let Python serve the input.
                             let Some((body, hit)) =
-                                self.response_cache.respond(&self.ctx, view, target)
+                                self.response_cache.respond(&self.ctx, view, target, || {
+                                    self.native_read(&path).and_then(Result::ok)
+                                })
                             else {
                                 return Outcome::Forward(step);
                             };
@@ -860,17 +865,7 @@ impl State {
                 match native {
                     Some(data) => {
                         self.api_read(t0, &path, false);
-                        // Python's response cache marks a cached view it rebuilt.
-                        let extra = if matches!(
-                            path.as_str(),
-                            "/api/agents" | "/api/actions" | "/api/jobs"
-                        ) || crate::work_views::cached(&path)
-                        {
-                            vec![("X-Careerbrew-Cache".to_owned(), "miss".to_owned())]
-                        } else {
-                            Vec::new()
-                        };
-                        Outcome::Answer(send_json(200, &data, &extra))
+                        Outcome::Answer(send_json(200, &data, &[]))
                     }
                     None => Outcome::Answer(send_json(404, &json::error("no such endpoint"), &[])),
                 }

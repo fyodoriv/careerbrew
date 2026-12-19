@@ -221,6 +221,9 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 - With `web_server native`, Projects reads standard saved active, inactive and
   legacy archived records in Rust and uses the shared day-keyed response cache. Prep records and sources that need plugin
   policy still go to Python.
+- Native Job hunt and Actions responses use the local day. Native Command
+  center and Priority responses use the local minute. These views share
+  the native response cache with open asks and Projects.
 
 - **Writes**: any POST clears every entry. Reading a view never writes a file that changed nothing: today's plan and the day log are written only when their content changes (`store.write_text_if_changed`), so a read does not move `/api/changes` and the live views do not refetch in a loop. A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
 - **Not cached**: the watcher state (overview), keychain checks (Setup), the teacher's step timer, Review (it records history), Settings, the inbox (a fast file read), Getting started (`/api/checklist`: it reads the watcher state, which the change version skips, so the page reads it when Dashboard opens, not on each change), and `/api/changes`.

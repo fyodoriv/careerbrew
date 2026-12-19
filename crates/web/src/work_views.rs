@@ -33,11 +33,6 @@ pub fn serves(path: &str) -> bool {
     )
 }
 
-/// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
-pub fn cached(path: &str) -> bool {
-    path == "/api/priority"
-}
-
 /// The view of one served route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {

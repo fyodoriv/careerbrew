@@ -202,6 +202,11 @@ def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path
             assert ask(view) == (200, "hit")
             assert ask("/api/work/projects") == (200, "miss")
             assert ask("/api/work/projects") == (200, "hit")
+            native_cached = ("/api/jobs", "/api/actions", "/api/agents", "/api/priority")
+            for path in native_cached:
+                assert ask(path) == (200, "miss"), path
+                assert ask(path) == (200, "hit"), path
+                assert ask(path, cache_token="wrong-token") == (401, None), path
             config_body = '{"key":"no_such_setting","value":"1"}'
             assert ask("/api/config", cache_token="wrong-token", body=config_body) == (401, None)
             assert ask("/api/timing", body='{"saves":"pm_update","step":"copy","seconds":2}') == (200, None)
@@ -211,7 +216,13 @@ def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path
             assert ask("/api/work/projects") == (200, "hit")
             assert ask(view) == (200, "miss")
             assert ask(view) == (200, "hit")
+            for path in native_cached:
+                assert ask(path) == (200, "miss"), path
+                assert ask(path) == (200, "hit"), path
             (tmp_path / "data" / "synthetic-cache-input.txt").write_text("changed", encoding="utf-8")
+            for path in native_cached:
+                assert ask(path) == (200, "miss"), path
+                assert ask(path) == (200, "hit"), path
             assert ask(view) == (200, "miss")
             assert ask(view) == (200, "hit")
             assert ask("/api/config", body='{"key":"web_cache_seconds","value":"0"}') == (200, None)

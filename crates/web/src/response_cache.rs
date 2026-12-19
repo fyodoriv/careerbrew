@@ -1,7 +1,8 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
-use crate::{json, token, version, work_rest, work_views};
+use crate::json::{self, J};
+use crate::{token, version, work_rest};
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -14,16 +15,24 @@ const MAX_ENTRIES: usize = 64;
 pub(crate) enum View {
     Asks,
     Projects,
+    Priority,
+    Agents,
+    Jobs,
+    Actions,
 }
 
 impl View {
     const ASKS: &str = "/api/feed/asks";
-    const PROJECTS: &str = "/api/work/projects";
+    const COUNT: usize = Self::Actions as usize + 1;
 
     pub(crate) fn from_path(path: &str) -> Option<Self> {
         match path {
             Self::ASKS => Some(Self::Asks),
-            Self::PROJECTS => Some(Self::Projects),
+            "/api/work/projects" => Some(Self::Projects),
+            "/api/priority" => Some(Self::Priority),
+            "/api/agents" => Some(Self::Agents),
+            "/api/jobs" => Some(Self::Jobs),
+            "/api/actions" => Some(Self::Actions),
             _ => None,
         }
     }
@@ -31,25 +40,18 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
-            Self::Projects => now.date_naive().to_string(),
+            Self::Asks | Self::Priority | Self::Agents => {
+                now.format("%Y-%m-%dT%H:%M%:z").to_string()
+            }
+            Self::Projects | Self::Jobs | Self::Actions => now.date_naive().to_string(),
         }
-    }
-
-    fn build(self, ctx: &Context) -> Option<Vec<u8>> {
-        let data = match self {
-            Self::Asks => work_rest::feed_asks(ctx),
-            Self::Projects => work_views::work_projects(ctx),
-        }?;
-        Some(json::dumps(&data).into_bytes())
     }
 }
 
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
-    asks_rebuild: Mutex<()>,
-    projects_rebuild: Mutex<()>,
+    rebuild: [Mutex<()>; View::COUNT],
 }
 
 #[derive(Default)]
@@ -73,21 +75,29 @@ impl ResponseCache {
         ctx: &Context,
         view: View,
         target: &str,
+        build: impl FnOnce() -> Option<J>,
     ) -> Option<(Vec<u8>, bool)> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
-            return Some((view.build(ctx)?, false));
+            return build().map(|data| (json::dumps(&data).into_bytes(), false));
         }
-        let lock = match view {
-            View::Asks => &self.asks_rebuild,
-            View::Projects => &self.projects_rebuild,
-        };
-        let _rebuild = lock.lock().expect("response cache rebuild");
-        self.response(ctx, view, target, version::cache_version(&ctx.root), ttl)
+        let _rebuild = self.rebuild[view as usize]
+            .lock()
+            .expect("response cache rebuild");
+        self.response(
+            ctx,
+            view,
+            target,
+            version::cache_version(&ctx.root),
+            ttl,
+            build,
+        )
     }
 
     pub(crate) fn warm_if_changed(&self, ctx: &Context, last: &mut Option<String>) {
-        let _rebuild = self.asks_rebuild.lock().expect("open asks warmer");
+        let _rebuild = self.rebuild[View::Asks as usize]
+            .lock()
+            .expect("open asks warmer");
         let version = version::cache_version(&ctx.root);
         if last.as_ref() == Some(&version) {
             return;
@@ -95,7 +105,9 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version, ttl);
+            let _ = self.response(ctx, View::Asks, View::ASKS, version, ttl, || {
+                work_rest::feed_asks(ctx)
+            });
         }
     }
 
@@ -106,6 +118,7 @@ impl ResponseCache {
         target: &str,
         version: String,
         ttl: Duration,
+        build: impl FnOnce() -> Option<J>,
     ) -> Option<(Vec<u8>, bool)> {
         let clock = view.clock(ctx);
         let generation = {
@@ -120,7 +133,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = view.build(ctx)?;
+        let body = json::dumps(&build()?).into_bytes();
         let mut entries = self.entries.lock().expect("response cache entries");
         // An action can clear the cache while this view is building.
         if entries.generation == generation {
