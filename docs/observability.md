@@ -299,3 +299,11 @@ From the repo root run `cargo xtask metrics` to summarize step timings.
 `cargo xtask proof check` verifies the required metric fields and the
 README proof block. `cargo xtask proof render` updates that block using
 the existing proof JSON. Neither command collects fresh measurements.
+
+#### Native proof collection (#303)
+
+- **Hypothesis**: Rust can collect the same README metrics and history without requesting local usage totals unless the owner opts in.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
