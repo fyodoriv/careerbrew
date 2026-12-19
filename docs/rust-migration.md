@@ -4624,6 +4624,9 @@ with redaction inputs or unsupported YAML.
     `CAREERBREW_E2E_WEB_SERVER=native heavy-run bash tests/e2e/us-35-web-app.sh`
     to drive the built UI with the native front. The seeded launcher still
     defaults to Python.
+    The US-37 browser check owns a separate seed within the story's
+    scratch folder. Its backend selection stays separate from the CLI
+    compatibility check that follows.
 
 - **Request line and sign-in body (rust-25, 2026-12-15, issue #301):**
   pre-registered before the code. The front reads the request line as

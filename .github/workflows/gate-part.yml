@@ -169,7 +169,7 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Prepare native browser fixture
         if: inputs.steps == 'e2e'
-        run: cargo build --locked -p careerbrew-web --bin web-component
+        run: cargo build --locked -p careerbrew-web -p careerbrew-cli --bin web-component --bin careerbrew-native
 
       - name: Gate part (scripts/check.sh)
         env:
