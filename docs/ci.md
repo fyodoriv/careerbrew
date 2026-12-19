@@ -1020,7 +1020,7 @@ The next steps, with their measured sizes, are in issue #1040.
 - **Measurement**: Run five Linux samples per arm after priming the cache. Read every job and step from `gh run view <run-id> --json jobs`. Sum the six part durations and record the longest per run. For cache economics, add the setup, gate, restore and save steps, and record exact cache hits from the logs.
 - **Success**: The warm median for those steps is at least 10% below the control median, with a gap larger than one pooled standard deviation and the same tests passing. The campaign targets a median total of 60 minutes or less and a median longest part of 20 minutes or less.
 - **Pivot**: If savings are below 10% or within one pooled standard deviation, drop the cache and measure eliminating an unused release build. If the median total is above 100 minutes after setup, xtask and Rust group changes, evaluate the affected-only Rust gate from #1040.
-- **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), the November 16 trial in [Dependency caches](#dependency-caches), and [baseline run 49778617987](https://github.com/fyodoriv/careerbrew/actions/runs/49778617987).
+- **Anchor**: Issue #1040, the November 16 trial in [Dependency caches](#dependency-caches), and baseline run 49778617987.
 
 The Linux workflow uses the cache by default. Set `-f rust_cache=false` on
 a manual dispatch for a control with the other dependency caches enabled.
@@ -1050,9 +1050,9 @@ unchanged base. The table measures one successful pass per gate part.
 - **Measurement**: Compare the sum of the native and new-user setup durations in `gh run view <run-id> --json jobs` with the cache-disabled control at run 50005797310. Compare Rust passed, ignored and filtered counts from the job logs. Check the other four parts for the release build receipt.
 - **Success**: The two setup steps save at least 240 seconds in total. The native and new-user parts still pass all 1,022 selected Rust tests and all other jobs pass.
 - **Pivot**: A saving below 120 seconds, a changed test outcome, or any dependency on the release executable calls for restoring the build in the affected part.
-- **Anchor**: [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [cache-disabled control run 50005797310](https://github.com/fyodoriv/careerbrew/actions/runs/50005797310).
+- **Anchor**: Issue #1040 and cache-disabled control run 50005797310.
 
-[Run 50019019836](https://github.com/fyodoriv/careerbrew/actions/runs/50019019836)
+Run 50019019836
 reduced the two setup steps from 396 to 29 seconds (367 seconds saved).
 The native part passed 1,014 tests and the new-user part passed 8, matching
 the control's selections. The other four parts kept their release build.
@@ -1063,9 +1063,9 @@ the control's selections. The other four parts kept their release build.
 - **Measurement** — Compare the xtask job, setup step and gate step in `gh run view <run-id> --json jobs`. Compare passed and ignored counts with a cache-disabled Cargo run on the same source. Read any failing assertions in the job log.
 - **Success** — The xtask job takes at most 20 minutes at the median, with the same 809 passed tests and one ignored test as control run 50005797310.
 - **Pivot** — Drop parallel execution if a test depends on binary-level ordering, an assertion becomes unreliable, or the median job saves less than four minutes.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and the [nextest runner reference](https://www.nexte.st/docs/running/).
+- **Anchor** — Issue #1040 and the [nextest runner reference](https://www.nexte.st/docs/running/).
 
-[Run 50029134182](https://github.com/fyodoriv/careerbrew/actions/runs/50029134182)
+Run 50029134182
 passed 809 tests across 98 binaries. It skipped the same ignored test and
 ran Cargo doctests separately. The job took 26m 44s, down 2m 58s from
 run 50019019836. Some tests took longer while running in parallel.
@@ -1079,7 +1079,7 @@ saving line, so xtask uses Cargo.
 - **Measurement** — Compare the combined job minutes and the longest job of the two Linux workspace parts with the native and new-user jobs from cache-disabled run 50019019836. Sum Rust test result counts and confirm that nightly still runs all its original groups.
 - **Success** — Both workspace parts take 20 minutes or less, their combined time falls by at least two minutes, and they pass the same 1,022 Rust tests.
 - **Pivot** — If one workspace part still takes over 20 minutes or the combined time rises by two minutes, inspect the per-binary timings before changing the split again.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [release-skip control run 50019019836](https://github.com/fyodoriv/careerbrew/actions/runs/50019019836).
+- **Anchor** — Issue #1040 and release-skip control run 50019019836.
 
 In cache-disabled run 50036998565, the library part took 9m 24s and the
 CLI part took 16m 20s. Together they passed 290 and 732 tests with no name
@@ -1092,9 +1092,9 @@ filters. Both parts met the 20-minute line. Their combined time rose by
 - **Measurement** — Compare the cache-disabled CLI part with run 50036998565. Read the gate step, nextest totals and Cargo doctest receipt. Track slow test timings from the job log.
 - **Success** — The CLI job takes 12 minutes or less and runs all 732 tests, with the same doctest outcome.
 - **Pivot** — Restore Cargo execution if the job saves less than two minutes, test coverage changes, or parallel execution introduces failures.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). In run 50036998565, `references` took 111 seconds in the library part. The CLI binaries `step_rust28l`, `step_rust28c` and `step_rust20` took 49, 48 and 44 seconds.
+- **Anchor** — Issue #1040. In run 50036998565, `references` took 111 seconds in the library part. The CLI binaries `step_rust28l`, `step_rust28c` and `step_rust20` took 49, 48 and 44 seconds.
 
-[Run 50040652903](https://github.com/fyodoriv/careerbrew/actions/runs/50040652903)
+Run 50040652903
 passed all 732 CLI tests across 60 binaries and ran the Cargo doctest step.
 The CLI job took 12m 44s, saving 3m 36s against run 50036998565. The saving
 cleared the two-minute pivot line. The same run's second browser job
@@ -1107,9 +1107,9 @@ failed on the source-health version assertion at
 - **Measurement** — Compare the two e2e jobs and the US-72 story durations in the hosted logs. Use Playwright discovery identities to compare both shards with the unfiltered suite. The cache-disabled baseline run 50036998565 took 15m 21s and 12m 57s.
 - **Success** — Every discovered identity runs once in the two US-72 stories, with 0 skips or retries. The longer e2e job takes at most 15 minutes and the two jobs add at most one minute to their combined time.
 - **Pivot** — A missing or duplicate test blocks the split. If a test depends on another spec's seed writes, isolate its fixture before using it in a separate shard.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040) and [Playwright file-level sharding](https://playwright.dev/docs/test-sharding#balancing-shards).
+- **Anchor** — Issue #1040 and [Playwright file-level sharding](https://playwright.dev/docs/test-sharding#balancing-shards).
 
-[Run 50048436689](https://github.com/fyodoriv/careerbrew/actions/runs/50048436689)
+Run 50048436689
 passed both e2e jobs. The US-72 stories took 593 and 183 seconds. The jobs
 took 15m 28s and 11m 59s, saving 51 seconds together. The longer job missed
 the 15-minute line. The story weights now reflect these measured durations.
@@ -1120,9 +1120,9 @@ the 15-minute line. The story weights now reflect these measured durations.
 - **Measurement** — Run each of three arms on five fresh Linux runners using the full checks part. Use two workers, four workers, and two workers after a shared dev build. Collect the pytest time and test counts from the logs and the job and step durations from `gh run view <run-id> --json jobs`. Charge the prebuild step to its arm. Keep compiled-dependency caching off for every arm.
 - **Success** — The chosen arm saves at least 10% at the median for pytest plus any shared dev build. The full checks time holds or falls and the same tests pass in every sample.
 - **Pivot** — Keep two workers if neither arm clears the improvement line or either introduces new failures.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040). The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
+- **Anchor** — Issue #1040. The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
 
-[Run 50066243643](https://github.com/fyodoriv/careerbrew/actions/runs/50066243643)
+Run 50066243643
 passed all 15 checks jobs. Each sample ran 4,819 passing and 3 skipped
 pytest cases. Times below are medians in seconds.
 
@@ -1142,7 +1142,7 @@ cost 132 seconds and raised the median combined time by 62.03 seconds.
 - **Measurement** — Run `uv run pytest tests/unit/test_gate_parts.py`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
 - **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
 - **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
-- **Anchor** — [Issue #1040](https://github.com/fyodoriv/careerbrew/issues/1040), step 6.
+- **Anchor** — Issue #1040, step 6.
 
 The workflow tests exercise the diff classifier and required-check shell
 code on synthetic Git histories and job outcomes. The web-only route
