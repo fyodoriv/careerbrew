@@ -240,7 +240,7 @@ is scanned. The key copies the index with its mtime (`cp -p`): git re-reads a
 file as new as the index (racy git), so a same-size edit in the second of a
 `git add` still changes the key. Each cacheable step has one
 file in `.metrics/cache/`, scoped to one checkout or worktree
-(`tests/unit/test_gate_cache.py`). `scripts/input-key.sh` computes the key.
+(`xtask/tests/gate_cache_runtime.rs`). `scripts/input-key.sh` computes the key.
 
 Some steps have inputs, like nx targets: `inputs_of` in `scripts/check.sh`
 gives them git pathspecs that leave out notes no code reads (`TASKS.md`,

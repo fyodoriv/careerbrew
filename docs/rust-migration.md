@@ -4997,6 +4997,20 @@ Python test modules. The receipt tests compare both commands on nested
 reports and write failures. Keep the Python command for the documented
 depth difference above 900 JSON levels.
 
+#### Batch and cache tests (#303, 2026-12-19)
+
+- `xtask/tests/batch_gate.rs` runs the batch script with a local Git
+  origin and a fake hosting command. Each case owns the branches,
+  scratch worktree and command log. The simulated checks record the
+  tested tree and can fail on one branch or a combination.
+- `xtask/tests/gate_cache_runtime.rs` includes the cache and merge
+  cases from the Python suite. G01 to G03 record the actual argument
+  lists and session cleanup. Each case retains a unique temporary
+  directory with its synthetic repository and evidence. A successful
+  Python step must never hide a failed Rust step.
+
+See [the prediction and commands](observability.md#native-gate-regression-checks-303).
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
@@ -6483,7 +6497,7 @@ Observed (filled from hosted CI logs, `calibration` and `inheritance` lines):
   4,218,880, loaded 69,193,728, delta 64,974,848 bytes, ratio 0.968. Both OSes
   are inside 0.75x to 1.5x in two hosted runs, so the pivot does not apply.
 - The gate step runs `cargo test --all` without `--nocapture` (the gate's
-  frozen tool contract, `G03` in `tests/unit/test_gate_cache.py`, refuses
+  frozen tool contract, `G03` in `xtask/tests/support/gate_primary.rs`, refuses
   extra arguments). So the tests also append each `calibration`,
   `inheritance` and `tree calibration` line to the file that
   `CAREERBREW_RESOURCES_RECORD` names. The hosted gate sets it, and its
