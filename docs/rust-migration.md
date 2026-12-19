@@ -4831,6 +4831,20 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
 | Median time, run 1 | 139 ms | 66 ms | -53% |
 | Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
 
+#### Action registry controls in Rust (#302, 2026-12-19)
+
+- **Hypothesis**: Rust can check the compiled catalog against the live
+  parser and preserve all 13 registry cases, including the web-only route.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_registry`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All 281 current CLI rows and the frozen catalog bytes agree.
+  Catch a changed row, missing help, stale routes, both forms of route
+  retirement and a duplicate action. Only one confirmed synthetic request
+  runs. Tracked Python files fall from 491 to 490.
+- **Pivot**: Keep the Python tests for any lost assertion, missed defect,
+  unexpected handler call or catalog discrepancy.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Catalog successor checks in Rust (#302)
 
 - **Hypothesis**: The 24 `tests/unit/test_*_reference_successor.py` files read
