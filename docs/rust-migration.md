@@ -4874,6 +4874,22 @@ Observed: 28 of 28 tests pass. The planted change fails
 | Successor test files in Python | 24 | 0 | -100% |
 | **Total Python files removed** | | **24** | |
 
+#### Read-only web actions through the native CLI (#302, 2026-12-19)
+
+- **Hypothesis**: The web dispatcher can use the six read-only CLI handlers
+  in `routed.rs` for requests with no arguments. This increases the native
+  web run list from four to ten without changing the answer or the event.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test parity web_read_actions`
+  and `heavy-run cargo test --locked -p careerbrew-web --lib actions_run`.
+  Compare with Python at 00a3c0297 and count `git ls-files '*.py' | wc -l`.
+- **Success**: All six actions run natively. At least 16 synthetic comparisons
+  match on the complete response, files and events minus clock fields.
+  Two unsupported backup cases forward without output or events.
+  Tracked Python files stay at 491.
+- **Pivot**: Keep a request on Python for one mismatch, extra write, lost
+  redaction or unexpected dispatch. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Workspace layout, step merge and launcher checks in Rust (#302, 2026-12-16)
 
 `xtask/tests/rust_layout.rs` now owns three Python test modules. This change
