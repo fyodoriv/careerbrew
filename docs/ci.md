@@ -1111,3 +1111,11 @@ deletions take the count from 539 to 537.
 - **Pivot**. Reject a fix that masks a single incorrect age or changes
   how the checker reads the clock.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Native release gate and plan (#303)
+
+- **Hypothesis**: Using the existing Rust policy for live inputs can retire the release driver and its Python tests while preserving every refusal and the exact release notes.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver` with synthetic histories and GitHub responses. Compare decisions and notes with the reference before removing it. Count with `git ls-files '*.py' | wc -l`.
+- **Success**: 0 mismatches, 0 lost negative controls and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep Python dispatch for 1 different decision, note or missing refusal.
+- **Anchor**: [Release driver at the baseline](https://github.com/fyodoriv/careerbrew/blob/00a3c0297/scripts/release-on-need.py) (2026).
