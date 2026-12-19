@@ -1120,4 +1120,4 @@ deletions take the count from 539 to 537.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver` with synthetic histories and GitHub responses. Compare decisions and notes with the reference before removing it. Count with `git ls-files '*.py' | wc -l`.
 - **Success**: 0 mismatches, 0 lost negative controls and 491 to 489 tracked Python files from `00a3c0297`.
 - **Pivot**: Keep Python dispatch for 1 different decision, note or missing refusal.
-- **Anchor**: [Release driver at the baseline](https://github.com/fyodoriv/careerbrew/blob/00a3c0297/scripts/release-on-need.py) (2026).
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The reference is `scripts/release-on-need.py` at `00a3c0297` (2026).
