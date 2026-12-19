@@ -376,6 +376,14 @@ Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` f
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Native handbook generator (#303)
+
+- **Hypothesis**: Rust can regenerate a pinned handbook manifest and detect drift without changing the item metadata or writing during comparison.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --lib handbook` and `heavy-run cargo test --locked -p careerbrew-xtask --test handbook`. Compare saved results, request targets, error paths and file bytes. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement apart from the generator name and repair instructions, 0 missed rejections, 0 writes in check mode and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Keep the script for 1 unexpected difference, missed rejection or write during comparison.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
 ## Notion
 
 careerbrew does not sync with Notion. The `notion-import` skill reads your Notion career pages through the agent's Notion connector, writes a bundle to `<data root>/imports/notion/`, and runs `careerbrew import notion`. Nothing is ever written to Notion. Re-run the skill after you edit Notion; the import replaces what the last import wrote and keeps your practice history. Answer fixes you save in Teach me are reapplied on each import until you edit that card's answer in Notion ([practice.md](practice.md#checking-your-own-cards-in-teach-me)).
