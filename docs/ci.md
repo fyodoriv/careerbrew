@@ -115,6 +115,14 @@ a notifier or the recorded MCP peer through links inside that home.
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+#### Native ticket and MCP test commands (#303)
+
+- **Hypothesis**: Both test harnesses can use the Rust ticket source and MCP peer without changing recorded commands, replies or failure behavior.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures`. Compare ticket bytes, status codes, JSON replies and logs after replacing process IDs. Check child cleanup and count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement, 0 missed crashes, 0 surviving peers and 491 to 489 Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python program for 1 difference, missed failure or surviving peer.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
 ## What runs
 
 | Check | Runner | Commands |
