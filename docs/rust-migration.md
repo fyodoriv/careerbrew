@@ -4754,6 +4754,20 @@ with redaction inputs or unsupported YAML.
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
+#### Missing arguments on bare command paths (#302, 2026-12-19)
+
+- **Hypothesis**: For a command with mandatory arguments and no supplied
+  values, Rust can report the same missing arguments as argparse at 80
+  columns without invoking the handler.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 141 commands return status 2 with identical stderr,
+  no stdout, no events and no files. Other widths and incomplete argument
+  lists still refuse. Tracked Python files stay at 491.
+- **Pivot**: Keep the fallback for a single mismatched diagnostic, extra
+  execution or write. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Feed review, session PR state and day activity (#302)
 
 - **Hypothesis**: Native feed review, session PR state and work day activity preserve all four CLI contracts on synthetic homes.
