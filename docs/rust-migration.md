@@ -4756,6 +4756,13 @@ with redaction inputs or unsupported YAML.
 
 #### Missing arguments on bare command paths (#302, 2026-12-19)
 
+With `COLUMNS=80`, the native dispatcher answers a command that has
+required arguments but received no values. For example, `learn next`
+reports the missing project before the learn handler runs. The diagnostic
+uses the stored usage block, with required flags and positional names
+in declaration order. It writes to stderr and exits 2 without an event.
+Other widths and partial lists of missing arguments still use Python.
+
 - **Hypothesis**: For a command with mandatory arguments and no supplied
   values, Rust can report the same missing arguments as argparse at 80
   columns without invoking the handler.
