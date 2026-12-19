@@ -4929,6 +4929,19 @@ live in the inventory fragments. The Rust integration tests now cover all four.
 - **Pivot**: Keep any module with one uncovered assertion or missed rejection.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Agent command and setup instructions in Rust (#302, 2026-12-19)
+
+- **Hypothesis**: Rust can verify that the agent command, Agentfile and
+  installation guides agree on report consent, the destination and safe
+  setup instructions. Two Python test modules can retire.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test repo_controls`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Keep all nine cases. Reject both a missing consent step
+  and a misplaced setup link. Tracked Python files fall 491 → 489.
+- **Pivot**: Retain a module if one assertion is lost, a changed guide
+  passes either negative control or a package address differs.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
