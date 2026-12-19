@@ -121,6 +121,132 @@ fn an_unknown_flag_prints_argparses_usage_error() {
     }
 }
 
+fn help_probe(home: &Path, script: &str) -> Command {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut cmd = Command::new(root.join(".venv/bin/python"));
+    cmd.current_dir(&root)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home)
+        .env("CAREERBREW_HOME", home)
+        .env("CAREERBREW_NATIVE_BIN", BIN)
+        .env("CAREERBREW_EVENTS", "on")
+        .env("DO_NOT_TRACK", "1")
+        .env("COLUMNS", "80")
+        .env("LINES", "24")
+        .args(["-I", "-B", "-c", script]);
+    cmd
+}
+
+#[test]
+fn native_help_matches_every_live_parser_page() {
+    use careerbrew_cli::{events::Caps, registry::Registry, run, Env};
+    let home = tempfile::tempdir().unwrap();
+    let reg = Registry::load().unwrap();
+    let env = Env {
+        columns: Some("80".into()),
+        stdout_is_terminal: false,
+        caps: Caps {
+            home: Some(home.path().into()),
+            events_on: true,
+            via: "cli",
+        },
+    };
+    assert!(reg.help.len() >= 334);
+    // Have argparse itself resolve each abbreviated option, including
+    // options on group parsers which are absent from the action rows.
+    let output = help_probe(
+        home.path(),
+        r#"
+import sys
+from careerbrew.cli import build_parser
+parser = build_parser()
+for path in sys.argv[1:]:
+    try:
+        parser.parse_args([*path.split(), "--he"])
+    except SystemExit as e:
+        if e.code != 0:
+            raise
+    else:
+        raise RuntimeError("help ran no parser exit")
+"#,
+    )
+    .args(reg.help.iter().map(|(p, _)| p))
+    .output()
+    .unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(output.stderr.is_empty());
+    let mut expected = String::new();
+    for (path, page) in &reg.help {
+        expected.push_str(page);
+        let mut argv: Vec<_> = path.split_whitespace().map(str::to_owned).collect();
+        for flag in ["--he", "--hel", "--help", "-h"] {
+            argv.push(flag.into());
+            let result = run(&argv, &env);
+            assert_eq!(result.code, 0, "{argv:?}");
+            assert!(result.stderr.is_empty() && !result.emit_event, "{argv:?}");
+            assert_eq!(&result.stdout, page, "{argv:?}");
+            argv.pop();
+        }
+    }
+    assert_eq!(text(&output.stdout), expected);
+    assert!(files(home.path()).is_empty());
+}
+
+#[test]
+fn console_help_uses_the_catalog_for_root_and_groups_with_rollback() {
+    use careerbrew_cli::registry::Registry;
+    let reg = Registry::load().unwrap();
+    let home = tempfile::tempdir().unwrap();
+    let pages: Vec<_> = reg
+        .help
+        .iter()
+        .filter(|(path, _)| {
+            let key = path.replace(' ', ".");
+            !reg.rows
+                .iter()
+                .any(|row| row.get("name").and_then(Json::as_str) == Some(&key))
+        })
+        .collect();
+    assert!(pages.len() >= 53);
+    let script = r#"
+import sys
+from careerbrew import console
+for path in sys.argv[1:]:
+    sys.argv = ["careerbrew", *path.split(), "--help"]
+    try:
+        result = console.main()
+    except SystemExit as exc:
+        result = exc.code
+    if result:
+        sys.exit(result)
+print("careerbrew.cli" in sys.modules, file=sys.stderr)
+"#;
+    let out = help_probe(home.path(), script)
+        .args(pages.iter().map(|(p, _)| p))
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(out.stderr, b"False\n");
+    let expected: String = pages.iter().map(|(_, page)| page.as_str()).collect();
+    assert_eq!(text(&out.stdout), expected);
+    for (key, value) in [
+        ("COLUMNS", "120"),
+        ("CAREERBREW_ROUTE_ACTIONS", "python"),
+        ("CAREERBREW_NATIVE", "off"),
+    ] {
+        let out = help_probe(home.path(), script)
+            .env(key, value)
+            .arg("work priority")
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{}", text(&out.stderr));
+        assert_eq!(out.stderr, b"True\n");
+        assert!(text(&out.stdout).starts_with("usage: careerbrew work priority"));
+    }
+    assert!(files(home.path()).is_empty());
+}
+
 #[test]
 fn help_prints_the_stored_page_and_wins_over_unknown_arguments() {
     let home = tempfile::tempdir().unwrap();

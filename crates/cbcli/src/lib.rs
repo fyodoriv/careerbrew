@@ -223,11 +223,9 @@ pub fn run(args: &[String], env: &Env) -> Outcome {
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }
-    if let Some(path) = help::path_of(args) {
-        if let Some(page) = reg.help(&path) {
-            if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-                return done(page.to_owned());
-            }
+    if let Some(page) = help::page_for(args, &reg) {
+        if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+            return done(page.to_owned());
         }
     }
     if let Some(outcome) = routed::run(args, env) {
