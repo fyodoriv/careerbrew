@@ -5020,6 +5020,16 @@ story scripts and the capability report as comparison targets.
 
 See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
 
+#### Python source checks (#303, 2026-12-19)
+
+The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
+and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
+file reader. They replace `scripts/tests_affected.py`,
+`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
+exercise seven Git histories, including invalid inputs and cancellation.
+The clock check counts the direct reads by function and reports any
+new read with its line number. The selected tests still run in Python.
+
 #### Installer and doctor tests (#303, 2026-12-16)
 
 `xtask/tests/terminal_install.rs` owns the eight installer cases from
