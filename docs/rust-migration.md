@@ -4503,8 +4503,8 @@ with redaction inputs or unsupported YAML.
   check has a case on a live action: `test_rust29m_actions.py` fails when a
   case names an action the registry no longer has, which would only repeat
   the unknown-action answer (issue #676). It runs
-  `config.show`, `config.set`, `config.unset` and `approvals.list` in the
-  native CLI (`careerbrew-native` next to the front, or
+  `config.show`, `config.set`, `config.unset`, `approvals.list` and the six
+  argument-free readers listed under rust-26 in the native CLI (`careerbrew-native` next to the front, or
   `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. Every other action forwards after its
@@ -4889,6 +4889,17 @@ Observed: 28 of 28 tests pass. The planted change fails
 - **Pivot**: Keep a request on Python for one mismatch, extra write, lost
   redaction or unexpected dispatch. Keep the default launcher unchanged.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The opt-in web front can now run `machine.show`, `plugin.list`,
+`plugin.verify`, `connectors.list`, `data.status` and `backup.verify`
+without arguments. An explicit backup file stays on Python. If no backup
+exists, the CLI refuses before it emits an event and the front forwards
+the request. The native trial leaves the default web server unchanged.
+
+The CLI parity test posts each request through the web dispatcher with
+the real native binary in an isolated process. It checks 26 responses
+against Python across five synthetic homes. The web unit test checks
+argument construction for 118 empty forms without running their handlers.
 
 #### Workspace layout, step merge and launcher checks in Rust (#302, 2026-12-16)
 
