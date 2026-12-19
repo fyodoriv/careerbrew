@@ -4768,6 +4768,20 @@ and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
 
+#### Native help for root and group paths (#302, 2026-12-19)
+
+- **Hypothesis**: The console can use the native catalog for root and
+  group help at 80 columns, and Rust can recognize unambiguous long
+  help prefixes without executing a handler.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 334 stored pages match Python with zero events.
+  Root and 52 group paths avoid importing the Python CLI. Both width
+  and rollback controls use Python. Python files stay at 491.
+- **Pivot**: Forward a form on one output mismatch, ambiguous prefix,
+  unexpected event or handler call. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Question text checks and live stamps (#302)
 
 - **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
