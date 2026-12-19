@@ -1111,3 +1111,11 @@ deletions take the count from 539 to 537.
 - **Pivot**. Reject a fix that masks a single incorrect age or changes
   how the checker reads the clock.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Native browser checks (#303)
+
+- **Hypothesis**: Rust can handle the browser retry lock and verify every US-72 test identity without losing a refusal or changing a receipt.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test browser_test_receipts --test install_checks --test native_dispatch` before and after removing the Python helpers. Compare status, output, exact receipt bytes, and blocking under a synthetic POSIX writer. Count with `git ls-files '*.py' | wc -l`.
+- **Success**: 0 mismatches, 0 lost refusals, both workflows keep a 120-second lock timeout, and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected helper for 1 different result, receipt byte, lost refusal or missed lock wait.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
