@@ -128,6 +128,14 @@ Use `runtime STATE` after `--` to check configured CLI status. Each status probe
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-deployed-commands.py`, `src/careerbrew/agent_workflows.py` and `tests/unit/test_deployed_commands.py`. This component leaves dispatch unchanged.
 Resource measurements wait for the hosted migration batch.
 
+### Deployment doctor cutover (#303)
+
+- **Hypothesis**: Rust can report the same deployment failures and recovery commands across linked checkouts without showing account responses.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test deployment_doctor --test offline_doctor`. Compare output and exit status in synthetic homes. Count tracked files with `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement on reference cases, 0 lost rejection cases, 0 disclosed markers and 491 to 489 Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python file for 1 mismatch, lost rejection or exposed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
 ## Feed and connector adapters
 
 Feed transcript ingestion normalizes supported Claude and native call/result rows
