@@ -140,3 +140,11 @@ rules. Each test owns its checkout, local remote and scan logs until
 the temporary directory drops. No network remote is used. The installed
 hook still calls the Python verifier. The base advanced to `d789234ac`,
 so removing the three test modules takes 584 Python files to 581.
+
+### Native history safety checks (#303)
+
+- **Hypothesis**: The native verifier and Rust migration tests can preserve rejection of mixed history, the exact ranges scanned and every recovery path in a temporary repository.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test push_context --test hook_checks --test migrate_history`. Compare exit status, stdout, stderr and recorded calls with the reference before retirement. Check branch, stash, bundle and reflog recovery. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 missed refusals, 0 changed ranges, 0 disclosed remote markers, 0 lost recovery cases and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python file for 1 difference, disclosed marker or lost recovery case.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
