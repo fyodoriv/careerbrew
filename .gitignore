@@ -282,6 +282,7 @@ __pycache__/
 !/xtask/src/bin/handbook/main.rs
 !/xtask/src/handbook/
 !/xtask/src/handbook/manifest.rs
+!/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
 !/xtask/tests/
 /xtask/tests/*

@@ -355,7 +355,7 @@ More than 20 new refs in one change: the rest are proposed (`work project show`)
 careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/yangshun/tech-interview-handbook) it teaches. Nothing runs at app time; this is a repo research source.
 
 - **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
-- **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
+- **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `cargo xtask handbook generate` to fetch the tree, sidebar and published pages. The optional `GITHUB_TOKEN` goes only to the tree API. `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
 - **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
 - **Lessons**: Choose [technical rounds](../knowledge/interview/handbook-technical-rounds.md), [algorithms and debugging](../knowledge/interview/handbook-algorithms.md) or [career conversations](../knowledge/interview/handbook-career-conversations.md). Each lesson has a practice prompt and a source link. Personal answers stay in the owner’s private notes. The graded tree exercise is `sum-root-to-leaf-numbers` in the exercise list.
 - **Queue practice**: In Library → Interview knowledge, open “How would you test whether a queue preserves arrival order?” in the computer science deck. Trace a removal, an insertion and a refill before revealing the answer.
@@ -365,7 +365,7 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 
 From the repository root, run `cargo run -p careerbrew-xtask --bin handbook -- --gaps` to audit the pinned coverage and list gaps. Omit `--gaps` for the summary. Evidence must come from visible files inside the repository. The checker rejects symlink paths and private folders. It uses Rust regex syntax.
 
-Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. The Python generator still fetches and writes the pin.
+Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. Use the explicit `generate` command above to fetch and write the pin.
 
 - **Hypothesis**: A native checker can preserve handbook coverage failures, gap lists and manifest bytes without reading private files or fetching upstream. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test handbook` on the pinned coverage, synthetic malformed rows, a synthetic tree with guide and blog routes, duplicate IDs and truncated trees.
@@ -373,8 +373,18 @@ Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` f
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. The generator below replaces the last Python entry point.
 Resource measurements wait for the hosted migration batch.
+
+### Native handbook generator (#303)
+
+- **Hypothesis**: Rust can regenerate a pinned handbook manifest and detect drift without changing the item metadata or writing during comparison.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --lib handbook` and `heavy-run cargo test --locked -p careerbrew-xtask --test handbook`. Compare saved results, request targets, error paths and file bytes. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement apart from the generator name and repair instructions, 0 missed rejections, 0 writes in check mode and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Keep the script for 1 unexpected difference, missed rejection or write during comparison.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The generator uses one HTTP client per invocation. It rejects redirects, truncated trees and responses over 16 MiB. Each request has a 30-second timeout. A failed fetch leaves the committed file intact. The generator writes only manifest metadata after all checks pass. The default coverage audit and the snapshot preview stay offline.
 
 ## Notion
 
