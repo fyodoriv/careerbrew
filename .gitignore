@@ -68,6 +68,10 @@ __pycache__/
 !/experiments/hash/src/
 /experiments/hash/src/*
 !/experiments/hash/src/main.rs
+!/experiments/hash/tests/
+/experiments/hash/tests/*
+!/experiments/hash/tests/serialization.rs
+!/experiments/hash/tests/cases.json
 !/crates/
 /crates/*
 !/crates/setup/
