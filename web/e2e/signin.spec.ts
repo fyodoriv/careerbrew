@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createServer as createHttpServer } from "node:http";
 import { type AddressInfo, connect, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { NOW, OUT } from "../playwright.config";
@@ -13,6 +13,8 @@ import { NOW, OUT } from "../playwright.config";
 // the way `careerbrew open` starts it, so the token comes from the encrypted day/web-token.json and outlives
 // a restart. A BROWSER script stands in for the default browser: it keeps the one-time link it is handed.
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+const NATIVE = process.env.CAREERBREW_E2E_WEB_SERVER === "native";
+const WEB_BIN = process.env.CAREERBREW_WEB_BIN || join(ROOT, "target/debug/web-component");
 const DIR = mkdtempSync(join(tmpdir(), "careerbrew-signin-"));
 const OPENED = join(DIR, "opened-url");
 const ENV: Record<string, string | undefined> = {
@@ -21,12 +23,21 @@ const ENV: Record<string, string | undefined> = {
   CAREERBREW_BACKUP_DIRS: join(DIR, "backups"), CAREERBREW_COMMANDS_DIR: join(DIR, "commands"),
   CAREERBREW_LLM: "off", CAREERBREW_NOTIFY: "off", CAREERBREW_EVENTS: "on", CAREERBREW_NOW: NOW, CAREERBREW_TEST_OWNER: "1",
   BROWSER: join(DIR, "browser.sh"),
+  CAREERBREW_NATIVE: "off",
+  CAREERBREW_POSTHOG_KEY: "", CAREERBREW_POSTHOG_PERSONAL_KEY: "", CAREERBREW_TELEMETRY_URL: "http://127.0.0.1:9",
 };
 delete ENV.CAREERBREW_SERVE_TOKEN;  // the real path: no pinned token
 let PORT = 0;
 let BASE = "";
 
 const cb = (...args: string[]) => execFileSync(join(ROOT, ".venv/bin/careerbrew"), args, { env: ENV, encoding: "utf8" });
+const cbWeb = (...args: string[]) => {
+  if (!NATIVE) return cb(...args);
+  return execFileSync(join(ROOT, "target/debug/careerbrew-native"), args, {
+    env: { ...ENV, CAREERBREW_WEB_BIN: WEB_BIN, CAREERBREW_NATIVE_REPO: ROOT, CAREERBREW_NATIVE_PYTHON: join(ROOT, ".venv/bin/python") },
+    encoding: "utf8",
+  });
+};
 const tokenOf = (url: string) => url.split("token=")[1];
 const serverPid = () => Number(execFileSync(join(ROOT, ".venv/bin/python"), ["-c", "from careerbrew import server, store; print(store.read_json(server.web_state_path(), {})['pid'])"], { env: ENV, encoding: "utf8" }).trim());
 
@@ -58,7 +69,11 @@ async function opened(): Promise<string> {
 
 async function openLink(): Promise<string> {
   rmSync(OPENED, { force: true });
-  expect(cb("open", "--view", "today")).not.toContain("token=");  // the token goes to the browser only
+  expect(cbWeb("open", "--view", "today")).not.toContain("token=");
+  if (NATIVE) {
+    const executable = execFileSync("ps", ["-p", String(serverPid()), "-o", "comm="], { encoding: "utf8" }).trim();
+    expect(basename(executable)).toBe(basename(WEB_BIN));
+  }
   return opened();
 }
 
@@ -69,6 +84,11 @@ test.beforeAll(async () => {
   chmodSync(join(DIR, "browser.sh"), 0o755);
   cb("init");
   cb("config", "set", "serve_port", String(PORT));
+  if (NATIVE) {
+    cb("config", "set", "web_server", "native");
+    // The native open command reuses a sealed token. The story first creates it through the native CLI.
+    cbWeb("web", "rotate-token", "--yes");
+  }
 });
 
 test.afterAll(async () => {
@@ -138,7 +158,7 @@ test("rotate-token signs out open tabs; the sign-in page names the command and o
   const link = await openLink();
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "Next step" })).toBeVisible();
-  const out = cb("web", "rotate-token", "--yes");
+  const out = cbWeb("web", "rotate-token", "--yes");
   expect(out).toContain("careerbrew open");
   expect(out).not.toContain(tokenOf(link));
   // The open tab notices on its next live-refresh poll (every 5 s): no reload needed.

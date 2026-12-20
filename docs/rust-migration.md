@@ -4725,6 +4725,22 @@ with redaction inputs or unsupported YAML.
     even after SIGKILL, the operating system closes the writer and the handler
     stops. Standalone `careerbrew serve` uses its normal shutdown path.
 
+- **Native sign-in story prediction (rust-25d, issue #1073):**
+  - Hypothesis: The same US-71 browser assertions hold when native commands
+    start the tracked front, restart it after SIGKILL, and rotate its token.
+    The native fixture creates its sealed token through the native CLI and
+    checks the tracked executable on each open, including after the restart.
+  - Measurement: Build `careerbrew-native` and `web-component`, then run
+    `heavy-run env CAREERBREW_E2E_WEB_SERVER=native bash tests/e2e/us-71-web-sign-in.sh`
+    and repeat with the Python launcher. Compare all 3 browser checks and the
+    rust-25 verification and 30-pair Linux measurement.
+  - Success: 3 of 3 browser checks pass in each mode. Zero lost sessions,
+    unexpected cross-site access, leaked tokens, or retained handler processes
+    after the restart. CPU p95 and peak RSS stay within 1.10 times Python.
+  - Pivot: Keep the Python fixture if a browser assertion, process ownership
+    check, or resource threshold fails.
+  - Anchor: US-71 and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+
 ### rust-26: Complete native CLI coverage and default entry point
 
 - **Depends on:** `rust-25` and every step that ports a CLI handler: `rust-02`
