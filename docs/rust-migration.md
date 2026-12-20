@@ -7270,13 +7270,13 @@ The table records the original assignments. The lists below track retirements.
 
 ### Native release decisions (#303)
 
-- **Hypothesis**: The offline Rust gate can reproduce the release decision and subject-only notes without credentials or publishing The metric is agreement with the current scripts.
+- **Hypothesis**: The offline Rust gate can reproduce the release decision and subject-only notes without credentials or publishing. Compare it with the original script.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_checks` on synthetic workflow triggers, stale tips, check reruns, missing and failed checks, version tags, breaking changes and escaped subjects (compare JSON values and exact notes).
 - **Success**: 100% agreement and 0 lost negative controls.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. This component leaves dispatch unchanged.
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. The native tests replay its recorded outputs.
 Resource measurements wait for the hosted migration batch.
 
 Run `cargo run --locked -p careerbrew-xtask --bin release-checks` with
@@ -7288,5 +7288,12 @@ one JSON object on stdin. The `op` field selects a replay.
   since the latest reachable version. Each commit has a subject and optional body.
   It returns the version, tag, bump, previous tag and notes, or null for no release.
 
-This replay cannot fetch, tag or publish. The hosted workflow still verifies live
-state and rechecks the main branch before publishing.
+The replay runs offline. The [release workflow](ci.md#native-release-gate-and-plan-303)
+uses the same policy through two subcommands. `gate` fetches the main
+tip and reads CI and check results. `plan` checks the tip again, reads
+reachable tags and commits, and writes subject-only notes. Only the
+existing publish step can create the tag or release.
+
+Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
+Each case owns a temporary checkout and a stub GitHub API.
+The tests use no credentials.
