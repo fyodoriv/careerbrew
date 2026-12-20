@@ -143,3 +143,10 @@ the installed files. These hashes describe the observed checkout only.
 - **Success**: 24 of 24 hours land at noon with the original instant, the retained midnight case stays on the same day after seven minutes, and 0 roots or server processes remain after shutdown. Retire two Python files (465 to 463 at `520db407d`).
 - **Pivot**: Keep Python for 1 boundary mismatch, incorrect readiness announcement, missing record or failed cleanup.
 - **Anchor**: [PEP 615, Support for the IANA Time Zone Database in the Standard Library](https://peps.python.org/pep-0615/) (2020).
+
+Playwright builds `live-health-fixture` offline from the repository root.
+Each invocation owns a temporary client home, vault and application server.
+The fixture calls the application CLI for initialization, settings and serving.
+It stores an encrypted standup row from 61 minutes ago and writes two synthetic
+incident files. It announces the port only after the server binds. The app
+keeps its real clock so the browser can observe expiry without another write.

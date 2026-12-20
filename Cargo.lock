@@ -595,6 +595,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "chrono-tz",
  "crc32fast",
  "flate2",
  "glob",
