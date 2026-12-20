@@ -197,6 +197,13 @@ def test_a_release_run_queues_and_is_never_cancelled_halfway():
     assert release["concurrency"]["cancel-in-progress"] is False
 
 
+def test_push_ci_replaces_pending_runs_and_lets_running_runs_finish():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    concurrency = workflow["concurrency"]
+    assert concurrency["group"] == ("ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}")
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name != 'push' }}"
+
+
 def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
     for path in WORKFLOW.parent.glob("*.y*ml"):
         workflow = yaml.safe_load(path.read_text())
@@ -205,7 +212,8 @@ def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
             continue
         assert triggers["pull_request"] == {"branches": ["main"]}
         assert triggers["push"]["branches"] == ["main"]
-        assert workflow["concurrency"]["cancel-in-progress"] is True
+        if path != WORKFLOW:
+            assert workflow["concurrency"]["cancel-in-progress"] is True
         assert "github.event.pull_request.number" in workflow["concurrency"]["group"]
         for job in workflow["jobs"].values():
             runner = job.get("runs-on")
@@ -243,6 +251,25 @@ def test_linux_reuses_compiled_dependencies_with_a_manual_control():
     assert cache["with"]["cache-workspace-crates"] is False
     assert cache["with"]["env-vars"] == "ImageOS ImageVersion"
     assert cache["with"]["key"] == "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
+    assert cache["with"]["save-if"] == "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+
+
+def test_cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch():
+    for workflow_name, job, cache_id in (
+        ("gate-part.yml", "part", "cargo-cache"),
+        ("gate-part.yml", "part", "playwright-cache"),
+        ("public-readiness.yml", "public-readiness", "cargo-cache"),
+    ):
+        workflow = yaml.safe_load((WORKFLOW.parent / workflow_name).read_text())
+        steps = workflow["jobs"][job]["steps"]
+        restore = next(step for step in steps if step.get("id") == cache_id)
+        save = next(step for step in steps if step.get("uses", "").startswith("actions/cache/save@") and step["with"]["key"] == f"${{{{ steps.{cache_id}.outputs.cache-primary-key }}}}")
+        assert restore["uses"].startswith("actions/cache/restore@")
+        assert "github.ref" not in restore.get("if", "")
+        assert "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" in save["if"]
+        assert f"steps.{cache_id}.outputs.cache-primary-key != ''" in save["if"]
+        assert f"steps.{cache_id}.outputs.cache-hit != 'true'" in save["if"]
+        assert save["with"]["path"] == restore["with"]["path"]
 
 
 def test_only_linux_workspace_parts_skip_the_release_build():

@@ -99,9 +99,10 @@ jobs:
           node-version: 24
           # No npm cache: it cost more than it saved (docs/ci.md, "Dependency caches").
 
-      - name: Cache locked Cargo downloads
+      - name: Restore locked Cargo downloads
         if: ${{ !inputs.cold }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/cache
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
@@ -146,6 +147,7 @@ jobs:
           env-vars: ImageOS ImageVersion
           cache-bin: false
           cache-workspace-crates: false
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Cache gitleaks release tarball
         if: ${{ !inputs.cold && steps.rust-selection.outputs.skip != 'true' }}
@@ -191,9 +193,10 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
           cargo nextest --version
 
-      - name: Cache Playwright browsers
+      - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
@@ -240,6 +243,26 @@ jobs:
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
+
+      - name: Save locked Cargo downloads
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.cargo-cache.outputs.cache-primary-key != '' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry/cache
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.playwright-cache.outputs.cache-primary-key != '' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       # A visual test that fails leaves its pictures under web/test-results. No artifact
       # (docs/ci.md): print them in the log, like visual-pictures.yml does.
