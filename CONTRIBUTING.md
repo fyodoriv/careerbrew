@@ -150,3 +150,11 @@ The fixture calls the application CLI for initialization, settings and serving.
 It stores an encrypted standup row from 61 minutes ago and writes two synthetic
 incident files. It announces the port only after the server binds. The app
 keeps its real clock so the browser can observe expiry without another write.
+
+## CLI process checks (#303)
+
+- **Hypothesis**: Rust can verify interruption and exit behavior on the real drill and watcher processes. Compare status, completed attempts, cycle completion and process priority with the Python contracts.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures cli_sessions` and `git ls-files '*.py' | wc -l`.
+- **Success**: All five drill inputs agree. At requested nice levels 3 and 20 the watcher finishes a cycle, runs at nice 10 or higher and never lowers its starting value. Use the platform ceiling and inherited priority when the host forbids a lower value. Zero leaked children. Retire two Python tests (463 to 461 at `c8371a4a0`).
+- **Pivot**: Keep the affected Python test on one exit mismatch, lost or partial attempt, priority regression, timeout or unreaped child.
+- **Anchor**: [The Open Group, POSIX getpriority](https://pubs.opengroup.org/onlinepubs/9799919799/functions/getpriority.html) (2024).
