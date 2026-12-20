@@ -1,3 +1,5 @@
+#[path = "support/cli_sessions.rs"]
+mod cli_sessions;
 #[path = "support/synthetic_home.rs"]
 mod synthetic_home;
 use serde_json::{json, Value};
