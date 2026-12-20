@@ -1,0 +1,2 @@
+src/careerbrew/workday/maintenance.py,port,rust-16,Work-session weekly dotfiles maintenance trigger (US-124 #1167); native day run calls start_maintenance in rust29o_day_run.rs
+tests/unit/test_issue_1167.py,port,rust-27,Port weekly maintenance trigger assertions with its domain slice; retire remaining harness here

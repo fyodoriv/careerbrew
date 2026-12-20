@@ -127,9 +127,18 @@ def test_day_plan_git_lookup_primary(tmp_path, monkeypatch, capsys, own_git):
     folders = {own: "self-root", own / "commands": "self-commands", foreign: "other-root", foreign / "commands": "other-commands"}
     names = {TOP: "toplevel", COMMIT: "commit", REMOTE: "remote"}
     actual = []
+    maintenance_calls = []
     real_git, real_popen = start._git, subprocess.Popen
 
     def git_only(argv, *args, **kwargs):
+        if len(argv) == 3 and argv[1:] == ["maintenance", "work-session"]:
+            # Issue #1167: `day run` also starts dotfiles' weekly pass, detached and never waited on.
+            # Record and check it without executing the host's real dotfiles binary.
+            assert Path(argv[0]).name == "dotfiles"
+            assert all(kwargs.get(stream) == subprocess.DEVNULL for stream in ("stdin", "stdout", "stderr"))
+            assert kwargs.get("start_new_session") is True
+            maintenance_calls.append(argv[1:])
+            return None
         assert len(argv) >= 4 and argv[0:2] == ["git", "-C"]
         assert Path(argv[2]) in folders and tuple(argv[3:]) in names
         return real_popen(argv, *args, **kwargs)
@@ -176,6 +185,7 @@ def test_day_plan_git_lookup_primary(tmp_path, monkeypatch, capsys, own_git):
     assert len(other) == 11
     assert {record["directory"] for record in top} == set(folders.values())
     assert (len(top), len(actual)) == (4, 15)
+    assert maintenance_calls == [["maintenance", "work-session"]]
 
 
 def test_git_authority_control_c01_linked_worktree_and_symlink(tmp_path, own_git):
