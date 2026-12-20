@@ -4409,6 +4409,19 @@ with redaction inputs or unsupported YAML.
 - **Gate:** 100% of HTTP and action contracts and all existing browser stories
   pass; 0 auth or origin bypasses, burst resets or idle refetch churn; 0
   intended visual changes.
+- **Work projects route follow-up (#1073)**:
+  - **Hypothesis**: The native front can show active and inactive projects
+    from standard saved records using the shared project status rules.
+  - **Measurement**: Compare Rust and Python responses and file receipts in
+    `uv run pytest -q tests/unit/test_rust25_component.py`. Run the
+    rust-25 hosted migration batch with 30 pairs.
+  - **Success**: All contracts pass with zero missing or extra project
+    rows, file writes or access bypasses. CPU p95 and peak RSS are each at
+    most 1.10 times the paired Python baseline.
+  - **Pivot**: One mismatch, write, access bypass or ratio above 1.10 keeps
+    the affected records on Python.
+  - **Anchor**: US-107 and Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
 - **Cache and warmer follow-up (#1073)**:
   - **Hypothesis**: Open asks reuses a response until its clock, expiry,
     data or an accepted POST invalidates it. An idle warmer does not rebuild.

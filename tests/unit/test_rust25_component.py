@@ -95,6 +95,8 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
                 assert dict(row[side]["headers"])["x-careerbrew-cache"] in {"hit", "miss"}
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "x-careerbrew-cache"]
         assert row["python"] == row["native"], row["case"]
+    prep = next(row for row in rows if row["case"] == "work-projects-prep")
+    assert prep["native"]["body"]["projects"][0]["prep"]["total"] == 4
     statuses = {r["case"]: r["native"]["status"] for r in rows}
     assert statuses["config-get"] == 200
     assert statuses["config-post-ok"] == 200
@@ -165,7 +167,7 @@ def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Pat
     assert "synthetic-pinned-token" not in line + out + err
 
 
-def test_native_asks_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
+def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
     oracle = _oracle_module()
     token = "synthetic-cache-token"
     env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
@@ -198,11 +200,15 @@ def test_native_asks_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp
             assert ask(view) == (200, "miss")
             assert ask(view, cache_token="wrong-token") == (401, None)
             assert ask(view) == (200, "hit")
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
             config_body = '{"key":"no_such_setting","value":"1"}'
             assert ask("/api/config", cache_token="wrong-token", body=config_body) == (401, None)
             assert ask("/api/timing", body='{"saves":"pm_update","step":"copy","seconds":2}') == (200, None)
             assert ask(view) == (200, "hit")
             assert ask("/api/config", body=config_body) == (400, None)
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
             assert ask(view) == (200, "miss")
             assert ask(view) == (200, "hit")
             (tmp_path / "data" / "synthetic-cache-input.txt").write_text("changed", encoding="utf-8")
@@ -440,6 +446,22 @@ def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path
 
 
 # rust-29d: the Work and Dashboard views the native front answers itself (crates/web/src/work_views.rs).
+def test_native_work_projects_keeps_project_status_and_source_counts(candidate: Path, tmp_path: Path) -> None:
+    env = synthetic_env(tmp_path)
+    actual = by_case(run([str(candidate), "--all"], env))
+    assert json.loads(actual["work-projects-empty"])["body"] == {"projects": []}
+    assert json.loads(actual["work-projects-no-token"])["status"] == 401
+    rows = json.loads(actual["work-projects-stored"])["body"]["projects"]
+    assert [(r["name"], r["status"], r["sources"], r["stale"]) for r in rows] == [
+        ("active-project", "active", 3, 1),
+        ("archived-project", "inactive", 1, 0),
+        ("inactive-project", "inactive", 0, 0),
+    ]
+    assert rows[0]["last_update"] == "2026-11-19T08:00:00+00:00"
+    assert (rows[1]["status_reason"], rows[1]["status_since"]) == ("archived", "2026-11-12")
+    assert (rows[2]["parent"], rows[2]["status_reason"], rows[2]["last_update"]) == ("active-project", "Synthetic pause", "2026-11-17T08:00:00+00:00")
+
+
 WORK_VIEWS = {
     "priority-empty": 200,
     "priority-ranked": 200,
@@ -573,6 +595,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("library-list", "library"),
             ("library-page-public", "library.page"),
             ("cards-public", "cards"),
+            ("work-projects-empty", "work.projects"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
