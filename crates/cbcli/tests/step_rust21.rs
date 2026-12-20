@@ -6,7 +6,15 @@ use common::{assert_refused, assert_same, prepare_setup, strict, Setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
-const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result.
+const TERMS: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+/// Terms these commands print. `first why` matches across the line break of
+/// the one `teach next` text; `press enter` is in a raw `input()` prompt.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "staff engineer\ngraphs\ngoals\nproposal\nimprovement\nquestion\nsession done\nrecorded\nunknown item\nlesson\npress enter\nfirst why\n",
+);
 const SEED: &[&[&str]] = &[&["teach", "feedback", "first synthetic note"]];
 
 fn refuses(setup: &Setup, args: &[&str], label: &str) {
@@ -940,4 +948,139 @@ fn drill_session_matches_python() {
         &["drill", "session"],
         "drill.session redaction",
     );
+}
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-terms",
+        cli: SEED,
+        files: &[PLAIN, SAY_TERMS, ("goals.yaml", QUEUE)],
+    });
+    let native = |args: &[&str]| common::observe(&home, args, &common::Side::Native).stdout;
+    let cases: [(&[&str], &str); 6] = [
+        (
+            &["goals", "set", "Mock loop"],
+            "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n",
+        ),
+        (
+            &["teach", "feedback", "a second note"],
+            "thanks: it becomes a [REDACTED] in `careerbrew teach [REDACTED]s`\n",
+        ),
+        // The `error:` line of `cli.main` is one `say` text too.
+        (
+            &["drill", "answer", "nosuch", "--met", "a"],
+            "error: '[REDACTED] nosuch (see `careerbrew drill list`)'\n",
+        ),
+        (
+            &["drill", "speak", "nosuch"],
+            "[REDACTED] nosuch (see `careerbrew drill list`)\n",
+        ),
+        (
+            &["drill", "session", "--count", "0"],
+            "[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n",
+        ),
+        (
+            &["goals", "add-long-term", "Lead a team"],
+            "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n",
+        ),
+    ];
+    for (args, line) in cases {
+        assert!(assert_same(&home, args, true, "say-terms"), "{args:?}");
+        assert_eq!(native(args), line, "{args:?}");
+    }
+    assert!(assert_same(&home, &["goals", "show"], true, "say-terms"));
+    let shown = native(&["goals", "show"]);
+    assert!(
+        shown.starts_with("long-term: Reach [REDACTED] (by 2027-06-01)\n"),
+        "{shown}"
+    );
+    assert!(assert_same(
+        &home,
+        &["teach", "improvements"],
+        true,
+        "say-terms"
+    ));
+    let proposals = native(&["teach", "improvements"]);
+    assert!(
+        proposals.contains("1 [REDACTED](s) proposed \u{b7} teaching rules "),
+        "{proposals}"
+    );
+    // After the engine runs, `drill speak` cannot refuse: each text is
+    // redacted on its own.
+    let speak = [
+        "drill",
+        "speak",
+        "arrays-two-pointers-1",
+        "--text",
+        "use two pointers from both ends",
+        "--seconds",
+        "0",
+    ];
+    assert!(assert_same(&home, &speak, true, "say-terms"));
+    let proposal = native(&speak);
+    assert!(
+        proposal.starts_with("[REDACTED]: Given a sorted array")
+            && proposal.contains("\nNot [REDACTED]: the keyword grade is a [REDACTED]. Check")
+            && proposal.ends_with(
+                "\n  careerbrew drill answer arrays-two-pointers-1 --met approach --seconds 0\n"
+            ),
+        "{proposal}"
+    );
+    // The `input()` prompt is not a `say` text: it stays as it is.
+    assert!(assert_same(&home, &["drill", "session"], true, "say-terms"));
+    let session = native(&["drill", "session"]);
+    assert!(
+        session.ends_with(
+            "\nAnswer out loud or on paper, then press Enter to grade... \n[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
+        ),
+        "{session}"
+    );
+
+    // `next: ...` and `why: ...` are one text: a term matches across the
+    // line break, as in Python.
+    let bare = prepare_setup(&Setup {
+        id: "say-terms-bare",
+        cli: &[],
+        files: &[PLAIN, SAY_TERMS],
+    });
+    assert!(assert_same(&bare, &["teach", "next"], true, "say-terms"));
+    assert_eq!(
+        common::observe(&bare, &["teach", "next"], &common::Side::Native).stdout,
+        "next: Set a goal [REDACTED]: [REDACTED]s and exercises follow your upcoming goal, and none is set yet.\n"
+    );
+
+    // A goal text with a line break is one `say` text over two lines: the
+    // list goes to Python.
+    refuses(
+        &Setup {
+            id: "say-terms-break",
+            cli: &[],
+            files: &[
+                PLAIN,
+                SAY_TERMS,
+                (
+                    "goals.yaml",
+                    "long_term:\n- id: staff\n  text: \"Reach staff\\nengineer\"\n  by: null\n",
+                ),
+            ],
+        },
+        &["goals", "show"],
+        "goals.show line break",
+    );
+    // A plugin can add rubrics and knowledge files: Python runs the command.
+    let plugin = prepare_setup(&Setup {
+        id: "say-terms-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    assert!(!assert_same(
+        &plugin,
+        &["goals", "show"],
+        false,
+        "goals.show plugin"
+    ));
 }

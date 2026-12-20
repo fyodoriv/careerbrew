@@ -8,6 +8,8 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+use wait_timeout::ChildExt;
+
 const XTASK: &str = env!("CARGO_BIN_EXE_careerbrew-xtask");
 const REMOTE: &str = "https://example.invalid/REMOTE_CANARY";
 const TERM: &str = "zxqsensitivefixture";
@@ -71,11 +73,24 @@ impl Fixture {
             "hooks/lefthook/pre-push/privacy.sh",
             "scripts/check-docs.sh",
             "scripts/check-xtask-sources.py",
-            "scripts/verify-push-context.py",
             "scripts/leak-check.sh",
         ] {
             fs::copy(source.join(file), root.join(file)).unwrap();
         }
+        // No Cargo workspace exists in the miniature checkout. Require the
+        // exact offline invocation, then use the binary under test.
+        symlink(
+            env!("CARGO_BIN_EXE_verify-push-context"),
+            root.join("bin/verify-push-context"),
+        )
+        .unwrap();
+        executable(
+            &root.join("bin/cargo"),
+            r#"#!/bin/sh
+[ "$*" = "run --quiet --locked --offline -p careerbrew-xtask --bin verify-push-context" ] || exit 95
+exec "$PWD/bin/verify-push-context"
+"#,
+        );
         symlink("/usr/bin/git", root.join("bin/git")).unwrap();
         executable(
             &root.join("scripts/check.sh"),
@@ -171,6 +186,15 @@ esac
             }
             stdin.write_all(rows.as_bytes()).unwrap();
         }
+        if child
+            .wait_timeout(std::time::Duration::from_secs(120))
+            .unwrap()
+            .is_none()
+        {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("hook fixture timed out");
+        }
         let out = child.wait_with_output().unwrap();
         assert!(!root.join("gate-ran").exists());
         let calls = fs::read_to_string(root.join("calls")).unwrap();
@@ -231,6 +255,21 @@ fn push_checks_context_then_worktree_then_ranges_then_recent_history() {
 }
 
 #[test]
+fn unavailable_verifier_stops_the_hook_before_scans() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    executable(&root.join("bin/cargo"), "#!/bin/sh\nexit 101\n");
+    executable(
+        &root.join("scripts/leak-check.sh"),
+        "#!/bin/sh\ntouch scan-ran\n",
+    );
+    let (out, calls) = repo.run(false, Some(&repo.push()), "");
+    assert_eq!(out.status.code(), Some(101), "{out:?}");
+    assert!(calls.is_empty());
+    assert!(!root.join("scan-ran").exists());
+}
+
+#[test]
 fn reject_unavailable_tools_keys_and_unsafe_invocations() {
     let repo = Fixture::new();
     let root = repo.dir.path();
@@ -242,6 +281,11 @@ fn reject_unavailable_tools_keys_and_unsafe_invocations() {
     fs::remove_file(root.join("bin/gitleaks")).unwrap();
     assert!(repo.compare(None, "", 1).is_empty());
     assert!(repo.compare(Some(""), "", 1).is_empty());
+    for native in [false, true] {
+        let (out, calls) = repo.run(native, Some(&repo.push()), "");
+        assert!(!out.status.success() && calls.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("gitleaks"));
+    }
     for (sub, args, code) in [
         ("docs", vec!["hook", "pre-commit"], 1),
         ("", vec!["hook", "pre-push", REMOTE], 2),
@@ -334,17 +378,21 @@ fn revision(root: &Path, text: &str, parents: &[&str]) -> String {
     git(root, &args)
 }
 
-#[test]
-fn scan_old_and_merge_only_findings_with_real_gitleaks() {
-    let repo = Fixture::new();
-    let root = repo.dir.path();
+fn use_real_gitleaks(root: &Path) {
     let tool = std::env::split_paths(&std::env::var_os("PATH").unwrap())
         .map(|dir| dir.join("gitleaks"))
         .find(|path| path.is_file())
         .expect("install gitleaks to check pushed history");
     fs::remove_file(root.join("bin/gitleaks")).unwrap();
     symlink(tool.canonicalize().unwrap(), root.join("bin/gitleaks")).unwrap();
-    // A local rule exercises the real scanner without a key-shaped string.
+}
+
+#[test]
+fn scan_old_and_merge_only_findings_with_real_gitleaks() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    use_real_gitleaks(root);
+    // Keep a deterministic local rule as well as the stock scanner below.
     fs::write(
         root.join(".gitleaks.toml"),
         r#"[[rules]]
@@ -355,6 +403,23 @@ regex = 'qzx[0-9]{8}canary'
     )
     .unwrap();
     let marker = "qzx01234567canary";
+    history_cases(&repo, marker);
+}
+
+#[test]
+fn built_in_rules_redact_synthetic_history_findings() {
+    use sha2::{Digest, Sha256};
+    let repo = Fixture::new();
+    use_real_gitleaks(repo.dir.path());
+    // Construct the same synthetic token shape as the retired test only
+    // in the disposable repository. Never log it, even on a failed match.
+    let suffix = format!("{:x}", Sha256::digest(b"push test fixture"));
+    let marker = format!("ghp_{}", &suffix[..36]);
+    history_cases(&repo, &marker);
+}
+
+fn history_cases(repo: &Fixture, marker: &str) {
+    let root = repo.dir.path();
     let base = &repo.base;
     let clean = revision(root, "clean", &[base]);
     let old = revision(root, marker, &[base]);
@@ -363,7 +428,7 @@ regex = 'qzx[0-9]{8}canary'
     let after = revision(root, "removed", &[&merge]);
     let mut long = revision(root, "removed", &[&old]);
     let mut safe = clean;
-    for i in 0..21 {
+    for i in 0..25 {
         long = revision(root, &i.to_string(), &[&long]);
         safe = revision(root, &i.to_string(), &[&safe]);
     }
@@ -466,4 +531,123 @@ fn git_generates_framed_push_records_for_a_disposable_local_remote() {
         5
     );
     assert!(git(remote.path(), &["for-each-ref"]).is_empty());
+}
+
+#[test]
+fn fallback_runs_both_scans_once_even_with_shell_tracing() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    fs::write(root.join("trace"), "set -x\n").unwrap();
+    executable(
+        &root.join("scripts/leak-check.sh"),
+        "#!/bin/sh\necho scan >>privacy-calls\n",
+    );
+    let rows = format!(
+        "HEAD {} refs/heads/topic {}\n",
+        "1".repeat(40),
+        "0".repeat(40)
+    );
+    let (out, calls) = repo.run(false, Some(&rows), "TRACE");
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(
+        fs::read_to_string(root.join("privacy-calls")).unwrap(),
+        "scan\n"
+    );
+    assert_eq!(calls.lines().count(), 1);
+    assert!(calls.ends_with("--log-opts=-20\n"));
+}
+
+#[test]
+fn installed_lefthook_checks_eight_local_push_shapes() {
+    let Some(tool) = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .map(|dir| dir.join("lefthook"))
+        .find(|p| p.is_file())
+    else {
+        eprintln!("Lefthook unavailable, as in the optional installation test");
+        return;
+    };
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    let remote = tempfile::tempdir().unwrap();
+    git(remote.path(), &["init", "--bare", "-q", "-b", "main"]);
+    git(
+        root,
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../lefthook.yml"),
+        root.join("lefthook.yml"),
+    )
+    .unwrap();
+    symlink(tool.canonicalize().unwrap(), root.join("bin/lefthook")).unwrap();
+    executable(
+        &root.join("scripts/leak-check.sh"),
+        "#!/bin/sh\necho scan >>privacy-calls\n",
+    );
+    // Prepare two descendants before installing the actual pre-push hook.
+    let next = revision(root, "first", &[&repo.base]);
+    let last = revision(root, "second", &[&next]);
+    git(root, &["branch", "one", &next]);
+    git(root, &["branch", "two", &next]);
+    git(root, &["tag", "-a", "v1", "-m", "synthetic", &next]);
+    let run = |program: &str, args: &[&str]| {
+        let log = root.join("hook-output");
+        let mut child = Command::new(program)
+            .env_clear()
+            .current_dir(root)
+            .env(
+                "PATH",
+                format!("{}:/usr/bin:/bin", root.join("bin").display()),
+            )
+            .env("HOME", root)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_ALLOW_PROTOCOL", "file")
+            .env("CAREERBREW_PUBLIC_ROOT", &repo.base)
+            .env("RECENT", "0")
+            .env("RANGE", "0")
+            .args(args)
+            .stdout(fs::File::create(&log).unwrap())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if child
+            .wait_timeout(std::time::Duration::from_secs(20))
+            .unwrap()
+            .is_none()
+        {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("local hook test timed out: {args:?}");
+        }
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "{args:?}: {out:?} {}",
+            fs::read_to_string(log).unwrap()
+        );
+    };
+    run("lefthook", &["install"]);
+    let push = |refs: &[&str]| {
+        run("git", &[&["push", "-q", "origin"][..], refs].concat());
+        assert!(!root.join("gate-ran").exists());
+    };
+    push(&["main"]);
+    push(&["main"]);
+    run("git", &["update-ref", "refs/heads/main", &next]);
+    push(&["main"]);
+    push(&["HEAD~1:refs/heads/revision"]);
+    push(&["one", "two"]);
+    push(&["v1"]);
+    push(&[":refs/heads/one"]);
+    fs::copy(
+        root.join("hooks/pre-push"),
+        root.join(".git/hooks/pre-push"),
+    )
+    .unwrap();
+    run("git", &["update-ref", "refs/heads/main", &last]);
+    push(&["main"]);
+    assert_eq!(
+        fs::read_to_string(root.join("privacy-calls")).unwrap(),
+        "scan\n".repeat(8)
+    );
 }

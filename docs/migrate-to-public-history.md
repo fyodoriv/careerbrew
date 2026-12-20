@@ -94,14 +94,13 @@ Run them in the checkout (`careerbrew where` prints its folder).
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/verify-push-context.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/verify-push-context.py`. The hook now runs the native binary.
 Resource measurements wait for the hosted migration batch.
 
-The candidate `verify-push-context` binary reads the hook's framed input on
+The `verify-push-context` binary reads the hook's framed input on
 standard input. It checks every local tip against the public root before
 calling the existing privacy scan and checking each pushed range with
-gitleaks. A shallow checkout still fails. The hook still runs the Python
-verifier during migration.
+gitleaks. A shallow checkout still fails. The hook stops if the offline build fails.
 
 ### Native push range controls (#303)
 
@@ -117,3 +116,45 @@ The [opt-in hook commands](privacy.md#native-hook-checks-303) share this
 validator. Their tests run a local Git dry run against an empty temporary
 remote. They verify the remote stays empty and check the complete ranges
 with a synthetic gitleaks rule. No public remote or live key is needed.
+
+### Push safety test retirement (#303, 2026-12-16)
+
+- **Hypothesis**. Rust can retain all 21 tests in the three push modules
+  at `b5a85750f` and lower the Python count from 585 to 582.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test push_context --test hook_checks`
+  and `git ls-files '*.py' | wc -l`. Compare the verifier and the native
+  implementation in per-test repositories. Check raw output, statuses,
+  scanner calls, default roots and rejection before scans. Use real Git
+  and Lefthook with a disposable local remote for the eight push shapes.
+- **Success**. Cover 100% of cases with no exposed canaries and no missed
+  rejections, including a change older than 20 commits and a merge-only change.
+- **Pivot**. One missing rejection, leaked marker or lost case keeps the
+  corresponding Python test module.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`xtask/tests/push_context.rs` checks the recorded reference outputs and the exact scanner calls.
+`xtask/tests/hook_checks.rs` exercises the wrapper, the installed hook
+when Lefthook is available, and Gitleaks with both stock and synthetic
+rules. Each test owns its checkout, local remote and scan logs until
+the temporary directory drops. No network remote is used. At that stage
+the hook used Python. The base advanced to `d789234ac`,
+so removing the three test modules takes 584 Python files to 581.
+
+### Native history safety checks (#303)
+
+- **Hypothesis**: The native verifier and Rust migration tests can preserve rejection of mixed history, the exact ranges scanned and every recovery path in a temporary repository.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test push_context --test hook_checks --test migrate_history`. Compare exit status, stdout, stderr and recorded calls with the reference before retirement. Check branch, stash, bundle and reflog recovery. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 missed refusals, 0 changed ranges, 0 disclosed remote markers, 0 lost recovery cases and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python file for 1 difference, disclosed marker or lost recovery case.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The hook runs `cargo run --quiet --locked --offline -p careerbrew-xtask --bin verify-push-context`.
+Run setup first to fetch the locked dependencies. An uncached build
+adds time to the first push. Git sends the remote and ref records on
+standard input. Both native entry points keep the summary in the
+invocation until the scans finish when output is buffered.
+
+The tests compare 31 saved reference outputs. Each history test owns
+a temporary clone, file-only origin, refs and backup directory. It
+checks recovery without changing the development checkout. The migration
+command itself still runs `scripts/migrate-history.sh`.

@@ -1,8 +1,13 @@
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
-fn git(root: &Path, args: &[&str]) {
+fn git(root: &Path, args: &[&str]) -> Vec<u8> {
     let out = Command::new("git")
         .current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", "/usr/bin:/bin")
+        .env("GIT_AUTHOR_DATE", "2026-01-01T00:00:00Z")
+        .env("GIT_COMMITTER_DATE", "2026-01-01T00:00:00Z")
         .args([
             "-c",
             "user.name=Fixture",
@@ -10,13 +15,12 @@ fn git(root: &Path, args: &[&str]) {
             "user.email=fixture@localhost",
             "-c",
             "commit.gpgsign=false",
-            "-c",
-            "core.hooksPath=/dev/null",
         ])
         .args(args)
         .output()
         .unwrap();
     assert!(out.status.success(), "{out:?}");
+    out.stdout
 }
 
 fn repo() -> tempfile::TempDir {
@@ -71,7 +75,15 @@ fn compare(root: &Path, draft: bool) -> String {
     };
     let old = run(false);
     assert_eq!(run(true), old);
-    String::from_utf8(old.stdout).unwrap()
+    let out = String::from_utf8(old.stdout).unwrap();
+    assert!(!out.trim().is_empty());
+    assert!(
+        out.lines().all(|line| ["- ", "->", "(", "none"]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))),
+        "{out}"
+    );
+    out
 }
 fn commit_file(root: &Path, file: &str, body: &str) {
     fs::write(root.join(file), body).unwrap();
@@ -121,4 +133,180 @@ fn patch_matches_reverts_and_likely_landed_changes() {
             assert!(report.contains("branch topic"), "{report}");
         }
     }
+}
+
+// Model fetched tips in the disposable repository's remote-tracking refs.
+fn fetched(root: &Path, branch: &str, tip: &str) {
+    git(
+        root,
+        &["update-ref", &format!("refs/remotes/origin/{branch}"), tip],
+    );
+}
+
+fn history() -> tempfile::TempDir {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["switch", "-q", "main"]);
+    commit_file(root, "a.txt", "a\n");
+    fetched(root, "main", "main");
+    dir
+}
+
+fn branch(root: &Path, name: &str) {
+    git(root, &["switch", "-qc", name, "main"]);
+}
+
+#[test]
+fn checkup_lists_unpushed_work_and_omits_landed_squashes() {
+    assert!(include_str!("../../scripts/checkup.sh").contains("scripts/open-work.sh"));
+    let dir = history();
+    let root = dir.path();
+    branch(root, "feat/x");
+    commit_file(root, "b.txt", "b\n");
+    git(root, &["switch", "-q", "main"]);
+    assert!(compare(root, false).contains("feat/x"));
+    for name in ["merged", "open"] {
+        let topic = format!("feat/{name}");
+        branch(root, &topic);
+        let file = format!("{name}.txt");
+        commit_file(root, &file, &format!("{name}\n"));
+        commit_file(root, &file, &format!("{name}\nmore\n"));
+        fetched(root, &topic, "HEAD");
+    }
+    git(root, &["switch", "-q", "main"]);
+    git(root, &["merge", "-q", "--squash", "feat/merged"]);
+    git(root, &["commit", "-qm", "squash"]);
+    commit_file(root, "merged.txt", "Merged\nmore\n");
+    git(root, &["switch", "-qc", "feat/reverted", "main~2"]);
+    commit_file(root, "r.txt", "r\n");
+    git(root, &["switch", "-q", "main"]);
+    git(root, &["merge", "-q", "--squash", "feat/reverted"]);
+    git(root, &["commit", "-qm", "squash"]);
+    git(root, &["revert", "--no-edit", "HEAD"]);
+    fetched(root, "main", "main");
+    git(root, &["branch", "feat/local-only", "feat/merged"]);
+    let out = compare(root, false);
+    assert!(
+        out.contains("feat/open") && out.contains("feat/reverted"),
+        "{out}"
+    );
+    assert!(
+        !out.contains("merged") && !out.contains("local-only"),
+        "{out}"
+    );
+}
+
+fn lines(key: &str) -> String {
+    (0..10).map(|i| format!("{key} line {i}\n")).collect()
+}
+
+#[test]
+fn split_work_counts_new_lines_and_keeps_unpushed_changes_visible() {
+    let dir = history();
+    let root = dir.path();
+    branch(root, "fix/split");
+    commit_file(root, "x.txt", &lines("x"));
+    commit_file(root, "y.txt", &lines("y"));
+    git(root, &["switch", "-q", "main"]);
+    // A squash has a distinct message even when both commits have the
+    // same tree, parent and timestamp. Keep the fork before both files.
+    fs::write(root.join("x.txt"), lines("x")).unwrap();
+    git(root, &["add", "x.txt"]);
+    git(root, &["commit", "-qm", "land x separately"]);
+    commit_file(
+        root,
+        "y.txt",
+        &lines("y").replace("y line 9", "y line nine"),
+    );
+    branch(root, "feat/pushed");
+    commit_file(root, "z.txt", &lines("z"));
+    fetched(root, "feat/pushed", "HEAD");
+    commit_file(root, "w.txt", "new work\n");
+    git(root, &["switch", "-q", "main"]);
+    commit_file(root, "z.txt", &format!("{}z footer\n", lines("z")));
+    fetched(root, "main", "main");
+    branch(root, "refactor/move");
+    let moved: String = (0..10).rev().map(|i| format!("  x line {i}\n")).collect();
+    commit_file(root, "x.txt", &moved);
+    branch(root, "fix/odd-name");
+    commit_file(root, "q$(touch${IFS}PWNED)'.txt", "odd\n");
+    branch(root, "chore/rm");
+    git(root, &["rm", "-q", "a.txt"]);
+    git(root, &["commit", "-qm", "remove"]);
+    branch(root, "scratch");
+    commit_file(root, "s.txt", "scratch only\n");
+    git(root, &["switch", "-q", "main"]);
+    assert_eq!(
+        git(root, &["merge-base", "main", "fix/split"]),
+        git(root, &["rev-parse", "fix/split~2"])
+    );
+    let out = compare(root, false);
+    assert!(out.contains("- branch fix/split: likely landed (95% of its added lines are on main): look, then delete the branch"),"{out}");
+    for name in ["scratch", "chore/rm", "refactor/move", "fix/odd-name"] {
+        assert!(
+            out.contains(&format!(
+                "- branch {name}: 1 commit(s) not in main, never pushed"
+            )),
+            "{out}"
+        );
+    }
+    assert!(
+        out.contains("- branch feat/pushed: 1 unpushed commit(s)")
+            && !out.contains("feat/pushed: likely landed"),
+        "{out}"
+    );
+    assert!(!out.contains('?'));
+    assert_no_sentinel(root);
+}
+
+fn assert_no_sentinel(dir: &Path) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        assert_ne!(entry.file_name(), "PWNED");
+        if entry.file_type().unwrap().is_dir() {
+            assert_no_sentinel(&entry.path());
+        }
+    }
+}
+
+#[test]
+fn archives_cover_local_and_remote_tips_until_the_next_commit() {
+    let dir = history();
+    let root = dir.path();
+    branch(root, "fix/reworded");
+    commit_file(root, "f.txt", &lines("fix"));
+    git(root, &["switch", "-q", "--detach", "main"]);
+    commit_file(root, "r.txt", "remote\n");
+    fetched(root, "feat/remote", "HEAD");
+    git(root, &["switch", "-q", "main"]);
+    commit_file(
+        root,
+        "f.txt",
+        &lines("Fix").replace("line ", "line number "),
+    );
+    fetched(root, "main", "main");
+    let out = compare(root, false);
+    assert!(out.contains("- branch fix/reworded: 1 commit(s) not in main, never pushed (if its work landed elsewhere, retire it: git tag archive/fix/reworded fix/reworded)"),"{out}");
+    git(root, &["tag", "archive/fix/reworded", "fix/reworded"]);
+    git(root, &["tag", "archive/feat/remote", "origin/feat/remote"]);
+    let out = compare(root, false);
+    for name in ["fix/reworded", "feat/remote"] {
+        assert!(!out.contains(&format!("- branch {name}")), "{out}");
+        assert!(
+            out.contains(&format!(
+                "(retired: branch {name} matches tag archive/{name}; a new commit lists it again)"
+            )),
+            "{out}"
+        );
+    }
+    assert!(out.trim_end().ends_with("none"));
+    git(root, &["switch", "-q", "fix/reworded"]);
+    commit_file(root, "g.txt", "new work after retiring\n");
+    git(root, &["switch", "-q", "main"]);
+    let out = compare(root, false);
+    assert!(
+        out.contains("- branch fix/reworded: 2 commit(s) not in main, never pushed")
+            && !out.contains("retired: branch fix/reworded"),
+        "{out}"
+    );
 }

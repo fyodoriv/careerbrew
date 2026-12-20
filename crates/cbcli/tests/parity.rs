@@ -22,6 +22,10 @@ use common::*;
 const CONNECTORS: &str =
     "connectors:\n- kind: github\n  token: env:SYNTHETIC_GH\n- kind: jira\n  token: keychain:synthetic\n";
 
+/// A profile with two terms that the routed commands print: the synthetic
+/// plugin's name and a connector kind.
+const PROFILE_TERMS: &str = "name: Synthetic Person\nsensitive:\n  - acme\n  - github\n";
+
 /// The routed commands that read only the data root (no backup).
 const READERS: &[&str] = &[
     "machine.show",
@@ -93,20 +97,67 @@ const SCENARIOS: &[Scenario] = &[
         must_refuse: false,
         odd_key_path: false,
     },
+    // Python's `say` reads its redaction terms in the next six homes. The
+    // native binary reads the same terms and serves each reader (#302).
     Scenario {
         id: "plugin-installed",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[],
-        serves: &[],
-        must_refuse: true,
+        serves: READERS,
+        must_refuse: false,
         odd_key_path: false,
     },
     Scenario {
         id: "redaction-input",
         cli: &[],
         files: &[("profile.yaml", "name: Synthetic Person\n")],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-label",
+        cli: &[&["machine", "set", "personal", "--label", "desk-1"]],
+        files: &[("sensitive-terms.txt", "desk-1\n")],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            ("profile.yaml", PROFILE_TERMS),
+            ("work/connectors.yaml", CONNECTORS),
+        ],
+        serves: READERS,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    Scenario {
+        id: "redacted-encrypted",
+        cli: &[
+            &["machine", "set", "personal"],
+            &["data", "encrypt"],
+            &["backup", "create"],
+        ],
+        files: &[
+            ("profile.yaml", PROFILE_TERMS),
+            ("sensitive-terms.txt", "encryption\n"),
+            ("work/connectors.yaml", CONNECTORS),
+        ],
+        serves: ALL,
+        must_refuse: false,
+        odd_key_path: false,
+    },
+    // Python stops with an error on a profile that is not a map. The native
+    // binary refuses each command that prints a line.
+    Scenario {
+        id: "odd-profile",
+        cli: &[],
+        files: &[("profile.yaml", "- one\n- two\n")],
         serves: &[],
-        must_refuse: true,
+        must_refuse: false,
         odd_key_path: false,
     },
     Scenario {
@@ -277,6 +328,97 @@ fn the_parity_comparison_detects_a_planted_difference() {
     let python = observe(&odd, &["data", "status"], &Side::Python);
     assert!(python.stdout.contains("/backup.key"));
     assert!(!python.stdout.contains("//backup.key"));
+    // The redaction homes print redacted lines on both sides, so the
+    // scenarios compare real redaction. A profile that is not a map is
+    // refused, not guessed.
+    let label = prepare(scenario("redacted-label"));
+    for side in [Side::Python, Side::Native] {
+        let shown = observe(&label, &["machine", "show"], &side);
+        assert_eq!(shown.stdout, "role: personal label: [REDACTED]\n");
+    }
+    let plugin = prepare(scenario("redacted-plugin"));
+    for (args, line) in [
+        (["plugin", "verify"], "ok  [REDACTED]\n"),
+        (
+            ["connectors", "list"],
+            "[REDACTED]   secret=env allowed_by_policy=True\n",
+        ),
+    ] {
+        let shown = observe(&plugin, &args, &Side::Native);
+        assert!(shown.stdout.starts_with(line), "{args:?}: {}", shown.stdout);
+    }
+    let profile = prepare(scenario("odd-profile"));
+    for args in [["machine", "show"], ["connectors", "list"]] {
+        assert_eq!(observe(&profile, &args, &Side::Native).code, Some(64));
+        assert_ne!(observe(&profile, &args, &Side::Python).code, Some(0));
+    }
+}
+
+#[test]
+fn repeatable_options_consume_the_same_words_as_argparse() {
+    use careerbrew_cli::args;
+    use std::collections::BTreeSet;
+    use std::process::Command;
+
+    // Ask the live leaf parsers which words they assign to each destination.
+    let h = prepare_setup(&Setup {
+        id: "repeatable",
+        cli: &[],
+        files: &[],
+    });
+    let mut python = Command::new(repo().join(".venv/bin/python"));
+    base(&mut python, &h);
+    let out = python
+        .args([
+            "-I",
+            "-c",
+            r#"
+import argparse, json
+from careerbrew import actions, cli
+for path, leaf in actions._leaves(cli.build_parser()):
+    positional = [a.dest for a in leaf._actions if not a.option_strings]
+    for a in leaf._actions:
+        if not isinstance(a, argparse._AppendAction):
+            continue
+        flag = a.option_strings[0]
+        words = [flag, "first", flag, "next"]
+        if a.nargs == "+":
+            words = positional + words + ["last"]
+        else:
+            words += positional
+        parsed = vars(leaf.parse_args(words))
+        print(json.dumps([".".join(path), words, a.dest, parsed[a.dest],
+                          {k: parsed[k] for k in positional}]))
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let reg = Registry::load().unwrap();
+    let mut seen = BTreeSet::new();
+    let mut commands = BTreeSet::new();
+    type Case = (
+        String,
+        Vec<String>,
+        String,
+        Vec<String>,
+        std::collections::BTreeMap<String, String>,
+    );
+    for line in String::from_utf8(out.stdout).unwrap().lines() {
+        let (name, words, dest, expected, positional): Case = serde_json::from_str(line).unwrap();
+        let parsed = args::parse(&reg, &name, &words).unwrap_or_else(|| panic!("{name} {words:?}"));
+        assert_eq!(parsed.list(&dest), expected, "{name} {dest}");
+        for (key, val) in positional {
+            assert_eq!(parsed.text(&key), Some(val.as_str()), "{name} {key}");
+        }
+        commands.insert(name.clone());
+        seen.insert((name, dest));
+    }
+    assert!(commands.len() >= 12 && seen.len() >= 17);
 }
 
 fn assert_usage_error(args: &[&str]) {

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionsView } from "./actions";
 
@@ -6,6 +7,8 @@ const catalog = {
   actions: [
     { name: "config.set", command: "careerbrew config set", help: "validate and save a setting", ui: true, terminal_only: null, confirm: null,
       args: [{ name: "key", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "value", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }] },
+    { name: "day.question.add", command: "careerbrew day question add", help: "add a question", ui: true, terminal_only: null, confirm: null,
+      args: [{ name: "text", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "option", flag: "--option", kind: "text", choices: null, required: false, many: true, help: "", default: null }] },
     { name: "machine.set", command: "careerbrew machine set", help: "set the role", ui: true, terminal_only: null, confirm: "changes this machine's role",
       args: [{ name: "role", flag: null, kind: "choice", choices: ["personal", "corporate"], required: true, many: false, help: "", default: null }] },
     { name: "secret.set", command: "careerbrew secret set", help: "hidden prompt", ui: false, terminal_only: "the secret goes to a hidden prompt", confirm: null, args: [] },
@@ -83,6 +86,49 @@ describe("Actions view", () => {
     expect(posts).toHaveLength(2);
     expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+  });
+
+  it("keeps raw text while typing a list field and splits on commas only at submit (#843)", async () => {
+    const user = userEvent.setup();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      posts.push(String(init.body));
+      return Promise.resolve(new Response(JSON.stringify({ action: "day.question.add", argv: [], exit: 0, output: "question added" }), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    await user.click(await screen.findByRole("button", { name: "day.question.add" }));
+    await user.type(screen.getByLabelText("text"), "Ship now?");
+    const option = screen.getByLabelText("option");
+    await user.type(option, "Ship today, Wait");
+    expect(option).toHaveValue("Ship today, Wait");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("question added")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { text: "Ship now?", option: ["Ship today", "Wait"] }, confirm: false });
+  });
+
+  it("offers one input per item with add and remove, so a list value can contain a comma (#843)", async () => {
+    const user = userEvent.setup();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      posts.push(String(init.body));
+      return Promise.resolve(new Response(JSON.stringify({ action: "day.question.add", argv: [], exit: 0, output: "question added" }), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    await user.click(await screen.findByRole("button", { name: "day.question.add" }));
+    await user.type(screen.getByLabelText("text"), "Ship now?");
+    await user.click(screen.getByRole("button", { name: "Add option" }));
+    await user.type(screen.getByLabelText("option 1"), "Ship, today");
+    await user.type(screen.getByLabelText("option 2"), "Wait");
+    await user.click(screen.getByRole("button", { name: "Add option" }));
+    await user.type(screen.getByLabelText("option 3"), "Dropped");
+    await user.click(screen.getByRole("button", { name: "Remove option 3" }));
+    expect(screen.queryByLabelText("option 3")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("option 1")).toHaveValue("Ship, today");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("question added")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { text: "Ship now?", option: ["Ship, today", "Wait"] }, confirm: false });
   });
 
   it("accepts decimals such as 1.5 in number fields while int fields still refuse them (#844)", async () => {

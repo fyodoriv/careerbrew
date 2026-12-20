@@ -54,7 +54,6 @@ embedded,hooks/block-local-tests.test.sh,"msg=$(python3 -c 'import json; print(j
 embedded,scripts/batch-gate.sh,"(cd ""$wt"" && ${heavy[@]+""${heavy[@]}""} bash -c 'scripts/check.sh fast && for s in ""$@""; do [ ! -f ""$s"" ] || bash ""$s"" || exit 1; done' solo ${stories[$i]}); } >> ""$log"" 2>&1; then",rust-27
 embedded,scripts/batch-gate.sh,"info=""$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d[""state""]); print(str(d[""isDraft""]).lower()); print(d[""baseRefName""]); print(d[""headRefOid""]); print(""/"".join(d[""url""].split(""/"")[2:5]))' ""$logdir/pr-$n.json"")"" \",rust-27
 embedded,scripts/batch-gate.sh,"state=""$(gh pr view ""$n"" -R ""$slug"" --json state 2>> ""$logdir/merge-$n.log"" | python3 -c 'import json,sys; print(json.load(sys.stdin)[""state""])' 2>/dev/null)"" && [ -n ""$state"" ] && break",rust-27
-embedded,scripts/check-card-code.py,"r = subprocess.run([""node"", ""-e"", ESBUILD, str(esbuild)], input=json.dumps(js), capture_output=True, text=True, check=True)  # noqa: S603, S607",rust-27
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
@@ -251,4 +250,3 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
-embedded,scripts/catalog-successor.py,"return subprocess.check_output([sys.executable, ""-c"", ""from careerbrew.cli import main; raise SystemExit(main(['actions', '--json']))""], cwd=ROOT, env=env)",rust-26

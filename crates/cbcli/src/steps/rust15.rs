@@ -40,12 +40,18 @@
 //! a ticket key, a `#N` ref, a quote or non-ASCII text, a matched command,
 //! sign-in or review recheck, and a stamp link `urlsplit` could read
 //! differently stay with Python.
+//!
+//! Every line goes through Python's `say`, which redacts it. The handler
+//! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
+//! Python does; a `--json` text is printed with `print` and stays as it is.
+//! `day render` and `day end` cut a redacted text to a length
+//! (`report._clip`), so they stay with Python when a redaction input exists.
 use super::rust14::{
-    cli_error, event_version_ok, get, inputs_ok, int, iso, list, printable, read_json, read_yaml,
+    cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
 };
 use super::rust16::{business_hidden, day_form, out, pin_clock, py_json, Value};
-use super::Ctx;
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -81,21 +87,39 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !inputs_ok(ctx) || !event_version_ok() {
+    if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
+    // `plan.build` and `may_show_business()` read a plugin lock. `day
+    // render` and `day end` build a run report, which cuts each text to a
+    // length after it redacts it (`report._clip`): Python runs those two
+    // when a redaction input exists.
+    if ctx.plugins_present()
+        || (matches!(name, "day.render" | "day.end") && ctx.redact_inputs_present())
+    {
+        return None;
+    }
+    // Read before any write: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    // One `say` text: a note after a write, or an `error:` line.
+    let one = |outcome: Outcome| super::said(outcome, &terms, Said::One);
     match name {
-        "day.active" => day_active(args, ctx),
-        "work.session.pr-state" => session_pr_state(args, ctx),
-        "work.session.handoff" => handoff(args, ctx, started),
-        "work.session.open" => session_open(args, ctx),
-        "work.session.ask" => session_ask(args, ctx, started),
-        "day.check" => day_check(args, ctx),
-        "day.update" => day_update(args, ctx),
-        "day.question.add" => question_add(args, ctx),
-        "day.question.recheck" => question_recheck(args, ctx),
-        "day.question.check-text" => question_check_text(args, ctx),
-        "day.question.stamp" => question_stamp(args, ctx),
+        "day.active" => one(day_active(args, ctx)?),
+        "work.session.pr-state" => one(session_pr_state(args, ctx)?),
+        "work.session.handoff" => one(handoff(args, ctx, started)?),
+        "work.session.open" => one(session_open(args, ctx)?),
+        "work.session.ask" => one(session_ask(args, ctx, started)?),
+        // These three print more than one text after a write or an event
+        // row, so each one redacts its texts inside.
+        "day.check" => day_check(args, ctx, &terms),
+        "day.update" => match day_update(args, ctx, &terms)? {
+            failed if failed.code == 2 => one(failed),
+            done => Some(done),
+        },
+        "day.question.add" => one(question_add(args, ctx)?),
+        "day.question.recheck" => question_recheck(args, ctx, &terms),
+        "day.question.check-text" => one(question_check_text(args, ctx)?),
+        "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => day_render(ctx),
         "day.end" => day_end(args, ctx),
         _ => None,
@@ -821,6 +845,9 @@ fn plan_file_ok(rel: &str) -> bool {
         ".plaintext"
             | "settings.yaml"
             | ".settings.yaml.lock"
+            // Python reads these two only to redact what it prints (`say`).
+            | "profile.yaml"
+            | "sensitive-terms.txt"
             | "work/feed/.lock"
             // `questions.save_ask` serializes asks under `projects.locked()`;
             // the plan never reads this lock file.
@@ -1402,7 +1429,7 @@ fn value_names(value: Option<&Value>) -> Option<Vec<String>> {
 
 // ---------- day check ----------
 
-fn day_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn day_check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let plan = plan(ctx)?;
     let day = careerbrew_workday::today();
@@ -1464,30 +1491,33 @@ fn day_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let most = careerbrew_workexec::gate::MAX_ATTEMPTS;
     for step in &retry {
         let n = limit(step)?;
-        text.push_str(&format!(
-            "  {step} timed out after {n} min: retry {most} of {most} (run {step} again)\n"
-        ));
+        let line =
+            format!("  {step} timed out after {n} min: retry {most} of {most} (run {step} again)");
+        text.push_str(&say_text(&line, terms));
     }
     for step in &failed {
         let n = limit(step)?;
-        text.push_str(&format!(
-            "  {step} timed out again after {n} min: failed (tool); careerbrew day run shows its next action\n"
-        ));
+        let line = format!("  {step} timed out again after {n} min: failed (tool); careerbrew day run shows its next action");
+        text.push_str(&say_text(&line, terms));
     }
     if held {
-        text.push_str("automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.\n");
+        text.push_str(&say_text(
+            "automatic day end is paused. Resume with careerbrew day wrap --at HH:MM.",
+            terms,
+        ));
     }
     let shown = if ready.is_empty() {
         "none".to_owned()
     } else {
         ready.join(", ")
     };
-    text.push_str(&format!("ready: {shown}\n"));
-    text.push_str(&format!(
-        "work day check: {checked} running, {} to retry, {} failed after a timeout\n",
+    text.push_str(&say_text(&format!("ready: {shown}"), terms));
+    let total = format!(
+        "work day check: {checked} running, {} to retry, {} failed after a timeout",
         retry.len(),
         failed.len()
-    ));
+    );
+    text.push_str(&say_text(&total, terms));
     Some(out(text, 0))
 }
 
@@ -1503,7 +1533,7 @@ fn handled_ok(item: &str) -> bool {
         && !item.chars().any(py_space)
 }
 
-fn day_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn day_update(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let raw_step = args.text("step")?;
     let status = args.text("status");
@@ -1591,14 +1621,15 @@ fn day_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         "; needs you"
     };
-    let mut text = format!(
-        "work day: {} is {state}{class_note}{ask} ({done}/{} done); the page: careerbrew day render\n",
+    let head = format!(
+        "work day: {} is {state}{class_note}{ask} ({done}/{} done); the page: careerbrew day render",
         field("step"),
         plan.steps.len()
     );
+    let mut text = say_text(&head, terms);
     let next = field("next");
     if !next.is_empty() {
-        text.push_str(&format!("  next: {next}\n"));
+        text.push_str(&say_text(&format!("  next: {next}"), terms));
     }
     Some(out(text, 0))
 }
@@ -1801,8 +1832,8 @@ fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()
 /// those and closes none, so the only write is the `workday.recheck` row.
 /// A command, sign-in or review recheck, a project session's question and
 /// any home `plan` does not accept stay with Python.
-fn question_recheck(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !business_hidden(ctx) {
+fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    if ctx.terminal() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -1871,19 +1902,22 @@ fn question_recheck(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             format!(" [{state}]")
         };
-        text.push_str(&format!("  {id}  {step}  {age} old{tag}  (text hidden)\n"));
+        let line = format!("  {id}  {step}  {age} old{tag}  (text hidden)");
+        text.push_str(&say_text(&line, terms));
     }
     if !agent.is_empty() {
-        text.push_str(&format!(
-            "  check each [agent] item's link yourself, then: careerbrew day question close <id> ({} item(s))\n",
+        let line = format!(
+            "  check each [agent] item's link yourself, then: careerbrew day question close <id> ({} item(s))",
             agent.len()
-        ));
+        );
+        text.push_str(&say_text(&line, terms));
     }
-    text.push_str(&format!(
-        "questions: {} to ask, 0 dropped as closed, {} for an agent to check\n",
+    let total = format!(
+        "questions: {} to ask, 0 dropped as closed, {} for an agent to check",
         ask.len(),
         agent.len()
-    ));
+    );
+    text.push_str(&say_text(&total, terms));
     Some(out(text, 0))
 }
 

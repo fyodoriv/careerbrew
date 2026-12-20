@@ -212,7 +212,7 @@ pub fn policy(args: &[OsString]) -> ExitCode {
         [] => Path::new("crates/policy"),
         [path] => Path::new(path),
         _ => {
-            eprintln!("usage: policy-no-io.py [<crate-dir>]");
+            eprintln!("usage: cargo xtask policy-no-io [<crate-dir>]");
             return ExitCode::from(2);
         }
     };

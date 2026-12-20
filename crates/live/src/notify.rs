@@ -7,7 +7,7 @@ use crate::{
 };
 use careerbrew_feed::feed;
 use careerbrew_vault::canon::Canon;
-use chrono::{DateTime, FixedOffset, NaiveDate, SecondsFormat, TimeDelta, TimeZone};
+use chrono::{DateTime, FixedOffset, NaiveDate, SecondsFormat, TimeDelta, TimeZone, Timelike};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -2594,14 +2594,22 @@ fn scheduled_plan_row(row: &Value, placed: &PlanBlock, carry_over: bool) -> Valu
     answer
 }
 
-fn replan_goal(root: &Path, day: &str) -> Result<()> {
+fn replan_goal(root: &Path, now: DateTime<FixedOffset>) -> Result<()> {
+    let day_date = now.date_naive();
+    let day = day_date.format("%Y-%m-%d").to_string();
     let path = format!("day/plan-{day}.json");
     let existing = read_json(root, &path, json!({}))?;
     let existing_empty = existing.as_object().is_none_or(Map::is_empty);
-    let day_date = NaiveDate::parse_from_str(day, "%Y-%m-%d")
-        .map_err(|_| crate::error("ValueError", "invalid goal schedule day"))?;
-    let start = plan_at(day, &setting_text(root, "work_start", "09:00")?)?;
-    let end = plan_at(day, &setting_text(root, "work_end", "17:30")?)?;
+    let start = plan_at(&day, &setting_text(root, "work_start", "09:00")?)?;
+    let end = plan_at(&day, &setting_text(root, "work_end", "17:30")?)?;
+    let elapsed = TimeDelta::seconds(i64::from(now.second()))
+        + TimeDelta::nanoseconds(i64::from(now.nanosecond()));
+    let remaining_start = if elapsed.is_zero() {
+        now
+    } else {
+        now + (TimeDelta::minutes(1) - elapsed)
+    };
+    let start = start.max(remaining_start).min(end);
     let meetings = existing["meetings"]
         .as_array()
         .into_iter()
@@ -2615,15 +2623,13 @@ fn replan_goal(root: &Path, day: &str) -> Result<()> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    let free_minutes = plan_free_blocks(start, end, &meetings)
-        .iter()
-        .map(PlanBlock::minutes)
-        .sum::<i64>();
     let mut remaining = plan_free_blocks(start, end, &meetings);
-    let mut budget = free_minutes * 4 / 5;
+    let free_minutes = remaining.iter().map(PlanBlock::minutes).sum::<i64>();
+    let focus_minutes = free_minutes * 4 / 5;
+    let mut budget = focus_minutes;
     let mut schedule = Vec::new();
     let mut unplaced = Vec::new();
-    for goal in goal_plan_blocks(day) {
+    for goal in goal_plan_blocks(&day) {
         let minutes = (plan_time(&text(field(&goal, "end")))
             .ok_or_else(|| crate::error("ValueError", "invalid goal block end"))?
             - plan_time(&text(field(&goal, "start")))
@@ -2694,13 +2700,13 @@ fn replan_goal(root: &Path, day: &str) -> Result<()> {
             "calendar_errors": [],
             "calibration": 1.0,
             "day": day,
-            "focus_minutes": free_minutes * 4 / 5,
-            "free_minutes": free_minutes,
             "meetings": [],
         })
     } else {
         existing
     };
+    plan["free_minutes"] = json!(free_minutes);
+    plan["focus_minutes"] = json!(focus_minutes);
     plan["schedule"] = json!(schedule);
     plan["unplaced"] = json!(unplaced);
     if plan["day"].is_null() {
@@ -2727,8 +2733,7 @@ pub fn inbox_decide_ui(root: &Path, item_id: &str) -> Result<()> {
             .expect("goal queue")
             .push(clean_goal(&data));
         crate::write_yaml(root, "goals.yaml", &goals)?;
-        let day = now().date_naive().format("%Y-%m-%d").to_string();
-        replan_goal(root, &day)?;
+        replan_goal(root, now())?;
         std::fs::create_dir_all(root.join("tutor"))?;
         std::fs::create_dir_all(root.join("work"))?;
     }

@@ -166,6 +166,194 @@ fn edits_restore_only_automatic_removals_and_keep_manual_closures() {
     assert_eq!(restored[automatic], before[automatic]);
 }
 
+/// A moved Tomorrow item keeps its one promise when the next day's sent
+/// update is replayed (from `test_issue_389_baseline.py`).
+#[test]
+fn moved_item_keeps_one_id_on_replay() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = setup(scratch.path());
+    let data: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/pm-promise-outcomes/histories.json"
+    ))
+    .unwrap();
+    let get = |key: &str| data[key].as_str().unwrap();
+    let receipt = |key: &str| pm_learn::Receipt {
+        channel: data[key]["channel"].as_str().unwrap(),
+        ts: data[key]["ts"].as_str().unwrap(),
+    };
+    std::env::set_var("CAREERBREW_NOW", get("clock"));
+    let open = || {
+        let rows = careerbrew_projects::promises::open_list(&root, true, false).unwrap();
+        let mut names: Vec<String> = rows
+            .iter()
+            .map(|row| row["name"].as_str().unwrap().to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let first = receipt("first_receipt");
+    pm_learn::save_sent(
+        &root,
+        get("first_day"),
+        get("first"),
+        Some(&first),
+        &ProsePromises,
+    )
+    .unwrap();
+    let original = open();
+    assert_eq!(original.len(), 1);
+    let next = receipt("next_receipt");
+    let mut results = Vec::new();
+    for _ in 0..data["O02"]["replay"].as_u64().unwrap() {
+        let sent = data["O02"]["sent"].as_str().unwrap();
+        pm_learn::save_sent(&root, get("next_day"), sent, Some(&next), &ProsePromises).unwrap();
+        results.push(open());
+    }
+    assert_eq!(results.len(), 2);
+    assert_eq!(results[0], original);
+    assert_eq!(results[0], results[1]);
+}
+
+const FIRST: &str = "2026-11-02";
+const SECOND: &str = "2026-11-03";
+const DRAFT: &str = "Today\n• Synthetic draft";
+const SENT: &str = "Today\n• Synthetic sent edit";
+const OTHER: &str = "Today\n• Synthetic second edit";
+
+/// `(day, from, body)` of each PM history row.
+fn history_rows(root: &Path) -> Vec<(String, String, String)> {
+    careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)
+        .unwrap()
+        .iter()
+        .map(|row| {
+            let field = |key: &str| row[key].as_str().unwrap().to_owned();
+            (field("day"), field("from"), field("body"))
+        })
+        .collect()
+}
+
+/// Waits until another thread holds the lock file at `path`.
+fn wait_until_held(path: &Path) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+    loop {
+        let file = std::fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(path)
+            .unwrap();
+        match file.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) => return,
+            Ok(()) => file.unlock().unwrap(),
+            Err(std::fs::TryLockError::Error(error)) => panic!("{error}"),
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "no writer took {path:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+/// Two PM history writers on threads both wait on the shared history lock,
+/// then run at once: both rows stay, and the file stays sealed (from
+/// `test_pm_history_concurrency.py`). The second writer learns a sent text
+/// (`sent`) or keeps a web save (`web`: the history step of
+/// `log.save_pm_draft`).
+#[test]
+fn pm_history_retains_both_concurrent_writers() {
+    for second_source in ["sent", "web"] {
+        let _guard = ENV_LOCK.lock().unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let root = setup(scratch.path());
+        for day in [FIRST, SECOND] {
+            pm_learn::remember(&root, day, DRAFT, DRAFT).unwrap();
+        }
+        pm_learn::save_sent(&root, FIRST, SENT, None, &ProsePromises).unwrap();
+        if second_source == "sent" {
+            pm_learn::save_sent(&root, SECOND, OTHER, None, &ProsePromises).unwrap();
+        }
+        // The test holds the history lock, so both writers queue on it.
+        let held = careerbrew_vault::lock::acquire_exact(&careerbrew_vault::lock::lock_path(
+            &root.join(pm_learn::HISTORY),
+        ))
+        .unwrap();
+        let (done, finished) = std::sync::mpsc::channel();
+        let first = {
+            let (root, done) = (root.clone(), done.clone());
+            std::thread::spawn(move || {
+                let learned = pm_learn::learn_sent(&root, FIRST, &ProsePromises);
+                done.send(()).unwrap();
+                learned
+            })
+        };
+        // The first writer holds its sent-day lock until its history write.
+        wait_until_held(&root.join(format!("day/.pm-sent-{FIRST}.lock")));
+        let second = {
+            let root = root.clone();
+            std::thread::spawn(move || {
+                let wrote = if second_source == "sent" {
+                    pm_learn::learn_sent(&root, SECOND, &ProsePromises)
+                } else {
+                    pm_learn::record(&root, SECOND, OTHER, "web").map(|()| true)
+                };
+                done.send(()).unwrap();
+                wrote
+            })
+        };
+        if second_source == "sent" {
+            wait_until_held(&root.join(format!("day/.pm-sent-{SECOND}.lock")));
+        } else {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        assert!(
+            finished.try_recv().is_err(),
+            "a writer finished while the history lock was held"
+        );
+        drop(held);
+        for _ in 0..2 {
+            finished
+                .recv_timeout(std::time::Duration::from_secs(20))
+                .expect("writers did not terminate");
+        }
+        assert!(first.join().unwrap().unwrap());
+        assert!(second.join().unwrap().unwrap());
+        let history = std::fs::read(root.join(pm_learn::HISTORY)).unwrap();
+        assert!(history.starts_with(b"CBV1\n"), "{second_source}");
+        assert_eq!(
+            history_rows(&root),
+            [
+                (FIRST.into(), "sent".into(), SENT.into()),
+                (SECOND.into(), second_source.into(), OTHER.into()),
+            ],
+            "{second_source}"
+        );
+    }
+}
+
+/// A web save after the sent text is learned changes nothing: the sent
+/// text stays the final one, and the history file keeps its bytes and its
+/// modification time (from `test_pm_history_concurrency.py`).
+#[test]
+fn pm_history_web_save_preserves_sent_authority_and_mtime() {
+    let _guard = ENV_LOCK.lock().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let root = setup(scratch.path());
+    pm_learn::remember(&root, FIRST, DRAFT, DRAFT).unwrap();
+    pm_learn::save_sent(&root, FIRST, SENT, None, &ProsePromises).unwrap();
+    assert!(pm_learn::learn_sent(&root, FIRST, &ProsePromises).unwrap());
+    let history = root.join(pm_learn::HISTORY);
+    let snapshot = || {
+        let modified = std::fs::metadata(&history).unwrap().modified().unwrap();
+        (std::fs::read(&history).unwrap(), modified)
+    };
+    let before = snapshot();
+    pm_learn::record(&root, FIRST, OTHER, "web").unwrap();
+    assert!(!pm_learn::learn_sent(&root, FIRST, &ProsePromises).unwrap());
+    assert_eq!(snapshot(), before);
+    assert_eq!(history_rows(&root)[0].2, SENT);
+}
+
 #[test]
 fn the_handoff_deduplicates_only_promises_and_respects_closure() {
     use careerbrew_projects::promises;

@@ -159,3 +159,415 @@ fn direct_locked_dependencies() {
     fs::write(&data, "{").unwrap();
     compare(root, true, "", false);
 }
+
+// Run the full entrypoints in a separate checkout per case. The PATH contains
+// only the selected system utilities and the stubs owned by this checkout.
+fn stub(path: &Path, body: &str) {
+    fs::write(path, format!("#!/bin/sh\nset -eu\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o700)).unwrap();
+}
+
+fn installed() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    for folder in [
+        "bin",
+        "proxy",
+        "scripts",
+        "src/careerbrew/jobs",
+        "web/dist",
+        "config",
+        ".metrics",
+        "private",
+    ] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    for path in [
+        ".git",
+        "Cargo.toml",
+        "pyproject.toml",
+        "config/models.yaml",
+        "web/dist/index.html",
+        "calls",
+    ] {
+        fs::write(root.join(path), "").unwrap();
+    }
+    for name in [
+        "scripts/doctor.sh",
+        "scripts/telemetry-install.sh",
+        "scripts/setup.sh",
+        "scripts/rust-readiness.sh",
+        "src/careerbrew/jobs/node_runtime.py",
+        "rust-toolchain.toml",
+    ] {
+        fs::copy(source.join(name), root.join(name)).unwrap();
+    }
+    let bin = root.join("bin");
+    for name in [
+        "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date",
+    ] {
+        let found = Command::new("/bin/sh")
+            .env("PATH", "/usr/bin:/bin")
+            .args(["-c", "command -v \"$1\"", "sh", name])
+            .output()
+            .unwrap();
+        assert!(found.status.success(), "{name}");
+        symlink(
+            String::from_utf8(found.stdout).unwrap().trim(),
+            bin.join(name),
+        )
+        .unwrap();
+    }
+    let python = Command::new("python3")
+        .args(["-I", "-c", "import sys; print(sys.executable)"])
+        .output()
+        .unwrap();
+    assert!(python.status.success());
+    symlink(
+        String::from_utf8(python.stdout).unwrap().trim(),
+        bin.join("python3"),
+    )
+    .unwrap();
+    for name in ["git", "gitleaks", "uv"] {
+        stub(&bin.join(name), "exit 0");
+    }
+    stub(&bin.join("node"), "echo v22.13.0");
+    stub(&bin.join("curl"), "exit 1");
+    for (name, version) in [
+        ("rustc", "rustc 1.100.1\nrelease: 1.100.1"),
+        ("rustfmt", "rustfmt 1.10.0"),
+        ("clippy-driver", "clippy 0.1.100"),
+    ] {
+        tool(
+            &bin.join(name),
+            &format!("echo \"{name} $*\" >> calls\necho '{version}'"),
+        );
+    }
+    stub(&root.join("proxy/cargo"), "echo decoy >> calls; exit 99");
+    stub(
+        &bin.join("cargo"),
+        r#"echo "cargo $* auto=${RUSTUP_AUTO_INSTALL-unset}" >> calls
+[ "$RUSTUP_AUTO_INSTALL" = 0 ]
+case "$*" in
+  --version) echo 'cargo 1.100.1 (fixture)' ;;
+  fetch) [ "$#" = 1 ] ;;
+  'metadata --locked --offline --no-deps --format-version 1')
+    [ "$#" = 6 ] && [ "$1" = metadata ] && [ "$2" = --locked ] &&
+      [ "$3" = --offline ] && [ "$4" = --no-deps ] &&
+      [ "$5" = --format-version ] && [ "$6" = 1 ] || exit 99
+    echo "$METADATA"
+    exit "$CARGO_EXIT" ;;
+  *) exit 99 ;;
+esac"#,
+    );
+    dir
+}
+
+const SCRIPT_SECONDS: u64 = 120;
+const READY: &str = "Rust 1.100.1 compiler, Cargo, rustfmt and Clippy installed";
+const DISCOVERY: &str = "rustup which --toolchain 1.100.1 rustc auto=0";
+const CHECK: &str = "scripts/rust-readiness.sh";
+const DOCTOR: &str = "scripts/doctor.sh";
+const SERDE_OK: &str = "ok    native Serde derive dependency (locked, offline)";
+
+fn run_script(root: &Path, script: &str, env: &[(&str, &str)], code: i32) -> (String, String) {
+    use std::{process::Stdio, time::Duration};
+    use wait_timeout::ChildExt;
+    fs::write(root.join("calls"), "").unwrap();
+    let mut child = Command::new("/bin/bash")
+        .arg(script)
+        .current_dir(root)
+        .env_clear()
+        .env("HOME", root)
+        .env("PATH", format!("{0}/proxy:{0}/bin", root.display()))
+        .envs(env.iter().copied())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(Duration::from_secs(SCRIPT_SECONDS))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("{script} timed out");
+    }
+    let result = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(!stdout.contains("PRIVATE_CANARY") && !stderr.contains("PRIVATE_CANARY"));
+    let calls = fs::read_to_string(root.join("calls")).unwrap();
+    assert!(!calls.contains("decoy"), "{calls}");
+    assert_eq!(
+        result.status.code(),
+        Some(code),
+        "{script}\n{stdout}\n{stderr}\n{calls}"
+    );
+    (stdout, calls)
+}
+
+#[test]
+fn reject_bad_pins_and_compiler_overrides_before_running_tools() {
+    let dir = installed();
+    let root = dir.path();
+    let pin = root.join("rust-toolchain.toml");
+    let original = fs::read_to_string(&pin).unwrap();
+    for name in [
+        "RUSTC",
+        "RUSTC_WRAPPER",
+        "RUSTC_WORKSPACE_WRAPPER",
+        "RUSTUP_TOOLCHAIN",
+    ] {
+        let (out, calls) = run_script(root, CHECK, &[(name, "different-tool")], 1);
+        assert!(out.contains(name) && calls.is_empty(), "{out} {calls}");
+    }
+    for bad in [
+        "[toolchain]\nchannel = \"stable\"\n".to_string(),
+        format!("{original}\nchannel = \"1.98.0\"\n"),
+        format!("{}\n[toolchain]\n", original.replace("[toolchain]\n", "")),
+    ] {
+        fs::write(&pin, bad).unwrap();
+        let (out, calls) = run_script(root, CHECK, &[], 1);
+        assert!(out.contains("pin") && calls.is_empty(), "{out} {calls}");
+    }
+}
+
+#[test]
+fn reject_missing_or_mismatched_tools_without_installing() {
+    for (name, replacement, reason) in [
+        ("rustc", "echo 'release: 1.98.0'", "release"),
+        ("cargo", "echo 'cargo 1.98.0 (fixture)'", "Cargo"),
+        ("rustfmt", "", "rustfmt"),
+        ("clippy-driver", "", "clippy"),
+        ("rustc", "", "compiler"),
+    ] {
+        let dir = installed();
+        let root = dir.path();
+        let path = root.join("bin").join(name);
+        if replacement.is_empty() {
+            fs::remove_file(path).unwrap();
+        } else {
+            stub(&path, replacement);
+        }
+        for forbidden in ["curl", "wget", "rustup"] {
+            stub(
+                &root.join("bin").join(forbidden),
+                "echo forbidden >> calls; exit 99",
+            );
+        }
+        let (out, calls) = run_script(root, CHECK, &[], 1);
+        assert!(
+            out.contains(reason) && !calls.contains("forbidden"),
+            "{out} {calls}"
+        );
+        if name == "rustc" {
+            assert!(calls.is_empty());
+        }
+    }
+}
+
+fn rustup_proxy(root: &Path, available: bool) {
+    let manager = root.join("proxy/rustup");
+    let compiler = root.join("proxy/rustc");
+    stub(
+        &manager,
+        r#"echo "rustup $* auto=$RUSTUP_AUTO_INSTALL" >> calls
+[ "${0##*/}" = rustup ]
+[ "$*" = 'which --toolchain 1.100.1 rustc' ]
+[ "$RUSTUP_AUTO_INSTALL" = 0 ]
+[ -f available ] || exit 1
+echo "$HOME/bin/rustc""#,
+    );
+    if available {
+        fs::write(root.join("available"), "").unwrap();
+        fs::hard_link(manager, compiler).unwrap();
+    } else {
+        symlink(manager, compiler).unwrap();
+    }
+}
+
+#[test]
+fn resolve_only_installed_rustup_tools_and_stop_doctor_on_refusal() {
+    for available in [true, false] {
+        let dir = installed();
+        let root = dir.path();
+        rustup_proxy(root, available);
+        let (out, calls) = run_script(root, CHECK, &[], i32::from(!available));
+        assert_eq!(calls.lines().next(), Some(DISCOVERY));
+        if available {
+            assert!(out.contains(READY) && calls.contains("rustc -Vv"));
+        } else {
+            assert_eq!(calls.trim(), DISCOVERY);
+            let (out, calls) = run_script(root, DOCTOR, &[], 1);
+            assert_eq!(calls.trim(), DISCOVERY);
+            assert!(
+                out.contains("Rust 1.100.1 toolchain is not installed") && !out.contains(READY)
+            );
+        }
+    }
+}
+
+#[test]
+fn setup_fetches_only_after_verification_and_obeys_skip() {
+    let dir = installed();
+    let root = dir.path();
+    for path in [DOCTOR, "scripts/install-launcher.sh"] {
+        stub(&root.join(path), "exit 0");
+    }
+    assert!(run_script(root, CHECK, &[], 0).0.contains(READY));
+    for skip in ["0", "1"] {
+        let (_, calls) = run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_DEPS", skip)], 0);
+        let mut expected = vec![
+            "rustc -Vv",
+            "cargo --version auto=0",
+            "rustfmt --version",
+            "clippy-driver --version",
+        ];
+        if skip == "0" {
+            expected.push("cargo fetch auto=0");
+        }
+        assert_eq!(calls.lines().collect::<Vec<_>>(), expected);
+    }
+    stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
+    assert!(run_script(root, "scripts/setup.sh", &[], 1).1.is_empty());
+}
+
+#[test]
+fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
+    let dir = installed();
+    let root = dir.path();
+    for case in [
+        "good",
+        "wrong-version",
+        "missing-derive",
+        "malformed",
+        "cargo-error",
+    ] {
+        let mut dep = json!({"name":"serde","req":"=1.0.229","features":["derive"],"kind":null});
+        if case == "wrong-version" {
+            dep["req"] = json!("^1.0");
+        }
+        if case == "missing-derive" {
+            dep["features"] = json!([]);
+        }
+        let metadata = if case == "malformed" {
+            "not-json".into()
+        } else {
+            json!({"packages":[{"name":"careerbrew-xtask","dependencies":[dep]}]}).to_string()
+        };
+        let cargo_exit = if case == "cargo-error" { "7" } else { "0" };
+        let (out, calls) = run_script(
+            root,
+            DOCTOR,
+            &[("METADATA", &metadata), ("CARGO_EXIT", cargo_exit)],
+            i32::from(case != "good"),
+        );
+        assert!(out.contains(READY) && !out.contains("toolchain is not installed"));
+        assert_eq!(
+            calls
+                .lines()
+                .filter(|line| line.starts_with("cargo "))
+                .collect::<Vec<_>>(),
+            [
+                "cargo --version auto=0",
+                "cargo metadata --locked --offline --no-deps --format-version 1 auto=0"
+            ]
+        );
+        if case == "good" {
+            assert!(out.contains(SERDE_OK));
+        } else {
+            for part in [
+                "FAIL  native Serde derive dependency unavailable or incompatible -> fix:",
+                "cargo fetch --locked",
+                "doctor: 1 check(s) failed",
+            ] {
+                assert!(out.contains(part), "{case}: {out}");
+            }
+        }
+    }
+    stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
+    let (out, calls) = run_script(root, DOCTOR, &[], 1);
+    assert!(out.contains("Rust compiler release") && calls.is_empty());
+}
+
+#[test]
+fn doctor_checks_node_boundaries_and_only_reports_personal_ops_flags() {
+    for (version, role, pdf, status, node_ok) in [
+        (
+            "v22.11.0",
+            "personal",
+            false,
+            Some([false, false, false]),
+            false,
+        ),
+        ("v22.13.0", "personal", true, Some([true, true, true]), true),
+        (
+            "v23.3.0",
+            "personal",
+            true,
+            Some([true, true, false]),
+            false,
+        ),
+        ("v23.4.0", "personal", true, Some([true, false, true]), true),
+        ("v24.0.0", "personal", false, None, true),
+        ("v22.13.0", "corporate", false, None, true),
+    ] {
+        let dir = installed();
+        let root = dir.path();
+        fs::remove_file(root.join("Cargo.toml")).unwrap();
+        stub(
+            &root.join("bin/node"),
+            &format!("[ \"$1\" = --version ] && echo {version}"),
+        );
+        if pdf {
+            stub(&root.join("bin/pdftotext"), "exit 0");
+        }
+        let (response, exit, summary) = match status {
+            Some([installed, head_matches, node_ok]) => {
+                let ok = installed && head_matches && node_ok;
+                let prefix = if ok { "ok    " } else { "note  " };
+                let reply = json!({"installed":installed,"head_matches":head_matches,"node_ok":node_ok,"home":"PRIVATE_CANARY"});
+                (reply.to_string(),i32::from(!ok),format!("{prefix}career-ops installed={installed} head_matches={head_matches} node_ok={node_ok}"))
+            }
+            None => (
+                "unavailable".into(),
+                2,
+                "note  career-ops status unavailable".into(),
+            ),
+        };
+        stub(
+            &root.join("bin/uv"),
+            &format!(
+                r#"case "$*" in
+  'run --quiet careerbrew machine show') echo 'role: {role}' ;;
+  'run --quiet careerbrew ops status --json') echo ops >> calls; echo '{response}'; exit {exit} ;;
+esac"#
+            ),
+        );
+        let (out, calls) = run_script(root, DOCTOR, &[], i32::from(!node_ok));
+        let message = if node_ok {
+            "ok    Node 22.13+"
+        } else {
+            "FAIL  Node missing or unsupported -> fix: install Node 22.13+"
+        };
+        assert!(out.contains(message), "{out}");
+        if role == "corporate" {
+            assert!(
+                calls.is_empty() && !out.contains("pdftotext") && !out.contains("career-ops"),
+                "{out}"
+            );
+        } else {
+            assert_eq!(calls.trim(), "ops");
+            let pdf_message = if pdf {
+                "ok    pdftotext installed"
+            } else {
+                "pdftotext missing for PDF intake -> fix: brew install poppler"
+            };
+            assert!(out.contains(pdf_message) && out.contains(&summary), "{out}");
+        }
+    }
+}

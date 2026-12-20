@@ -10,7 +10,7 @@ Each story is something you can do end to end. Every story has:
 - the **Web views** it shows (or `none`), and for those, approved pictures of its key screens in `web/visual/` (US-75);
 - its e2e test, which names the story id.
 
-`scripts/check-stories.py` (a gate step) fails when any of these is missing. `scripts/check-docs.sh` fails when this file and `tests/e2e/` drift apart. The persona throughout is one programmer who wants the best next role, ideally remote, and wants to grow at the current job until then.
+`cargo xtask check-stories` (a gate step) fails when any of these is missing. `scripts/check-docs.sh` fails when this file and `tests/e2e/` drift apart. The persona throughout is one programmer who wants the best next role, ideally remote, and wants to grow at the current job until then.
 
 ## Shared host acceptance
 
@@ -126,7 +126,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user, **I want** every strategy rule, threshold, interview tip, and company fact to cite a public source, **so that** I can check it before I bet my one interview on it.
 - **Acceptance criteria**:
-  - Given the knowledge files, when the gate runs `scripts/check-sources.py`, then any rule, tip, or company fact without a known source fails the gate.
+  - Given the knowledge files, when the gate runs `cargo xtask check-sources`, then any rule, tip, or company fact without a known source fails the gate.
   - Given a company guide, when I run `careerbrew interview <company> --show`, then each company-specific line shows its source URL.
 - **Metric**: unsourced claims in the gate. **Target**: 0.
 - **Skill**: `skills/careerbrew-company-research`
@@ -142,7 +142,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user who works through an agent, **I want** each story to name the skill that handles it, with evals, **so that** the agent does the right thing for every request.
 - **Acceptance criteria**:
-  - Given the stories, when `scripts/check-stories.py` runs, then a story without a mode, criteria, metric, skill, or test fails the gate.
+  - Given the stories, when `cargo xtask check-stories` runs, then a story without a mode, criteria, metric, skill, or test fails the gate.
   - Given the skills, when `evals/run.sh` runs, then each skill has an act case and a refrain case, and CLI cases pass.
 - **Metric**: stories without a skill or test. **Target**: 0.
 - **Skill**: `skills/careerbrew-start-session`
@@ -251,6 +251,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
   - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
+  - Given more messages than fit in one page, when I scan, then later pages are included up to the provider's limit. If mail remains, the summary marks the scan as partial and names the account and cutoff.
   - Given a corporate-role machine, when I scan, then personal accounts are skipped and job mail is not processed.
 - **Metric**: `interview_followup` in `careerbrew review` (interview emails followed by a logged stage within 2 days). **Target**: >= 90%.
 - **Skill**: `skills/careerbrew-inbox-triage`
@@ -258,7 +259,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| happy and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
+| happy, cutoff and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
 
 # Job helper mode
 
@@ -423,7 +424,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** an employee, **I want** a time-blocked plan from my meetings, free time, deadlines, promotion gaps, and how long tasks really take, **so that** my plan survives the day.
 - **Acceptance criteria**:
   - Given Outlook or ICS calendars, when I run `day plan`, then tasks are placed in free blocks only, inflated by my real estimate ratio, with yesterday's unfinished tasks first.
-  - Given a task too big for today, when I plan, then it is listed as not today.
+  - Given a plan for today, when I run it at 15:00 with no meetings and a 17:30 work end, then it uses the 150 minutes left. Any task that no longer fits shows under “No room today.” Plans for other dates use their full work hours.
   - Given a literal private ICS link in config, when I plan, then it is refused.
 - **Metric**: `plan_done_rate` in `careerbrew review` (last workday's planned tasks done). **Target**: >= 70%.
 - **Skill**: `skills/careerbrew-day-planner`
@@ -512,7 +513,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a public page, when I run `careerbrew research page <url>`, then its text hash and fetch time are stored and a later change is flagged.
   - Given sources older than the limit, when I run `careerbrew research stale`, then they are listed, pipeline companies first; the gate fails on any source without a checked date.
   - Given a company guide, when I run `careerbrew interview <company> --show`, then its AI policy (allowed, partial, no) shows with the date and source.
-- **Metric**: stale sources in `scripts/check-sources.py` output. **Target**: 0.
+- **Metric**: stale sources in `cargo xtask check-sources` output. **Target**: 0.
 - **Skill**: `skills/careerbrew-browser-research`
 - **Web views**: Interviews
 
@@ -935,7 +936,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given any CLI command, when I open the web app's Actions view or run `careerbrew actions --json`, then it is listed with its arguments and runs from there; actions that need a terminal say why and give the command.
   - Given an action that changes or sends something hard to undo, when I run it from the web app, then it asks me to confirm first.
-  - Given any CLI command, when the gate runs, then an e2e story runs it (`tests/unit/test_every_action_has_an_e2e.py`), so a new command cannot ship untested.
+  - Given a list argument in an Actions form, when I type items separated by commas, then the field keeps my text as typed and splits it only on Run; when I choose `Add <argument>`, then I get one input per item (add and remove rows) and a comma inside one input stays in that item (#843; tests: `web/src/actions.test.tsx`, `web/e2e/inputs.spec.ts`).
+  - Given any CLI command, when the gate runs, then an e2e story runs it (`xtask/tests/check_stories.rs`), so a new command cannot ship untested.
   - Given owner-supplied profile values, when I run `data.set` from Actions, then it updates the encrypted profile and hides the values in the result (#412).
   - Given `pm_slack` and a Slack connector with `chat:write`, when I press Send (or `day send --yes`), then the update is posted to that channel or person; without them, Send says exactly what to set. When a destination is set without a Slack connector, the web Send button is disabled and shows `careerbrew connect slack` (`web/e2e/inputs.spec.ts`). `pm_send_via email` opens a mail draft.
   - Given equivalent synthetic Claude and native feed replies, when the CLI ingests each, then facts deduplicate and no payload title prints.
@@ -1107,7 +1109,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my own rules in `work/feed-rules.yaml`, when I run `work feed retriage`, then my rules run before the built-in ones on every kept original; a bad rule is refused and names the fix (`work feed rules` shows the order and an example).
   - Given a private calendar entry (Outlook sensitivity private or personal, ICS `CLASS:PRIVATE`), a rule that marks an event personal, or `work feed mark <id> personal`, when the day log and the PM update build, then that event is not in them, not counted, and not in evidence; my mark wins and sticks on the next collect (tests: `test_personal_never_reaches_the_pm_update`, `test_marking_an_event_personal_drops_its_evidence_and_its_pm_line`).
   - Given a page I acknowledged or resolved, when evidence is collected, then it becomes ownership evidence ("Resolved incident: ...") and the PM update counts it as an incident.
-  - Given `feed_tool_sources` maps an agent's MCP tools to feed sources, when I run `work feed transcript <session.jsonl>` at a cycle's end, then each event in a mapped tool reply is stored once (a large reply is read from its saved file inside the transcript's folder), a rerun stores nothing twice, the output has counts only, and a mapped source with nothing stored this cycle prints a `gap` line and exits 1 (tests: `test_issue_234.py`).
+  - Given `feed_tool_sources` maps an agent's MCP tools to feed sources, when I run `work feed transcript <session.jsonl>` at a cycle's end, then each event in a mapped tool reply is stored once (a large reply is read from its saved file inside the transcript's folder), a rerun stores nothing twice, the output has counts only, and a mapped source with nothing stored this cycle prints a `gap` line and exits 1 (tests: `crates/cbcli/tests/feed_transcript.rs` and the rust-13 `*-transcript` parity rows).
   - Given a live-feed cycle, when I run `work feed cycle [--require chat,jira,mail]` at its end, then it names each required source (the union of configured tool sources, required live sources, and additive `--require`) with missing or invalid completion coverage as `not stored` and exits 1, and a new cycle starts; an event stored before still counts as stored, and so does a raw search reply with no items (tests: `test_issue_254.py`).
   - Given a tool reply saved exactly as returned, an object with a `tickets` list or a `messages` list, when I run `work feed add <file> [--source jira]` or `work feed transcript`, then each item is one event (a ticket's id is key + updated + status; a message's is its id), an item with no id, time, or title is skipped and counted (tests: `test_issue_254.py`).
   - Given an installed plugin, when it runs `work feed add <file.jsonl> --plugin <name>`, then its events go into the same store with `origin: plugin:<name>`; one bad line writes nothing and names the line; an unknown plugin is refused; `plugin remove --purge-data` deletes its events and originals.
@@ -1381,11 +1383,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Mode**: platform
 - **As** a user who reads careerbrew in the web app all day, **I want** each story's key screens compared with approved pictures at desktop and phone width, **so that** a wrong date, a list that reorders, an empty block, or text cut off at the edge is caught before it reaches me.
 - **Acceptance criteria**:
-  - Given a story with web views (its **Web views** line), when `scripts/check-stories.py` runs, then it fails unless `web/visual/us-NN-*.spec.ts` exists and each picture it names is approved at desktop (1280 × 800) and phone (390 × 844) width; given **Web views**: none on a story that names the web app or a view, then it fails unless the line says why, `none (...)` (tests: `tests/unit/test_check_stories.py`).
+  - Given a story with web views (its **Web views** line), when `cargo xtask check-stories` runs, then it fails unless `web/visual/us-NN-*.spec.ts` exists and each picture it names is approved at desktop (1280 × 800) and phone (390 × 844) width; given **Web views**: none on a story that names the web app or a view, then it fails unless the line says why, `none (...)` (tests: `tests/unit/test_check_stories.py`).
   - Given the visual tests, when the gate runs them (`tests/e2e/us-75-visual-stories.sh`), then every screen matches its picture pixel for pixel on the synthetic seed, with the server and the browser clock pinned at Monday 2026-10-19 09:00 in Etc/GMT+4, system fonts, no animations, and no caret; the three values that change on every run (a CPU measurement, a file's write time, the temporary data folder) are pinned in the page, so no part of a picture is masked.
   - Given a screen that differs from its picture, or a picture that is missing, when the visual tests run, then the run fails, names the picture, and writes nothing; given a screen changed on purpose, when I start the hosted drawing run (`gh workflow run visual-pictures.yml --ref <branch>`) and fetch its pictures (`scripts/visual-pictures.sh fetch <run-id>`), then the changed linux pictures are redrawn with no step on a Mac, and I open each one before I commit it (docs/web.md, "Linux pictures"); given a visual run on any OS but Linux, then it stops before it compares or writes a picture.
   - Given the server's own answers, when one lists items from a set (a company's sources), then its order is the same on every start, so a picture never changes on its own (test: `test_a_company_page_lists_its_sources_in_one_order_every_start`); given a pinned clock, when Review, the Work view, a task's history, Teach me's today, cards and drills, approvals, goals history, the job cooldown, mistakes, prep runs, or any other stored stamp reads the time, then it reads the pinned one (tests: `tests/unit/test_pinned_clock.py`); given a new `datetime.now()` or `date.today()` in `src/careerbrew` outside the allow list of real elapsed-time reads (the watcher's throttles, the step timer, event and backup stamps, each with its reason), when the unit tests run, then they fail and name the file and line (test: `tests/unit/test_clock_reads.py`).
-- **Metric**: stories with web views whose pictures are missing or differ (`check-stories.py`, `us-75-visual-stories.sh`), and pictures that change between two runs with the same inputs. **Target**: 0 of 49, and 0.
+- **Metric**: stories with web views whose pictures are missing or differ (`cargo xtask check-stories`, `us-75-visual-stories.sh`), and pictures that change between two runs with the same inputs. **Target**: 0 of 49, and 0.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: none (it checks the pictures of the other stories)
 

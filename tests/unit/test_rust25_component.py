@@ -66,6 +66,11 @@ def test_every_native_case_answers_byte_for_byte_like_the_python_server(candidat
     assert set(actual) == NATIVE
     differing = sorted(case for case in NATIVE if expected[case] != actual[case])
     assert differing == []
+    assert json.loads(actual["short-body-config"])["status"] == 400
+    for suffix in ("1c", "1d", "1e", "1f"):
+        row = json.loads(actual[f"length-separator-{suffix}"])
+        assert row["status"] == 400
+        assert "opened" not in row
     # The checks are real: a sign-in sets the cookie, a wrong token and a bad host are refused.
     assert json.loads(actual["session-set-ok"])["status"] == 200
     assert any(h[0] == "set-cookie" and "HttpOnly; SameSite=Strict" in h[1] for h in json.loads(actual["session-set-ok"])["headers"])
@@ -89,6 +94,8 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
     assert statuses["config-post-ok"] == 200
     assert statuses["config-post-unknown-key"] == 400
     assert statuses["forward-post-not-object"] == 400
+    assert "short-body-forward" in FORWARDED
+    assert statuses["short-body-forward"] == 400
     assert statuses["forward-put"] == 501
 
 
@@ -166,8 +173,7 @@ def test_a_change_version_that_moves_between_the_two_reads_is_asked_again(monkey
     # Main run 46069583483 (macos-15): the warmer moved the version between the two reads.
     oracle = _oracle_module()
     versions = iter(["1c289a00699ac47e", "a9e03c8d06456a02", "a9e03c8d06456a02", "a9e03c8d06456a02"])
-    monkeypatch.setattr(oracle, "send_raw", lambda port, data: b"")
-    monkeypatch.setattr(oracle, "request_bytes", lambda case, port, token: b"")
+    monkeypatch.setattr(oracle, "send_case", lambda case, port, token: b"")
     monkeypatch.setattr(oracle, "normalize", lambda case_id, raw, port: {"body": {"version": next(versions)}})
     monkeypatch.setattr(oracle.time, "sleep", lambda seconds: None)
     answers = oracle._ask_both({"id": "changes-ok", "path": "/api/changes"}, "t", 1, 2)
@@ -177,8 +183,7 @@ def test_a_change_version_that_moves_between_the_two_reads_is_asked_again(monkey
 def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     oracle = _oracle_module()
     calls = []
-    monkeypatch.setattr(oracle, "send_raw", lambda port, data: b"")
-    monkeypatch.setattr(oracle, "request_bytes", lambda case, port, token: b"")
+    monkeypatch.setattr(oracle, "send_case", lambda case, port, token: b"")
     monkeypatch.setattr(oracle, "normalize", lambda case_id, raw, port: calls.append(port) or {"port": port})
     answers = oracle._ask_both({"id": "today-ok", "path": "/api/today"}, "t", 1, 2)
     assert calls == [1, 2]
@@ -634,6 +639,8 @@ def test_the_native_view_routes_are_the_python_view_routes() -> None:
 # rust-25 (#301): request lines Python's `parse_request` refuses or reads oddly, and
 # `/api/session/open` bodies `json.loads(bytes)` reads or refuses.
 SIGN_IN_VIEWS = {
+    "short-body-view": "week",
+    "short-body-empty": "today",
     "session-open-no-body": "today",
     "session-open-nan-view": "nan",
     "session-open-infinity-view": "inf",
@@ -646,6 +653,7 @@ SIGN_IN_VIEWS = {
     "session-open-utf16": "week",
 }
 SIGN_IN_ERRORS = {
+    "short-body-invalid": "Unterminated string starting at: line 1 column 10 (char 9)",
     "session-open-not-json": "Expecting value: line 1 column 1 (char 0)",
     "session-open-trailing-comma": "Expecting property name enclosed in double quotes: line 1 column 17 (char 16)",
     "session-open-extra-data": "Extra data: line 3 column 2 (char 18)",

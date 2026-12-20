@@ -6,14 +6,17 @@
 //! sent-day and feed locks. Corrections recheck the original project.
 //! Terminal decisions require --yes.
 //!
+//! Each `say` text is redacted as Python does it (`Said`); the terms are
+//! read before any write.
+//!
 //! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text or redact (see `rust16::business_hidden`), when the
+//! show business text (a terminal, or a plugin lock), when the
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
 //! `step`) are served by `rust16`.
-use super::rust16::{business_hidden, day_form, logged, out, pin_clock, Canon};
-use super::Ctx;
+use super::rust16::{day_form, logged, out, pin_clock, printed, Canon};
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 
@@ -45,15 +48,45 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    if name.starts_with("learn.") {
+        return learnw::run(name, args, ctx);
+    }
+    // `may_show_business()` reads a plugin lock, and a plugin adds steps.
+    if ctx.plugins_present() {
+        return None;
+    }
+    // Read before any write: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    let json = args.flag("json");
     match name {
-        "day.results" => results(args, ctx),
-        "work.promise.list" => logged("work.promise", promise_list(args, ctx)?, ctx, started),
-        "day.pm-sent" => pm_sent(args, ctx),
-        "work.promise.outcomes" => logged("work.promise", outcomes_cmd(args, ctx)?, ctx, started),
-        "work.promise.stats" => logged("work.promise", stats_cmd(args, ctx)?, ctx, started),
-        "work.promise.accept" => logged("work.promise", accept_cmd(args, ctx)?, ctx, started),
-        "learn.answer" | "learn.start" | "learn.tour.add" | "learn.replay.list"
-        | "learn.replay.start" | "learn.replay.check" => learnw::run(name, args, ctx),
+        // The readers print one `say` text per row: the guarded form.
+        "day.results" => super::said(results(args, ctx)?, &terms, Said::Unknown),
+        "work.promise.list" => logged(
+            "work.promise",
+            printed(promise_list(args, ctx)?, &terms, json, Said::Unknown)?,
+            ctx,
+            started,
+        ),
+        "day.pm-sent" => super::said(pm_sent(args, ctx)?, &terms, Said::One),
+        "work.promise.outcomes" => logged(
+            "work.promise",
+            printed(outcomes_cmd(args, ctx)?, &terms, json, Said::Unknown)?,
+            ctx,
+            started,
+        ),
+        // Fixed key names and numbers: each line is one `say` text.
+        "work.promise.stats" => logged(
+            "work.promise",
+            printed(stats_cmd(args, ctx)?, &terms, json, Said::Lines)?,
+            ctx,
+            started,
+        ),
+        "work.promise.accept" => logged(
+            "work.promise",
+            super::said(accept_cmd(args, ctx)?, &terms, Said::One)?,
+            ctx,
+            started,
+        ),
         _ => None,
     }
 }
@@ -129,7 +162,7 @@ fn odd_breaks(text: &str) -> bool {
 }
 
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !business_hidden(ctx) {
+    if ctx.terminal() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -345,7 +378,7 @@ fn row_of(name: &str, project: &Canon, today: &str) -> Option<Option<Row>> {
 }
 
 fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !business_hidden(ctx) {
+    if ctx.terminal() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -492,9 +525,6 @@ fn save_pm_projects(
 /// Check the input and store before the first lock. Once the sent-day
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let day = match args.text("day") {
@@ -767,9 +797,6 @@ fn outcomes_of(root: &std::path::Path, every: &[(String, Canon)]) -> Option<Vec<
 }
 
 fn outcomes_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let every = records(ctx.root.as_path())?;
     let rows = outcomes_of(&ctx.root, &every)?;
     let mut s = String::new();
@@ -943,9 +970,6 @@ fn stored_text(value: Option<&Canon>) -> Option<&str> {
 
 /// `promises.stats(days)` when `outcomes_of` serves.
 fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root = ctx.root.as_path();
     let days = args.int("days")?;
     if !(1..=3660).contains(&days) {
@@ -1070,9 +1094,6 @@ fn stats_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust16::{ckey, projects_load, pset, utc_stamp};
     use std::io::IsTerminal;
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     if !args.flag("yes") || !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         return Some(out(
             "PM promise acceptance needs owner confirmation\n".into(),
@@ -1199,7 +1220,7 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// any write; helpers copied from `rust12` are private here.
 mod learnw {
     use super::super::rust16::pin_clock;
-    use super::super::Ctx;
+    use super::super::{said, say_text, Ctx, Said};
     use super::{odd_breaks, Canon};
     use crate::args::{Parsed, Value as Arg};
     use crate::{events, Outcome};
@@ -1224,18 +1245,26 @@ mod learnw {
     const KINDS: &[&str] = &["mcq", "open", "task"];
 
     pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        // Python prints through `privacy.redact`.
-        if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+        if !ctx.root.is_absolute() {
             return None;
         }
-        match name {
-            "learn.answer" => answer(args, ctx),
-            "learn.start" => start(args, ctx),
-            "learn.tour.add" => tour_add(args, ctx),
-            "learn.replay.list" | "learn.replay.start" => no_repo(args, ctx),
-            "learn.replay.check" => no_task(args, ctx),
-            _ => None,
-        }
+        // Python prints each text through `privacy.redact` (`say`). The
+        // terms are read first, so a refusal here comes before any write.
+        let terms = ctx.say_terms()?;
+        let outcome = match name {
+            "learn.answer" => answer(args, ctx)?,
+            // Its two texts are redacted inside, after its writes.
+            "learn.start" => match start(args, ctx, &terms)? {
+                started if started.code == 0 => return Some(started),
+                failed => failed,
+            },
+            "learn.tour.add" => tour_add(args, ctx)?,
+            "learn.replay.list" | "learn.replay.start" => no_repo(args, ctx)?,
+            "learn.replay.check" => no_task(args, ctx)?,
+            _ => return None,
+        };
+        // One `say` text: a note after a write, or an `error:` line.
+        said(outcome, &terms, Said::One)
     }
 
     fn done(stdout: String) -> Option<Outcome> {
@@ -1722,7 +1751,7 @@ mod learnw {
         hash: String,
     }
 
-    fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    fn start(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         let project = args.text("project")?;
         // A repo source asks git for its commit: Python.
         if !args.list("repo").is_empty() || !plain_text(project) {
@@ -1908,8 +1937,8 @@ mod learnw {
                 ("status", F::S("ok")),
             ],
         );
-        done(format!(
-            "{project}: {} source(s) staged; changed: {}; unchanged: {}\nnext: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE\n",
+        let staged = format!(
+            "{project}: {} source(s) staged; changed: {}; unchanged: {}",
             new.len(),
             if changed.is_empty() {
                 "none".to_owned()
@@ -1917,7 +1946,9 @@ mod learnw {
                 changed.join(", ")
             },
             unchanged.len()
-        ))
+        );
+        let next = format!("next: write notes (careerbrew learn note {project} <section>/<note>.md --set FILE), then careerbrew learn concepts {project} FILE");
+        done(say_text(&staged, terms) + &say_text(&next, terms))
     }
 
     // ---------- learn tour add ----------

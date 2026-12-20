@@ -13,7 +13,7 @@
 # NO_CACHE=1 forces a full run (do it after a tool upgrade). CHECK_OFFLINE=1
 # skips steps that need the network.
 # The cache lives in .metrics/cache/<step>, one file per step, per checkout.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
   echo "Usage: scripts/check.sh [full|fast] or scripts/check.sh inputs [STEP ...]"
@@ -35,7 +35,7 @@ mode="${1:-full}"
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)
   case "$1" in
-    # unit reads every file: test_no_conflict_markers.py scans each tracked file.
+    # Keep unit inputs complete. The Rust repository checks also scan all tracked text.
     format | lint | types | registry | public-cards | card-code | exercises | web-* | e2e) printf '%s\n' "${NOT_READ[@]}" ;;
   esac
 }
@@ -104,15 +104,17 @@ step() {
 }
 
 step docs scripts/check-docs.sh
-step activation-anchors uv run --quiet python -I scripts/check-activation-anchors.py
-step learnings uv run --quiet python scripts/learnings-table.py --check
+# rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
+# the retired Python scripts' recorded outputs).
+step activation-anchors cargo xtask check-activation-anchors
+step learnings cargo xtask learnings-table --check
 # Leak terms can change outside the tracked tree. Always scan the current terms.
 content_key="$key"; key=""
 step leaks scripts/leak-check.sh
 key="$content_key"
-step sources uv run --quiet python scripts/check-sources.py
-step handbook uv run --quiet python scripts/check-handbook-coverage.py
-step stories uv run --quiet python scripts/check-stories.py
+step sources cargo xtask check-sources
+step handbook cargo xtask handbook
+step stories cargo xtask check-stories
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.
   content_key="$key"; key="${key:+$key-$(git rev-parse HEAD)}"
@@ -219,7 +221,7 @@ if [ -f Cargo.toml ]; then
   step rust-test rust_tests "${RUST_TEST_GROUP:-}"
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
-  step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py
+  step rust-policy-io cargo xtask policy-no-io
 fi
 
 if [ -f web/package.json ]; then

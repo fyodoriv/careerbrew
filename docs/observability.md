@@ -134,7 +134,7 @@ reading user data. Built in from the first commit, not added later.
 | `day.plan` | daily plan built | `tasks`, `meetings` |
 | `web.api` | the web app's API answered a read, or a request failed on a broken file or a bug (`status: error`, answered 500, issues #841, #840) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`, the write control, such as `promises.done` or `actions.run`, or `session`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory, reads only), `ms` |
 | `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, `fail` when one or more warm views raised, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `failed` (how many warm views raised, issue #840), `ms` |
-| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
+| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error`; `mail.fetch` has `status=partial` if an account failed or had unread pages |
 | `prep.check` | preparation check run | `score`, `gaps` |
 
 A cold PM read can create an empty sent-day control lock. That file is not a
@@ -260,7 +260,7 @@ during the run. `scripts/metrics.sh capability-coverage` runs each distinct stor
 report, even after a green gate. It shares a result only among duplicate rows
 in that report; external inputs can change between runs without changing the
 repository key. It prints the number of distinct stories run
-(`tests/unit/test_e2e_results.py`). Other saved-result consumers still report
+(`xtask/tests/story_batches.rs`). Other saved-result consumers still report
 their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
@@ -292,10 +292,29 @@ the gate is over its budget, file a task to make it faster.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. The native collector below replaces the Python entry point.
 Resource measurements wait for the hosted migration batch.
 
 From the repo root run `cargo xtask metrics` to summarize step timings.
 `cargo xtask proof check` verifies the required metric fields and the
 README proof block. `cargo xtask proof render` updates that block using
 the existing proof JSON. Neither command collects fresh measurements.
+
+#### Native proof collection (#303)
+
+Use `cargo xtask proof collect` to update the report without editing the README.
+The collector owns its counts for one invocation. It reads the last story results
+and gate events, then asks the existing test, eval and privacy tools for counts.
+Set `PROOF_EVENTS` to a colon-separated list of extra event files.
+Each metric keeps one value per local day. A second run replaces that day's entry.
+
+Only `PROOF_FIELD=1` requests local usage totals from the CLI. Use it only in
+a local copy. A default run drops those metrics and their history from the
+generated report. The public report never needs an account or a machine label.
+
+
+- **Hypothesis**: Rust can collect the same README metrics and history without requesting local usage totals unless the owner opts in.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).

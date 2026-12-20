@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 pub const DEFAULT_ACK: &str = "Looks good, approved. Thanks for shipping this.";
-const LOCK_WAIT: Duration = Duration::from_secs(10);
+pub const LOCK_WAIT: Duration = Duration::from_secs(10);
 
 fn regex(pattern: &str) -> Regex {
     Regex::new(pattern).expect("draft regex")

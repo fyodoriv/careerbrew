@@ -1,5 +1,4 @@
 tests/oracles/rust11.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-11 differential gate
-tests/unit/test_rust11_component.py,keep-native,rust-00,rust-11 native component and CLI assertions
 crates/memory/Cargo.toml,keep-native,rust-00,Component-only project memory crate manifest
 crates/memory/src/lib.rs,port,rust-11,Component-only storage clock digest and value boundary
 crates/memory/src/research.rs,port,rust-11,Exact URL repository identity normalization and research adapters

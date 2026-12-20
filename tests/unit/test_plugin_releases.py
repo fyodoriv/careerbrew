@@ -68,8 +68,6 @@ def test_signed_release_delta_and_current_catalog(tmp_path, monkeypatch):
 
     from careerbrew import actions
 
-    from .test_catalog_successor import current_revision, pair
-
     root = Path(__file__).resolve().parents[2]
     fixtures = root / "xtask/tests/fixtures/capture"
     pins = {
@@ -104,5 +102,7 @@ def test_signed_release_delta_and_current_catalog(tmp_path, monkeypatch):
             assert after == before
 
     monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path))
-    latest, _ = pair(root, current_revision())
+    # The first entry of the catalog chain names the current frozen pair.
+    revision = (fixtures / "catalog-chain.in").read_text().split('"')[1]
+    latest = fixtures / f"actions-reference-{revision}.json"
     assert json.loads(json.dumps(actions.catalog())) == json.loads(latest.read_bytes())

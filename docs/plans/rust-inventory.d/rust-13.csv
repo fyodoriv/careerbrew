@@ -1,5 +1,4 @@
 tests/oracles/rust13.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-13 differential gate
-tests/unit/test_rust13_component.py,keep-native,rust-00,rust-13 native component and CLI assertions
 crates/feed/Cargo.toml,keep-native,rust-00,Component-only feed crate manifest
 crates/feed/src/lib.rs,port,rust-13,Component-only storage clock event and typed provider boundary
 crates/feed/src/feed.rs,port,rust-13,Feed facts raw replies original analysis transactions and ask closure
@@ -11,3 +10,4 @@ crates/feed/src/bin/feed-component.rs,port,rust-13,Synthetic-only native feed ca
 crates/feed/tests/component.rs,keep-native,rust-00,rust-13 native raw reply and transcript controls
 xtask/src/rust13.rs,keep-native,rust-00,Custom rust-13 semantic privacy and write verification runner
 xtask/tests/rust13.rs,keep-native,rust-00,rust-13 registration evidence identity and planted write controls
+crates/cbcli/tests/feed_transcript.rs,keep-native,rust-00,Transcript tool map setting CLI text Codex rows and error texts beyond the rust-13 parity rows (#234)

@@ -2,11 +2,25 @@
 #[path = "support/claims.rs"]
 mod claims;
 use serde_json::{json, Value};
-use std::{
-    io::Write,
-    process::{Command, Stdio},
-};
 const PLANTED: &str = "planted-unit-only";
+
+/// What the retired `src/careerbrew/work/claim_audit.py` returned (`observe`,
+/// then `inspect_bundle` with planted captures allowed) for one variant of
+/// `observations_and_metrics_match_python`. The record keeps the whole
+/// "complete" result; "missing" and "markup" keep only the records that differ
+/// from it, by index, and their summaries.
+fn python_reference(variant: &str) -> Value {
+    let all: Value =
+        serde_json::from_str(include_str!("fixtures/claim_audit_python.json")).unwrap();
+    let mut bundle = all["complete"][0].clone();
+    if variant == "complete" {
+        return json!([bundle, all["complete"][1]]);
+    }
+    for (index, record) in all[variant]["records"].as_object().unwrap() {
+        bundle["records"][index.parse::<usize>().unwrap()] = record.clone();
+    }
+    json!([bundle, all[variant]["summary"]])
+}
 
 fn ledger(input: &claims::Inputs) -> Value {
     let mut out = json!({});
@@ -101,6 +115,13 @@ fn capture_integrity_and_future_limits() {
         36
     );
     assert_eq!(input.manifest["unsupported_gaps"][0]["id"], "X01");
+    assert_eq!(
+        input.manifest["derived_attempt_ids"]
+            .as_array()
+            .unwrap()
+            .len(),
+        84
+    );
     for (key, value, reason) in [
         ("provenance", json!("real-handler"), "capture-provenance"),
         (
@@ -151,32 +172,7 @@ fn observations_and_metrics_match_python() {
                 data[id]["observed"]["bodies"] = json!([body]);
             }
         }
-        let mut python = Command::new("python3")
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))
-            .args([
-                "-c",
-                r#"
-import json,runpy,sys
-a=runpy.run_path("src/careerbrew/work/claim_audit.py")
-i=a["load_inputs"](a["FIXTURE_ROOT"]/"manifest.json")
-d=json.load(sys.stdin)
-b=a["observe"](i,d,provenance="planted-unit-only")
-print(json.dumps([b,a["inspect_bundle"](i,b,d,allow_planted=True)]))
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        python
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(data.to_string().as_bytes())
-            .unwrap();
-        let out = python.wait_with_output().unwrap();
-        assert!(out.status.success());
-        let expected: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let expected = python_reference(variant);
         let bundle = input.observe(&data, PLANTED);
         for (a, b) in bundle["records"]
             .as_array()

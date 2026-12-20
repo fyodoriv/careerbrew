@@ -177,12 +177,54 @@ fn another_help_width_goes_to_python() {
     }
 }
 
+/// Python prints the text listing through `say`, which redacts the owner's
+/// terms in each line. The native listing does the same (issue #302).
 #[test]
-fn the_text_listing_goes_to_python_when_redaction_has_inputs() {
+fn the_text_listing_is_redacted_as_say_does() {
     let home = tempfile::tempdir().unwrap();
+    let plain = native(home.path(), &["actions"]);
+    assert_eq!(plain.status.code(), Some(0));
+    let plain = text(&plain.stdout).to_owned();
+    // An input with no term changes nothing.
     std::fs::write(home.path().join("profile.yaml"), "").unwrap();
-    assert_eq!(native(home.path(), &["actions"]).status.code(), Some(64));
+    let same = native(home.path(), &["actions"]);
+    assert_eq!(same.status.code(), Some(0));
+    assert_eq!(text(&same.stdout), plain);
+    // A term is replaced in each line that has it; every other line stays.
+    std::fs::write(home.path().join("sensitive-terms.txt"), "web app\n").unwrap();
+    let redacted = native(home.path(), &["actions"]);
+    assert_eq!(redacted.status.code(), Some(0));
+    let redacted = text(&redacted.stdout);
+    assert!(plain.contains("web app"));
+    assert!(!redacted.contains("web app"));
+    assert_eq!(redacted.lines().count(), plain.lines().count());
+    let count = format!(
+        "{} action(s); the [REDACTED] runs them in Actions; details: careerbrew actions --json",
+        catalog::COUNT
+    );
+    assert_eq!(redacted.lines().last(), Some(count.as_str()));
+    let mut changed = 0;
+    for (after, before) in redacted.lines().zip(plain.lines()) {
+        if after.contains("[REDACTED]") {
+            changed += 1;
+        } else {
+            assert_eq!(after, before);
+        }
+    }
+    assert!(changed >= 1);
     // --json is printed without redaction in Python too.
+    let json = native(home.path(), &["actions", "--json"]);
+    assert_eq!(json.status.code(), Some(0));
+    assert_eq!(text(&json.stdout), REFERENCE);
+}
+
+/// Python stops with an error when the profile is not a map. The native
+/// listing does not guess that text: it refuses, and Python runs.
+#[test]
+fn the_text_listing_goes_to_python_when_a_terms_source_is_odd() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(home.path().join("profile.yaml"), "- one\n- two\n").unwrap();
+    assert_eq!(native(home.path(), &["actions"]).status.code(), Some(64));
     assert_eq!(
         native(home.path(), &["actions", "--json"]).status.code(),
         Some(0)
