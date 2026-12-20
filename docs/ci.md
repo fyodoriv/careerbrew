@@ -1036,6 +1036,19 @@ The two workflow medians need not sum to the median per push. On a full
 ready PR without cancellations the count drops from 10 to 8. The six
 Linux parts remain. The old macOS smoke and its summary no longer run.
 
+### Native browser checks (#303)
+
+- **Hypothesis**: Rust can handle the browser retry lock and verify every US-72 test identity without losing a refusal or changing a receipt.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test browser_test_receipts --test install_checks --test native_dispatch` before and after removing the Python helpers. Compare status, output, exact receipt bytes, and blocking under a synthetic POSIX writer. Count with `git ls-files '*.py' | wc -l`.
+- **Success**: 0 mismatches, 0 lost refusals, both workflows keep a 120-second lock timeout, and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected helper for 1 different result, receipt byte, lost refusal or missed lock wait.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The lock checks agreed. The receipt checks confirmed a difference at a
+nesting depth of 901. Rust stops at 900 while the Python reference
+accepts 901. Keep the receipt fallback and its controls. Retire only
+the apt helper, taking the tracked Python count from 491 to 490.
+
 ### Native install and doctor checks (#303)
 
 - **Hypothesis**: Rust can preserve apt lock waiting and the optional artifact tool checks without a Python runtime. The metric is agreement with the current scripts.
@@ -1044,15 +1057,18 @@ Linux parts remain. The old macOS smoke and its summary no longer run.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
-Resource measurements wait for the hosted migration batch.
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. Resource measurements wait for the hosted migration batch.
 
 Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
 at the repo root to check the optional isolated parser installation.
 The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
-Linux apt lists lock. Bound the binary with the existing 120-second timeout
-when integrating it. The hosted workflows still use `scripts/wait-for-apt.py`.
+Linux apt lists lock. Before a Chromium retry, both the gate part and
+visual pictures workflows build the binary as the runner user. They run
+only the lock wait under `sudo timeout 120s`. The gate part uses the same
+e2e condition as the retry. A skipped install needs no lock or build.
+Each process holds the shared POSIX lock until its file closes. A missing
+lock file means there is nothing to wait for.
 Since issue #452, `CAREERBREW_CHECK_ARTIFACT_PREFLIGHT=1 scripts/doctor.sh`
 runs the native checker, and `scripts/check-artifact-preflight.py`,
 `scripts/ci-minutes.py` and `scripts/watch-upstream.py` are deleted. Their
