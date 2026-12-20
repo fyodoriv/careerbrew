@@ -138,7 +138,7 @@ jobs:
           printf 'packages=%s\nskip=%s\n' "$packages" "$skip" >> "$GITHUB_OUTPUT"
 
       - name: Cache compiled Rust dependencies
-        if: ${{ inputs.rust_cache && !inputs.cold }}
+        if: ${{ inputs.rust_cache && !inputs.cold && steps.rust-selection.outputs.skip != 'true' }}
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: careerbrew-1040
@@ -148,7 +148,7 @@ jobs:
           cache-workspace-crates: false
 
       - name: Cache gitleaks release tarball
-        if: ${{ !inputs.cold }}
+        if: ${{ !inputs.cold && steps.rust-selection.outputs.skip != 'true' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/careerbrew/gitleaks

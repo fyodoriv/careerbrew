@@ -239,7 +239,7 @@ def test_linux_reuses_compiled_dependencies_with_a_manual_control():
     part = yaml.safe_load((ROOT / linux["uses"]).read_text())
     assert part[True]["workflow_call"]["inputs"]["rust_cache"]["default"] is False
     cache = next(step for step in part["jobs"]["part"]["steps"] if step.get("name") == "Cache compiled Rust dependencies")
-    assert cache["if"] == "${{ inputs.rust_cache && !inputs.cold }}"
+    assert cache["if"] == "${{ inputs.rust_cache && !inputs.cold && steps.rust-selection.outputs.skip != 'true' }}"
     assert cache["with"]["cache-workspace-crates"] is False
     assert cache["with"]["env-vars"] == "ImageOS ImageVersion"
     assert cache["with"]["key"] == "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
