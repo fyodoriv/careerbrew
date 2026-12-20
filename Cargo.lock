@@ -608,6 +608,7 @@ dependencies = [
  "tempfile",
  "toml",
  "unicode-normalization",
+ "ureq",
  "wait-timeout",
  "yaml-rust2",
 ]

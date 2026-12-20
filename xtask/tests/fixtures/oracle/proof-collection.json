@@ -1,0 +1,304 @@
+{
+  "metrics": {
+    "capability_coverage": {
+      "command": "scripts/e2e.sh results for the docs/metrics.md rows",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "2/3"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "capabilities with a passing e2e test",
+      "value": "2/3"
+    },
+    "e2e_seconds": {
+      "command": "mean green `e2e` step in .metrics/events.jsonl",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 2
+        }
+      ],
+      "kind": "local runs, 2025-01-01 to 2025-01-02, Linux fixture",
+      "runs": 2,
+      "unit": "s, mean green e2e step",
+      "value": 2
+    },
+    "e2e_stories": {
+      "command": "scripts/e2e.sh",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "1/2"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e story files pass",
+      "value": "1/2"
+    },
+    "eval_cases": {
+      "command": "evals/run.sh",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "4/5"
+        }
+      ],
+      "kind": "local run, TODAY, Linux fixture",
+      "unit": "deterministic eval cases pass",
+      "value": "4/5"
+    },
+    "field_actions_done": {
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 2
+        }
+      ],
+      "kind": "real use, local aggregate, n=1 machine, since 2025-02-02",
+      "unit": "manual-work actions careerbrew did (PM update, standup, day log, day plan, evidence, promotion doc, job scan)",
+      "value": 2
+    },
+    "field_errors_per_run": {
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 0.333
+        }
+      ],
+      "kind": "real use, local aggregate, n=1 machine, since 2025-02-02",
+      "unit": "errors per real run (1 of 3)",
+      "value": 0.333
+    },
+    "field_machine": {
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "one machine"
+        }
+      ],
+      "kind": "real use, local aggregate, n=1 machine, since 2025-02-02",
+      "since": "2025-02-02",
+      "unit": "machines measured",
+      "value": "one machine"
+    },
+    "field_recording_since": {
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "2025-01-01"
+        }
+      ],
+      "kind": "real use, Linux fixture",
+      "unit": "date field recording turned on",
+      "value": "2025-01-01"
+    },
+    "field_success_rate": {
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 66.7
+        }
+      ],
+      "kind": "real use, local aggregate, n=1 machine, since 2025-02-02",
+      "unit": "% of 3 real runs ended ok",
+      "value": 66.7
+    },
+    "field_time_saved": {
+      "by_week": {
+        "2025-W01": 12
+      },
+      "command": "careerbrew metrics field --json",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 12
+        }
+      ],
+      "kind": "real use, local aggregate, n=1 machine, since 2025-02-02",
+      "unit": "min saved over 2 action run(s); baselines 1/3 timed by hand, the rest estimates",
+      "value": 12
+    },
+    "gate_step_pass_rate": {
+      "by_day": {
+        "2025-01-01": 100.0,
+        "2025-01-02": 50.0
+      },
+      "command": "scripts/check.sh (steps in .metrics/events.jsonl)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 66.7
+        }
+      ],
+      "kind": "local runs, 2025-01-01 to 2025-01-02, Linux fixture",
+      "runs": 3,
+      "unit": "% of gate steps passed",
+      "value": 66.7
+    },
+    "judge_labels": {
+      "command": "evals/run.sh agreement",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "2/3"
+        }
+      ],
+      "kind": "local run, TODAY, Linux fixture",
+      "unit": "LLM-judged cases with an owner label",
+      "value": "2/3"
+    },
+    "leak_findings": {
+      "command": "scripts/leak-check.sh",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": 1
+        }
+      ],
+      "kind": "local run, TODAY, Linux fixture",
+      "unit": "findings by the leak-check patterns in 8 tracked files",
+      "value": 1
+    },
+    "stories_interviews": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/8"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/8"
+    },
+    "stories_jobs": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "1/3"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "1/3"
+    },
+    "stories_learning": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/3"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/3"
+    },
+    "stories_platform": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/5"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/5"
+    },
+    "stories_privacy": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/3"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/3"
+    },
+    "stories_promotion": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/4"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/4"
+    },
+    "stories_standup": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/1"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/1"
+    },
+    "stories_workday": {
+      "command": "scripts/e2e.sh (results in .metrics/e2e-results.json)",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "TODAY",
+          "value": "0/7"
+        }
+      ],
+      "kind": "local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`",
+      "unit": "e2e stories pass",
+      "value": "0/7"
+    },
+    "unit_tests": {
+      "command": "uv run pytest --collect-only -q tests/unit",
+      "date": "TODAY",
+      "history": [
+        {
+          "date": "2020-01-01",
+          "value": 4
+        },
+        {
+          "date": "TODAY",
+          "value": 17
+        }
+      ],
+      "kind": "local run, TODAY, Linux fixture",
+      "unit": "unit tests",
+      "value": 17
+    }
+  }
+}

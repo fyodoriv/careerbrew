@@ -1,2 +1,3 @@
 xtask/src/metrics.rs,keep-native,rust-00,Native timing and README proof reports
 xtask/tests/proof_report.rs,keep-native,rust-00,Synthetic timing and proof comparisons
+xtask/src/metrics/collect.rs,keep-native,rust-00,Collect aggregate metrics and update daily proof history
