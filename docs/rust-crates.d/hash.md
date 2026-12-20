@@ -21,3 +21,8 @@ The first standalone run passed. With `serde_json/arbitrary_precision` enabled b
 - **Success**: Both builds agree on all 40 reference values. Reject 100% of unsupported inputs, including nested fractions, exponents and oversized integers, with 0 output bytes. Accept quoted numeric text in both builds.
 - **Pivot**: Keep the Python test for 1 remaining difference or lost rejection.
 - **Anchor**: [Bray, RFC 8259 section 6, Numbers](https://www.rfc-editor.org/rfc/rfc8259#section-6) (2017).
+
+The tests replay input bytes, serialized strings and IDs from Python 3.12.16.
+They verify the source revision before replay. Each call owns its input and
+output files and reaps its child after a five-second timeout. Both builds now
+reject all ten invalid inputs. The experiment remains disconnected.
