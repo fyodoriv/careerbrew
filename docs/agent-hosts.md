@@ -230,6 +230,11 @@ checks the published skill name and preserves that section-order rule.
 
 ### Shared repository controls (#303)
 
+`xtask/tests/repo_controls.rs` checks the reporting instructions in
+`/careerbrew`, the Agentfile and the contributor guide. It also verifies
+that the setup guide offers an existing plugin first and the work-day
+guide explains quoted shell input and whole-line network checks.
+
 The hosted `repo_controls` integration test checks the installation instructions, setup health output, command permissions and order, ownership statements, merge markers and Linux browser workflow. It tests the health assertion with up to 300,000 synthetic lines. It does not install anything or run a browser.
 
 - **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
