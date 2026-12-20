@@ -158,3 +158,9 @@ keeps its real clock so the browser can observe expiry without another write.
 - **Success**: All five drill inputs agree. At requested nice levels 3 and 20 the watcher finishes a cycle, runs at nice 10 or higher and never lowers its starting value. Use the platform ceiling and inherited priority when the host forbids a lower value. Zero leaked children. Retire two Python tests (463 to 461 at `c8371a4a0`).
 - **Pivot**: Keep the affected Python test on one exit mismatch, lost or partial attempt, priority regression, timeout or unreaped child.
 - **Anchor**: [The Open Group, POSIX getpriority](https://pubs.opengroup.org/onlinepubs/9799919799/functions/getpriority.html) (2024).
+
+Each case owns its temporary home, encrypted records and child processes.
+The interrupt test holds stdin open so the application can only stop on
+the signal. The watcher test waits for one cycle before reading its nice
+value and requesting shutdown. Both groups run against the existing
+application in the checkout's virtual environment.
