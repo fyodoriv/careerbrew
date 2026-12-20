@@ -229,3 +229,11 @@ The migration check `cargo run -p careerbrew-xtask --bin check-sources`
 reports missing sources and unknown interview steps. It warns when a
 source was last checked more than 180 days ago. Set
 `CAREERBREW_EXTRA_KNOWLEDGE=0` to check only the public base set.
+
+### Card refresh test migration (#303)
+
+- **Hypothesis**: Rust can verify the same refresh decisions and encrypted history through the real command and detect drift after a synthetic re-import.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-tutor --test card_refresh`, `heavy-run bash tests/e2e/us-125-card-refresh.sh` and `git ls-files '*.py' | wc -l`.
+- **Success**: Cover all nine unit cases and all five story stages. Retain all four hard-rule refusals. Require zero unintended writes on a rejected plan or dry run, zero lost reviews after a rewrite and zero plaintext canaries in the ledger. Remove two Python files (461 to 459 at `823d511f4`).
+- **Pivot**: Retain the affected Python check on one missed rejection, changed outcome, leaked canary, lost review or unexpected write.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The reference is the US-125 story and refresh tests at `823d511f4` (2026).
