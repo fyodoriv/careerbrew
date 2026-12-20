@@ -6,7 +6,7 @@
 
 This script combines CLI commands and web-only declarations and writes
 crates/cbcli/registry/registry.json:
-  meta   the Python minor version, the help width, and the row count
+  meta   the Python minor version, help width, row count and repeatable option modes
   notes  TERMINAL_ONLY, CONFIRM, YES_FROM_CONFIRM, and AGENT_NOTES, verbatim
   rows   the exact `careerbrew actions --json` rows
   exclusive  CLI option groups and their required-choice rule, keyed by command
@@ -54,11 +54,19 @@ def export() -> dict[str, Any]:
         rows = json.loads(json.dumps(actions.registry_rows()))
         parser = build_parser()
         help_texts = _help_texts(parser)
-        exclusive = {
-            ".".join(path): [{"required": group.required, "flags": [a.option_strings[0] for a in group._group_actions]} for group in leaf._mutually_exclusive_groups]
-            for path, leaf in actions._leaves(parser)
-            if leaf._mutually_exclusive_groups
-        }
+        leaves = actions._leaves(parser)
+        exclusive = {".".join(path): [{"required": group.required, "flags": [a.option_strings[0] for a in group._group_actions]} for group in leaf._mutually_exclusive_groups] for path, leaf in leaves if leaf._mutually_exclusive_groups}
+        # Public rows expose only "many". Keep parser details out of the web forms.
+        list_options: dict[str, dict[str, str]] = {}
+        for path, leaf in leaves:
+            for action in leaf._actions:
+                if isinstance(action, argparse._ExtendAction) and action.nargs == "+":
+                    mode = "extend"
+                elif isinstance(action, argparse._AppendAction) and action.nargs is None:
+                    mode = "append"
+                else:
+                    continue
+                list_options.setdefault(".".join(path), {})[action.dest] = mode
     finally:
         for k, v in saved.items():
             if v is None:
@@ -66,7 +74,7 @@ def export() -> dict[str, Any]:
             else:
                 os.environ[k] = v
     return {
-        "meta": {"python": f"{sys.version_info.major}.{sys.version_info.minor}", "columns": COLUMNS, "rows": len(rows)},
+        "meta": {"python": f"{sys.version_info.major}.{sys.version_info.minor}", "columns": COLUMNS, "rows": len(rows), "list_options": list_options},
         "notes": {
             "terminal_only": actions.TERMINAL_ONLY,
             "confirm": actions.CONFIRM,

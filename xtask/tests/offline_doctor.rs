@@ -203,11 +203,6 @@ fn installed() -> tempfile::TempDir {
     ] {
         fs::copy(source.join(name), root.join(name)).unwrap();
     }
-    fs::write(
-        root.join("scripts/check-deployed-commands.py"),
-        "print('ok    synthetic deployment')\n",
-    )
-    .unwrap();
     let bin = root.join("bin");
     for name in [
         "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date",

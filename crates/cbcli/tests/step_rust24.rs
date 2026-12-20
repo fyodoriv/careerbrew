@@ -1367,8 +1367,7 @@ fn work_project_add_refuses_what_it_cannot_prove() {
         ],
         "work.project.add timed prep",
     );
-    // Several words after one `--link` are left to argparse.
-    refused(
+    same(
         &home,
         &[
             "work", "project", "add", "gamma", "--link", "ghost", "alpha",

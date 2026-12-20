@@ -62,7 +62,7 @@ def test_web_app_lists_every_action(home):
 def test_the_catalog_builds_no_parser_and_a_web_run_builds_it_once(home, monkeypatch):
     # The catalog looked up each action's help in a new parser: 133 builds, about 1 s of CPU
     # for the Actions view and for each run from the web app, over 5 s at load ~85 (us-35).
-    # Since rust-03 the catalog reads the generated registry (test_action_registry.py) and builds none.
+    # Since rust-03 the catalog reads the generated registry (step_registry.rs) and builds none.
     from careerbrew import cli
 
     real, built = cli.build_parser, []

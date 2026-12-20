@@ -9,7 +9,7 @@ activation instructions below are live again.
 
 A port PR switches its action's line in `config/native-routes.txt` to `native`
 and adds the name to `tests/fixtures/frozen-native-routes.txt`. The registry
-gate's companion unit test (`tests/unit/test_action_registry.py`) accepts a new
+gate's companion integration test (`crates/cbcli/tests/step_registry.rs`) accepts a new
 native route. It still fails when a name in the fixture leaves the native set.
 Remove a name from the fixture only in the PR that provides retirement
 evidence.
@@ -962,8 +962,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
     and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
-    width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
-    agent-note maps), `rows` (the exact `careerbrew actions --json` rows),
+    width, row count, repeatable option modes), `notes` (the terminal-only,
+    confirm, yes-from-confirm and agent-note maps), `rows` (the exact
+    `careerbrew actions --json` rows),
     `exclusive` (mutually exclusive CLI options) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
@@ -976,8 +977,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - Python `--help` still comes from argparse: that is the one second path, and
     the parity test binds it to the stored help text. `rust-26` flips the
     direction, so the registry generates the parser.
-  - Parity: `tests/unit/test_action_registry.py` (committed files equal a fresh
-    export; 240 of 240 rows equal the parser walk; the rows print byte-equal to
+  - Parity: `crates/cbcli/tests/step_registry.rs` (committed files equal a fresh
+    export; all rows equal the parser walk; the rows print byte-equal to
     the actions reference `capture_actions.rs` points at; every action has its
     help text and a route line; the Python minor version matches
     `.python-version`). The gate step `registry` runs
@@ -1002,8 +1003,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - The route prelude exists, default Python. `cli.main()` with no argv (the
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
-    keeps Python (the kill switch); a bare run or any leading flag keeps
-    Python; `-h/--help` routes only with `COLUMNS=80`; the action is the
+    keeps Python. A bare run stays on Python. Startup flags alone use
+    the `start` route. Help routes only with `COLUMNS=80`. The action is the
     two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
@@ -4755,6 +4756,28 @@ with redaction inputs or unsupported YAML.
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
+#### Repeatable command options (#302, 2026-12-19)
+
+- **Hypothesis**: Recording how each repeatable option consumes words lets
+  Rust accept grouped project links and priority patterns, and a single
+  option value followed by a positional argument, in the same order as Python.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test parity --test step_rust09 --test step_rust24`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Match all 17 options across 12 commands. Match stdout, exit
+  status, files and events for grouped matches and invalid links. Refuse
+  incomplete inputs without writes. Keep the public rows byte-identical
+  and the tracked Python count at 491.
+- **Pivot**: Retain fallback for one wrong value, order, side effect or
+  change to the public catalog.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The public `many` field tells forms to accept lists. The generated
+`meta.list_options` map tells the native parser how to read each occurrence.
+For example, `learn start --repo first --repo next project` leaves the
+project name for the positional argument. In `work priority set tools
+--match "a*" "b*"`, one option takes both patterns. A missing project name
+still falls back before dispatch. Handler limits remain in place.
+
 #### Feed review, session PR state and day activity (#302)
 
 - **Hypothesis**: Native feed review, session PR state and work day activity preserve all four CLI contracts on synthetic homes.
@@ -4805,6 +4828,26 @@ stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
 
+#### Explicit startup flags without a command (#302, 2026-12-19)
+
+- **Hypothesis**: When only startup flags are present, dispatching to the
+  existing native start handler gives the same result as Python.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h --test step_rust28j --test step_rust29f`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All seven nonempty flag combinations match Python on output,
+  exit, files and events in synthetic homes. The console selects the start
+  route once per invocation and zero times for rollback, unknown flags or
+  an empty command line. Tracked Python files stay at 491.
+- **Pivot**: Keep the old path for any mismatch, unexpected launch or
+  duplicate write. Do not change the default launcher.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A nonempty set of `--no-watch`, `--no-web` and `--no-refresh` without
+a command uses the existing `start` handler. The console reads the
+`start` route and its rollback setting. Rust consumes zero command words
+so every flag reaches the handler. Mixed commands and unsupported root
+flags still use Python. An empty invocation stays on the existing launcher.
+
 #### Native route before the CLI import (#302)
 
 - **Hypothesis**: When the console script (or `python -m careerbrew`) hands
@@ -4850,6 +4893,25 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
 | Median time, run 1 | 139 ms | 66 ms | -53% |
 | Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
 
+#### Action registry controls in Rust (#302, 2026-12-19)
+
+- **Hypothesis**: Rust can check the compiled catalog against the live
+  parser and preserve all 13 registry cases, including the web-only route.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_registry`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All 281 current CLI rows and the frozen catalog bytes agree.
+  Catch a changed row, missing help, stale routes, both forms of route
+  retirement and a duplicate action. Only one confirmed synthetic request
+  runs. Tracked Python files fall from 491 to 490.
+- **Pivot**: Keep the Python tests for any lost assertion, missed defect,
+  unexpected handler call or catalog discrepancy.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The Rust tests use a fresh home for each generator probe. They compare
+the compiled rows, the live catalog, the parser walk and the latest frozen
+catalog. The web-only case checks the live Python API until its handler
+moves. No launcher or production route changes here.
+
 #### Catalog successor checks in Rust (#302)
 
 - **Hypothesis**: The 24 `tests/unit/test_*_reference_successor.py` files read
@@ -4879,8 +4941,8 @@ this count with the header that Python recorded in each pinned HTTP fixture.
 
 One assertion needed no port: `test_the_live_catalog_equals_the_latest_successor`
 compared the live Python catalog with the newest frozen pair as JSON values.
-`test_the_rows_print_byte_equal_to_the_frozen_actions_reference` in
-`tests/unit/test_action_registry.py` compares the same two byte for byte, so
+`live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair` in
+`crates/cbcli/tests/step_registry.rs` compares the same two byte for byte, so
 the weaker check left with its module when the catalog successor tool moved
 to Rust.
 

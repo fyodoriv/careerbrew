@@ -354,6 +354,73 @@ fn the_parity_comparison_detects_a_planted_difference() {
     }
 }
 
+#[test]
+fn repeatable_options_consume_the_same_words_as_argparse() {
+    use careerbrew_cli::args;
+    use std::collections::BTreeSet;
+    use std::process::Command;
+
+    // Ask the live leaf parsers which words they assign to each destination.
+    let h = prepare_setup(&Setup {
+        id: "repeatable",
+        cli: &[],
+        files: &[],
+    });
+    let mut python = Command::new(repo().join(".venv/bin/python"));
+    base(&mut python, &h);
+    let out = python
+        .args([
+            "-I",
+            "-c",
+            r#"
+import argparse, json
+from careerbrew import actions, cli
+for path, leaf in actions._leaves(cli.build_parser()):
+    positional = [a.dest for a in leaf._actions if not a.option_strings]
+    for a in leaf._actions:
+        if not isinstance(a, argparse._AppendAction):
+            continue
+        flag = a.option_strings[0]
+        words = [flag, "first", flag, "next"]
+        if a.nargs == "+":
+            words = positional + words + ["last"]
+        else:
+            words += positional
+        parsed = vars(leaf.parse_args(words))
+        print(json.dumps([".".join(path), words, a.dest, parsed[a.dest],
+                          {k: parsed[k] for k in positional}]))
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let reg = Registry::load().unwrap();
+    let mut seen = BTreeSet::new();
+    let mut commands = BTreeSet::new();
+    type Case = (
+        String,
+        Vec<String>,
+        String,
+        Vec<String>,
+        std::collections::BTreeMap<String, String>,
+    );
+    for line in String::from_utf8(out.stdout).unwrap().lines() {
+        let (name, words, dest, expected, positional): Case = serde_json::from_str(line).unwrap();
+        let parsed = args::parse(&reg, &name, &words).unwrap_or_else(|| panic!("{name} {words:?}"));
+        assert_eq!(parsed.list(&dest), expected, "{name} {dest}");
+        for (key, val) in positional {
+            assert_eq!(parsed.text(&key), Some(val.as_str()), "{name} {key}");
+        }
+        commands.insert(name.clone());
+        seen.insert((name, dest));
+    }
+    assert!(commands.len() >= 12 && seen.len() >= 17);
+}
+
 fn assert_usage_error(args: &[&str]) {
     // Let both write handlers run if the parser mistakenly accepts the input.
     let mut home = prepare_setup(&Setup {

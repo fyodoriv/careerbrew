@@ -90,7 +90,7 @@ impl Home {
         fs::create_dir(tmp.path().join("client")).unwrap();
         for tool in [
             "agentbrew",
-            "tickets",
+            "careerbrew-fixture-tickets",
             "fake-stt",
             "alerter",
             "terminal-notifier",

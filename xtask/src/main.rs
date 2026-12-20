@@ -445,7 +445,7 @@ fn main() -> ExitCode {
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
-    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest]");
+    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");

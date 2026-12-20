@@ -8,6 +8,7 @@ rust-version = "1.99.1"
 publish = false
 
 [dependencies]
+ureq = { version = "=2.12.1", default-features = false, features = ["tls"] }
 regex = "=1.13.2"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = { version = "=1.0.154", features = ["unbounded_depth"] }

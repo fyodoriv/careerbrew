@@ -1,2 +1,2 @@
 sources:
-  - {kind: command, run: "python3 bin/tickets.py"}
+  - {kind: command, run: "careerbrew-fixture-tickets"}

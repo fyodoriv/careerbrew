@@ -254,6 +254,7 @@ pub struct Registry {
     pub(crate) exclusive: Json,
     pub rows: Vec<Json>,
     pub help: Vec<(String, String)>,
+    list_options: Json,
 }
 
 impl Registry {
@@ -279,11 +280,23 @@ impl Registry {
             .get("exclusive")
             .ok_or("missing CLI option groups")?
             .clone();
+        let list_options = root
+            .get("meta")
+            .and_then(|m| m.get("list_options"))
+            .cloned()
+            .unwrap_or(Json::Null);
         Ok(Registry {
             exclusive,
             rows,
             help,
+            list_options,
         })
+    }
+
+    /// The public "many" field also covers positional lists and does not
+    /// distinguish a single value per occurrence from a group of values.
+    pub(crate) fn list_mode(&self, command: &str, dest: &str) -> Option<&str> {
+        self.list_options.get(command)?.get(dest)?.as_str()
     }
 
     /// The help text of one parser path ("" for the root).

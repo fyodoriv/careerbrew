@@ -212,16 +212,26 @@ pub(crate) fn parse_command(
             }
             let value = value_of(spec, word)?;
             if spec.many {
-                // An extend option with nargs="+" consumes the next word
-                // too. The registry cannot distinguish it from append.
-                if rest.get(i + 2).is_some_and(|next| !next.starts_with('-')) {
-                    return None;
-                }
-                let Value::Text(text) = value else {
+                let (Some(Value::List(items)), Value::Text(text)) =
+                    (values.get_mut(spec.name), value)
+                else {
                     return None;
                 };
-                match values.get_mut(spec.name) {
-                    Some(Value::List(items)) => items.push(text),
+                items.push(text);
+                // An append flag leaves the next word for a positional.
+                // An extend flag consumes up to the next option.
+                match reg.list_mode(name, spec.name)? {
+                    "append" => {}
+                    "extend" => {
+                        while let Some(next) = rest.get(i + 2).filter(|word| !word.starts_with('-'))
+                        {
+                            let Value::Text(text) = value_of(spec, next)? else {
+                                return None;
+                            };
+                            items.push(text);
+                            i += 1;
+                        }
+                    }
                     _ => return None,
                 }
             } else {
