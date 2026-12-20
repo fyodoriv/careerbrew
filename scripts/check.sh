@@ -79,7 +79,7 @@ step_key() { # step_key <name>: set k to one step's cache key, from its inputs (
 # The filter is this run's only: a test that runs check.sh in a scratch repo
 # must not inherit it (export -n keeps the value here, hides it from children).
 steps_filter="${CHECK_STEPS:-}" only=" ${steps_filter//,/ } " seen=" "
-export -n CHECK_STEPS RUST_TEST_GROUP
+export -n CHECK_STEPS RUST_TEST_GROUP RUST_AFFECTED_PACKAGES
 step() {
   # step <name> <command...>: run, time, and log one gate step; skip it on a cache hit.
   name="$1"; shift
@@ -87,7 +87,7 @@ step() {
     case "$only" in *" $name "*) seen="$seen$name " ;; *) return 0 ;; esac
   fi
   local k; step_key "$name"
-  case "$name" in format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-clippy | rust-test | rust-inventory) k="" ;; esac
+  case "$name" in format | lint | types | registry | unit | exercises | web-types | e2e | merges | rust-fmt | rust-layers | rust-clippy | rust-test | rust-inventory) k="" ;; esac
   if [ -n "$k" ] && [ "$(cat ".metrics/cache/$name" 2>/dev/null)" = "$k" ]; then
     printf '{"ts":"%s","event":"check.step","name":"%s","seconds":0,"ok":true,"cached":true}\n' \
       "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$name" >> .metrics/events.jsonl
@@ -201,21 +201,54 @@ if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
   step rust-fmt cargo fmt --all --check
-  step rust-clippy cargo clippy --all-targets -- -D warnings
+  step rust-layers python3 scripts/rust-workspace.py layers
+  rust_selection="${RUST_AFFECTED_PACKAGES:-all}"
+  rust_clippy() {
+    local package args=()
+    if [ "$rust_selection" = all ]; then
+      cargo clippy --all-targets -- -D warnings
+      return
+    fi
+    for package in $rust_selection; do args+=(-p "$package"); done
+    cargo clippy "${args[@]}" --all-targets -- -D warnings
+  }
+  step rust-clippy rust_clippy
   # Integration tests call binaries from sibling packages. Build those in each split checkout.
   rust_tests() {
+    local package args=()
     case "$1" in
       "") cargo test --all ;;
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
-      xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      xtask)
+        if [[ "$rust_selection" != all && " $rust_selection " != *" careerbrew-xtask "* ]]; then
+          echo "rust-test: careerbrew-xtask is unaffected"
+          return
+        fi
+        cargo build --workspace --bins && cargo test -p careerbrew-xtask
+        ;;
       cli-nextest)
+        if [[ "$rust_selection" != all && " $rust_selection " != *" careerbrew-cli "* ]]; then
+          echo "rust-test: careerbrew-cli is unaffected"
+          return
+        fi
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
         ;;
       workspace-libs)
+        if [ "$rust_selection" = all ]; then
+          args=(--workspace --exclude careerbrew-xtask --exclude careerbrew-cli)
+        else
+          for package in $rust_selection; do
+            case "$package" in careerbrew-xtask | careerbrew-cli) ;; *) args+=(-p "$package") ;; esac
+          done
+          if [ -z "${args[*]:-}" ]; then
+            echo "rust-test: workspace libraries are unaffected"
+            return
+          fi
+        fi
         cargo build -p careerbrew-xtask --bins &&
-          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli
+          cargo test "${args[@]}"
         ;;
       new-user | workspace-rest)
         local filter=(new_user)

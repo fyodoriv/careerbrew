@@ -264,15 +264,16 @@ macOS all build the release CLI.
 | Part | Steps | Rust tests |
 |---|---|---|
 | `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
-| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
+| `native` | `exercises` and six Rust steps, including `rust-layers` | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
 Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
-select one package and `workspace-libs` selects every other package. The CLI
-part runs its tests with pinned nextest and runs doctests with Cargo.
+select one package and `workspace-libs` selects every other package. On PRs,
+each group intersects that list with the affected packages. The CLI part
+runs its tests with pinned nextest and runs doctests with Cargo.
 macOS runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
@@ -1176,9 +1177,10 @@ cost 132 seconds and raised the median combined time by 62.03 seconds.
 - **Anchor** — Issue #1040, step 6.
 
 The workflow tests exercise the diff classifier and required-check shell
-code on synthetic Git histories and job outcomes. The web-only route
-keeps three Linux parts. Unknown paths, cross-directory renames and mixed
-changes retain all six, and a failed classification stops the required check.
+code on synthetic Git histories and job outcomes. This experiment ran
+three Linux parts for web-only PRs. Issue #1166 supersedes that route.
+Web files can supply Rust test inputs, so web-only PRs now run all six
+parts. Allowlisted docs-only PRs still use the documentation gate.
 
 ### Affected Rust packages experiment (#1166)
 
@@ -1187,6 +1189,29 @@ changes retain all six, and a failed classification stops the required check.
 - **Success** — Median at most 70 runner-minutes versus 111.7, zero skipped-test failures on main over 20 PR runs, and every current Cargo edge passes the layer check.
 - **Pivot** — Stop narrowing if one or two packages appear in at least 18 of 20 PR runs. Widen selection or return to full runs after two failures on main in skipped tests.
 - **Anchor** — #1166, #350, #1142, and #1164.
+
+Each Rust PR part runs `python3 scripts/rust-workspace.py affected BASE_SHA`
+against the checked-out GitHub merge commit. The selector reads
+`cargo metadata --locked --format-version 1`. It maps each changed path to
+its owning manifest directory and walks reverse dependencies through
+normal, build, dev, optional, and target-specific workspace edges. Both
+sides of renames count. Clippy receives the full affected set. The three
+test parts pass only their affected packages to Cargo or nextest. When a
+test-only part has no affected packages, it skips setup and test execution.
+
+A shared path or an unowned path selects the whole workspace. Examples
+include the root manifest, lockfile, toolchain pin, CI settings, web files
+and the CLI registry files embedded by the web crate. An empty diff or an
+unavailable base also selects the full workspace. Pushes to `main`, the
+nightly runs and the full local gate keep all Rust tests and Clippy checks.
+
+`python3 scripts/rust-workspace.py layers` checks the graph against
+[`config/rust-layers.json`](../config/rust-layers.json). List each workspace
+package once, with lower layers first. A package may depend on a package in
+the same or a lower layer. The gate prints every edge and names the crate
+with the most transitive reverse dependencies. The starting count is 21 of
+24 other crates for `careerbrew-policy`. Compare later counts in the
+`rust-layers` log.
 
 ## PR runner time experiment (#911)
 

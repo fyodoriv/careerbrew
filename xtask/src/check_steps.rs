@@ -78,8 +78,8 @@ impl Gate {
         let all = self.all.as_ref()?;
         match name {
             "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
-            | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
-            | "rust-inventory" | "evals" | "native-evals" => None,
+            | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-layers" | "rust-clippy"
+            | "rust-test" | "rust-inventory" | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -246,6 +246,11 @@ impl Gate {
                 ],
             )?;
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
+            self.cmd(
+                "rust-layers",
+                "python3",
+                &["scripts/rust-workspace.py", "layers"],
+            )?;
             self.cmd(
                 "rust-clippy",
                 "cargo",

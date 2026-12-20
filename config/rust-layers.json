@@ -1,0 +1,15 @@
+{
+  "layers": [
+    ["careerbrew-exercises", "careerbrew-hash-experiment", "careerbrew-policy", "careerbrew-purevec"],
+    ["careerbrew-vault"],
+    ["careerbrew-depvec", "careerbrew-setup"],
+    [
+      "careerbrew-career", "careerbrew-day", "careerbrew-feed", "careerbrew-learn", "careerbrew-live",
+      "careerbrew-memory", "careerbrew-projects", "careerbrew-reports", "careerbrew-sessions",
+      "careerbrew-sources", "careerbrew-teacher", "careerbrew-tutor", "careerbrew-voice",
+      "careerbrew-workday", "careerbrew-workexec"
+    ],
+    ["careerbrew-web"],
+    ["careerbrew-cli", "careerbrew-xtask"]
+  ]
+}

@@ -82,15 +82,14 @@ jobs:
     needs: readiness
     if: >-
       !cancelled() && (github.event_name != 'pull_request' ||
-        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
-          needs.readiness.outputs.web_only == 'false'))
+        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
       fail-fast: false
       matrix:
         part:
           - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            steps: exercises rust-fmt rust-layers rust-clippy rust-test rust-inventory rust-policy-io
             rust_group: workspace-libs
             skip_release: true
           - name: native-cli
@@ -123,14 +122,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           READY: ${{ needs.readiness.result }}
           DOCS: ${{ needs.readiness.outputs.docs_only }}
-          WEB: ${{ needs.readiness.outputs.web_only }}
           RESULT: ${{ needs.linux.result }}
           RUST_RESULT: ${{ needs.linux-rust.result }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             [ "$READY" = success ] || exit 1
-            case "$DOCS:$WEB:$RESULT:$RUST_RESULT" in
-              true:false:skipped:skipped|false:true:success:skipped|false:false:success:success) exit 0 ;;
+            case "$DOCS:$RESULT:$RUST_RESULT" in
+              true:skipped:skipped|false:success:success) exit 0 ;;
               *) exit 1 ;;
             esac
           fi

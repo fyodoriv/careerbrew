@@ -299,7 +299,7 @@ def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
         assert "github.event_name != 'pull_request'" in condition
         assert "needs.readiness.result == 'success'" in condition
         assert "needs.readiness.outputs.docs_only == 'false'" in condition
-        assert ("needs.readiness.outputs.web_only == 'false'" in condition) == (name == "linux-rust")
+        assert "needs.readiness.outputs.web_only" not in condition
     assert {part["name"] for part in jobs["linux"]["strategy"]["matrix"]["part"]} == {"checks", "e2e-1", "e2e-2"}
     assert {part["name"] for part in jobs["linux-rust"]["strategy"]["matrix"]["part"]} == {"native", "native-cli", "xtask"}
 
@@ -365,29 +365,26 @@ def test_pr_diff_classifies_both_sides_of_every_path(tmp_path, before, after, ex
 
 
 @pytest.mark.parametrize(
-    ("event", "ready", "docs", "web", "checks", "rust", "expected"),
+    ("event", "ready", "docs", "checks", "rust", "expected"),
     [
-        ("pull_request", "success", "true", "false", "skipped", "skipped", True),
-        ("pull_request", "success", "false", "true", "success", "skipped", True),
-        ("pull_request", "success", "false", "false", "success", "success", True),
-        ("pull_request", "failure", "true", "false", "skipped", "skipped", False),
-        ("pull_request", "skipped", "false", "false", "success", "success", False),
-        ("pull_request", "success", "", "", "skipped", "skipped", False),
-        ("pull_request", "success", "false", "", "success", "skipped", False),
-        ("pull_request", "success", "true", "true", "skipped", "skipped", False),
-        ("pull_request", "success", "false", "false", "success", "skipped", False),
-        ("pull_request", "success", "false", "false", "success", "failure", False),
-        ("pull_request", "success", "false", "true", "failure", "skipped", False),
-        ("pull_request", "success", "false", "true", "cancelled", "skipped", False),
-        ("push", "skipped", "", "", "success", "success", True),
-        ("push", "skipped", "", "", "success", "skipped", False),
-        ("schedule", "skipped", "", "", "success", "success", True),
-        ("workflow_dispatch", "skipped", "", "", "success", "success", True),
+        ("pull_request", "success", "true", "skipped", "skipped", True),
+        ("pull_request", "success", "false", "success", "success", True),
+        ("pull_request", "failure", "true", "skipped", "skipped", False),
+        ("pull_request", "skipped", "false", "success", "success", False),
+        ("pull_request", "success", "", "skipped", "skipped", False),
+        ("pull_request", "success", "false", "success", "skipped", False),
+        ("pull_request", "success", "false", "success", "failure", False),
+        ("pull_request", "success", "false", "failure", "success", False),
+        ("pull_request", "success", "false", "cancelled", "success", False),
+        ("push", "skipped", "", "success", "success", True),
+        ("push", "skipped", "", "success", "skipped", False),
+        ("schedule", "skipped", "", "success", "success", True),
+        ("workflow_dispatch", "skipped", "", "success", "success", True),
     ],
 )
-def test_required_linux_summary_checks_the_selected_parts(event, ready, docs, web, checks, rust, expected):
+def test_required_linux_summary_checks_the_selected_parts(event, ready, docs, checks, rust, expected):
     script = yaml.safe_load(WORKFLOW.read_text())["jobs"]["gate-linux"]["steps"][-1]["run"]
-    env = dict(os.environ, EVENT=event, READY=ready, DOCS=docs, WEB=web, RESULT=checks, RUST_RESULT=rust)
+    env = dict(os.environ, EVENT=event, READY=ready, DOCS=docs, RESULT=checks, RUST_RESULT=rust)
     assert (subprocess.run(["bash", "-ec", script], env=env).returncode == 0) == expected
 
 
@@ -441,6 +438,81 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
             "test --workspace --exclude careerbrew-xtask -- new_user",
         ]
     assert sorted((root / "ran").read_text().splitlines()) == sorted(expected)
+
+
+@pytest.mark.parametrize(
+    ("selection", "expected"),
+    [
+        (
+            "careerbrew-cli careerbrew-web",
+            [
+                "clippy -p careerbrew-cli -p careerbrew-web --all-targets -- -D warnings",
+                "build -p careerbrew-xtask --bins",
+                "test -p careerbrew-web",
+                "nextest run -p careerbrew-cli --no-fail-fast",
+                "test --doc -p careerbrew-cli",
+            ],
+        ),
+        (
+            "careerbrew-xtask",
+            [
+                "clippy -p careerbrew-xtask --all-targets -- -D warnings",
+                "build --workspace --bins",
+                "test -p careerbrew-xtask",
+            ],
+        ),
+        (
+            "all",
+            [
+                "clippy --all-targets -- -D warnings",
+                "build -p careerbrew-xtask --bins",
+                "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+                "nextest run -p careerbrew-cli --no-fail-fast",
+                "test --doc -p careerbrew-cli",
+                "build --workspace --bins",
+                "test -p careerbrew-xtask",
+            ],
+        ),
+    ],
+)
+def test_linux_pr_rust_selection_reaches_cargo(tmp_path, selection, expected):
+    root = _check_repo(tmp_path)
+    (root / "Cargo.toml").touch()
+    cargo = root / "cargo"
+    cargo.write_text('#!/bin/sh\n[ -z "$RUST_AFFECTED_PACKAGES" ] && echo "$*" >> ran\n')
+    cargo.chmod(0o755)
+    env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", RUST_AFFECTED_PACKAGES=selection, CHECK_EVALS="0")
+    for group in ("workspace-libs", "cli-nextest", "xtask"):
+        env["CHECK_STEPS"] = "rust-clippy rust-test" if group == "workspace-libs" else "rust-test"
+        env["RUST_TEST_GROUP"] = group
+        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
+    assert (root / "ran").read_text().splitlines() == expected
+
+
+@pytest.mark.parametrize(
+    ("group", "steps", "selection", "skip"),
+    [
+        ("xtask", "rust-test", "careerbrew-cli", "true"),
+        ("cli-nextest", "rust-test", "careerbrew-xtask", "true"),
+        ("xtask", "rust-test", "all", "false"),
+        ("cli-nextest", "rust-test", "careerbrew-cli", "false"),
+        ("workspace-libs", "rust-layers rust-clippy rust-test", "careerbrew-cli", "false"),
+    ],
+)
+def test_pr_workflow_skips_only_unaffected_test_only_parts(tmp_path, group, steps, selection, skip):
+    workflow = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())
+    job = workflow["jobs"]["part"]["steps"]
+    selector = next(step for step in job if step.get("id") == "rust-selection")
+    assert selector["if"] == "github.event_name == 'pull_request' && inputs.rust_group != ''"
+    for name in ("Setup (scripts/setup.sh)", "Gate part (scripts/check.sh)"):
+        assert next(step for step in job if step.get("name") == name)["if"] == "steps.rust-selection.outputs.skip != 'true'"
+    python = tmp_path / "python3"
+    python.write_text('#!/bin/sh\n[ "$*" = "scripts/rust-workspace.py affected base" ] || exit 1\necho "$SELECTION"\n')
+    python.chmod(0o755)
+    output = tmp_path / "output"
+    env = dict(os.environ, PATH=f"{tmp_path}:/usr/bin:/bin", BASE="base", GROUP=group, STEPS=steps, SELECTION=selection, GITHUB_OUTPUT=str(output))
+    subprocess.run(["bash", "-ec", selector["run"]], env=env, check=True, timeout=60)
+    assert output.read_text().splitlines() == [f"packages={selection}", f"skip={skip}"]
 
 
 def test_check_steps_runs_only_the_named_steps(tmp_path):
