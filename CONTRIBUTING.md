@@ -106,3 +106,11 @@ you to rename a file with non-printable characters.
 `cargo xtask policy-no-io` checks policy library sources and dependencies.
 The driver under `src/bin/` may read fixtures. Both checks also run via
 the existing scripts until the hook and gate switch.
+
+## Portable hook checks (#303)
+
+- **Hypothesis**: A Rust fixture can verify the same setup and pre-commit routes as the Python suite. Compare command sequences, exit codes and process cleanup for U01 through U08.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test portable_hooks` and `git ls-files '*.py' | wc -l`.
+- **Success**: All 8 cases agree, with 0 missed refusals and 0 surviving process groups. Retire one Python test file (480 to 479 at 367ad734c).
+- **Pivot**: Keep the Python checks if even 1 sequence, status or cleanup check differs.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
