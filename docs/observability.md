@@ -292,10 +292,29 @@ the gate is over its budget, file a task to make it faster.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. The native collector below replaces the Python entry point.
 Resource measurements wait for the hosted migration batch.
 
 From the repo root run `cargo xtask metrics` to summarize step timings.
 `cargo xtask proof check` verifies the required metric fields and the
 README proof block. `cargo xtask proof render` updates that block using
 the existing proof JSON. Neither command collects fresh measurements.
+
+#### Native proof collection (#303)
+
+Use `cargo xtask proof collect` to update the report without editing the README.
+The collector owns its counts for one invocation. It reads the last story results
+and gate events, then asks the existing test, eval and privacy tools for counts.
+Set `PROOF_EVENTS` to a colon-separated list of extra event files.
+Each metric keeps one value per local day. A second run replaces that day's entry.
+
+Only `PROOF_FIELD=1` requests local usage totals from the CLI. Use it only in
+a local copy. A default run drops those metrics and their history from the
+generated report. The public report never needs an account or a machine label.
+
+
+- **Hypothesis**: Rust can collect the same README metrics and history without requesting local usage totals unless the owner opts in.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).

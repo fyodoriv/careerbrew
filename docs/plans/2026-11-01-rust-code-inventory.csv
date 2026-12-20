@@ -182,7 +182,6 @@ scripts/migrate-history.sh,port,rust-27,Port each assertion/helper with its doma
 scripts/open-prs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/open-work.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/pm-sent-coverage.py,port,rust-27,Port non-UI read-only measurement helper with exact eligibility privacy and aggregate defect controls
-scripts/proof.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/report-html.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/rust-readiness.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/setup.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
