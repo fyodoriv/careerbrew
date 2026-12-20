@@ -485,6 +485,7 @@ __pycache__/
 /xtask/tests/support/*
 !/xtask/tests/support/actions_controls.rs
 !/xtask/tests/support/synthetic_home.rs
+!/xtask/tests/support/cli_sessions.rs
 !/xtask/tests/support/repository_gate.rs
 !/xtask/tests/support/gate_primary.rs
 !/xtask/tests/support/cache_cases.rs
