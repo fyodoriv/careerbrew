@@ -6,6 +6,8 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/migration-records.sh"
 WORKFLOW = ROOT / ".github/workflows/migration-measure.yml"
@@ -138,7 +140,7 @@ def test_the_workflow_uploads_only_the_four_records_and_keeps_the_safety_rules()
 
 
 def _stub_cargo(folder: Path) -> Path:
-    """A fake `cargo` that logs each call and answers `metadata` with one package that has two bins."""
+    """A fake `cargo` that logs each call and supplies candidate metadata."""
     folder.mkdir(parents=True, exist_ok=True)
     meta = {
         "packages": [
@@ -149,7 +151,8 @@ def _stub_cargo(folder: Path) -> Path:
                     {"name": "exercise-fixture-runner", "kind": ["bin"]},
                     {"name": "careerbrew_exercises", "kind": ["lib"]},
                 ],
-            }
+            },
+            {"name": "careerbrew-web", "targets": [{"name": "web-component", "kind": ["bin"]}]},
         ]
     }
     (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
@@ -162,13 +165,18 @@ def _stub_cargo(folder: Path) -> Path:
     return folder
 
 
-def test_run_builds_every_bin_of_the_candidates_package(tmp_path):
-    """rust-22's verify needs exercise-fixture-runner next to exercises-component (run 46069607808 missed it)."""
+@pytest.mark.parametrize(("step", "package"), [("rust-22", "careerbrew-exercises"), ("rust-25", "careerbrew-web")])
+def test_run_builds_the_candidate_package_and_required_helpers(tmp_path, step, package):
     stubs = _stub_cargo(tmp_path / "bin")
     env = {**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"}
-    done = subprocess.run(["bash", str(SCRIPT), "run", "rust-22", "1", str(tmp_path / "out")], capture_output=True, text=True, env=env, check=False)
+    done = subprocess.run(["bash", str(SCRIPT), "run", step, "1", str(tmp_path / "out")], capture_output=True, text=True, env=env, check=False)
     calls = (stubs / "calls.log").read_text(encoding="utf-8").splitlines()
-    assert "build --locked --release -p careerbrew-exercises --bins" in calls, calls
+    assert f"build --locked --release -p {package} --bins" in calls, calls
+    helper = "build --locked --release -p careerbrew-cli --bin careerbrew-native"
+    assert calls.count(helper) == (1 if step == "rust-25" else 0), calls
+    if step == "rust-25":
+        verify = next(index for index, call in enumerate(calls) if call.startswith("xtask migration verify "))
+        assert calls.index(helper) < verify, calls
     # The stub writes no records, so the step must fail, never pass quietly.
     assert done.returncode == 1, (done.stdout, done.stderr)
 
