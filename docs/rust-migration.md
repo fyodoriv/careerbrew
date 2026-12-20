@@ -1001,8 +1001,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - The route prelude exists, default Python. `cli.main()` with no argv (the
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
-    keeps Python (the kill switch); a bare run or any leading flag keeps
-    Python; `-h/--help` routes only with `COLUMNS=80`; the action is the
+    keeps Python. A bare run stays on Python. Startup flags alone use
+    the `start` route. Help routes only with `COLUMNS=80`. The action is the
     two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
@@ -4799,6 +4799,12 @@ entry point stays unchanged.
 - **Pivot**: Keep the old path for any mismatch, unexpected launch or
   duplicate write. Do not change the default launcher.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A nonempty set of `--no-watch`, `--no-web` and `--no-refresh` without
+a command uses the existing `start` handler. The console reads the
+`start` route and its rollback setting. Rust consumes zero command words
+so every flag reaches the handler. Mixed commands and unsupported root
+flags still use Python. An empty invocation stays on the existing launcher.
 
 #### Native route before the CLI import (#302)
 
