@@ -106,3 +106,11 @@ you to rename a file with non-printable characters.
 `cargo xtask policy-no-io` checks policy library sources and dependencies.
 The driver under `src/bin/` may read fixtures. Both checks also run via
 the existing scripts until the hook and gate switch.
+
+## PM browser proof metadata (#303)
+
+- **Hypothesis**: Rust can record and verify the browser proof for all seven modes while preserving the current refusal paths. Compare the JSON evidence and exit codes on synthetic runs.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test pm_proof`. Compare against `9a3c179bc` using generated tool files and server records. Normalize clock and process identifiers, temporary paths and the list of migrated sources. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 7 of 7 modes agree, all three portability checks pass and 0 planted defects are accepted. Retire two Python files (468 to 466).
+- **Pivot**: Keep the Python path for 1 missed refusal, exit mismatch or unexplained evidence difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
