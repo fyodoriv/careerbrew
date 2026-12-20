@@ -470,6 +470,12 @@ Resource measurements wait for the hosted migration batch.
 
 ## Automatic releases
 
+CI keeps one running push to `main` and at most one pending push (#1164).
+A newer push replaces the pending run. The running gate can finish. A PR
+still cancels superseded CI runs for that PR. `public-readiness` still runs
+on each push to `main`. An older completed CI run cannot release an older
+commit because the release gate checks for green push CI on the current tip.
+
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
 releases careerbrew when a green push to `main` needs one (issue #870). It runs
 on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
@@ -768,6 +774,20 @@ Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/ci-minutes.py` 
 Resource measurements wait for the hosted migration batch.
 
 ## Dependency caches
+
+The compiled Rust, Cargo registry and Playwright browser caches restore on
+pull requests and save only from the repository's default branch (#1164).
+An exact Cargo or Playwright cache hit skips the save. A cold run skips both
+restore and save in `gate-part.yml`.
+
+After the first green `main` push with this policy, compare a pull request
+that restores the Rust cache with a pre-change pull request. Use the same
+Linux gate part and compare `Setup (scripts/setup.sh)` seconds and the number
+of `Compiling` lines in that step. Use `gh run view <run-id> --json jobs` for
+step times and `gh run view <run-id> --job <job-id> --log` for restore and
+build logs. Track cache size with `gh api repos/{owner}/{repo}/actions/cache/usage`
+and count waiting runs on the plan dashboard or with `gh run list --workflow
+ci.yml --event push --branch main`.
 
 For #911, cache locked Cargo crate downloads and uv dependencies. Run
 Chromium setup only for e2e shards. Link the restored uv cache to its default
