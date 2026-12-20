@@ -570,7 +570,11 @@ fn maintenance_receipt() -> Option<(i64, Option<i64>, Option<String>)> {
         Some(word @ ("running" | "succeeded" | "failed")) => Some(word.to_owned()),
         _ => None,
     };
-    Some((nonneg("attempted").unwrap_or(0), nonneg("next_eligible"), status))
+    Some((
+        nonneg("attempted").unwrap_or(0),
+        nonneg("next_eligible"),
+        status,
+    ))
 }
 
 fn maintenance_spawn(exe: &Path) -> bool {
