@@ -127,3 +127,11 @@ only. Keep the native hook qualification in `tests/safety/` separate.
 - **Success**: 7 of 7 modes agree, all three portability checks pass and 0 planted defects are accepted. Retire two Python files (468 to 466).
 - **Pivot**: Keep the Python path for 1 missed refusal, exit mismatch or unexplained evidence difference.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The PM browser runner builds `pm-proof` offline before isolating the tool
+environment. Each invocation owns its launch header, startup records and
+terminal report. The tool compares source hashes and matches server and
+browser shutdown records. Playwright still owns the processes.
+The unit fixture forbids child processes, so it checks the public part of
+`tests/safety/issue373-sources.txt` in process. The browser proof also checks
+the installed files. These hashes describe the observed checkout only.

@@ -219,6 +219,7 @@ __pycache__/
 !/xtask/src/bin/
 /xtask/src/bin/*
 !/xtask/src/bin/release-checks.rs
+!/xtask/src/bin/pm-proof.rs
 !/xtask/src/bin/release-checks/
 !/xtask/src/bin/release-checks/driver.rs
 !/xtask/src/bin/store_supervisor_fixture.rs
@@ -537,6 +538,7 @@ __pycache__/
 !/xtask/src/bin/deployment-doctor.rs
 !/xtask/tests/deployment_doctor.rs
 !/xtask/tests/portable_hooks.rs
+!/xtask/tests/pm_proof.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
 !/xtask/tests/repo_controls.rs
