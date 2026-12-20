@@ -267,6 +267,11 @@ __pycache__/
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
 !/xtask/src/bin/ci-plan.rs
+!/xtask/src/python_source.rs
+!/xtask/src/bin/tests-affected/
+!/xtask/src/bin/tests-affected/main.rs
+!/xtask/src/bin/tests-affected/references.rs
+!/xtask/src/bin/tests-affected/runner.rs
 !/xtask/src/main.rs
 !/xtask/src/bin/manual-release.rs
 !/xtask/src/measure.rs
@@ -306,6 +311,8 @@ __pycache__/
 !/xtask/tests/release_driver.rs
 !/xtask/tests/measure.rs
 !/xtask/tests/ci_planning.rs
+!/xtask/tests/affected.rs
+!/xtask/tests/clock_reads.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/push_context.rs
 !/xtask/tests/migrate_history.rs
@@ -314,6 +321,7 @@ __pycache__/
 !/xtask/tests/stage_launcher.rs
 !/xtask/tests/rust06.rs
 !/xtask/tests/gate_cache_runtime.rs
+!/xtask/tests/batch_gate.rs
 !/xtask/tests/gate_steps.rs
 !/xtask/tests/rust07.rs
 !/xtask/tests/offline_doctor.rs
@@ -476,6 +484,8 @@ __pycache__/
 !/xtask/tests/support/actions_controls.rs
 !/xtask/tests/support/synthetic_home.rs
 !/xtask/tests/support/repository_gate.rs
+!/xtask/tests/support/gate_primary.rs
+!/xtask/tests/support/cache_cases.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs

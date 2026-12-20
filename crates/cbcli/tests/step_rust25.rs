@@ -2,7 +2,9 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Home, Setup, Side};
+use careerbrew_vault::{canon::Canon, store::Store, synthetic::key_for_data};
+use common::{assert_same, observe, observe_current, prepare_setup, strict, Home, Setup, Side};
+use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -85,6 +87,65 @@ fn web_rotate_token_matches_python() {
         &["web", "rotate-token"],
         "web.rotate-token redaction",
     );
+}
+
+fn stored_web_token(home: &Home) -> (String, String) {
+    let path = careerbrew_web::token::web_token_path(&home.data);
+    let sealed = std::fs::read(&path).unwrap();
+    assert!(sealed.starts_with(b"gAAAAA") || sealed.starts_with(b"CBV1\n"));
+    let keys = |create| key_for_data(&home.data, Path::new(&home.key), create);
+    let store = Store::new(&home.data, true, &keys);
+    let Canon::Map(fields) = store.read_json(&path, Canon::Null, false).unwrap() else {
+        panic!("expected a sealed token record");
+    };
+    let field = |name: &str| {
+        fields
+            .iter()
+            .find_map(|(key, value)| match (key, value) {
+                (Canon::Str(key), Canon::Str(value)) if key == name => Some(value.clone()),
+                _ => None,
+            })
+            .expect("token record field is present")
+    };
+    let token = field("token");
+    assert!(careerbrew_web::token::token_shape(&token));
+    (token, field("created"))
+}
+
+#[test]
+fn web_rotate_token_confirmed_matches_python_and_replaces_the_sealed_token() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rotate-confirmed",
+        cli: &[],
+        files: &[("settings.yaml", "web_token_max_days: 21\n")],
+    });
+    let args = &["web", "rotate-token", "--yes"];
+    let python = observe(&home, args, &Side::Python);
+    assert_eq!(python.code, Some(0));
+    let (_, python_created) = stored_web_token(&home);
+    let native = observe(&home, args, &Side::Native);
+    assert_eq!(native.code, Some(0), "confirmed rotation must run natively");
+    assert_eq!(native, python);
+    assert!(native.stdout.contains("the new token lasts 21 days"));
+    let (previous_token, native_created) = stored_web_token(&home);
+    assert_eq!(native_created, python_created);
+    assert!(!native.stdout.contains(&previous_token));
+
+    let lock = std::fs::File::open(home.data.join("day/web.lock")).unwrap();
+    lock.lock().unwrap();
+    let refused = observe_current(&home, args, &Side::Native);
+    assert_eq!(refused.code, Some(64));
+    assert_eq!(refused.events, native.events);
+    assert!(stored_web_token(&home).0 == previous_token);
+    drop(lock);
+
+    let next = observe_current(&home, args, &Side::Native);
+    assert_eq!(next.code, Some(0));
+    assert_eq!(next.events.len(), 2 * native.events.len());
+    let (next_token, _) = stored_web_token(&home);
+    assert!(next_token != previous_token);
+    assert!(!next.stdout.contains(&next_token));
 }
 
 #[test]

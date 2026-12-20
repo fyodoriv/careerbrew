@@ -111,6 +111,7 @@ fn serve(args: &[String]) -> ExitCode {
         let state = Arc::clone(&state);
         std::thread::spawn(move || start_backend(python, state));
     }
+    state.start_asks_warmer();
     println!(
         "careerbrew web app (native): http://127.0.0.1:{port}/ (sign in with `careerbrew open`; the token never prints)"
     );

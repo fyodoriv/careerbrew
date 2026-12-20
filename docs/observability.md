@@ -240,7 +240,7 @@ is scanned. The key copies the index with its mtime (`cp -p`): git re-reads a
 file as new as the index (racy git), so a same-size edit in the second of a
 `git add` still changes the key. Each cacheable step has one
 file in `.metrics/cache/`, scoped to one checkout or worktree
-(`tests/unit/test_gate_cache.py`). `scripts/input-key.sh` computes the key.
+(`xtask/tests/gate_cache_runtime.rs`). `scripts/input-key.sh` computes the key.
 
 Some steps have inputs, like nx targets: `inputs_of` in `scripts/check.sh`
 gives them git pathspecs that leave out notes no code reads (`TASKS.md`,
@@ -317,4 +317,12 @@ generated report. The public report never needs an account or a machine label.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
 - **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
 - **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+### Native gate regression checks (#303)
+
+- **Hypothesis**: Rust tests can preserve batch decisions and cache invalidation even when the file tree stays unchanged. This retires two Python test modules.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test gate_cache_runtime --test batch_gate` against temporary repositories with stub steps. Compare statuses, merge order, event flags and G01 to G03 failure evidence. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 lost refusals, 0 hidden failures, 3 of 3 native failures observed, 0 surviving fixture groups and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected module for 1 missed invalidation, refusal, cleanup or evidence check.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).

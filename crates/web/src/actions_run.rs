@@ -41,6 +41,12 @@ pub const RUN: &[&str] = &[
     "config.set",
     "config.unset",
     "approvals.list",
+    "machine.show",
+    "plugin.list",
+    "plugin.verify",
+    "connectors.list",
+    "data.status",
+    "backup.verify",
 ];
 
 /// A text an action may hold in its answer or its argv; None forwards.
@@ -384,6 +390,11 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
         argv.shown.push("--".into());
         argv.shown.extend(argv.positional.iter().cloned());
     }
+    // The read-only backup handler verifies the latest backup only.
+    // Keep an explicit file on the existing in-process path.
+    if name == "backup.verify" && !argv.positional.is_empty() {
+        return None;
+    }
     if !RUN.contains(&name.as_str()) {
         return None;
     }
@@ -487,6 +498,34 @@ mod tests {
         assert!(!truthy(Some(&v("{}"))) && truthy(Some(&v("{\"a\":1}"))));
         assert_eq!(list_repr(&["a", "b"]).as_deref(), Some("['a', 'b']"));
         assert_eq!(list_repr(&["it's"]), None);
+    }
+
+    #[test]
+    fn empty_forms_build_only_the_registered_command_words() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let mut checked = 0;
+        for row in registry["rows"].as_array().unwrap() {
+            if row["ui"] != true
+                || !row["confirm"].is_null()
+                || row.get("route").is_some()
+                || row["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|arg| arg["required"] == true)
+            {
+                continue;
+            }
+            let name = row["name"].as_str().unwrap();
+            let argv = argv_for(row, name, &Map::new()).unwrap_or_else(|_| panic!("{name}"));
+            assert_eq!(argv.shown, name.split('.').collect::<Vec<_>>(), "{name}");
+            assert!(
+                argv.positional.is_empty() && argv.native_options.is_empty(),
+                "{name}"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 118, "only {checked} empty forms");
     }
 
     #[test]

@@ -4410,6 +4410,32 @@ with redaction inputs or unsupported YAML.
 - **Gate:** 100% of HTTP and action contracts and all existing browser stories
   pass; 0 auth or origin bypasses, burst resets or idle refetch churn; 0
   intended visual changes.
+- **Work projects route follow-up (#1073)**:
+  - **Hypothesis**: The native front can show active and inactive projects
+    from standard saved records using the shared project status rules.
+  - **Measurement**: Compare Rust and Python responses and file receipts in
+    `uv run pytest -q tests/unit/test_rust25_component.py`. Run the
+    rust-25 hosted migration batch with 30 pairs.
+  - **Success**: All contracts pass with zero missing or extra project
+    rows, file writes or access bypasses. CPU p95 and peak RSS are each at
+    most 1.10 times the paired Python baseline.
+  - **Pivot**: One mismatch, write, access bypass or ratio above 1.10 keeps
+    the affected records on Python.
+  - **Anchor**: US-107 and Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
+- **Cache and warmer follow-up (#1073)**:
+  - **Hypothesis**: Open asks reuses a response until its clock, expiry,
+    data or an accepted POST invalidates it. An idle warmer does not rebuild.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on Linux. Run the rust-25
+    hosted migration batch with 30 pairs.
+  - **Success**: All cache, HTTP and action contracts pass, with zero idle
+    rebuilds or access bypasses. CPU p95 and peak RSS are each at most 1.10
+    times the paired Python baseline.
+  - **Pivot**: One stale answer, access violation, idle rebuild or ratio
+    above 1.10 keeps the previous handler in place.
+  - **Anchor**: Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
@@ -4495,6 +4521,27 @@ with redaction inputs or unsupported YAML.
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+- **Confirmed token rotation (rust-25, #1073):** pre-registered before
+  implementation.
+  - **Hypothesis:** Native `web rotate-token --yes` can replace the encrypted
+    token under the existing web lock. It should match the Python command's
+    output, stored timestamp, and content-free event without a handoff.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust25 web_rotate_token` in synthetic homes. Compare confirmation,
+    confirmed rotation, sealed storage, and a locked home. Check the
+    existing US-71 sign-in story and the hosted rust-25 migration batch.
+  - **Success:** All four lifecycle cases pass, with zero token disclosures,
+    duplicate writes, or HTTP contract differences from this change. CPU-time
+    p95 and peak RSS stay at most 1.10 times baseline in the batch.
+  - **Pivot:** Keep the Python fallback for any mismatched behavior, one
+    unexpected write or disclosure, or a ratio above 1.10.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and [decision 0009](decisions/0009-web-token-lasts-across-restarts.md).
+  - The native command confirms the request through the existing CLI, holds
+    `day/web.lock` until it has saved the new encrypted token, and emits one
+    `web.token` request event. The console falls back to Python when the lock
+    is busy or the server settings need Python's parser.
+
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
   makes every refusal `actions.run` and `server.post` make: an unknown
@@ -4504,8 +4551,8 @@ with redaction inputs or unsupported YAML.
   check has a case on a live action: `test_rust29m_actions.py` fails when a
   case names an action the registry no longer has, which would only repeat
   the unknown-action answer (issue #676). It runs
-  `config.show`, `config.set`, `config.unset` and `approvals.list` in the
-  native CLI (`careerbrew-native` next to the front, or
+  `config.show`, `config.set`, `config.unset`, `approvals.list` and the six
+  argument-free readers listed under rust-26 in the native CLI (`careerbrew-native` next to the front, or
   `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. Every other action forwards after its
@@ -4936,6 +4983,33 @@ Observed: 28 of 28 tests pass. The planted change fails
 | Successor test files in Python | 24 | 0 | -100% |
 | **Total Python files removed** | | **24** | |
 
+#### Read-only web actions through the native CLI (#302, 2026-12-19)
+
+- **Hypothesis**: The web dispatcher can use the six read-only CLI handlers
+  in `routed.rs` for requests with no arguments. This increases the native
+  web run list from four to ten without changing the answer or the event.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test parity web_read_actions`
+  and `heavy-run cargo test --locked -p careerbrew-web --lib actions_run`.
+  Compare with Python at 00a3c0297 and count `git ls-files '*.py' | wc -l`.
+- **Success**: All six actions run natively. At least 16 synthetic comparisons
+  match on the complete response, files and events minus clock fields.
+  Two unsupported backup cases forward without output or events.
+  Tracked Python files stay at 491.
+- **Pivot**: Keep a request on Python for one mismatch, extra write, lost
+  redaction or unexpected dispatch. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The opt-in web front can now run `machine.show`, `plugin.list`,
+`plugin.verify`, `connectors.list`, `data.status` and `backup.verify`
+without arguments. An explicit backup file stays on Python. If no backup
+exists, the CLI refuses before it emits an event and the front forwards
+the request. The native trial leaves the default web server unchanged.
+
+The CLI parity test posts each request through the web dispatcher with
+the real native binary in an isolated process. It checks 26 responses
+against Python across five synthetic homes. The web unit test checks
+argument construction for 118 empty forms without running their handlers.
+
 #### Workspace layout, step merge and launcher checks in Rust (#302, 2026-12-16)
 
 `xtask/tests/rust_layout.rs` now owns three Python test modules. This change
@@ -5077,6 +5151,20 @@ Python test modules. The receipt tests compare both commands on nested
 reports and write failures. Keep the Python command for the documented
 depth difference above 900 JSON levels.
 
+#### Batch and cache tests (#303, 2026-12-19)
+
+- `xtask/tests/batch_gate.rs` runs the batch script with a local Git
+  origin and a fake hosting command. Each case owns the branches,
+  scratch worktree and command log. The simulated checks record the
+  tested tree and can fail on one branch or a combination.
+- `xtask/tests/gate_cache_runtime.rs` includes the cache and merge
+  cases from the Python suite. G01 to G03 record the actual argument
+  lists and session cleanup. Each case retains a unique temporary
+  directory with its synthetic repository and evidence. A successful
+  Python step must never hide a failed Rust step.
+
+See [the prediction and commands](observability.md#native-gate-regression-checks-303).
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
@@ -5099,6 +5187,16 @@ story scripts and the capability report as comparison targets.
   Each run owns a fresh temporary report store.
 
 See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
+
+#### Python source checks (#303, 2026-12-19)
+
+The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
+and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
+file reader. They replace `scripts/tests_affected.py`,
+`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
+exercise seven Git histories, including invalid inputs and cancellation.
+The clock check counts the direct reads by function and reports any
+new read with its line number. The selected tests still run in Python.
 
 #### Installer and doctor tests (#303, 2026-12-16)
 
@@ -6563,7 +6661,7 @@ Observed (filled from hosted CI logs, `calibration` and `inheritance` lines):
   4,218,880, loaded 69,193,728, delta 64,974,848 bytes, ratio 0.968. Both OSes
   are inside 0.75x to 1.5x in two hosted runs, so the pivot does not apply.
 - The gate step runs `cargo test --all` without `--nocapture` (the gate's
-  frozen tool contract, `G03` in `tests/unit/test_gate_cache.py`, refuses
+  frozen tool contract, `G03` in `xtask/tests/support/gate_primary.rs`, refuses
   extra arguments). So the tests also append each `calibration`,
   `inheritance` and `tree calibration` line to the file that
   `CAREERBREW_RESOURCES_RECORD` names. The hosted gate sets it, and its
