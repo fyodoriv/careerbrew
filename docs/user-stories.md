@@ -1335,7 +1335,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| happy and error | `tests/e2e/us-72-every-control.sh` | `web.api` |
+| happy and error | `tests/e2e/us-72-every-control.sh`, `tests/e2e/us-72-more-controls.sh` | `web.api` |
 
 ## US-73: Find the block I act on first at the top of every page, and page through long lists
 

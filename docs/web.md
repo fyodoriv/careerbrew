@@ -145,7 +145,15 @@ The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-rep
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
 
-The gate runs the whole browser suite: `tests/e2e/us-72-every-control.sh` runs `npx playwright test` with no `-g` filter on its own seeded server and port (`browser_story` sets `CAREERBREW_E2E_PORT`), so a new test runs in the gate the moment it exists; `test_the_gate_runs_the_whole_browser_suite_on_its_own_port` (`tests/unit/test_e2e_lib.py`) fails if no story does. The visual tests have their own config and story, `tests/e2e/us-75-visual-stories.sh` (see Visual tests below). Other stories also run their own tests with a `-g` filter (or a spec file), some on another pinned day: a test needs its own story run only when it needs another day or seed. The whole suite shares one seeded server and runs the files in name order, so a test sets up the state it needs (through the API, as the Actions view does) and never relies on a seed item that an earlier file may have acted on.
+The gate runs the functional Playwright suite in the two US-72 stories.
+`tests/e2e/us-72-every-control.sh` and `tests/e2e/us-72-more-controls.sh`
+use Playwright's two file-level shards. Each story has its own seeded server,
+port and compile cache. Neither limits the set by title or spec name.
+`test_browser_shards_cover_full_discovery_once` checks that the two discoveries
+include every test exactly once. Each story compares its executed tests with
+its own discovery report. Specs must set up the state they need through the
+API or their fixtures. Visual tests use the separate US-75 story and config.
+Other stories can still run focused tests with a different seeded day or state.
 
 The seed also keeps the day before's log (for Today's "Earlier day"), and connects Slack with a synthetic token while the server reads recorded answers (`CAREERBREW_HTTP_FIXTURES=tests/fixtures/http`), so "Send to Slack" really sends.
 

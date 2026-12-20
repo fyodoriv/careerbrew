@@ -33,6 +33,18 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
+      unit_jobs:
+        description: pytest worker count
+        type: number
+        default: 2
+      skip_release:
+        description: skip the release CLI build in parts that build their own Rust test binaries
+        type: boolean
+        default: false
+      rust_cache:
+        description: reuse compiled Rust dependencies
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,7 +55,7 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  UNIT_JOBS: "2"
+  UNIT_JOBS: ${{ inputs.unit_jobs }}
   E2E_JOBS: "2"
   GITLEAKS_VERSION: "8.30.1"
   # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
@@ -104,6 +116,16 @@ jobs:
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
 
+      - name: Cache compiled Rust dependencies
+        if: ${{ inputs.rust_cache && !inputs.cold }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: careerbrew-1040
+          key: ${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}
+          env-vars: ImageOS ImageVersion
+          cache-bin: false
+          cache-workspace-crates: false
+
       - name: Cache gitleaks release tarball
         if: ${{ !inputs.cold }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -133,6 +155,20 @@ jobs:
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
+      - name: Install nextest (pinned release, checked SHA-256)
+        if: inputs.rust_group == 'cli-nextest'
+        env:
+          VERSION: "0.9.154"
+          SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          file="cargo-nextest-${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          tarball="$RUNNER_TEMP/$file"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tarball" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${VERSION}/$file"
+          echo "${SHA256}  $tarball" | shasum -a 256 -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
+          cargo nextest --version
+
       - name: Cache Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -143,6 +179,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
       - name: Setup (scripts/setup.sh)
+        env:
+          SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
         # needs `careerbrew` on PATH.
         run: |
