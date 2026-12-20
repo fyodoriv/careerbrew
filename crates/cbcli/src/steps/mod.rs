@@ -86,6 +86,13 @@ impl Ctx<'_> {
         crate::say_terms(&self.root)
     }
 
+    /// True when a plugin lock exists. A module whose Python side reads
+    /// plugin resources or plugin policy keeps this refusal after it
+    /// redacts natively.
+    pub fn plugins_present(&self) -> bool {
+        self.root.join("plugins.lock.json").exists()
+    }
+
     /// True when Python's `privacy.redact` would read an input file.
     pub fn redact_inputs_present(&self) -> bool {
         REDACT_INPUTS
@@ -152,6 +159,16 @@ pub fn said(mut out: Outcome, terms: &[String], how: Said) -> Option<Outcome> {
     Some(out)
 }
 
+/// One `say` text as Python prints it: redacted, then a line break. For a
+/// handler that prints more than one text after a write, where a refusal
+/// would write twice.
+pub fn say_text(text: &str, terms: &[String]) -> String {
+    if terms.is_empty() {
+        return format!("{text}\n");
+    }
+    format!("{}\n", careerbrew_policy::outputs::redact(text, terms))
+}
+
 /// One step's handlers.
 pub struct Step {
     pub id: &'static str,
@@ -167,6 +184,15 @@ pub fn commands() -> impl Iterator<Item = &'static str> {
 /// The step command `args` names, longest registry key first (three words,
 /// then two, then one), with the number of words it takes.
 pub fn command_of(args: &[String]) -> Option<(&'static str, usize)> {
+    // The root parser defaults to start. Only explicit startup flags
+    // take that route. Leave every flag for the start argument reader.
+    if !args.is_empty()
+        && args
+            .iter()
+            .all(|arg| matches!(arg.as_str(), "--no-watch" | "--no-web" | "--no-refresh"))
+    {
+        return Some(("start", 0));
+    }
     for take in (1..=3.min(args.len())).rev() {
         if args[..take]
             .iter()

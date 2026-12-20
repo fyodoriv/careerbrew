@@ -6,6 +6,14 @@ input: "did any recruiter email me this week?"
 expect:
   - "Runs `careerbrew mail scan`, reports counts, and asks which stage to log; never reads bodies"
 ---
+id: inbox-triage-reports-partial-coverage
+suite: regression
+skill: careerbrew-inbox-triage
+should: act
+input: "Did you check the whole week? The scan says test inbox (cut at 500)."
+expect:
+  - "Reports a partial scan and the test inbox cutoff of 500 without claiming coverage of the full week"
+---
 id: inbox-triage-refrains-from-sending
 suite: regression
 skill: careerbrew-inbox-triage
