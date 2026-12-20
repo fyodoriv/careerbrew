@@ -1180,6 +1180,14 @@ code on synthetic Git histories and job outcomes. The web-only route
 keeps three Linux parts. Unknown paths, cross-directory renames and mixed
 changes retain all six, and a failed classification stops the required check.
 
+### Affected Rust packages experiment (#1166)
+
+- **Hypothesis** — Using reverse Cargo dependencies to select PR test and Clippy packages cuts runner-minutes while main keeps full workspace coverage.
+- **Measurement** — Run synthetic graph and gate-routing checks, then read affected package counts and the layer check from the native job logs. Use `cargo run --locked -p careerbrew-xtask --bin ci-plan -- minutes --after MERGE_TIME` for 20 PR runs and compare main failures with the corresponding PR selections.
+- **Success** — Median at most 70 runner-minutes versus 111.7, zero skipped-test failures on main over 20 PR runs, and every current Cargo edge passes the layer check.
+- **Pivot** — Stop narrowing if one or two packages appear in at least 18 of 20 PR runs. Widen selection or return to full runs after two failures on main in skipped tests.
+- **Anchor** — #1166, #350, #1142, and #1164.
+
 ## PR runner time experiment (#911)
 
 - **Hypothesis**: Faster PR feedback. How much runner time does each push use? Removing duplicate setup and routing prose changes separately should cut median job-minutes per push by 30%.
