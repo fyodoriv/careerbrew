@@ -4669,6 +4669,21 @@ with redaction inputs or unsupported YAML.
     and restart. Issue #1073 tracks the remaining capabilities, including
     cleanup of the Python handler after SIGKILL.
 
+- **Warm-view cache parity prediction (rust-25d, issue #1073):**
+  - Hypothesis: The four already-native views with cache rules in Python reuse
+    the native response until their inputs or local clock change.
+    The cache uses the existing native builders for Jobs, Actions, Agents and
+    Priority. It keeps the Python clock resolution for each route and clears
+    the saved response after actions that invalidate the Python cache.
+  - Measurement: Run `heavy-run env CAREERBREW_E2E_WEB_SERVER=native bash tests/e2e/us-64-fast-views.sh`,
+    the response-cache component tests, and the 30-pair rust-25 Linux batch.
+  - Success: 4 of 4 cached routes hit on repeat and miss after an input change.
+    Zero authorization bypasses, stale responses or idle change polls. CPU p95
+    and peak RSS stay within 1.10 times Python.
+  - Pivot: One failed cache outcome, disagreement or ratio over 1.10 keeps the
+    affected route on the Python cache.
+  - Anchor: US-64 and Kalibera and Jones (2013), doi:10.1145/2464157.2464160.
+
 ### rust-26: Complete native CLI coverage and default entry point
 
 - **Depends on:** `rust-25` and every step that ports a CLI handler: `rust-02`

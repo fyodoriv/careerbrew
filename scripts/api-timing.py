@@ -117,7 +117,8 @@ def main() -> int:
                 print(f"api-timing: the seed server exited; see {scratch / 'serve.log'}", file=sys.stderr)
                 return 1
             try:
-                get(port, token, "/api/config")
+                # The native front can answer config before its warmer's handler is ready.
+                get(port, token, "/api/ping")
                 break
             except (urllib.error.URLError, ConnectionError, TimeoutError):
                 if time.time() > deadline:
