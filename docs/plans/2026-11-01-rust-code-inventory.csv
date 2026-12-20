@@ -582,7 +582,6 @@ tests/unit/test_web_seed.py,port,rust-27,Port each assertion/helper with its dom
 tests/unit/test_wizard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_work.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_prior_session_selection.py,port,rust-27,Synthetic prior session classification controls
-tests/unit/test_live_health_seed.py,port,rust-27,Synthetic source-health fixture time-zone boundary controls
 tests/unit/test_workday.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/watch_gate_child.py,port,rust-27,Port the isolated watch resource measurement helper
 web/e2e/active-now.spec.ts,keep-ui,,Keep UI/browser code in TypeScript; migrate embedded backend launch/probe/seed or generated shell dependencies via rust-25/rust-27
@@ -776,7 +775,6 @@ web/e2e/comfort-screen.ts,keep-ui,,Keep per-test browser-context ownership and c
 web/src/comfort-screen.test.ts,keep-ui,,Keep actual browser-context ownership helper unit controls in TypeScript
 src/careerbrew/work/health.py,port,rust-14,Read-only acquisition health and direct receipt completion owned with live feed
 tests/unit/test_issue_406.py,port,rust-27,Port declared coverage and source health boundary assertions with domain slices
-tests/e2e/live_health_seed.py,port,rust-27,Port isolated source health runtime fixture with backend assertions
 web/e2e/live-source-health.spec.ts,keep-ui,,Shared source notice expiry and direct intake browser assertions
 web/src/feedHealth.tsx,keep-ui,,Shared Today and Standup source acquisition notice
 web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary assertions
