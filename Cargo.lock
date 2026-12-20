@@ -293,6 +293,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "wait-timeout",
 ]
 
 [[package]]
@@ -593,16 +595,23 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-vault",
  "chrono",
+ "chrono-tz",
  "crc32fast",
  "flate2",
+ "glob",
  "libc",
  "regex",
+ "ruff_python_ast",
+ "ruff_python_parser",
+ "ruff_text_size",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "toml",
  "unicode-normalization",
+ "ureq",
  "wait-timeout",
  "yaml-rust2",
 ]

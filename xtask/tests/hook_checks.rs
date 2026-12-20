@@ -73,11 +73,24 @@ impl Fixture {
             "hooks/lefthook/pre-push/privacy.sh",
             "scripts/check-docs.sh",
             "scripts/check-xtask-sources.py",
-            "scripts/verify-push-context.py",
             "scripts/leak-check.sh",
         ] {
             fs::copy(source.join(file), root.join(file)).unwrap();
         }
+        // No Cargo workspace exists in the miniature checkout. Require the
+        // exact offline invocation, then use the binary under test.
+        symlink(
+            env!("CARGO_BIN_EXE_verify-push-context"),
+            root.join("bin/verify-push-context"),
+        )
+        .unwrap();
+        executable(
+            &root.join("bin/cargo"),
+            r#"#!/bin/sh
+[ "$*" = "run --quiet --locked --offline -p careerbrew-xtask --bin verify-push-context" ] || exit 95
+exec "$PWD/bin/verify-push-context"
+"#,
+        );
         symlink("/usr/bin/git", root.join("bin/git")).unwrap();
         executable(
             &root.join("scripts/check.sh"),
@@ -239,6 +252,21 @@ fn push_checks_context_then_worktree_then_ranges_then_recent_history() {
     assert!(repo.compare(Some(&push), "", 1).is_empty());
     repo.base = "1".repeat(40);
     assert!(repo.compare(Some(&push), "", 1).is_empty());
+}
+
+#[test]
+fn unavailable_verifier_stops_the_hook_before_scans() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    executable(&root.join("bin/cargo"), "#!/bin/sh\nexit 101\n");
+    executable(
+        &root.join("scripts/leak-check.sh"),
+        "#!/bin/sh\ntouch scan-ran\n",
+    );
+    let (out, calls) = repo.run(false, Some(&repo.push()), "");
+    assert_eq!(out.status.code(), Some(101), "{out:?}");
+    assert!(calls.is_empty());
+    assert!(!root.join("scan-ran").exists());
 }
 
 #[test]

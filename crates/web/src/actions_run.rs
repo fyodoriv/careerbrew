@@ -41,6 +41,12 @@ pub const RUN: &[&str] = &[
     "config.set",
     "config.unset",
     "approvals.list",
+    "machine.show",
+    "plugin.list",
+    "plugin.verify",
+    "connectors.list",
+    "data.status",
+    "backup.verify",
 ];
 
 /// A text an action may hold in its answer or its argv; None forwards.
@@ -384,6 +390,11 @@ pub fn post(path: &str, body: &Value) -> Option<Answer> {
         argv.shown.push("--".into());
         argv.shown.extend(argv.positional.iter().cloned());
     }
+    // The read-only backup handler verifies the latest backup only.
+    // Keep an explicit file on the existing in-process path.
+    if name == "backup.verify" && !argv.positional.is_empty() {
+        return None;
+    }
     if !RUN.contains(&name.as_str()) {
         return None;
     }
@@ -490,6 +501,34 @@ mod tests {
     }
 
     #[test]
+    fn empty_forms_build_only_the_registered_command_words() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let mut checked = 0;
+        for row in registry["rows"].as_array().unwrap() {
+            if row["ui"] != true
+                || !row["confirm"].is_null()
+                || row.get("route").is_some()
+                || row["args"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|arg| arg["required"] == true)
+            {
+                continue;
+            }
+            let name = row["name"].as_str().unwrap();
+            let argv = argv_for(row, name, &Map::new()).unwrap_or_else(|_| panic!("{name}"));
+            assert_eq!(argv.shown, name.split('.').collect::<Vec<_>>(), "{name}");
+            assert!(
+                argv.positional.is_empty() && argv.native_options.is_empty(),
+                "{name}"
+            );
+            checked += 1;
+        }
+        assert!(checked >= 118, "only {checked} empty forms");
+    }
+
+    #[test]
     fn every_run_action_is_in_the_registry_and_native() {
         let registry: Value = serde_json::from_str(REGISTRY).unwrap();
         let rows = registry["rows"].as_array().unwrap();
@@ -501,5 +540,136 @@ mod tests {
                 "{name}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod dispatch_contract {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn all_terminal_and_confirmation_guards_precede_execution() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let (mut terminal, mut confirm) = (0, 0);
+        for row in registry["rows"].as_array().unwrap() {
+            let name = row["name"].as_str().unwrap();
+            let path = format!("/api/actions/{name}");
+            if let Some(reason) = row["terminal_only"].as_str() {
+                terminal += 1;
+                let message = format!("{name} runs in a terminal only: {reason}");
+                for consent in [false, true] {
+                    assert_eq!(
+                        post(&path, &json!({"confirm":consent})),
+                        Some(Err((400, message.clone())))
+                    );
+                }
+            } else if let Some(reason) = row["confirm"].as_str() {
+                confirm += 1;
+                let message = format!("{name} {reason}: confirm to run it");
+                assert_eq!(post(&path, &json!({})), Some(Err((400, message))));
+            }
+        }
+        assert!(
+            terminal >= 20 && confirm >= 33,
+            "{terminal} terminal, {confirm} confirmation"
+        );
+    }
+
+    #[test]
+    fn native_action_allowlist_matches_the_live_console() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap();
+        let home = tempfile::tempdir().unwrap();
+        // Ask the reference process for the live catalog and handler dependencies.
+        let probe = Command::new(root.join(".venv/bin/python"))
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .env("DO_NOT_TRACK", "1")
+            .env("PATH", "/usr/bin:/bin")
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                r#"import json
+from careerbrew import actions, cli, console, time_saved
+print(json.dumps(dict(
+    ui=[a["name"] for a in actions.catalog() if not a["terminal_only"]],
+    saves=list(time_saved.COMMAND_ACTION), handoff=list(console.NATIVE_HANDOFF),
+    names=cli.cmd_config.__code__.co_names + cli.cmd_approvals_list.__code__.co_names,
+    yes=sorted(actions.YES_FROM_CONFIRM))))"#,
+            ])
+            .output()
+            .unwrap();
+        assert!(probe.status.success(), "console inventory failed");
+        let live: Value = serde_json::from_slice(&probe.stdout).unwrap();
+        let has = |key: &str, value: &str| live[key].as_array().unwrap().iter().any(|v| v == value);
+        let names: std::collections::BTreeSet<_> = RUN.iter().copied().collect();
+        assert!(!names.is_empty());
+        assert_eq!(names.len(), RUN.len(), "duplicate native action");
+        for name in names {
+            assert!(has("ui", name) && !has("saves", name), "{name}");
+            assert!(!has("handoff", name.split('.').next().unwrap()), "{name}");
+        }
+        for word in ["may_show_business", "_owner_ui", "OWNER_UI"] {
+            assert!(!has("names", word), "{word}");
+        }
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let mut flags: Vec<_> = registry["notes"]["yes_from_confirm"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_str().unwrap())
+            .collect();
+        flags.sort_unstable();
+        assert_eq!(json!(flags), live["yes"]);
+        let production = include_str!("actions_run.rs")
+            .split_once("#[cfg(test)]")
+            .unwrap()
+            .0;
+        assert!(production.contains("\"yes_from_confirm\""));
+    }
+
+    #[test]
+    fn action_cases_exercise_live_fields() {
+        let registry: Value = serde_json::from_str(REGISTRY).unwrap();
+        let fixture: Value = serde_json::from_str(crate::cases::FIXTURE).unwrap();
+        let mut integers = std::collections::BTreeSet::new();
+        for case in fixture["cases"].as_array().unwrap() {
+            let Some(path) = case["path"].as_str().unwrap().strip_prefix("/api/actions/") else {
+                continue;
+            };
+            let id = case["id"].as_str().unwrap();
+            if id == "actions-run-unknown" {
+                continue;
+            }
+            let name = path.split('?').next().unwrap();
+            let row = registry["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|r| r["name"] == name)
+                .unwrap_or_else(|| panic!("unknown action for {id}"));
+            if matches!(id, "actions-run-not-whole" | "actions-run-float-not-whole") {
+                let body: Value = serde_json::from_str(case["body"].as_str().unwrap()).unwrap();
+                for field in body["values"].as_object().unwrap().keys() {
+                    assert!(
+                        row["args"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|arg| arg["name"] == field.as_str() && arg["kind"] == "int"),
+                        "{id} {field}"
+                    );
+                    integers.insert(id);
+                }
+            }
+        }
+        assert_eq!(integers.len(), 2);
     }
 }

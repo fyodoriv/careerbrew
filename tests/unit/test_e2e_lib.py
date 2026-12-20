@@ -7,9 +7,8 @@ and `refute` misses one that is there.
 A story that writes data and then runs Playwright must unset CAREERBREW_HOME:
 the web seed keeps a set data root, so the browser test sees the story's data.
 
-The gate runs every browser test: one story runs the whole Playwright suite with
-no `-g` filter (US-72), on its own port. Before, the stories ran filtered subsets,
-and a test that matched no filter never ran.
+The two US-72 stories run complementary Playwright shards on separate ports.
+Neither story names a spec or applies a title filter.
 
 The control inventory (web/e2e/controls.spec.ts) maps each control to a test in
 web/e2e/controls.json; each named test must exist.
@@ -24,6 +23,7 @@ compiles into a cache of its own, and `pw_total` names a spec the list left out.
 import json
 import os
 import re
+import runpy
 import subprocess
 from pathlib import Path
 
@@ -101,38 +101,42 @@ def test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name(t
     assert "Total: " in short.stderr, "the failure shows the list it read"
 
 
-RECEIPT_DISCOVERY = 'env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --list --reporter=json >/dev/null || fail "machine-readable test discovery"'
+BROWSER_SHARDS = {"us-72-every-control.sh": "1/2", "us-72-more-controls.sh": "2/2"}
+RECEIPT_DISCOVERY = 'env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --shard={shard} --list --reporter=json >/dev/null || fail "machine-readable test discovery"'
+RECEIPT_EXECUTION = (
+    'out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/execution.json" npx playwright test --shard={shard} --reporter=line,json 2>&1)" || {{ echo "$out"; fail "browser suite shard {shard}"; }}'
+)
 
 
-def receipt_story_valid(lines: list[str]) -> bool:
+def receipt_story_valid(lines: list[str], shard: str) -> bool:
     active = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
     direct = [line for line in active if "playwright test" in line and "--list" in line]
     count = 'total="$(unset CAREERBREW_HOME CAREERBREW_PUBLIC_CARDS; pw_total e2e)"'
-    compare = '"$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once"'
-    return direct == [RECEIPT_DISCOVERY] and active.count(count) == 1 and active.count(compare) == 1
+    return direct == [RECEIPT_DISCOVERY.format(shard=shard)] and active.count(RECEIPT_EXECUTION.format(shard=shard)) == 1 and active.count(count) == int(shard == "1/2") and active.count('browser_shard_receipts "$out"') == 1
 
 
 def test_receipt_discovery_exception_is_narrow():
+    discovery = RECEIPT_DISCOVERY.format(shard="1/2")
+    execution = RECEIPT_EXECUTION.format(shard="1/2")
     lines = [
-        RECEIPT_DISCOVERY,
+        discovery,
+        execution,
         'total="$(unset CAREERBREW_HOME CAREERBREW_PUBLIC_CARDS; pw_total e2e)"',
-        '"$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once"',
+        'browser_shard_receipts "$out"',
     ]
-    assert receipt_story_valid(lines)
-    assert not receipt_story_valid(lines + [RECEIPT_DISCOVERY])
-    assert not receipt_story_valid([RECEIPT_DISCOVERY.replace(" --list", " -g subset --list"), *lines[1:]])
-    assert not receipt_story_valid([lines[0], "# " + lines[1], lines[2]])
-    assert not receipt_story_valid([lines[0], lines[1], "# " + lines[2]])
-    assert not receipt_story_valid([lines[0], lines[1].replace("pw_total e2e", "pw_total e2e -g subset"), lines[2]])
-    assert not receipt_story_valid([lines[0], lines[1], "echo " + lines[2]])
+    assert receipt_story_valid(lines, "1/2")
+    assert not receipt_story_valid(lines + [discovery], "1/2")
+    assert not receipt_story_valid([discovery.replace(" --list", " -g subset --list"), *lines[1:]], "1/2")
+    assert not receipt_story_valid([discovery, execution.replace("1/2", "2/2", 1), *lines[2:]], "1/2")
+    assert not receipt_story_valid([*lines[:3], "# " + lines[3]], "1/2")
 
 
 def test_a_story_counts_its_browser_tests_with_pw_total():
     direct = []
     for story in sorted(E2E.glob("us-*.sh")):
         lines = story.read_text().splitlines()
-        if story.name == "us-72-every-control.sh":
-            assert receipt_story_valid(lines), story.name
+        if story.name in BROWSER_SHARDS:
+            assert receipt_story_valid(lines, BROWSER_SHARDS[story.name]), story.name
             continue
         for n, line in enumerate(lines, 1):
             if not line.lstrip().startswith("#") and "playwright test" in line and "--list" in line:
@@ -184,11 +188,36 @@ def test_the_check_reads_every_browser_test_and_story_run():
 
 def test_the_gate_runs_the_whole_browser_suite_on_its_own_port():
     whole = [name for name, p, files in story_runs() if p is None and not files]
-    assert whole, "no tests/e2e/us-*.sh runs `npx playwright test` without -g or a spec file, so a new browser test would not run in the gate"
+    assert set(BROWSER_SHARDS) <= set(whole), "both US-72 stories must discover specs without a title or filename filter"
     for name in whole:
         text = (E2E / name).read_text()
         assert re.search(r"^browser_story\b", text, re.M), f"{name}: call browser_story first, so the suite gets its own CAREERBREW_E2E_PORT"
         assert "-u CAREERBREW_HOME" in text, f"{name}: run Playwright with env -u CAREERBREW_HOME, so it seeds its own data root"
+
+
+def test_browser_shards_cover_full_discovery_once(tmp_path):
+    web = WEB_E2E.parent
+    identify = runpy.run_path(str(E2E.parents[1] / "scripts/browser-test-receipts.py"))["_identities"]
+    env = {k: v for k, v in os.environ.items() if k not in {"CAREERBREW_HOME", "CAREERBREW_PUBLIC_CARDS", "PLAYWRIGHT_JSON_OUTPUT_FILE"}}
+    env["PWTEST_CACHE_DIR"] = str(tmp_path / "cache")
+
+    def discover(*args):
+        result = subprocess.run(
+            [str(web / "node_modules/.bin/playwright"), "test", "--list", "--reporter=json", *args],
+            cwd=web,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            check=True,
+        )
+        return identify(json.loads(result.stdout), executed=False)
+
+    full = discover()
+    first = discover("--shard=1/2")
+    second = discover("--shard=2/2")
+    assert len(full) > 60
+    assert first + second == full
 
 
 def test_titles() -> tuple[set[str], list[re.Pattern[str]]]:

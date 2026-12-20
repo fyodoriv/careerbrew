@@ -9,6 +9,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Use `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
+- The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
 - Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
 - Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
@@ -335,6 +336,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (4/5)** — Personal role, target level, availability and fresh sources.
 
+- **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`
 
