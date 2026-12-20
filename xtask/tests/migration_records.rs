@@ -1,10 +1,13 @@
-use serde_json::json;
+use regex::Regex;
+use serde_json::{json, Value};
 use std::{
+    collections::BTreeSet,
     fs,
     os::unix::fs::{symlink, PermissionsExt},
     path::Path,
     process::{Command, Output},
 };
+use yaml_rust2::YamlLoader;
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
 }
@@ -31,10 +34,11 @@ fn run(dir: &Path, args: &[&str], native: bool, fail: &str) -> Output {
         .output()
         .unwrap()
 }
-fn compare(dir: &Path, args: &[&str], code: i32) {
+fn compare(dir: &Path, args: &[&str], code: i32) -> Output {
     let reference = run(dir, args, false, "");
     assert_eq!(reference.status.code(), Some(code), "{reference:?}");
-    assert_eq!(run(dir, args, true, ""), reference, "{args:?}")
+    assert_eq!(run(dir, args, true, ""), reference, "{args:?}");
+    reference
 }
 fn stub(dir: &Path, name: &str, body: &str) {
     let file = dir.join(name);
@@ -43,23 +47,44 @@ fn stub(dir: &Path, name: &str, body: &str) {
 }
 #[test]
 fn jobs_and_invalid_arguments() {
-    compare(root(), &["steps"], 0);
-    compare(root(), &["matrix", "", "false"], 0);
-    compare(root(), &["matrix", "rust-14 rust-03", "true"], 0);
-    for args in [
-        &["matrix", "rust-99", "false"][..],
-        &["matrix", "rust-14;id", "false"],
-        &["matrix", "rust-14", "yes"],
-        &["run", "rust-14", "0", "/tmp/x"],
-        &["run", "rust-14", "30", "relative"],
-        &["run", "rust-14", "30", root().to_str().unwrap()],
-        &["run", "rust-99", "30", "/tmp/x"],
-        &["fetch", "abc"],
-        &["fetch", "--dir", "/no/such/folder"],
+    for (args, message) in [
+        (
+            &["matrix", "rust-99", "false"][..],
+            "no registered Rust candidate",
+        ),
+        (&["matrix", "rust-14;id", "false"], "not a step id"),
+        (&["matrix", "rust-14", "yes"], "true or false"),
+        (
+            &["run", "rust-14", "0", "/tmp/x"],
+            "positive number of pairs",
+        ),
+        (&["run", "rust-14", "30", "relative"], "absolute path"),
+        (
+            &["run", "rust-14", "30", root().to_str().unwrap()],
+            "must be new",
+        ),
+        (
+            &["run", "rust-99", "30", "/tmp/x"],
+            "no registered Rust candidate",
+        ),
+        (&["fetch", "abc"], "needs a run id"),
+        (&["fetch", "--dir", "/no/such/folder"], "no such folder"),
     ] {
-        compare(root(), args, 2);
+        let result = compare(root(), args, 2);
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains(message),
+            "{args:?}"
+        );
+    }
+    for native in [false, true] {
+        let result = run(root(), &[], native, "");
+        assert_eq!(result.status.code(), Some(2));
+        assert!(
+            String::from_utf8_lossy(&[result.stdout, result.stderr].concat()).contains("Usage:")
+        );
     }
 }
+
 #[test]
 fn local_artifacts_and_invalid_inputs() {
     let temp = tempfile::tempdir().unwrap();
@@ -142,8 +167,9 @@ fn measurement_order_and_failures() {
 echo "$*" >> calls
 case "$1" in
   build) exit 0 ;;
-  metadata) echo '{"packages":[{"name":"example","targets":[{"kind":["bin"],"name":"live-component"},{"kind":["bin"],"name":"web-component"}]}]}'; exit 0 ;;
+  metadata) echo '{"packages":[{"name":"example","targets":[{"kind":["bin"],"name":"live-component"}]},{"name":"careerbrew-exercises","targets":[{"kind":["bin"],"name":"exercises-component"},{"kind":["bin"],"name":"exercise-fixture-runner"},{"kind":["lib"],"name":"careerbrew_exercises"}]},{"name":"careerbrew-web","targets":[{"kind":["bin"],"name":"web-component"}]}]}'; exit 0 ;;
 esac
+[ "$FAIL" != missing ] || exit 0
 action=$3
 for last do :; done
 case "$action" in
@@ -159,6 +185,11 @@ exit 0"#,
         ("rust-14", ""),
         ("rust-14", "baseline"),
         ("rust-14", "measure"),
+        ("rust-22", "missing"),
+        ("rust-25", "missing"),
+        ("rust-22", "baseline"),
+        ("rust-22", "measure"),
+        ("rust-22", ""),
         ("rust-25", ""),
     ] {
         let invoke = |native| {
@@ -168,9 +199,29 @@ exit 0"#,
                 native,
                 fail,
             );
-            assert_eq!(result.status.success(), fail.is_empty(), "{result:?}");
+            assert_eq!(
+                result.status.code(),
+                Some(i32::from(!fail.is_empty())),
+                "{result:?}"
+            );
+            if fail != "missing" {
+                for name in RECORDS {
+                    assert!(
+                        target.join(format!("{name}.json")).is_file(),
+                        "{step} {fail} {name}"
+                    );
+                }
+                assert!(String::from_utf8_lossy(&result.stdout)
+                    .contains(&format!("{step} verify=pass decide=keep-python")));
+            }
             let calls = fs::read_to_string(dir.join("calls")).unwrap();
-            assert!(calls.contains("build --locked --release -p example --bins"));
+            let package = match step {
+                "rust-22" => "careerbrew-exercises",
+                "rust-25" => "careerbrew-web",
+                _ => "example",
+            };
+            let build = format!("build --locked --release -p {package} --bins");
+            assert!(calls.lines().any(|line| line == build));
             assert!(calls.contains("--pairs 2 --test-allow-few-pairs"));
             let helper = "build --locked --release -p careerbrew-cli --bin careerbrew-native";
             assert_eq!(
@@ -187,5 +238,254 @@ exit 0"#,
             (result, calls)
         };
         assert_eq!(invoke(false), invoke(true));
+    }
+}
+
+const RECORDS: [&str; 4] = ["baseline", "verify", "measure", "decide"];
+const WORKFLOW: &str = include_str!("../../.github/workflows/migration-measure.yml");
+
+#[test]
+fn registry_controls_default_and_selected_jobs() {
+    let output = compare(root(), &["steps"], 0);
+    let text = String::from_utf8(output.stdout).unwrap();
+    let steps = text.split_whitespace().collect::<Vec<_>>();
+    let unique = steps.iter().copied().collect::<BTreeSet<_>>();
+    assert!(unique.contains("rust-14"));
+    assert_eq!(unique.len(), steps.len());
+
+    // The baseline and measurement registries are maintained independently.
+    let id = Regex::new(r#"id: "(rust-[0-9]{2}[a-z]?)""#).unwrap();
+    let mut registered = include_str!("../src/baseline.rs")
+        .split_once("pub const STEPS: &[Step] = &[")
+        .unwrap()
+        .1
+        .split("\n    Step {")
+        .skip(1)
+        .filter(|block| block.contains("candidate: Some("))
+        .map(|block| id.captures(block).unwrap()[1].to_owned())
+        .collect::<Vec<_>>();
+    registered.sort();
+    assert_eq!(registered, unique.into_iter().collect::<Vec<_>>());
+
+    let matrix = |selected, mac| {
+        let result = compare(root(), &["matrix", selected, mac], 0);
+        serde_json::from_slice::<Value>(&result.stdout).unwrap()
+    };
+    let jobs = matrix("", "false");
+    let jobs = jobs["include"].as_array().unwrap();
+    assert_eq!(
+        jobs.iter()
+            .map(|j| j["step"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        steps
+    );
+    assert!(jobs.iter().all(|j| j["os"] == "ubuntu-24.04"));
+    assert_eq!(
+        matrix("rust-14 rust-03", "true")["include"],
+        json!([
+            {"step":"rust-14","os":"ubuntu-24.04","artifact":"migration-rust-14"},
+            {"step":"rust-14","os":"macos-15","artifact":"migration-rust-14-macos-15"},
+            {"step":"rust-03","os":"ubuntu-24.04","artifact":"migration-rust-03"},
+            {"step":"rust-03","os":"macos-15","artifact":"migration-rust-03-macos-15"}
+        ])
+    );
+    for part in [
+        r#"scripts/migration-records.sh matrix "$STEPS" "$MACOS""#,
+        "fromJSON(needs.plan.outputs.matrix)",
+        r#"scripts/migration-records.sh run "$STEP" "$PAIRS" "$out""#,
+    ] {
+        assert!(WORKFLOW.contains(part), "{part}");
+    }
+}
+
+#[test]
+fn only_manual_measurement_uploads_four_records() {
+    assert!(WORKFLOW.contains("workflow_dispatch:") && !WORKFLOW.contains("pull_request"));
+    assert!(WORKFLOW.contains("permissions:\n  contents: read") && !WORKFLOW.contains("secrets."));
+    let runners = Regex::new(r"runs-on: (.+)")
+        .unwrap()
+        .captures_iter(WORKFLOW)
+        .map(|c| c.get(1).unwrap().as_str())
+        .collect::<BTreeSet<_>>();
+    assert_eq!(
+        runners,
+        BTreeSet::from(["ubuntu-24.04", "${{ matrix.os }}"])
+    );
+    let pinned = Regex::new(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$").unwrap();
+    for action in Regex::new(r"uses: (\S+)").unwrap().captures_iter(WORKFLOW) {
+        assert!(pinned.is_match(&action[1]), "unpinned workflow action");
+    }
+    let workflows = root().join(".github/workflows");
+    let uploads = fs::read_dir(workflows)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| matches!(p.extension().and_then(|s| s.to_str()), Some("yml" | "yaml")))
+        .filter(|p| fs::read_to_string(p).unwrap().contains("upload-artifact"))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        uploads,
+        [root().join(".github/workflows/migration-measure.yml")]
+    );
+
+    let docs = YamlLoader::load_from_str(WORKFLOW).unwrap();
+    let upload = docs[0]["jobs"]
+        .as_hash()
+        .unwrap()
+        .values()
+        .flat_map(|job| job["steps"].as_vec().unwrap())
+        .filter(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("actions/upload-artifact@"))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(upload.len(), 1);
+    let prefix = "${{ runner.temp }}/migration/${{ matrix.step }}/";
+    let expected = RECORDS.map(|key| format!("{prefix}{key}.json"));
+    assert_eq!(
+        upload[0]["with"]["path"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        expected
+    );
+    let paths = Regex::new(&format!(r"{}(\S+)", regex::escape(prefix)))
+        .unwrap()
+        .captures_iter(WORKFLOW)
+        .map(|c| c.get(1).unwrap().as_str())
+        .collect::<Vec<_>>();
+    assert_eq!(paths, RECORDS.map(|key| format!("{key}.json")));
+}
+
+#[test]
+fn workflow_preserves_the_failure_through_tee() {
+    let docs = YamlLoader::load_from_str(WORKFLOW).unwrap();
+    let steps = docs[0]["jobs"]
+        .as_hash()
+        .unwrap()
+        .values()
+        .flat_map(|job| job["steps"].as_vec().unwrap())
+        .filter(|s| s["name"].as_str() == Some("Baseline, verify, measure and decide"))
+        .collect::<Vec<_>>();
+    assert_eq!(steps.len(), 1);
+    assert!(steps[0]["shell"].is_badvalue());
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::create_dir(root.join("scripts")).unwrap();
+    stub(
+        root,
+        "scripts/migration-records.sh",
+        "echo 'rust-22 verify=missing decide=missing'\nexit 1",
+    );
+    fs::write(root.join("step.sh"), steps[0]["run"].as_str().unwrap()).unwrap();
+    let summary = root.join("summary.md");
+    let output = Command::new("bash")
+        .args(["-e", "step.sh"])
+        .current_dir(root)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("RUNNER_TEMP", root)
+        .env("GITHUB_STEP_SUMMARY", &summary)
+        .env("STEP", "rust-22")
+        .env("PAIRS", "1")
+        .env("OS", "ubuntu-24.04")
+        .env("GITHUB_RUN_ID", "1")
+        .env("GITHUB_SHA", "0".repeat(40))
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(fs::read_to_string(summary)
+        .unwrap()
+        .contains("verify=missing"));
+}
+
+fn artifact(input: &Path, name: &str, step: &str, passed: bool, decision: &str) {
+    let path = input.join(name);
+    fs::create_dir_all(&path).unwrap();
+    for key in RECORDS {
+        let mut row = json!({"schema":format!("careerbrew-migration-{key}-v1"),"step":step});
+        match key {
+            "verify" => row["passed"] = json!(passed),
+            "decide" => {
+                row["decision"] = json!(decision);
+                row["reasons"] = if decision == "keep-python" {
+                    json!(["noise-floor-missing"])
+                } else {
+                    json!([])
+                };
+            }
+            _ => {}
+        }
+        fs::write(path.join(format!("{key}.json")), row.to_string()).unwrap();
+    }
+}
+
+#[test]
+fn fetch_records_preserves_all_three_summaries_and_files() {
+    for native in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let input = root.join("incoming");
+        artifact(&input, "migration-rust-14", "rust-14", true, "keep-python");
+        artifact(
+            &input,
+            "migration-rust-14-macos-15",
+            "rust-14",
+            false,
+            "keep-python",
+        );
+        artifact(&input, "migration-rust-03", "rust-03", true, "activate");
+        let result = run(root, &["fetch", "--dir", "incoming"], native, "");
+        assert!(result.status.success(), "{result:?}");
+        assert_eq!(
+            String::from_utf8(result.stdout)
+                .unwrap()
+                .lines()
+                .collect::<Vec<_>>(),
+            [
+                "rust-03 verify=pass decide=activate",
+                "rust-14 verify=pass decide=keep-python reasons=noise-floor-missing",
+                "rust-14 (macos-15) verify=fail decide=keep-python reasons=noise-floor-missing",
+                "migration-records: wrote 3 artifact(s) into .metrics/migration/",
+            ]
+        );
+        for dest in ["rust-03", "rust-14", "rust-14/macos-15"] {
+            for key in RECORDS {
+                assert!(root
+                    .join(".metrics/migration")
+                    .join(dest)
+                    .join(format!("{key}.json"))
+                    .is_file());
+            }
+        }
+    }
+}
+
+#[test]
+fn rejected_first_artifact_creates_no_metrics() {
+    for (name, step, error) in [
+        ("migration-rust-14", "rust-14", "unexpected file"),
+        (
+            "migration-rust-14",
+            "rust-13",
+            "not a baseline record of rust-14",
+        ),
+        (
+            "migration-rust-14-windows",
+            "rust-14",
+            "refused artifact name",
+        ),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let input = dir.join("incoming");
+        artifact(&input, name, step, true, "keep-python");
+        if error == "unexpected file" {
+            fs::write(input.join(name).join("trace.zip"), "x").unwrap();
+        }
+        let result = compare(dir, &["fetch", "--dir", "incoming"], 2);
+        assert!(String::from_utf8_lossy(&result.stderr).contains(error));
+        assert!(!dir.join(".metrics").exists());
     }
 }
