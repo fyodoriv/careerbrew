@@ -1,4 +1,5 @@
-//! Timing table and proof section for already collected metrics.
+//! Timing table and README proof collection, rendering and validation.
+mod collect;
 use serde_json::Value;
 use std::{
     collections::BTreeMap,
@@ -109,24 +110,17 @@ fn section(m: &Value) -> String {
             "Minutes saved per week: `careerbrew metrics time-saved` shows your own chart data.",
         );
     }
-    let stories = [
-        "jobs",
-        "interviews",
-        "promotion",
-        "workday",
-        "standup",
-        "learning",
-        "privacy",
-        "platform",
-    ]
-    .map(|k| {
-        let v = m[format!("stories_{k}")]
-            .get("value")
-            .map(scalar)
-            .unwrap_or_else(|| "?".into());
-        format!("{k} {v}")
-    })
-    .join(", ");
+    let stories = collect::CLAIMS
+        .iter()
+        .map(|(k, _)| {
+            let v = m[format!("stories_{k}")]
+                .get("value")
+                .map(scalar)
+                .unwrap_or_else(|| "?".into());
+            format!("{k} {v}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
     let kind = m["e2e_stories"]["kind"].as_str().unwrap_or("local run");
     text.push_str(&format!("\n\n**Engineering health** (tests, not proof of value; {kind}, synthetic data):\n\n- E2E stories per use case: {stories}."));
     text.push_str(&format!(
@@ -193,7 +187,7 @@ fn proof(render: bool) -> io::Result<bool> {
     match range {
         None => issues.push("README.md: no proof section markers".into()),
         Some(span) if text[span.clone()] != section(metrics) => issues
-            .push("README.md: the Proof section differs from `scripts/proof.py render`".into()),
+            .push("README.md: the Proof section differs from `cargo xtask proof render`".into()),
         _ => {}
     }
     for issue in &issues {
@@ -272,6 +266,8 @@ fn timings() -> io::Result<bool> {
 pub fn command(args: &[OsString]) -> ExitCode {
     let result = if args == ["metrics"] {
         timings()
+    } else if args == ["proof", "collect"] {
+        collect::collect()
     } else {
         proof(args[1] == "render")
     };

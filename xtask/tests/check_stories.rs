@@ -441,3 +441,128 @@ mod unit_controls {
         assert!(String::from_utf8(out.stdout).unwrap().contains("outside"));
     }
 }
+
+// A refusal is still a run. The matcher checks invocation, not success.
+fn invocations(stories: &str) -> Vec<&str> {
+    regex::Regex::new(r#"(?:^|[^\w"'-])cb\s+|bin/careerbrew"?\s+"#)
+        .unwrap()
+        .find_iter(stories)
+        .map(|m| &stories[m.end()..])
+        .collect()
+}
+
+fn covered(name: &str, calls: &[&str]) -> bool {
+    let words = name
+        .split('.')
+        .map(regex::escape)
+        .collect::<Vec<_>>()
+        .join(r"\s+");
+    let re = regex::Regex::new(&format!(r"^{words}(?:$|[^\w-])")).unwrap();
+    calls.iter().any(|s| re.is_match(s))
+}
+
+fn posted(route: &str, specs: &str) -> bool {
+    let path = regex::escape(route);
+    let url = format!(r#"(?:["']{path}["']|`(?:\$\{{[\w.]+\}})?{path}`)"#);
+    regex::Regex::new(&format!(
+        r"\bawait\s+(?:page\.)?request\.post\(\s*{url}\s*[,)]"
+    ))
+    .unwrap()
+    .is_match(specs)
+}
+
+fn tracked_text(pattern: &str) -> String {
+    let files = Command::new("git")
+        .current_dir(root())
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            pattern,
+        ])
+        .output()
+        .unwrap();
+    assert!(files.status.success());
+    String::from_utf8(files.stdout)
+        .unwrap()
+        .split_terminator('\0')
+        .map(|p| {
+            let file = root().join(p);
+            assert!(!file.is_symlink(), "story source is a symlink: {p}");
+            fs::read_to_string(file).unwrap()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn every_registered_action_runs_in_a_story() {
+    let stories = tracked_text(":(glob)tests/e2e/*.sh")
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let calls = invocations(&stories);
+    let specs = tracked_text(":(glob)web/e2e/*.spec.ts");
+    let specs = regex::Regex::new(r"(?ms)/\*.*?\*/|^\s*//[^\n]*")
+        .unwrap()
+        .replace_all(&specs, "");
+    // test_action_registry checks the compiled rows against the live parser.
+    let registry: serde_json::Value =
+        serde_json::from_str(include_str!("../../crates/cbcli/registry/registry.json")).unwrap();
+    let rows = registry["rows"].as_array().unwrap();
+    assert!(!rows.is_empty());
+    let mut missing = vec![];
+    for row in rows {
+        let name = row["name"].as_str().unwrap();
+        let ran = match row.get("route") {
+            Some(route) => posted(route.as_str().unwrap(), &specs),
+            None => covered(name, &calls),
+        };
+        if !ran {
+            missing.push(name);
+        }
+    }
+    assert!(missing.is_empty(), "add story runs for {missing:?}");
+}
+
+#[test]
+fn coverage_requires_a_whole_command() {
+    let calls = invocations("cb jobs strategy\nout=\"$(cb work feed show)\"\nexec \"$ROOT/.venv/bin/careerbrew\" serve --port 1\n");
+    for name in ["jobs.strategy", "work.feed.show", "serve"] {
+        assert!(covered(name, &calls));
+    }
+    assert!(!covered("work.feed", &invocations("cb work feed-x")));
+    assert!(!covered("jobs.log", &calls));
+    assert!(!covered(
+        "notify.open",
+        &invocations(r#"expect "$last" "careerbrew notify open n-" "the pop-up names it""#)
+    ));
+    assert!(!covered(
+        "jobs.log",
+        &invocations(r#""cb jobs log" my-cb jobs log"#)
+    ));
+}
+
+#[test]
+fn web_coverage_requires_a_post_to_the_exact_route() {
+    let route = "/api/actions/sample.count";
+    assert!(posted(
+        route,
+        r#"const r = await page.request.post("/api/actions/sample.count", {data});"#
+    ));
+    assert!(posted(
+        route,
+        "await request.post(`${origin}/api/actions/sample.count`, {data});"
+    ));
+    assert!(!posted(
+        route,
+        r#"await page.request.get("/api/actions/sample.count");"#
+    ));
+    assert!(!posted(
+        route,
+        r#"await page.request.post("/api/actions/sample.count-more", {data});"#
+    ));
+}

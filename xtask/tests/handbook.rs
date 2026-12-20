@@ -182,3 +182,87 @@ fn manifest_bytes_and_rejections() {
         .push(json!({"path":"README.mdx","sha":"x","type":"blob"}));
     compare(&data, false);
 }
+
+#[test]
+fn committed_manifest_contains_only_pinned_metadata() {
+    let read = |suffix: &str| {
+        fs::read_to_string(root().join(format!(
+            "knowledge/research/tech-interview-handbook-{suffix}"
+        )))
+        .unwrap()
+    };
+    let manifest: Value = serde_json::from_str(&read("manifest.json")).unwrap();
+    let coverage = yaml_rust2::YamlLoader::load_from_str(&read("coverage.yaml")).unwrap();
+    let revision = coverage[0]["source"]["revision"].as_str().unwrap();
+    assert_eq!(manifest["revision"], revision);
+    let keys = [
+        "id",
+        "path",
+        "blob",
+        "kind",
+        "github_url",
+        "site_url",
+        "in_sidebar",
+    ];
+    for item in manifest["items"].as_array().unwrap() {
+        assert_eq!(item.as_object().unwrap().len(), keys.len());
+        assert!(keys.iter().all(|k| item.get(*k).is_some()));
+        let path = item["path"].as_str().unwrap();
+        assert_eq!(
+            item["github_url"],
+            format!("https://github.com/yangshun/tech-interview-handbook/blob/{revision}/{path}")
+        );
+    }
+}
+
+#[test]
+fn manifest_page_ids_kinds_and_routes() {
+    let paths = [
+        "apps/website/contents/algorithms/array.md",
+        "apps/website/README.md",
+        "README.md",
+        "apps/website/contents/_courses/AlgorithmCourses.md",
+        "apps/website/contents/algorithms/__template__.md",
+        "apps/website/blog/2020-05-28-x.md",
+        "apps/website/contents/resume-old.md",
+        "apps/website/contents/algorithms/tree.md",
+        "apps/website/contents/example.md",
+    ];
+    let tree: Vec<_> = paths
+        .iter()
+        .map(|path| json!({"type":"blob","path":path,"sha":"blob"}))
+        .collect();
+    let snapshot = json!({"revision":"a".repeat(40),"tree":tree,"truncated":false,"sidebar":"['a']","pages":{
+        (paths[0]):"", (paths[5]):"", (paths[6]):"---\nslug: resume-overview\n---\n",
+        (paths[7]):"---\nid: tree\n---\n",(paths[8]):"---\nid: a\nslug: /b\ntitle: T\n---\nbody"
+    }});
+    let output = run(native().arg("manifest"), &snapshot);
+    assert!(output.status.success(), "{output:?}");
+    let data: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let page = |i: usize| {
+        data["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["path"] == paths[i])
+            .unwrap()
+    };
+    assert_eq!(page(0)["id"], "tih-algorithms-array");
+    assert_eq!(page(1)["id"], "tih-apps-website-readme");
+    assert_eq!(page(2)["id"], "tih-readme");
+    assert_eq!(page(3)["kind"], "partial");
+    assert_eq!(page(4)["kind"], "partial");
+    assert_eq!(page(5)["kind"], "blog");
+    for (i, route) in [
+        (5, "blog/2020/05/28/x"),
+        (6, "resume-overview"),
+        (7, "algorithms/tree"),
+        (8, "b"),
+    ] {
+        assert_eq!(
+            page(i)["site_url"],
+            format!("https://www.techinterviewhandbook.org/{route}/")
+        );
+    }
+    assert_eq!(page(8)["in_sidebar"], true);
+}
