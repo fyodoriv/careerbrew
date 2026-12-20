@@ -1335,3 +1335,11 @@ deletions take the count from 539 to 537.
 - **Success**: 0 mismatches, 0 lost negative controls and 491 to 489 tracked Python files from `00a3c0297`.
 - **Pivot**: Keep Python dispatch for 1 different decision, note or missing refusal.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The reference is `scripts/release-on-need.py` at `00a3c0297` (2026).
+
+### Migration workflow controls (#303)
+
+- **Hypothesis**: Rust can detect the same bad job arguments, unsafe uploads, missing records and hidden failures as the Python tests.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records` against the workflow and temporary Cargo and artifact fixtures. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all 10 Python test functions including both package builds, all 10 invalid argument cases, the four-file upload rule and the failure through `tee`. Retire one Python test (461 to 460 at `823d511f4`).
+- **Pivot**: Keep the Python suite for 1 lost refusal, wrong status, missing summary or upload rule mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
