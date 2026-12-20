@@ -4768,6 +4768,18 @@ and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
 
+#### Mutually exclusive CLI options (#302, 2026-12-20)
+
+- **Hypothesis**: Rust can reject conflicting options and missing required
+  choices before calling the handler, with the same diagnostics as argparse.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli --test step_rust16 --test step_rust24`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Match exit 2 and stderr for all 16 ordered conflicts across
+  six option groups and one missing choice at 80 columns. No stdout,
+  events or files. Keep the 491 Python files until their remaining uses move.
+- **Pivot**: Retain fallback on any mismatch, write or unsupported width.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Question text checks and live stamps (#302)
 
 - **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
