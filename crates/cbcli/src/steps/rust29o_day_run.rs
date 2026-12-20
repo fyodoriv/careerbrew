@@ -8,8 +8,10 @@
 //! cron), its checkout reader and its refusals. It serves the day start
 //! home `rust15::plan_with` accepts (plain or sealed, with or without a
 //! saved start record) when business text is hidden (stdout is not a
-//! terminal and no redaction input exists). It refuses (exit 64) before any
-//! write but the folders and locks `plan.build` makes too:
+//! terminal and no redaction input exists). Besides the folders, locks and
+//! `workday.maintenance` event `cmd_day_run` makes, it spawns the detached
+//! `dotfiles maintenance work-session` trigger (`start_maintenance`, #1167).
+//! It refuses (exit 64) before any write:
 //! - a terminal stdout, or a redaction input (`may_show_business`);
 //! - a plugin's step, a step name with a backslash (a label is a `re.sub`
 //!   replacement), a probe `shlex` may split differently, a checkout path
@@ -27,7 +29,7 @@ use super::{
 use crate::args::Parsed;
 use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};
 use crate::steps::rust16::business_hidden;
-use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
+use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel, which};
 use crate::steps::Ctx;
 use crate::Outcome;
 use serde_json::{Map, Value};
@@ -531,6 +533,178 @@ fn previous_workday(day: chrono::NaiveDate) -> Option<chrono::NaiveDate> {
     Some(prior)
 }
 
+/// `workday/maintenance.py` (issue #1167): `/work`, `/work setup` and `day run`
+/// share one asynchronous call to `dotfiles maintenance work-session` on a
+/// personal machine. Dotfiles owns the profile check, the per-user lock, the
+/// seven-day receipt and the bounded steps; a failed pass is never retried
+/// here before seven days have elapsed.
+pub(crate) struct Maintenance {
+    status: &'static str,
+    pub(crate) line: String,
+    next_eligible: Option<i64>,
+}
+
+const MAINTENANCE_COMMAND: &str = "dotfiles maintenance work-session";
+const MAINTENANCE_STATUS: &str = "dotfiles maintenance status";
+const MAINTENANCE_RETRY: &str = "dotfiles maintenance retry";
+const MAINTENANCE_REPORT: &str = "~/.local/state/dotfiles/maintenance/latest.html";
+const WEEK_SECONDS: i64 = 7 * 24 * 60 * 60;
+
+fn maintenance_receipt() -> Option<(i64, Option<i64>, Option<String>)> {
+    let root = std::env::var("XDG_STATE_HOME").unwrap_or_default();
+    let base = PathBuf::from(&root);
+    let state = if base.is_absolute() {
+        base
+    } else {
+        let home = std::env::var("HOME").ok()?;
+        if home.is_empty() {
+            return None;
+        }
+        PathBuf::from(home).join(".local/state")
+    };
+    let text = std::fs::read_to_string(state.join("dotfiles/maintenance/receipt.json")).ok()?;
+    let value: Value = serde_json::from_str(&text).ok()?;
+    let map = value.as_object()?;
+    let nonneg = |key: &str| map.get(key).and_then(Value::as_i64).filter(|&n| n >= 0);
+    let status = match map.get("status").and_then(Value::as_str) {
+        Some(word @ ("running" | "succeeded" | "failed")) => Some(word.to_owned()),
+        _ => None,
+    };
+    Some((nonneg("attempted").unwrap_or(0), nonneg("next_eligible"), status))
+}
+
+fn maintenance_spawn(exe: &Path) -> bool {
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    extern "C" {
+        fn setsid() -> std::ffi::c_int;
+    }
+    let mut cmd = Command::new(exe);
+    cmd.args(["maintenance", "work-session"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: setsid is async-signal-safe; it runs in the child between fork
+    // and exec, as Python's `start_new_session=True` does.
+    unsafe {
+        cmd.pre_exec(|| {
+            if setsid() == -1 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    cmd.spawn().is_ok()
+}
+
+pub(crate) fn start_maintenance(root: &Path) -> Maintenance {
+    let corporate = careerbrew_workday::read_yaml(root, "machine.yaml", Value::Object(Map::new()))
+        .ok()
+        .and_then(|data| {
+            data.as_object()
+                .and_then(|m| m.get("role"))
+                .and_then(Value::as_str)
+                .map(|r| r == "corporate")
+        })
+        .unwrap_or(false);
+    if corporate {
+        let _ = careerbrew_workday::emit(
+            root,
+            "workday.maintenance",
+            serde_json::json!({"status": "refused"}),
+        );
+        return Maintenance {
+            status: "refused",
+            line: "maintenance: weekly dotfiles pass is personal-only; skipped on this corporate machine".to_owned(),
+            next_eligible: None,
+        };
+    }
+    let Some(exe) = which("dotfiles") else {
+        let _ = careerbrew_workday::emit(
+            root,
+            "workday.maintenance",
+            serde_json::json!({"status": "skipped"}),
+        );
+        return Maintenance {
+            status: "missing",
+            line: "maintenance: dotfiles is not installed; weekly pass skipped".to_owned(),
+            next_eligible: None,
+        };
+    };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let (attempted, next, last) = maintenance_receipt().unwrap_or((0, None, None));
+    let next_eligible = next.unwrap_or(if attempted > 0 {
+        attempted.saturating_add(WEEK_SECONDS)
+    } else {
+        0
+    });
+    if attempted > 0 && now < next_eligible {
+        let left = ((next_eligible - now + 86399) / 86400).max(1);
+        let _ = careerbrew_workday::emit(
+            root,
+            "workday.maintenance",
+            serde_json::json!({"status": "skipped"}),
+        );
+        if last.as_deref() == Some("failed") {
+            return Maintenance {
+                status: "failed",
+                line: format!("maintenance: last dotfiles pass failed; next eligible in {left}d (retry: `{MAINTENANCE_RETRY}`)"),
+                next_eligible: Some(next_eligible),
+            };
+        }
+        return Maintenance {
+            status: "recent",
+            line: format!("maintenance: weekly dotfiles pass already recorded; next eligible in {left}d (report: {MAINTENANCE_REPORT})"),
+            next_eligible: Some(next_eligible),
+        };
+    }
+    if !maintenance_spawn(&exe) {
+        let _ = careerbrew_workday::emit(
+            root,
+            "workday.maintenance",
+            serde_json::json!({"status": "failed"}),
+        );
+        return Maintenance {
+            status: "error",
+            line: format!("maintenance: could not start `{MAINTENANCE_COMMAND}` in the background; run it by hand if needed"),
+            next_eligible: None,
+        };
+    }
+    let _ = careerbrew_workday::emit(
+        root,
+        "workday.maintenance",
+        serde_json::json!({"status": "ok"}),
+    );
+    Maintenance {
+        status: "started",
+        line: format!("maintenance: weekly dotfiles pass started in the background (status: `{MAINTENANCE_STATUS}`; report: {MAINTENANCE_REPORT})"),
+        next_eligible: None,
+    }
+}
+
+fn maintenance_o(m: &Maintenance) -> O {
+    let mut pairs = vec![
+        ("status".to_owned(), st(m.status)),
+        ("line".to_owned(), st(m.line.clone())),
+    ];
+    if let Some(next) = m.next_eligible {
+        pairs.push(("next_eligible".to_owned(), O::I(next)));
+    }
+    match m.status {
+        "started" => {
+            pairs.push(("command".to_owned(), st(MAINTENANCE_COMMAND)));
+            pairs.push(("report".to_owned(), st(MAINTENANCE_REPORT)));
+        }
+        "recent" => pairs.push(("report".to_owned(), st(MAINTENANCE_REPORT))),
+        "failed" => pairs.push(("retry".to_owned(), st(MAINTENANCE_RETRY))),
+        _ => {}
+    }
+    O::M(pairs)
+}
+
 /// `day run`, with or without `--json`.
 pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use chrono::Datelike;
@@ -744,6 +918,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Writes start here: `plan.build` takes the sent-day lock and the
     // feed lock (`pm_promises.view`).
     plan_locks(root, &plan)?;
+    let maintenance = start_maintenance(root);
 
     if !json {
         let mut text = format!(
@@ -757,6 +932,8 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             count("needs_you")?,
         );
         text.push_str(&rule);
+        text.push('\n');
+        text.push_str(&maintenance.line);
         text.push('\n');
         for name in careerbrew_workday::steps::missing_about(&plan.steps) {
             text.push_str(&format!("warn: {name} has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n"));
@@ -1134,6 +1311,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("sessions", st(format!("{SHARED_CONTRACT}{CONTRACT}"))),
         ("attention", attention),
         ("dashboard", dashboard),
+        ("maintenance", maintenance_o(&maintenance)),
     ]);
     let got = if hidden {
         redact(&plan_o, &labels)

@@ -316,3 +316,84 @@ fn day_run_still_refuses_the_rest() {
     );
     assert_refused(&h, &args, "relative checkout");
 }
+
+/// Issue #1167: `day run` triggers `dotfiles maintenance work-session`
+/// without waiting on a personal machine, refuses on a corporate machine,
+/// and never retries a failed receipt before seven days have elapsed.
+#[test]
+fn day_run_triggers_weekly_maintenance_like_python() {
+    strict(NOW);
+    let calls_of = |h: &Home| h._dir.path().join("dotfiles-calls");
+    let calls_text = |h: &Home| std::fs::read_to_string(calls_of(h)).unwrap_or_default();
+    let with_dotfiles = |h: &mut Home| {
+        let body = format!(
+            "printf '%s\\n' \"$*\" >> '{}'\nsleep 2\n",
+            calls_of(h).display()
+        );
+        fake_tools(
+            h,
+            &[
+                ("git", GIT),
+                ("uv", "exit 0"),
+                ("bash", "exit 0"),
+                ("dotfiles", &body),
+            ],
+        );
+    };
+
+    // Personal machine: both forms match Python and spawn the slow entry point without waiting.
+    let mut h = run_home("rust29o-maint-personal", &[PLAIN, NO_STEPS]);
+    with_dotfiles(&mut h);
+    for args in FORMS {
+        assert_same(&h, args, true, "personal maintenance");
+    }
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while calls_text(&h).lines().count() < 6 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // Three sides (Python, native, console script) times two forms (`--json` and text).
+    assert_eq!(
+        calls_text(&h).lines().collect::<Vec<_>>(),
+        ["maintenance work-session"; 6]
+    );
+
+    // Corporate machine: no call at all.
+    let mut h = run_home("rust29o-maint-corporate", &[PLAIN, NO_STEPS, CORPORATE]);
+    with_dotfiles(&mut h);
+    for args in FORMS {
+        assert_same(&h, args, true, "corporate maintenance refused");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(
+        calls_text(&h),
+        "",
+        "a corporate machine never calls dotfiles maintenance"
+    );
+
+    // A failed receipt inside seven days names the explicit retry and spawns nothing.
+    let mut h = run_home("rust29o-maint-failed", &[PLAIN, NO_STEPS]);
+    with_dotfiles(&mut h);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let receipt = format!(
+        "{{\"attempted\": {now}, \"successful\": 0, \"next_eligible\": {}, \"status\": \"failed\"}}",
+        now + 604800
+    );
+    let snap = h.home.parent().unwrap().with_file_name("snap");
+    for home in [h.home.clone(), snap.join("home")] {
+        let dir = home.join(".local/state/dotfiles/maintenance");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("receipt.json"), &receipt).unwrap();
+    }
+    for args in FORMS {
+        assert_same(&h, args, true, "failed receipt waits for explicit retry");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(
+        calls_text(&h),
+        "",
+        "a failed pass is not retried on session start"
+    );
+}

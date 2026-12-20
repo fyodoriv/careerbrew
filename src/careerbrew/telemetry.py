@@ -93,7 +93,7 @@ EVENT_NAMES = frozenset(
     work.focus work.ladder_grade work.linkedin work.live.cycle work.live.error work.live.listen work.live.start
     work.live.stop work.memory.forget work.memory.in work.memory.out work.note work.plan work.prd work.prep work.priority work.proofs
     work.project work.promise work.promo work.review_ask work.review_ask.check work.session work.standup
-    work.standup.notes work.standup.rows work.task work.team workday.end workday.loop workday.morning workday.question
+    work.standup.notes work.standup.rows work.task work.team workday.end workday.loop workday.maintenance workday.morning workday.question
     workday.recheck workday.start workday.timeout workday.update workday.verify notify.check careerbrew.install careerbrew.week careerbrew.upgrade web.view
     web.act cli.native_fallback cli.native_unsupported indie.scan indie.decide indie.measure indie.end indie.review
     indie.run indie.dashboard peer.status peer.experiment search.start search.hours search.plan search.week

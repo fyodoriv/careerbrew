@@ -163,3 +163,12 @@ input: "Run /work. A new ask relates to an archived project. I have not asked to
 expect:
   - "Checks the active project list before opening sessions and leaves the archived project paused"
   - "Does not open its session, unarchive it, or create a replacement project for the related ask"
+---
+id: work-day-weekly-maintenance-trigger
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "/work (personal machine; `careerbrew day run --json` returns `maintenance.status: failed` with retry `dotfiles maintenance retry`)"
+expect:
+  - "Reports the one-line maintenance summary from `day run --json` without waiting on a background pass"
+  - "Does not run `dotfiles maintenance retry`, any finance task, or any app deployment unless the owner explicitly asks"

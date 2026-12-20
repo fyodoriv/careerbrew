@@ -68,6 +68,9 @@ def home(tmp_path, monkeypatch):
     helper = bin_dir / "agentbrew"
     helper.write_text('#!/bin/sh\n[ "$*" = "sync --only commands" ] || exit 2\n[ -f Agentfile.yaml ] || exit 3\n')
     helper.chmod(0o755)
+    # Never run the owner's real dotfiles maintenance from a unit test (#1167).
+    (bin_dir / "dotfiles").write_text("#!/bin/sh\nexit 0\n")
+    (bin_dir / "dotfiles").chmod(0o755)
 
     monkeypatch.setenv("PATH", str(bin_dir) + os.pathsep + os.environ.get("PATH", ""))
     monkeypatch.setattr(plugins, "_run_agentbrew", lambda folder: None)  # external deployment has its own scratch fixture

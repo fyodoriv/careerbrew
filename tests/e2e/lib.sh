@@ -21,6 +21,12 @@ cat > "$SCRATCH/bin/agentbrew" <<'AGENTBREW'
 [ -f Agentfile.yaml ] || exit 3
 AGENTBREW
 chmod +x "$SCRATCH/bin/agentbrew"
+# Never run the host's real dotfiles maintenance from a story (#1167).
+cat > "$SCRATCH/bin/dotfiles" <<'DOTFILES'
+#!/bin/sh
+exit 0
+DOTFILES
+chmod +x "$SCRATCH/bin/dotfiles"
 export PATH="$SCRATCH/bin:$PATH"
 export CAREERBREW_CODEX_CONFIG="$CAREERBREW_CLIENT_HOME/.codex/config.toml"
 export CAREERBREW_CLAUDE_CONFIG="$CAREERBREW_CLIENT_HOME/.claude.json"

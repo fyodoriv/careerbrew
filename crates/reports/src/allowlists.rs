@@ -156,6 +156,7 @@ pub const EVENT_NAMES: &[&str] = &[
     "work.team",
     "workday.end",
     "workday.loop",
+    "workday.maintenance",
     "workday.morning",
     "workday.question",
     "workday.recheck",

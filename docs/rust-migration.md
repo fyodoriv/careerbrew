@@ -6218,7 +6218,13 @@ stages, rows, question records, handled items, wrap-up, PM promises, the
 `/work` mode (machine role and `CAREERBREW_WORK_ARGS`, including the
 asked-only, personal-only `plan` track added in #552; cases
 `rust29o-arg-plan` and `rust29o-arg-plan-refused`), the session
-contract and the dashboard, then the checkout labels. It still exits 64 for
+contract and the dashboard, the checkout labels, then `maintenance` (issue
+#1167: `start_maintenance`, shared with `rust15::day_run`, spawns
+`dotfiles maintenance work-session` in its own session without waiting on a
+personal machine when dotfiles' receipt is absent or seven days old, refuses
+on a corporate role, skips a recent or failed receipt, and logs the
+content-free `workday.maintenance` row; parity case
+`day_run_triggers_weekly_maintenance_like_python`). It still exits 64 for
 a terminal or a redaction run, a plugin's step, a machine record that is
 not a mapping, sent PM text or a PM-update promise, any other file the plan
 home does not hold (goals, sessions), and the forms the day start refuses.

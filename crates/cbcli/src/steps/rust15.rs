@@ -1316,6 +1316,7 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
     let handled = careerbrew_workday::status::handled(root, day).ok()?;
     plan_locks(root, &plan)?;
+    let maintenance = super::rust28b::day::run::start_maintenance(root);
     let counts = careerbrew_workday::status::counts(&rows);
     let count = |key: &str| counts.get(key).copied();
     let weekday = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -1339,6 +1340,8 @@ pub(super) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         count("needs_you")?,
     );
     text.push_str("Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n");
+    text.push_str(&maintenance.line);
+    text.push('\n');
     for name in careerbrew_workday::steps::missing_about(&plan.steps) {
         text.push_str(&format!("warn: {name} has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n"));
     }

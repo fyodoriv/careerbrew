@@ -3412,6 +3412,7 @@ def _public_workday_about(step: dict[str, Any]) -> str:
 
 def cmd_day_run(a: argparse.Namespace) -> int:
     """The work day plan for `/work` (issue #257): steps from careerbrew, the work_steps setting, and plugin manifests."""
+    from .workday import maintenance as workday_maintenance
     from .workday import plan as workday_plan
     from .workday import start as workday_start
     from .workday import steps as workday_steps
@@ -3421,6 +3422,7 @@ def cmd_day_run(a: argparse.Namespace) -> int:
         p = workday_plan.build(lookup=lookup)
     except workday_steps.StepError as e:
         return _workday_fail(str(e))
+    p["maintenance"] = workday_maintenance.start(p["machine"])  # issue #1167: `/work`, `/work setup` and `day run` share this gate
     show = may_show_business()
     if a.json:
         dash = p["dashboard"]
@@ -3443,6 +3445,7 @@ def cmd_day_run(a: argparse.Namespace) -> int:
     c = p["dashboard"]["counts"]
     say(f"{p['dashboard']['title']} ({p['machine']} machine): {len(p['steps'])} step(s); {c['done']} done, {c['running']} running, {c['waiting']} waiting, {c['blocked']} blocked, {c['failed']} failed, {c['needs_you']} need(s) you")
     say(p["rule"])
+    say(p["maintenance"]["line"])
     for name in p.get("about_missing", []):
         say(f"warn: {name} has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)")
     for n, (s, row) in enumerate(zip(p["steps"], p["dashboard"]["rows"], strict=True), 1):

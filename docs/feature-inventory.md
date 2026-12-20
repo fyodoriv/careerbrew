@@ -217,7 +217,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 <a name="workday"></a>
 ### Role-aware runner and workday orchestration
 
-**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. [Workflow guide](agent-hosts.md).
+**Work · Rank 15.** `/work`, `careerbrew day run --json`, `careerbrew day check --json`. On a personal machine, starting a work session also triggers the weekly dotfiles maintenance pass in the background (under 100 ms added, at most one pass per seven days, never retried after a failure without `dotfiles maintenance retry`; refused on corporate machines). [Workflow guide](agent-hosts.md).
 
 **Setup (4/5)** — Agent host, configured steps and any needed plugin access.
 

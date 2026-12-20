@@ -14,6 +14,8 @@ Layout (each follow-up issue extends one module, never the CLI glue):
 - `plan.py`: `build()` turns the steps into the day plan that `careerbrew day run --json` prints:
   the machine rule, the steps, how to run them, the questions rule, watch, end of day, and the
   dashboard (rows, statuses, the commands that update and render it).
+- `maintenance.py`: `start()` (#1167) is the one gate `day run` (`/work`, `/work setup`) uses to
+  start dotfiles' weekly maintenance pass asynchronously on a personal machine.
 - `status.py`: the day's status rows in `<data root>/day/work-<day>.json` (encrypted at rest like
   other day files), one row per plan step; `careerbrew day update <step>` writes one under the
   file's lock, so parallel subagents never lose a row.
