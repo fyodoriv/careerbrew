@@ -541,7 +541,7 @@ Keep every rule when you change a workflow.
 - Upload no artifact. A log or a trace would be a public download. One
   exception: `migration-measure.yml` uploads the four content-free migration
   records of each step, and nothing else (see "Batched migration measurement";
-  `tests/unit/test_migration_records.py` fails when another workflow uploads one).
+  `xtask/tests/migration_records.rs` fails when another workflow uploads one).
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
@@ -689,7 +689,7 @@ them for many steps at once.
   `rust-14 verify=pass decide=keep-python reasons=...`.
 - **The step list** comes from the registry at run time
   (`scripts/migration-records.sh steps`), so a new step joins with no workflow
-  edit. `tests/unit/test_migration_records.py` checks that the list equals the
+  edit. `xtask/tests/migration_records.rs` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
 
 ### rust-25 action measurement (#1073)
@@ -697,9 +697,8 @@ them for many steps at once.
 - **Hypothesis:** Building the native CLI next to the web component lets the
   four native Actions cases run on a clean migration runner. Both record
   runners should request the same build before verification.
-- **Measurement:** Run `uv run pytest -q tests/unit/test_migration_records.py`,
-  `cargo test --locked -p careerbrew-xtask --test migration_records`, and the
-  hosted rust-25 batch with 30 pairs.
+- **Measurement:** Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records`
+  and the hosted rust-25 batch with 30 pairs.
 - **Success:** 242/242 HTTP cases agree, the shell and Rust runners request
   one CLI build for rust-25 and zero for other steps, and CPU-time p95 and
   peak RSS stay at most 1.10 times the baseline.
@@ -720,7 +719,7 @@ Use `fetch <run-id>` for a manual measurement run from this repository or `fetch
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and `tests/unit/test_migration_records.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and its Python tests at that revision. The Rust tests exercise both runners. Workflow dispatch stays unchanged.
 Resource measurements wait for the hosted migration batch.
 
 ## Read a failed run
@@ -1335,3 +1334,11 @@ deletions take the count from 539 to 537.
 - **Success**: 0 mismatches, 0 lost negative controls and 491 to 489 tracked Python files from `00a3c0297`.
 - **Pivot**: Keep Python dispatch for 1 different decision, note or missing refusal.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The reference is `scripts/release-on-need.py` at `00a3c0297` (2026).
+
+### Migration workflow controls (#303)
+
+- **Hypothesis**: Rust can detect the same bad job arguments, unsafe uploads, missing records and hidden failures as the Python tests.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records` against the workflow and temporary Cargo and artifact fixtures. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all 10 Python test functions including both package builds, all 10 invalid argument cases, the four-file upload rule and the failure through `tee`. Retire one Python test (461 to 460 at `823d511f4`).
+- **Pivot**: Keep the Python suite for 1 lost refusal, wrong status, missing summary or upload rule mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
