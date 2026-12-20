@@ -110,6 +110,8 @@ The `careerbrew-card-refresh` skill keeps the whole deck small and current: publ
 - Decisions on private cards are saved encrypted in `tutor/card-refresh.json`. After a Notion import, `reapply` puts them back.
 - Changing `prompts/card-rules.md` sends every card back for review; the hosted checks fail until the public deck is reviewed again.
 
+The Rust checks in `crates/tutor/tests/card_refresh.rs` run the refresh script against a separate temporary vault for each test. US-125 checks a dry run, a merge, a personal card and re-import recovery. The public deck check reads the committed cards without changing them.
+
 ### Company names in public cards
 
 - `cards publish` refuses a card whose question asks why one company, when that company is not a sample in `knowledge/companies/`. The forms it checks: "Why do you want to join X?", "Why did you apply to X?", "Why are you interested in X?", and a whole question "Why X?".

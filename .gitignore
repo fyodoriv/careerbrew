@@ -89,6 +89,11 @@ __pycache__/
 !/crates/sessions/
 !/crates/memory/
 !/crates/learn/
+!/crates/tutor/
+/crates/tutor/*
+!/crates/tutor/tests/
+/crates/tutor/tests/*
+!/crates/tutor/tests/card_refresh.rs
 !/crates/web/
 !/crates/voice/
 /crates/voice/*

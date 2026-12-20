@@ -1,0 +1,459 @@
+//! Each case owns a fresh encrypted vault, key file and public deck.
+//! Run the real refresh CLI and inspect its files through the Rust store.
+use careerbrew_setup::value::{from_canon, to_canon};
+use careerbrew_tutor::{digest, public};
+use careerbrew_vault::{
+    atomic::StoreError,
+    canon::Canon,
+    json_yaml::yaml_read,
+    store::{KeyProvider, Store},
+    synthetic::key_for_data,
+};
+use serde_json::{json, Value};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+const HEAP: &str = "What is a heap?";
+const LEDGER: &str = "tutor/card-refresh.json";
+const MINE: &str = "tutor/decks/mine.yaml";
+const NOTION: &str = "tutor/decks/notion.yaml";
+
+fn repo() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+}
+
+fn rules() -> String {
+    digest(include_str!("../../../prompts/card-rules.md"))[..8].to_owned()
+}
+
+fn explanation() -> String {
+    public::SECTIONS
+        .iter()
+        .map(|s| format!("{s}\n{}", ["word"; 40].join(" ")))
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn card(question: &str) -> Value {
+    json!({
+        "id": format!("kb-{}", public::qhash(question)), "question":question,
+        "answer":"A tree where each parent is ordered before its children.",
+        "topic":"computer science","tags":["heap"],"explanation":explanation(),"match":[],"prompt":"x"
+    })
+}
+
+struct Case {
+    home: tempfile::TempDir,
+    root: PathBuf,
+    public: PathBuf,
+    key: PathBuf,
+}
+
+impl KeyProvider for Case {
+    fn load_key(&self, create: bool) -> Result<String, StoreError> {
+        key_for_data(&self.root, &self.key, create)
+    }
+}
+
+impl Case {
+    fn new() -> Self {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join("records");
+        let public = home.path().join("cards");
+        let key = home.path().join("keys/backup.key");
+        fs::create_dir(&public).unwrap();
+        fs::create_dir(&root).unwrap();
+        Self {
+            home,
+            root,
+            public,
+            key,
+        }
+    }
+
+    fn store(&self) -> Store<'_> {
+        Store::new(&self.root, true, self)
+    }
+
+    fn command(&self) -> Command {
+        let home = self.home.path();
+        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        cmd.current_dir(repo())
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap())
+            .env("HOME", home)
+            .env("CAREERBREW_HOME", &self.root)
+            .env("CAREERBREW_PUBLIC_CARDS", &self.public)
+            .env("CAREERBREW_KEY_FILE", &self.key)
+            .env("CAREERBREW_PAIR_KEY_FILE", home.join("keys/pair.key"))
+            .env("CAREERBREW_BACKUP_DIRS", home.join("backups"))
+            .env("CAREERBREW_CLIENT_HOME", home)
+            .env("CAREERBREW_ENCRYPT", "on")
+            .env("CAREERBREW_LLM", "off")
+            .env("CAREERBREW_NOTIFY", "off")
+            .env("CAREERBREW_EXTRA_KNOWLEDGE", "0")
+            .env("CAREERBREW_TEST_OWNER", "1")
+            .env("CAREERBREW_POSTHOG_KEY", "")
+            .env("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+            .env("DO_NOT_TRACK", "1");
+        cmd
+    }
+
+    fn cb(&self, args: &[&str]) -> String {
+        run(self.command().args(["-m", "careerbrew"]).args(args), 0)
+    }
+
+    fn refresh(&self, args: &[&str], status: i32) -> String {
+        run(
+            self.command().arg("scripts/card-refresh.py").args(args),
+            status,
+        )
+    }
+
+    fn plan(&self, items: Value, dry: bool, status: i32) -> String {
+        let path = self.home.path().join("plan.yaml");
+        fs::write(&path, items.to_string()).unwrap();
+        let mut cmd = self.command();
+        cmd.args(["scripts/card-refresh.py", "apply"]).arg(&path);
+        if dry {
+            cmd.args(["--dry-run", "--keep"]);
+        }
+        let text = run(&mut cmd, status);
+        assert_eq!(path.exists(), dry || status != 0);
+        text
+    }
+
+    fn apply(&self, items: Value) -> String {
+        self.plan(items, false, 0)
+    }
+
+    fn public_file(&self) -> PathBuf {
+        self.public.join("computer-science.yaml")
+    }
+
+    fn seed(&self, rows: &[Value]) {
+        fs::write(self.public_file(), json!({"cards":rows}).to_string()).unwrap();
+    }
+
+    fn deck(&self, name: &str) -> Value {
+        let file = self.public.join(format!("{name}.yaml"));
+        from_canon(&yaml_read(&fs::read_to_string(file).unwrap()).unwrap())["cards"].take()
+    }
+
+    fn records(&self, relative: &str) -> Value {
+        let path = self.root.join(relative);
+        let value = if relative.ends_with(".yaml") {
+            self.store().read_yaml(&path, Canon::Null, false)
+        } else {
+            self.store().read_json(&path, Canon::Null, false)
+        }
+        .unwrap();
+        from_canon(&value)
+    }
+
+    fn seed_private(&self, relative: &str, rows: &Value) {
+        self.store()
+            .write_yaml(&self.root.join(relative), &to_canon(&json!({"cards":rows})))
+            .unwrap();
+    }
+
+    fn add(&self, q: &str, a: &str, tag: &str) -> String {
+        self.cb(&["cards", "add", q, a, "--tags", tag]);
+        let deck = self.records(MINE);
+        let row = deck["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["question"] == q)
+            .unwrap();
+        let id = row["id"].as_str().unwrap();
+        assert!(id.starts_with("mine-"));
+        id.to_owned()
+    }
+}
+
+fn run(cmd: &mut Command, code: i32) -> String {
+    let out = cmd.output().unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(code),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn stamping_completes_review_without_printing_content() {
+    let c = Case::new();
+    let a = card(HEAP);
+    let b = card("What is a trie?");
+    c.seed(&[a.clone(), b.clone()]);
+    let id = c.add(
+        "Tell me about a time you led a launch?",
+        "Synthetic launch story cue.",
+        "behavioural",
+    );
+    assert!(c.refresh(&["check"], 1).contains("2 need review"));
+    c.apply(json!([
+        {"deck":"public","action":"keep","id":a["id"]},
+        {"deck":"public","action":"keep","id":b["id"]},
+        {"deck":"private","action":"keep","id":id}
+    ]));
+    let out = c.refresh(&["check"], 0);
+    assert!(out.contains("0 change(s) needed"));
+    assert!(!out.contains("heap") && !out.contains("launch"));
+}
+
+#[test]
+fn hard_rule_refusals_write_nothing_and_inline_code_passes() {
+    let c = Case::new();
+    let a = card(HEAP);
+    c.seed(std::slice::from_ref(&a));
+    let before = fs::read(c.public_file()).unwrap();
+    for (rule, field, value) in [
+        ("H1-question", "question", "Explain a heap.".to_owned()),
+        ("H2-long-answer", "answer", ["word"; 61].join(" ")),
+        ("H3-enumeration", "answer", "- a\n- b\n- c\n- d".to_owned()),
+        (
+            "H5-markup",
+            "answer",
+            "Use a <br> tag for this answer.".to_owned(),
+        ),
+    ] {
+        let mut item = json!({"deck":"public","action":"rewrite","id":a["id"]});
+        item[field] = json!(value);
+        assert!(c.plan(json!([item]), false, 1).contains(rule), "{rule}");
+        assert_eq!(fs::read(c.public_file()).unwrap(), before);
+        assert!(!c.root.join(LEDGER).exists());
+    }
+    c.apply(json!([{"deck":"private","action":"add","question":"What does `<link rel=preload>` do?","answer":"It fetches `<link>` targets early."}]));
+}
+
+#[test]
+fn merging_keeps_both_sets_of_matches() {
+    let c = Case::new();
+    let mut a = card(HEAP);
+    let mut b = card("What is a binary heap?");
+    a["match"] = json!(["aaa"]);
+    b["match"] = json!(["bbb"]);
+    c.seed(&[a.clone(), b.clone()]);
+    let out = c.apply(json!([
+        {"deck":"public","action":"merge","id":b["id"],"into":a["id"]},
+        {"deck":"public","action":"keep","id":a["id"]}
+    ]));
+    assert!(out.starts_with("public keep 1, public merge 1;"));
+    let cards = c.deck("computer-science");
+    assert_eq!(cards.as_array().unwrap().len(), 1);
+    assert_eq!(cards[0]["id"], a["id"]);
+    assert_eq!(cards[0]["match"], json!(["aaa", "bbb"]));
+    assert_eq!(cards[0]["refreshed"], rules());
+}
+
+#[test]
+fn rewrite_preserves_scheduled_history_and_delete_counts_it() {
+    let c = Case::new();
+    let id = c.add(
+        "What is CAP?",
+        "Synthetic answer about consistency and availability.",
+        "system design",
+    );
+    c.cb(&["cards", "grade", &id, "good"]);
+    let path = "tutor/card-state.json";
+    let before = c.records(path);
+    assert!(before.get(&id).is_some());
+    let question = "What does the CAP theorem say?";
+    let out = c.apply(json!([{"deck":"private","action":"rewrite","id":id,"question":question}]));
+    assert!(out.contains("removed cards with review history 0"));
+    assert_eq!(c.records(path), before);
+    let mine = c.records(MINE);
+    assert_eq!(mine["cards"][0]["id"], id);
+    assert_eq!(mine["cards"][0]["question"], question);
+    let out = c.apply(json!([{"deck":"private","action":"delete","id":id}]));
+    assert!(out.contains("removed cards with review history 1"));
+}
+
+#[test]
+fn personal_copy_is_exempt_from_duplicate_check() {
+    let c = Case::new();
+    let q = "Tell me about a time you disagreed with a colleague?";
+    let mut a = card(q);
+    a["topic"] = json!("behavioural");
+    a["refreshed"] = json!(rules());
+    c.seed(&[a]);
+    let id = c.add(q, "Synthetic disagreement story cue.", "behavioural");
+    let out = c.refresh(&["check", "--list"], 1);
+    assert!(out
+        .lines()
+        .any(|s| s == format!("  {id}  not-reviewed H4-repeats-public")));
+    c.apply(json!([{"deck":"private","action":"keep","id":id,"personal":true}]));
+    assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+}
+
+#[test]
+fn reimport_restores_deleted_and_rewritten_decisions() {
+    let c = Case::new();
+    let rows = json!([
+        {"id":"notion-1","question":HEAP,"answer":"Synthetic."},
+        {"id":"notion-2","question":"Old question?","answer":"Synthetic."}
+    ]);
+    c.seed_private(NOTION, &rows);
+    c.apply(json!([
+        {"deck":"private","action":"delete","id":"notion-1"},
+        {"deck":"private","action":"rewrite","id":"notion-2","question":"New question?","personal":true}
+    ]));
+    c.seed_private(NOTION, &rows);
+    let before = fs::read(c.root.join(NOTION)).unwrap();
+    let needed = c.refresh(&["check", "--list"], 1);
+    assert_eq!(
+        needed
+            .lines()
+            .filter(|s| s.starts_with("  "))
+            .collect::<Vec<_>>(),
+        [
+            "  notion-1  drift-removed-card-is-back",
+            "  notion-2  drift-rewrite-lost"
+        ]
+    );
+    assert_eq!(
+        c.refresh(&["reapply", "--dry-run"], 0).trim(),
+        "dry run: private cards removed again 1, rewritten again 1"
+    );
+    assert_eq!(fs::read(c.root.join(NOTION)).unwrap(), before);
+    assert_eq!(c.refresh(&["check", "--list"], 1), needed);
+    c.refresh(&["reapply"], 0);
+    assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+    let deck = c.records(NOTION);
+    assert_eq!(deck["cards"].as_array().unwrap().len(), 1);
+    assert_eq!(deck["cards"][0]["question"], "New question?");
+}
+
+#[test]
+fn ledger_contains_the_cue_only_after_decryption() {
+    let c = Case::new();
+    let marker = "CANARY-STORY-9Z";
+    let id = c.add(
+        "Tell me about a CANARY-STORY-9Z time?",
+        "Synthetic.",
+        "behavioural",
+    );
+    c.apply(json!([{"deck":"private","action":"rewrite","id":id,"answer":format!("{marker} cue."),"personal":true}]));
+    let raw = fs::read(c.root.join(LEDGER)).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    assert!(!raw.windows(marker.len()).any(|w| w == marker.as_bytes()));
+    assert_eq!(
+        c.records(LEDGER)["cards"][&id]["answer"],
+        format!("{marker} cue.")
+    );
+}
+
+#[test]
+fn new_public_card_requires_explanation_and_current_prompt() {
+    let c = Case::new();
+    c.seed(&[card(HEAP)]);
+    let question = "When do you use union-find?";
+    let mut add = json!({"deck":"public","action":"add","question":question,
+        "answer":"To track connected groups as edges arrive.","topic":"leetcode","tags":["graphs"]});
+    assert!(c.plan(json!([add]), false, 1).contains("explanation"));
+    add["explanation"] = json!(explanation());
+    c.apply(json!([add]));
+    let added = &c.deck("leetcode")[0];
+    assert_eq!(added["question"], question);
+    assert_eq!(added["id"], format!("kb-{}", public::qhash(question)));
+    assert_eq!(added["prompt"], public::prompt_version(repo()).unwrap());
+}
+
+#[test]
+fn committed_public_cards_meet_the_current_rules() {
+    let c = Case::new();
+    let deck = repo().join("knowledge/cards");
+    assert!(deck.is_dir());
+    let out = run(
+        c.command()
+            .env("CAREERBREW_PUBLIC_CARDS", deck)
+            .args(["scripts/card-refresh.py", "check"]),
+        0,
+    );
+    assert!(!out.contains("public: 0 card(s)"));
+    assert!(out.contains("0 change(s) needed"));
+}
+
+#[test]
+fn us_125() {
+    let c = Case::new();
+    c.cb(&["init"]);
+    let a = card(HEAP);
+    let mut b = card("What is a binary heap");
+    b["answer"] = json!("A heap stored in an array.");
+    c.seed(&[a.clone(), b.clone()]);
+    let copy = c.add(HEAP, "My raw copy of the heap answer.", "computer science");
+    let mine = c.add(
+        "Tell me about a time you led a launch?",
+        "CANARY-STORY-125 launch cue.",
+        "behavioural",
+    );
+
+    let out = c.refresh(&["check"], 1);
+    for part in [
+        "public: 2 card(s), 2 need review",
+        "H1-question 1",
+        "H4-repeats-public 1",
+        "change(s) needed",
+    ] {
+        assert!(out.contains(part), "{part}");
+    }
+    assert!(!out.contains("CANARY-STORY-125") && !out.contains("binary heap"));
+    let plan = json!([
+        {"deck":"public","action":"merge","id":b["id"],"into":a["id"]},
+        {"deck":"public","action":"keep","id":a["id"]},
+        {"deck":"private","action":"delete","id":copy},
+        {"deck":"private","action":"keep","id":mine,"personal":true}
+    ]);
+    let before = fs::read(c.root.join(MINE)).unwrap();
+    let original = fs::read(c.public_file()).unwrap();
+    let dry = c.plan(plan.clone(), true, 0);
+    assert!(
+        dry.contains("dry run: private delete 1, private keep 1, public keep 1, public merge 1")
+    );
+    assert!(dry.contains("nothing written"));
+    assert_eq!(fs::read(c.root.join(MINE)).unwrap(), before);
+    assert_eq!(fs::read(c.public_file()).unwrap(), original);
+    assert!(!c.root.join(LEDGER).exists());
+    assert_eq!(c.refresh(&["check"], 1), out);
+
+    assert!(c
+        .apply(plan)
+        .contains("public deck 1 card(s), private decks 1 card(s)"));
+    assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+    assert!(c.cb(&["cards", "stats"]).contains("cards 2 "));
+    let raw = fs::read(c.root.join(LEDGER)).unwrap();
+    assert!(raw.starts_with(careerbrew_vault::MAGIC));
+    assert!(!String::from_utf8_lossy(&raw).contains("CANARY-STORY-125"));
+
+    // Simulate an import bringing back a card with a saved deletion.
+    let mut rows = c.records(MINE)["cards"].take();
+    rows.as_array_mut()
+        .unwrap()
+        .push(json!({"id":"mine-back","question":HEAP,"answer":"Back again."}));
+    c.seed_private(MINE, &rows);
+    let mut ledger = c.records(LEDGER);
+    ledger["cards"]["mine-back"] = json!({"action":"delete","rules":ledger["rules"]});
+    c.store()
+        .write_json(&c.root.join(LEDGER), &to_canon(&ledger))
+        .unwrap();
+    assert!(c
+        .refresh(&["check"], 1)
+        .contains("drift-removed-card-is-back 1"));
+    assert!(c
+        .refresh(&["reapply"], 0)
+        .contains("private cards removed again 1"));
+    assert!(c.refresh(&["check"], 0).contains("0 change(s) needed"));
+    println!("US-125 ok");
+}
