@@ -22,8 +22,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
-    there, `args` takes the script's own arguments, `--` ones included
-    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    leave `args` blank to run `scan` with no arguments. For a dry run, enter
+    `--dry-run` in `args`. Use **Add args** to enter more arguments.
+    A web run stops the script after 15 minutes, and refuses
     `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
     stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).

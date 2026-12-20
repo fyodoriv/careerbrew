@@ -19,6 +19,19 @@ export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAR
 # Every seed step runs in one Python process (tests/e2e/web_seed.py): ~30 CLI processes took 14 s at load 5 and
 # about 50 s at load ~100, and every browser story pays it.
 "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" "$FIX"
+# US-126: exercise the real Actions handler without starting a job-board scan.
+export CAREERBREW_CAREER_OPS_DIR="$HOME/career-ops-code"
+mkdir -p "$CAREERBREW_CAREER_OPS_DIR" "$HOME/bin"
+printf '{}\n' > "$CAREERBREW_CAREER_OPS_DIR/package.json"
+cat > "$HOME/bin/npm" <<'SH'
+#!/bin/sh
+printf 'npm <%s>' "$1"
+shift
+printf ' <%s>' "$@"
+printf '\n'
+SH
+chmod +x "$HOME/bin/npm"
+export PATH="$HOME/bin:$PATH"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
 exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}"
