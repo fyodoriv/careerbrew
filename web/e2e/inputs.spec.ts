@@ -686,7 +686,9 @@ for (const [label, args, npm] of [
   ["with script flags", ["--dry-run", "--limit 5"], "npm <run> <--silent> <scan> <--> <--dry-run> <--limit> <5>"],
 ] as const) {
   test(`Actions: ops.run ${label} (US-126)`, async ({ page }) => {
-    await page.goto(`/#/actions/ops.run&token=${TOKEN}`);
+    await go(page, "Actions");
+    await page.getByLabel("Filter actions").fill("ops.run");
+    await page.getByRole("button", { name: "ops.run", exact: true }).click();
     const form = page.getByRole("form", { name: "Run ops.run" });
     await form.getByLabel("script", { exact: true }).fill("scan");
     if (args.length) {
