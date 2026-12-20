@@ -267,6 +267,11 @@ __pycache__/
 !/xtask/src/baseline_verdict.rs
 !/xtask/src/decide.rs
 !/xtask/src/bin/ci-plan.rs
+!/xtask/src/python_source.rs
+!/xtask/src/bin/tests-affected/
+!/xtask/src/bin/tests-affected/main.rs
+!/xtask/src/bin/tests-affected/references.rs
+!/xtask/src/bin/tests-affected/runner.rs
 !/xtask/src/main.rs
 !/xtask/src/bin/manual-release.rs
 !/xtask/src/measure.rs
@@ -306,6 +311,8 @@ __pycache__/
 !/xtask/tests/release_driver.rs
 !/xtask/tests/measure.rs
 !/xtask/tests/ci_planning.rs
+!/xtask/tests/affected.rs
+!/xtask/tests/clock_reads.rs
 !/xtask/tests/verify.rs
 !/xtask/tests/push_context.rs
 !/xtask/tests/migrate_history.rs
