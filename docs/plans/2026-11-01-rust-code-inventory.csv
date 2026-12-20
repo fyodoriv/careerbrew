@@ -541,7 +541,6 @@ tests/unit/test_mcp_fix.py,port,rust-27,Port each assertion/helper with its doma
 tests/unit/test_memory_sync.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_model_redirects.py,port,rust-27,Check the model redirect policy before contacting each target
 tests/unit/test_metrics_share.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_migrate_history.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_native_route.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_notion_import.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_outlook_connector.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -812,7 +811,6 @@ tests/unit/test_issue_437.py,port,rust-27,Port project session continuity contra
 tests/unit/test_judge_completion.py,port,rust-27,Port evaluation completion and cache boundary controls
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
-scripts/verify-push-context.py,port,rust-27,Bound and validate pre-push context
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts
 tests/unit/test_issue_426.py,port,rust-27,Check invocation-scoped update discovery and Git behavior
 tests/unit/test_issue_423_metadata_temp.py,port,rust-27,Check owned temporary metadata publication and cleanup
