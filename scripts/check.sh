@@ -201,7 +201,9 @@ if [ -f Cargo.toml ]; then
   step card-code cargo run --locked --quiet --bin check-card-code
   step exercises cargo run --locked --quiet --bin exercise-reference-runner -- --check
   step rust-fmt cargo fmt --all --check
-  step rust-layers python3 scripts/rust-workspace.py layers
+  if [ -f config/rust-layers.json ]; then
+    step rust-layers python3 scripts/rust-workspace.py layers
+  fi
   rust_selection="${RUST_AFFECTED_PACKAGES:-all}"
   rust_clippy() {
     local package args=()

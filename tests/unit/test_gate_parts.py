@@ -489,6 +489,23 @@ def test_linux_pr_rust_selection_reaches_cargo(tmp_path, selection, expected):
     assert (root / "ran").read_text().splitlines() == expected
 
 
+def test_hosted_layer_step_requires_the_policy_and_runs_the_checker(tmp_path):
+    root = _check_repo(tmp_path)
+    (root / "Cargo.toml").touch()
+    python = root / "python3"
+    python.write_text('#!/bin/sh\n[ "$*" = "scripts/rust-workspace.py layers" ] && echo layers >> ran\n')
+    python.chmod(0o755)
+    env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-layers", CHECK_EVALS="0")
+    command = ["bash", "scripts/check.sh"]
+    result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode != 0
+    assert "did not run: rust-layers" in result.stderr
+    (root / "config").mkdir()
+    (root / "config/rust-layers.json").touch()
+    subprocess.run(command, cwd=root, env=env, check=True, timeout=60)
+    assert (root / "ran").read_text().splitlines() == ["layers"]
+
+
 @pytest.mark.parametrize(
     ("group", "steps", "selection", "skip"),
     [

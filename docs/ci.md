@@ -1208,7 +1208,8 @@ nightly runs and the full local gate keep all Rust tests and Clippy checks.
 `python3 scripts/rust-workspace.py layers` checks the graph against
 [`config/rust-layers.json`](../config/rust-layers.json). List each workspace
 package once, with lower layers first. A package may depend on a package in
-the same or a lower layer. The gate prints every edge and names the crate
+the same or a lower layer. The policy file enables the layer step in the
+local gate. Hosted CI requires that step. The gate prints every edge and names the crate
 with the most transitive reverse dependencies. The starting count is 21 of
 24 other crates for `careerbrew-policy`. Compare later counts in the
 `rust-layers` log.

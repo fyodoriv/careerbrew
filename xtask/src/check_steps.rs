@@ -246,11 +246,13 @@ impl Gate {
                 ],
             )?;
             self.cmd("rust-fmt", "cargo", &["fmt", "--all", "--check"])?;
-            self.cmd(
-                "rust-layers",
-                "python3",
-                &["scripts/rust-workspace.py", "layers"],
-            )?;
+            if Path::new("config/rust-layers.json").is_file() {
+                self.cmd(
+                    "rust-layers",
+                    "python3",
+                    &["scripts/rust-workspace.py", "layers"],
+                )?;
+            }
             self.cmd(
                 "rust-clippy",
                 "cargo",
