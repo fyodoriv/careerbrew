@@ -208,20 +208,7 @@ fn start_server(
 ) -> Option<String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    let saved = token::settings(vault)?;
-    let use_native = match field(&saved, "web_server") {
-        None | Some(Canon::Null) => false,
-        Some(Canon::Str(value)) if value == "python" => false,
-        Some(Canon::Str(value)) if value == "native" => true,
-        Some(_) => return None,
-    };
-    let mut cmd = if use_native {
-        native_serve_command(i64::from(port), ctx)?
-    } else {
-        let mut python = Command::new(python()?);
-        python.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
-        python
-    };
+    let mut cmd = background_serve_command(vault, ctx, port)?;
     let logs = ctx.root.join("logs");
     std::fs::create_dir_all(&logs).ok()?;
     let log = OpenOptions::new()
@@ -447,6 +434,23 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let _ = front.exec();
     }
     handoff("serve", args)
+}
+
+fn background_serve_command(vault: &Context, ctx: &Ctx, port: u16) -> Option<Command> {
+    let saved = token::settings(vault)?;
+    let use_native = match field(&saved, "web_server") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Str(value)) if value == "python" => false,
+        Some(Canon::Str(value)) if value == "native" => true,
+        Some(_) => return None,
+    };
+    if use_native {
+        native_serve_command(i64::from(port), ctx)
+    } else {
+        let mut python = Command::new(python()?);
+        python.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
+        Some(python)
+    }
 }
 
 fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {

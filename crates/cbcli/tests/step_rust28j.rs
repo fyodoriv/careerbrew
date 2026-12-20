@@ -150,6 +150,44 @@ fn start_reuses_a_running_web_app_like_python() {
     );
 }
 
+fn home_with_native_web(port: u16, files: Vec<(&'static str, &'static str)>) -> Home {
+    let set_port: &'static [&'static str] =
+        Box::leak(vec!["config", "set", "serve_port", leak(port.to_string())].into_boxed_slice());
+    let cli: &'static [&'static [&'static str]] = Box::leak(
+        vec![INIT, set_port, &["config", "set", "web_server", "native"]].into_boxed_slice(),
+    );
+    let mut h = prepare_setup(&Setup {
+        id: "rust25-native-web-start",
+        cli,
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/web-component");
+    h
+}
+
+#[test]
+fn start_reuses_the_tracked_native_web_front_like_python() {
+    strict(NOW);
+    let port = fake_web();
+    let h = home_with_native_web(port, tracked(port));
+    let args = &["start", "--no-watch", "--no-refresh"];
+    assert_same(&h, args, true, "tracked native web front");
+}
+
+#[test]
+fn start_refuses_a_missing_native_front_before_writing_a_token() {
+    strict(NOW);
+    let h = home_with_native_web(free_port(), vec![PLAIN]);
+    assert_refused(
+        &h,
+        &["start", "--no-watch", "--no-refresh"],
+        "missing native front",
+    );
+    assert!(!h.data.join("day/web-token.json").exists());
+    assert!(!h.data.join("day/web.json").exists());
+}
+
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
 /// and the web app answers. No Python on the native side.
 #[test]
