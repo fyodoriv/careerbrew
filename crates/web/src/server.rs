@@ -284,7 +284,7 @@ impl careerbrew_vault::events::Clock for EventClock {
         chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
     }
     fn version(&self) -> String {
-        std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
+        careerbrew_vault::events::project_version().into()
     }
 }
 

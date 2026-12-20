@@ -1643,14 +1643,12 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     """
     import sys
 
-    from . import __version__
-
     if config.get("web_server") != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
         raise RuntimeError("web_server is native, but CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or careerbrew config set web_server python)")
-    return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_VERSION": __version__}
+    return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root())}
 
 
 def start_background(port: int) -> str:
