@@ -233,6 +233,8 @@ __pycache__/
 !/xtask/src/bin/synthetic-fixture.rs
 !/xtask/src/rust08.rs
 !/xtask/src/metrics.rs
+!/xtask/src/metrics/
+!/xtask/src/metrics/collect.rs
 !/xtask/src/rust09.rs
 !/xtask/src/bin/open-work.rs
 !/xtask/src/rust10.rs
