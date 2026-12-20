@@ -5107,6 +5107,31 @@ and `tests/unit/test_launcher.py`.
 - **Anchor**: DeMillo, Lipton and Sayward (1978),
   [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
 
+#### Native console queries (#302, 2026-12-17)
+
+`careerbrew-native --version` prints the version compiled from the project
+metadata. `careerbrew-native where` resolves the launcher's absolute
+`CAREERBREW_NATIVE_REPO` or the checkout above the running binary's
+`target/<profile>` directory. Both the console module and project metadata
+must exist there. A missing or invalid checkout returns 64. Neither command
+needs the action registry or writes an event.
+
+`crates/cbcli/tests/cli.rs` owns the console and package version checks.
+It probes the Python shim while the shim owns the default launch path.
+The two queries remain outside the action catalog. No launcher changes here.
+
+- **Hypothesis**: The direct binary can answer exact `--version` and `where`
+  queries before registry parsing, with the same bytes and exit code as
+  the console and no event or data writes.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 9f097aef9. Compare both
+  streams and status in a synthetic home with events enabled.
+- **Success**: Both queries agree, zero files appear, all console and version
+  controls pass and tracked Python files fall from 490 to 488.
+- **Pivot**: Keep the affected Python test for one missed control, output
+  disagreement, unexpected write or wrong checkout.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Native CLI repository checks (#302, 2026-12-17)
 
 The original owner map counts two of these modules. Two later additions
