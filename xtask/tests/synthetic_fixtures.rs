@@ -1,5 +1,6 @@
 #[path = "support/synthetic_home.rs"]
 mod synthetic_home;
+use serde_json::{json, Value};
 use std::{
     fs,
     io::Write,
@@ -7,6 +8,10 @@ use std::{
     process::{Command, Stdio},
 };
 use synthetic_home::{fixtures, Home};
+
+fn recorded() -> Value {
+    serde_json::from_str(include_str!("fixtures/oracle/synthetic-fixtures.json")).unwrap()
+}
 
 #[test]
 fn isolated_home_profiles_and_deployment() {
@@ -51,10 +56,18 @@ fn isolated_home_profiles_and_deployment() {
     assert!(fs::read_to_string(data.join("profile.yaml"))
         .unwrap()
         .contains("CANARY-PERSON-7Q"));
-    let tickets = home.plugin().join("bin/tickets.py");
-    let reference = home.command("python3").arg(tickets).output().unwrap();
-    assert!(reference.status.success());
-    assert_eq!(home.command("tickets").output().unwrap(), reference);
+    let plugin = home.plugin();
+    let config = fs::read_to_string(plugin.join("evidence.yaml")).unwrap();
+    let sources = careerbrew_setup::value::yaml_read(&config).unwrap();
+    let command = &sources["sources"][0];
+    assert_eq!(command["kind"], "command");
+    let name = command["run"].as_str().unwrap();
+    assert_eq!(name, "careerbrew-fixture-tickets");
+    let out = home.command(name).current_dir(plugin).output().unwrap();
+    let expected = &recorded()["tickets"];
+    assert_eq!(json!(out.status.code()), expected["code"]);
+    assert_eq!(out.stdout, expected["stdout"].as_str().unwrap().as_bytes());
+    assert!(out.stderr.is_empty());
 }
 
 #[test]
@@ -101,120 +114,104 @@ fn transcripts_and_clicks() {
 #[test]
 fn terminal_modes_requests_and_crash() {
     let home = Home::new();
+    let cases = recorded();
     for (arg, mode) in [
         ("--login", ""),
         ("--status", ""),
         ("stdio", ""),
         ("stdio", "crash-on-call"),
     ] {
-        let run = |native| {
-            let log = home.path().join("peer.log");
-            fs::write(&log, "").unwrap();
-            let mut c = if native {
-                home.command("fake-upstream")
-            } else {
-                let mut c = home.command("python3");
-                c.arg(fixtures().join("linkedin/fake_upstream.py"));
-                c
-            };
-            let mut child = c
-                .arg(arg)
-                .env("FAKE_LINKEDIN_MODE", mode)
-                .env("IMPORT_FROM_BROWSER", "0")
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .unwrap();
-            if arg == "stdio" {
-                child
-                    .stdin
-                    .take()
-                    .unwrap()
-                    .write_all(
-                        br#"{"id":1,"method":"initialize"}
+        let log = home.path().join("peer.log");
+        fs::write(&log, "").unwrap();
+        let mut child = home
+            .command("fake-upstream")
+            .arg(arg)
+            .env("FAKE_LINKEDIN_MODE", mode)
+            .env("IMPORT_FROM_BROWSER", "0")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if arg == "stdio" {
+            child
+                .stdin
+                .take()
+                .unwrap()
+                .write_all(
+                    br#"{"id":1,"method":"initialize"}
 {"method":"notifications/initialized"}
 {"id":2,"method":"tools/list"}
 {"id":3,"method":"unknown"}
 {"id":4,"method":"tools/call","params":{"name":"example"}}
 "#,
-                    )
-                    .unwrap();
-            }
-            let out = child.wait_with_output().unwrap();
-            assert_eq!(
-                out.status.code(),
-                Some(if mode.is_empty() { 0 } else { 3 }),
-                "{out:?}"
-            );
-            let stdout = String::from_utf8(out.stdout).unwrap();
-            let lines = stdout
+                )
+                .unwrap();
+        }
+        let out = child.wait_with_output().unwrap();
+        let expected = &cases[if mode.is_empty() { arg } else { mode }];
+        assert_eq!(json!(out.status.code()), expected["code"], "{out:?}");
+        assert!(out.stderr.is_empty());
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        if arg == "stdio" {
+            let replies = stdout
                 .lines()
-                .map(|line| {
-                    if arg == "stdio" {
-                        serde_json::from_str::<serde_json::Value>(line).unwrap()
-                    } else {
-                        line.into()
-                    }
-                })
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
                 .collect::<Vec<_>>();
-            let events = fs::read_to_string(log)
-                .unwrap()
-                .lines()
-                .map(|l| {
-                    if l.starts_with("pid ") {
-                        "pid".to_owned()
-                    } else {
-                        l.to_owned()
-                    }
-                })
-                .collect::<Vec<_>>();
-            (lines, events, out.stderr)
-        };
-        assert_eq!(run(true), run(false));
+            let normal = cases["stdio"]["stdout"].as_array().unwrap();
+            // A crash stops the peer before it can answer the final call.
+            let count = normal.len() - usize::from(mode == "crash-on-call");
+            assert_eq!(replies, normal[..count]);
+        } else {
+            assert_eq!(stdout, expected["stdout"]);
+        }
+        let events = fs::read_to_string(log)
+            .unwrap()
+            .lines()
+            .map(|l| {
+                if l.starts_with("pid ") {
+                    "pid".to_owned()
+                } else {
+                    l.to_owned()
+                }
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(json!(events), expected["events"]);
     }
 }
 
 #[test]
 fn stuck_peer_ignores_term_until_reaped() {
     use std::time::{Duration, Instant};
-    for native in [false, true] {
-        let home = Home::new();
-        let mut cmd = if native {
-            home.command("fake-upstream")
-        } else {
-            let mut c = home.command("python3");
-            c.arg(fixtures().join("linkedin/fake_upstream.py"));
-            c
-        };
-        let mut child = cmd
-            .env("FAKE_LINKEDIN_MODE", "ignore-term")
-            .stdin(Stdio::null())
-            .spawn()
-            .unwrap();
-        let log = home.path().join("peer.log");
-        let start = Instant::now();
-        let ready = loop {
-            if fs::read_to_string(&log).is_ok_and(|s| s.contains("pid ")) {
-                break true;
-            }
-            if start.elapsed() > Duration::from_secs(10) {
-                break false;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        let term = if ready {
-            Command::new("kill")
-                .args(["-TERM", &child.id().to_string()])
-                .status()
-                .is_ok_and(|s| s.success())
-        } else {
-            false
-        };
-        std::thread::sleep(Duration::from_millis(50));
-        let alive = child.try_wait().unwrap().is_none();
-        let _ = child.kill();
-        child.wait().unwrap();
-        assert!(ready && term && alive);
-    }
+    let home = Home::new();
+    let mut child = home
+        .command("fake-upstream")
+        .env("FAKE_LINKEDIN_MODE", "ignore-term")
+        .stdin(Stdio::null())
+        .spawn()
+        .unwrap();
+    let log = home.path().join("peer.log");
+    let start = Instant::now();
+    let ready = loop {
+        if fs::read_to_string(&log).is_ok_and(|s| s.contains("pid ")) {
+            break true;
+        }
+        if start.elapsed() > Duration::from_secs(10) {
+            break false;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    let term = if ready {
+        Command::new("kill")
+            .args(["-TERM", &child.id().to_string()])
+            .status()
+            .is_ok_and(|s| s.success())
+    } else {
+        false
+    };
+    std::thread::sleep(Duration::from_millis(50));
+    let alive = child.try_wait().unwrap().is_none();
+    let _ = child.kill();
+    child.wait().unwrap();
+    assert!(ready && term && alive);
 }
