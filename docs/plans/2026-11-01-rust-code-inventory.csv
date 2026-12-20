@@ -534,6 +534,7 @@ tests/unit/test_mcp_browser_fixture.py,port,rust-27,Port each assertion/helper w
 tests/unit/test_mcp_fix.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_memory_sync.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_model_redirects.py,port,rust-27,Check the model redirect policy before contacting each target
+tests/unit/test_model_reservation.py,port,rust-27,Check that the cleanup reservation matches the configured Ollama route
 tests/unit/test_metrics_share.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_native_route.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_notion_import.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
