@@ -21,4 +21,11 @@ export CAREERBREW_KEY_FILE="${CAREERBREW_KEY_FILE:-$CAREERBREW_HOME/../key}" CAR
 "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" "$FIX"
 # The seed connected Slack with this synthetic token, and the server reads recorded answers instead of the network.
 export CB_SLACK="synthetic-not-a-token" CAREERBREW_HTTP_FIXTURES="${CAREERBREW_HTTP_FIXTURES:-$FIX/http}"
-exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}"
+case "${CAREERBREW_E2E_WEB_SERVER:-python}" in
+  python) exec "$ROOT/.venv/bin/careerbrew" serve --port "${1:-8799}" ;;
+  native)
+    export CAREERBREW_WEB_BIN="${CAREERBREW_WEB_BIN:-$ROOT/target/debug/web-component}"
+    exec "$ROOT/.venv/bin/python" -I "$ROOT/tests/e2e/web_seed.py" --serve-native "${1:-8799}"
+    ;;
+  *) printf '%s\n' "CAREERBREW_E2E_WEB_SERVER must be python or native" >&2; exit 2 ;;
+esac

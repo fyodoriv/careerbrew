@@ -4566,6 +4566,30 @@ with redaction inputs or unsupported YAML.
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
   text field. The output joins stdout then stderr; the native steps run
   here print on one stream only.
+- **Browser stories on the native front (rust-25, #1073):**
+  pre-registered before implementation.
+  - **Hypothesis:** The browser seed can use `web_server native` with the same
+    data and built UI. A ready line from the owned front and a successful
+    forwarded ping should prevent tests from starting against the wrong
+    server or before its handler starts.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_playwright_server.py`.
+    Then run the US-35 browser story with and without the native test setting.
+    Use the rust-25 hosted batch for the HTTP and resource comparison.
+  - **Success:** Both launch modes pass the same US-35 tests, with zero
+    unexpected screenshots, wrong-port readiness signals or new HTTP parity
+    differences. CPU-time p95 and peak RSS stay at most 1.10 times baseline.
+  - **Pivot:** Revisit the test launch for one readiness mismatch, one
+    browser failure caused by the native path, or either ratio above 1.10.
+  - **Anchor:** [US-35](user-stories.md#us-35-use-careerbrew-as-a-web-app-with-several-views)
+    and the browser gate's own-server readiness check.
+  - Build both `web-component` and `careerbrew-native` in the checkout. Run
+    `CAREERBREW_E2E_WEB_SERVER=native heavy-run bash tests/e2e/us-35-web-app.sh`
+    to drive the built UI with the native front. The seeded launcher still
+    defaults to Python.
+    The US-37 browser check owns a separate seed within the story's
+    scratch folder. Its backend selection stays separate from the CLI
+    compatibility check that follows.
+
 - **Request line and sign-in body (rust-25, 2026-12-15, issue #301):**
   pre-registered before the code. The front reads the request line as
   Python's `BaseHTTPRequestHandler.parse_request` does (Python 3.12): words
