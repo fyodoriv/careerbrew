@@ -112,8 +112,20 @@ a notifier or the recorded MCP peer through links inside that home.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. The cutover below connects two of these tools to their callers.
 Resource measurements wait for the hosted migration batch.
+
+#### Native ticket and MCP test commands (#303)
+
+- **Hypothesis**: Both test harnesses can use the Rust ticket source and MCP peer without changing recorded commands, replies or failure behavior.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures`. Compare ticket bytes, status codes, JSON replies and logs after replacing process IDs. Check child cleanup and count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement, 0 missed crashes, 0 surviving peers and 491 to 489 Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python program for 1 difference, missed failure or surviving peer.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The plugin and proxy tests launch the Rust binary through temporary links. Each pytest worker builds `synthetic-fixture` once per session. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
+
+The ticket source prints a single synthetic record. The MCP peer replays the pinned tool list and one unrecognized write tool. Its tests compare JSON replies and normalized event logs with recorded Python results. They also verify that a crash leaves the last call unanswered and that the harness reaps a peer that ignores termination.
 
 ## What runs
 
