@@ -2,7 +2,7 @@
 
 | I want to… | Change | Update this doc too |
 |---|---|---|
-| Add or change a CLI command, an argument, its help, or an action note (`TERMINAL_ONLY`, `CONFIRM`, `AGENT_NOTES`) | `src/careerbrew/cli.py` or `actions.py`, then `uv run python scripts/gen-registry.py` to rewrite `crates/cbcli/registry/registry.json` and `config/native-routes.txt` (`tests/unit/test_action_registry.py`; a changed `actions --json` also needs a successor reference pair, see [registry notes](agent-gotchas.md#gotchas) for 2026-11-15) | `docs/rust-migration.md` (rust-03) if the registry shape changes |
+| Add or change a CLI command, an argument, its help, or an action note (`TERMINAL_ONLY`, `CONFIRM`, `AGENT_NOTES`) | `src/careerbrew/cli.py` or `actions.py`, then `uv run python scripts/gen-registry.py` to rewrite `crates/cbcli/registry/registry.json` and `config/native-routes.txt` (`crates/cbcli/tests/step_registry.rs`; a changed `actions --json` also needs a successor reference pair, see [registry notes](agent-gotchas.md#gotchas) for 2026-11-15) | `docs/rust-migration.md` (rust-03) if the registry shape changes |
 | Fix a live native route | Change its handler in `crates/cbcli/src/steps/` and its parity cases in `crates/cbcli/tests/`. A new action starts on Python; a port PR moves it to native. | [Rust ports resumed](rust-migration.md#ports-resumed-2026-12-14) |
 | Add a feature | the code, a story in `docs/user-stories.md`, and its tests in `tests/e2e/` | `README.md` if users see it |
 | Add a career workflow (a report, an update, a standup) | a CLI action, a skill in `skills/`, or a command in `commands/` here; never agentbrew config (see [ownership](../AGENTS.md#what-careerbrew-owns)) | `README.md` if users see it |
