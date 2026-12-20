@@ -1001,8 +1001,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - The route prelude exists, default Python. `cli.main()` with no argv (the
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
-    keeps Python (the kill switch); a bare run or any leading flag keeps
-    Python; `-h/--help` routes only with `COLUMNS=80`; the action is the
+    keeps Python. A bare run stays on Python. Startup flags alone use
+    the `start` route. Help routes only with `COLUMNS=80`. The action is the
     two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
@@ -4785,6 +4785,26 @@ non-ASCII text; a match with a command, sign-in or review recheck; a
 stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
+
+#### Explicit startup flags without a command (#302, 2026-12-19)
+
+- **Hypothesis**: When only startup flags are present, dispatching to the
+  existing native start handler gives the same result as Python.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h --test step_rust28j --test step_rust29f`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All seven nonempty flag combinations match Python on output,
+  exit, files and events in synthetic homes. The console selects the start
+  route once per invocation and zero times for rollback, unknown flags or
+  an empty command line. Tracked Python files stay at 491.
+- **Pivot**: Keep the old path for any mismatch, unexpected launch or
+  duplicate write. Do not change the default launcher.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A nonempty set of `--no-watch`, `--no-web` and `--no-refresh` without
+a command uses the existing `start` handler. The console reads the
+`start` route and its rollback setting. Rust consumes zero command words
+so every flag reaches the handler. Mixed commands and unsupported root
+flags still use Python. An empty invocation stays on the existing launcher.
 
 #### Native route before the CLI import (#302)
 
