@@ -164,7 +164,6 @@ knowledge/exercises/150-reverse-integer.yaml,port,rust-22,"Port executable canon
 rust-toolchain.toml,keep-native,rust-00,Native migration workspace source or build configuration
 scripts/api-timing.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/batch-gate.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-scripts/check-deployed-commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check-docs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/gen-registry.py,port,rust-26,Generates the action registry from the argparse tree; retires when rust-26 makes the registry generate the parser
@@ -432,7 +431,6 @@ tests/unit/test_corporate_ready.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_data_show.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_day.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_deployed_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_drill_session_input_ends.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_e2e_lib.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_cache_runtime_probe.py,port,rust-27,Port exercise runtime-cache refusal controls with the gate
