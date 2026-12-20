@@ -456,3 +456,73 @@ fn agent_discovery_keeps_operational_commands_and_skips_web_mirrors() {
     assert!(names.contains(&"backup.restore"));
     assert!(!names.contains(&"config.show"));
 }
+
+#[test]
+fn option_groups_reject_every_ordered_conflict_before_dispatch() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let home = tempfile::tempdir().unwrap();
+    let isolated = |cmd: &mut Command| {
+        cmd.current_dir(&root)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .env("CAREERBREW_EVENTS", "on")
+            .env("DO_NOT_TRACK", "1")
+            .env("COLUMNS", "80")
+            .env("LINES", "24");
+    };
+
+    // Generate both orders from the live parser, without invoking handlers.
+    let mut python = Command::new(root.join(".venv/bin/python"));
+    isolated(&mut python);
+    let out = python
+        .args([
+            "-I",
+            "-B",
+            "-c",
+            r#"
+import contextlib, io, itertools, json
+from careerbrew import actions, cli
+parser = cli.build_parser()
+for path, leaf in actions._leaves(parser):
+    base = [*path, *(a.dest for a in leaf._actions if not a.option_strings and a.required)]
+    for group in leaf._mutually_exclusive_groups:
+        options = []
+        for action in group._group_actions:
+            words = [action.option_strings[0]]
+            if action.nargs != 0:
+                words.append(str(next(iter(action.choices))) if action.choices else "1")
+            options.append(words)
+        cases = [base + a + b for a,b in itertools.permutations(options,2)]
+        if group.required:
+            cases.append(base)
+        for words in cases:
+            with contextlib.redirect_stderr(io.StringIO()) as err:
+                try:
+                    parser.parse_args(words)
+                except SystemExit as e:
+                    print(json.dumps([words, e.code, err.getvalue()]))
+"#,
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let mut cases = 0;
+    for line in text(&out.stdout).lines() {
+        let (argv, code, err): (Vec<String>, i32, String) = serde_json::from_str(line).unwrap();
+        assert_eq!(code, 2);
+        let mut native = Command::new(BIN);
+        isolated(&mut native);
+        let got = native.args(&argv).output().unwrap();
+        assert_eq!(got.status.code(), Some(code), "{argv:?}");
+        assert_eq!(text(&got.stderr), err, "{argv:?}");
+        assert!(got.stdout.is_empty(), "{argv:?}");
+        let other = native.env("COLUMNS", "120").output().unwrap();
+        assert_eq!(other.status.code(), Some(64), "{argv:?}");
+        assert!(other.stdout.is_empty());
+        cases += 1;
+    }
+    assert!(cases >= 17);
+    assert!(files(home.path()).is_empty());
+}

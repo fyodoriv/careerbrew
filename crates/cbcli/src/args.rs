@@ -154,6 +154,16 @@ fn default_of(spec: &Spec) -> Option<Value> {
 /// Parses `rest` (the words after the command's own words) for the
 /// registry command `name`.
 pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
+    parse_command(reg, name, rest)?.ok()
+}
+
+/// None hands unsupported syntax to Python. A known invalid combination
+/// carries the argparse diagnostic instead of arguments for a handler.
+pub(crate) fn parse_command(
+    reg: &Registry,
+    name: &str,
+    rest: &[String],
+) -> Option<Result<Parsed, String>> {
     let row = reg
         .rows
         .iter()
@@ -189,7 +199,7 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             // after an option, even if the list took zero words.
             positionals_closed |= inner_optional
                 || (trailing_list && !words.is_empty() && words.len() >= inner.len());
-            given.push(spec.name);
+            given.push(spec.flag?);
             if spec.kind == "flag" {
                 values.insert(spec.name.to_owned(), Value::Flag(true));
                 i += 1;
@@ -247,11 +257,35 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
         return None;
     }
     for spec in specs.iter().filter(|s| s.flag.is_some() && s.required) {
-        if !given.contains(&spec.name) {
+        if !given.contains(&spec.flag?) {
             return None;
         }
     }
-    Some(Parsed { values })
+    if let Some(groups) = reg.exclusive.get(name) {
+        for group in groups.as_array()? {
+            let flags = group
+                .get("flags")?
+                .as_array()?
+                .iter()
+                .map(Json::as_str)
+                .collect::<Option<Vec<_>>>()?;
+            let mut present = given.iter().copied().filter(|f| flags.contains(f));
+            let error = match present.next() {
+                Some(first) => present
+                    .find(|f| *f != first)
+                    .map(|second| format!("argument {second}: not allowed with argument {first}")),
+                None if group.get("required")? == &Json::Bool(true) => Some(format!(
+                    "one of the arguments {} is required",
+                    flags.join(" ")
+                )),
+                None => None,
+            };
+            if let Some(message) = error {
+                return Some(Err(message));
+            }
+        }
+    }
+    Some(Ok(Parsed { values }))
 }
 
 #[cfg(test)]
@@ -296,6 +330,29 @@ mod tests {
         let got = parse(&r, name, &words("acme --undo links ref")).unwrap();
         assert_eq!(got.list("refs"), ["ref"]);
         assert_eq!(parse(&r, name, &words("acme links --undo ref")), None);
+    }
+
+    #[test]
+    fn a_repeated_option_does_not_conflict_with_itself() {
+        let r = reg();
+        let got = parse(
+            &r,
+            "work.project.list",
+            &words("--status all --status active"),
+        )
+        .unwrap();
+        assert_eq!(got.text("status"), Some("active"));
+        assert!(parse(&r, "work.project.list", &words("--all --all"))
+            .unwrap()
+            .flag("all"));
+        assert_eq!(
+            parse(&r, "work.project.list", &words("--active --active --all")),
+            None
+        );
+        assert_eq!(
+            parse(&r, "work.project.rules-set", &words("demo --yes")),
+            None
+        );
     }
 
     #[test]

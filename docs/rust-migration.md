@@ -963,7 +963,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
-    agent-note maps), `rows` (the exact `careerbrew actions --json` rows) and
+    agent-note maps), `rows` (the exact `careerbrew actions --json` rows),
+    `exclusive` (mutually exclusive CLI options) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
     `<action> <python|native>` line per CLI action; a
@@ -4779,6 +4780,12 @@ still go to Python. The default entry point stays unchanged.
   events or files. Keep the 491 Python files until their remaining uses move.
 - **Pivot**: Retain fallback on any mismatch, write or unsupported width.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The generator records exclusive option groups separately from public
+action rows. Rust checks the flags in input order after parsing the values.
+Repeating one option is valid. Two different options in the same group
+produce a usage error before dispatch. The diagnostic uses only the
+stored usage and flag names. Other widths still fall back to argparse.
 
 #### Question text checks and live stamps (#302)
 

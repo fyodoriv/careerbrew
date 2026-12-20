@@ -249,8 +249,9 @@ impl Reader<'_> {
     }
 }
 
-/// The parsed registry: its rows and its help pages.
+/// The parsed registry: public rows, CLI constraints and help pages.
 pub struct Registry {
+    pub(crate) exclusive: Json,
     pub rows: Vec<Json>,
     pub help: Vec<(String, String)>,
 }
@@ -274,7 +275,15 @@ impl Registry {
                 .collect::<Result<Vec<_>, _>>()?,
             _ => return Err("registry has no help".into()),
         };
-        Ok(Registry { rows, help })
+        let exclusive = root
+            .get("exclusive")
+            .ok_or("missing CLI option groups")?
+            .clone();
+        Ok(Registry {
+            exclusive,
+            rows,
+            help,
+        })
     }
 
     /// The help text of one parser path ("" for the root).

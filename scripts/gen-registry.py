@@ -9,6 +9,7 @@ crates/cbcli/registry/registry.json:
   meta   the Python minor version, the help width, and the row count
   notes  TERMINAL_ONLY, CONFIRM, YES_FROM_CONFIRM, and AGENT_NOTES, verbatim
   rows   the exact `careerbrew actions --json` rows
+  exclusive  CLI option groups and their required-choice rule, keyed by command
   help   each parser path ("" for the root, "day", "config set") to its --help text at 80 columns
 `actions.catalog()`, the web app's Actions view, and the native pilot binary read this file.
 
@@ -51,7 +52,13 @@ def export() -> dict[str, Any]:
     os.environ["COLUMNS"], os.environ["LINES"] = str(COLUMNS), "24"  # argparse reads the width from COLUMNS
     try:
         rows = json.loads(json.dumps(actions.registry_rows()))
-        help_texts = _help_texts(build_parser())
+        parser = build_parser()
+        help_texts = _help_texts(parser)
+        exclusive = {
+            ".".join(path): [{"required": group.required, "flags": [a.option_strings[0] for a in group._group_actions]} for group in leaf._mutually_exclusive_groups]
+            for path, leaf in actions._leaves(parser)
+            if leaf._mutually_exclusive_groups
+        }
     finally:
         for k, v in saved.items():
             if v is None:
@@ -67,6 +74,7 @@ def export() -> dict[str, Any]:
             "agent_notes": actions.AGENT_NOTES,
         },
         "rows": rows,
+        "exclusive": exclusive,
         "help": help_texts,
     }
 
