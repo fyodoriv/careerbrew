@@ -151,6 +151,86 @@ fn day_start_update_only_runs_natively() {
 }
 
 #[test]
+fn day_start_update_only_isolates_agentbrew_environment() {
+    strict(NOW);
+    let mut h = start_home(
+        "rust28b-agentbrew-env",
+        &[ZONE, PLAIN],
+        "current",
+        "0",
+        false,
+    );
+    with_claude_folder(&h);
+    let keep_env = r#"[ "$VIRTUAL_ENV" = "$TEST_VENV" ] && [ "$PATH" = "$TEST_PARENT_PATH" ]"#;
+    fake_tools(
+        &mut h,
+        &[
+            ("git", START_GIT),
+            ("uv", keep_env),
+            ("bash", keep_env),
+            (
+                "agentbrew",
+                r#"[ "$#" -eq 1 ] && [ "$1" = sync ] && [ "${VIRTUAL_ENV+x}" != x ] && [ "$PATH" = "$TEST_AGENT_PATH" ]"#,
+            ),
+        ],
+    );
+    let venv = h._dir.path().join("test venv");
+    let venv_bin = venv.join("bin");
+    std::fs::create_dir_all(&venv_bin).unwrap();
+    std::fs::rename(
+        h._dir.path().join("fake-bin/agentbrew"),
+        venv_bin.join("agentbrew"),
+    )
+    .unwrap();
+    let agent_path = h.path.clone();
+    h.path = format!(
+        "test venv/bin:{agent_path}:{bin}/",
+        bin = venv_bin.display()
+    );
+    let parent_path = h.path.clone();
+    with_env(&mut h, "VIRTUAL_ENV", venv.to_str().unwrap());
+    with_env(&mut h, "TEST_VENV", venv.to_str().unwrap());
+    with_env(&mut h, "TEST_AGENT_PATH", &agent_path);
+    with_env(&mut h, "TEST_PARENT_PATH", &parent_path);
+
+    let args = ["day", "start", "--update-only", "--json"];
+    for (name, side) in [
+        ("Python", Side::Python),
+        ("native", Side::Native),
+        ("console", Side::Console),
+    ] {
+        restore(&h);
+        let mut cmd = match side {
+            Side::Python => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE", "off");
+                cmd
+            }
+            Side::Native => {
+                let mut cmd = std::process::Command::new(BIN);
+                base(&mut cmd, &h);
+                cmd.args(args);
+                cmd
+            }
+            Side::Console => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+                cmd
+            }
+        };
+        let result = cmd.current_dir(h._dir.path()).output().unwrap();
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
+        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(
+            rows["repairs"][3],
+            serde_json::json!({"check": "agent commands", "ok": true}),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn day_start_refuses_force_without_update_only() {
     strict(NOW);
     let h = start_home(

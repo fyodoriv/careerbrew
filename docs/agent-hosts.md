@@ -96,6 +96,11 @@ that fragment and preserves other owners. Agentbrew alone performs host transfor
 and emits native command-skill wrappers. Never register generated agent mirrors.
 No private plugin content belongs in the public repo or a global public catalog.
 
+During `careerbrew day start --update-only`, the `agentbrew sync` child runs
+without `VIRTUAL_ENV` or that environment's `bin` directory on `PATH`.
+Careerbrew looks up the executable first and launches it by absolute path, including when it lives in that `bin` directory.
+This lets Agentbrew check its macOS LaunchAgent when Careerbrew starts under `uv run`.
+
 Legacy plugin-owned Claude copies migrate only if the prior canonical source is
 available and byte-identical. The encrypted private command archive is read back
 and verified before leaf removal. Owner edits/untracked copies remain unchanged and

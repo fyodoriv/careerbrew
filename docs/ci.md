@@ -272,10 +272,10 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native` and `native-cli` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
-the locked Rust dependencies, and both parts build their test binaries.
-Normal setup, the Linux `checks`, `xtask` and browser parts, and nightly
-macOS all build the release CLI.
+Linux `native` and `native-cli` and macOS `native-2` set
+`SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
+each part builds its test binaries. Normal setup and all other gate parts
+build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
@@ -321,6 +321,14 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   start. A part that fails, is cancelled, or is skipped makes the summary red.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
+
+### macOS native timing (#450)
+
+- **Hypothesis** — Skipping the release CLI build in the macOS `native-2` setup saves at least 120 seconds at the median while running the same workspace tests.
+- **Measurement** — List completed nightly runs with `gh run list --workflow macos-nightly.yml --branch main --limit 30`. Read job and setup timestamps with `gh run view <run-id> --json jobs`. For each run, record the longer duration of `native` and `native-2` from job start to completion. Compare `native-2` setup time and Rust test counts with runs 50631292369, 50492287344, and 50310118840. Use green Rust jobs for duration and test counts. Check cancelled jobs' logs before counting them as timeouts.
+- **Success** — Save at least 120 seconds in median `native-2` setup with full coverage. Over 30 nightlies, record zero native timeouts and a median under 45 minutes for the slower Rust job.
+- **Pivot** — Restore the release build if a test needs it or median setup savings are under 120 seconds. If either Rust job exceeds 50 minutes after setup is shortened, inspect the slowest capture tests for separate scheduling.
+- **Anchor** — Forsgren, Humble, and Kim (2018), *Accelerate*, lead time for changes.
 
 ### Whole-file merge resolutions (`merges`)
 
@@ -591,7 +599,11 @@ Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --a
 from a release checkout. Add `--tree <commit>` to check another commit.
 Omit `--released` for a source commit with files to exclude.
 
-The JSON maps each check to its status, count and note. S7 checks
+The JSON maps each check to its status, count and note. S3 checks the
+authorship and repository links in the commit against file names and
+text. It counts a file at most once. The optional `PUBLIC_READINESS_ACCOUNT`
+applies to this invocation only. The audit never reads the local login name.
+The hosted script still owns the release-mode checks. S7 checks
 binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
 against the selected blobs in a temporary folder. It scans a symlink's
 text without following the link. S13 counts files that mention project
@@ -1377,3 +1389,11 @@ with the caller settings and must create a marker.
 
 The pytest controller still protects the Python suite. When that suite
 retires, remove the controller probe with it. Keep the native checks.
+
+#### Release tree identity check (#303)
+
+- **Hypothesis**: The Rust audit can match the public S3 identity check on committed paths and text while reporting counts only.
+- **Measurement**: Compare public status, count, note, output bytes and exit code on synthetic commits with `heavy-run cargo test --locked -p careerbrew-xtask --test release_tree`. Include Unicode, binary files, exact path exceptions, short markers, malformed rules and the optional account setting.
+- **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
+- **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.

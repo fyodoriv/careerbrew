@@ -46,6 +46,7 @@ jobs:
           - name: native-2
             steps: rust-test
             rust_group: workspace-rest
+            skip_release: true
           - name: e2e-1
             steps: e2e
             shard: 1/2
@@ -56,6 +57,7 @@ jobs:
     with:
       os: macos-15
       rust_group: ${{ matrix.part.rust_group || '' }}
+      skip_release: ${{ matrix.part.skip_release == true }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       gitleaks_asset: darwin_arm64
