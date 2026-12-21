@@ -533,7 +533,7 @@ def end(target: str = "", every: bool = False) -> dict[str, Any]:
 
 def sweep() -> dict[str, list[str]]:
     """The start of a day (issue #47): archive each earlier-day session that wrote its handoff, and name the other
-    earlier-day ones as stale. An earlier-day session that is still running (a running agent event, or a held claim)
+    earlier-day ones as stale. An earlier-day session that may still be running (a running or quiet agent run, or a held claim)
     stays open and is named stale. Stale records never counted against `work_session_cap`; today's sessions are never touched."""
     from ..workday import watch
     from . import agents
@@ -544,7 +544,10 @@ def sweep() -> dict[str, list[str]]:
         return {"ended": ended, "stale": stale}
     with _changing() as st:
         today = _today()
-        running = {r["run"] for r in agents.runs() if r["status"] == "running"}
+        # An agent run counts as the session's when its run id equals the session id: `work agent event --session <id>`
+        # sets it so (a hand-set `--run` must match too). A run that is running or quiet (silent past agent_quiet_minutes)
+        # may still be working; only a done or failed one lets its session be archived.
+        running = {r["run"] for r in agents.runs() if r["status"] in ("running", "quiet")}
         for s in st["sessions"]:
             if state(s, today) != "stale":
                 continue

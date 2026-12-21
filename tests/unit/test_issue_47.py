@@ -90,14 +90,17 @@ def test_sweep_leaves_today_alone(monkeypatch):
 
 
 def test_sweep_keeps_an_earlier_day_session_that_is_still_running(monkeypatch):
-    sessions.open_session("proj01", "night-run")
-    sessions.open_session("proj02", "held")
-    sessions.open_session("proj03", "idle")
-    for ident in ("night-run", "held", "idle"):
+    for n, ident in enumerate(("night-run", "quiet-run", "held", "done-run", "idle")):
+        sessions.open_session(f"proj0{n + 1}", ident)
         sessions.write_handoff(ident, "Handed off; next: continue")
+    _at(monkeypatch, "2026-10-29T06:00+00:00")
+    agents.record("agent-x", "quiet by now", "running", run="quiet-run")  # silent for 3 hours at 09:00: status quiet
+    agents.record("agent-x", "finished", "done", run="done-run")
     _at(monkeypatch, "2026-10-29T09:00+00:00")
-    agents.record("agent-x", "still working", "running", run="night-run")  # an event of the next morning: running, not quiet
+    agents.record("agent-x", "still working", "running", run="night-run")  # the run id is the session id
     with sessions._changing() as st:  # a claim that is still held the next morning
         st["claims"].append({"resource": "slack-draft:C0SYN/1", "session": "held", "at": "2026-10-29T08:00:00+00:00", "until": "2026-10-29T12:00:00+00:00"})
-    assert sessions.sweep() == {"ended": ["idle"], "stale": ["night-run", "held"]}
-    assert {r["id"]: r["state"] for r in sessions.listing()} == {"night-run": "stale", "held": "stale"}
+    statuses = {r["run"]: r["status"] for r in agents.runs()}
+    assert (statuses["night-run"], statuses["quiet-run"], statuses["done-run"]) == ("running", "quiet", "done")
+    assert sessions.sweep() == {"ended": ["done-run", "idle"], "stale": ["night-run", "quiet-run", "held"]}
+    assert {r["id"] for r in sessions.listing()} == {"night-run", "quiet-run", "held"}
