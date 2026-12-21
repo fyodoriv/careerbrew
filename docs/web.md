@@ -362,3 +362,11 @@ the repository root with
 Omit `--json` for the table. Each run owns its temporary home, server process
 group and loopback token. The probe still calls the existing seed and CLI.
 Retire the reference and the comparison together after hosted parity.
+
+#### Retire the reference probe (#303)
+
+- **Hypothesis**: US-64 can use the Rust table alone and preserve the JSON contract in a deterministic test.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing`, hosted US-64 and `git ls-files '*.py' | wc -l`.
+- **Success**: Keep 28 ordered endpoints, all eight report fields, all six fields per row, both 14-view warm checks and every negative control. Reduce the Python count from 457 to 456 at `12c8879e8`.
+- **Pivot**: Keep the reference if one field, endpoint or cache assertion loses coverage or the story fails.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). US-64 compared independent synthetic servers in #1178 (2026).
