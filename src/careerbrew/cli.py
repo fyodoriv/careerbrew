@@ -3622,11 +3622,12 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     if a.json:
         print(json.dumps(got))
         return 0
-    moved = [r for r in got["refresh"] if r["status"] == "fast-forwarded"]
+    moved = [r for r in got["refresh"] if workday_start.moved(r["status"])]
     left = [r for r in got["refresh"] if r["status"] in workday_start.NOT_TOUCHED]
     for r in got["refresh"]:
-        if r["status"] == "fast-forwarded":
-            note = f"fast-forwarded {r['behind']} commit(s) {r['before']} -> {r['after']}"
+        if workday_start.moved(r["status"]):
+            kept = " (local changes kept)" if r["status"] == workday_start.FF_KEPT else ""
+            note = f"fast-forwarded {r['behind']} commit(s) {r['before']} -> {r['after']}{kept}"
         elif r["status"] in workday_start.NOT_TOUCHED:
             note = f"not touched: {r['status']}"
         else:
