@@ -5,8 +5,8 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a redaction input exists (`Ctx::redact_inputs_present`): `say` would
-//!   then rewrite printed text;
+//! - a redaction input exists for a command that does not apply Python's
+//!   `say` redaction;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
@@ -44,9 +44,9 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `data set` prints only fixed text with `print`, never `say`; every
-    // other command prints through `privacy.redact`.
-    if name != "data.set" && ctx.redact_inputs_present() {
+    // `data set` uses `print`. Confirmed `data decrypt` redacts its output.
+    let handles_redaction = name == "data.set" || (name == "data.decrypt" && args.flag("yes"));
+    if !handles_redaction && ctx.redact_inputs_present() {
         return None;
     }
     match name {
@@ -627,23 +627,23 @@ fn data_decrypt(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let context = vault_context(ctx)?;
-    let key = usable_key(&context)?;
+    usable_key(&context)?;
     if !plain_tree(&ctx.root) {
         return None;
     }
     let store = context.store();
     // Every sealed file must open before the first one is rewritten.
     for path in careerbrew_vault::bulk::files(&store).ok()? {
-        let raw = std::fs::read(&path).ok()?;
-        if raw.starts_with(careerbrew_vault::MAGIC)
-            && careerbrew_vault::open(Some(&key), &raw).is_err()
-        {
-            return None;
-        }
+        store.read_bytes(&path, false).ok()??;
     }
+    let terms = crate::say_terms(&ctx.root)?;
     let n = careerbrew_vault::bulk::decrypt_all(&store).ok()?;
     emit(&ctx.root, "data.encrypt", "off", Some(n));
-    ok(encrypt_line(&context, "decrypted", n), 0)
+    super::said(
+        ok(encrypt_line(&context, "decrypted", n), 0)?,
+        &terms,
+        super::Said::One,
+    )
 }
 
 /// The data file `name` names: plain lowercase ASCII words with no symlink

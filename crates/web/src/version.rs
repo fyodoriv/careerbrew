@@ -75,7 +75,7 @@ fn row(path: &Path, name: &str, prefix: &str, rows: &mut Vec<String>) {
     ));
 }
 
-fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>) {
+fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>, skip_logs: bool) {
     let Ok(entries) = std::fs::read_dir(base) else {
         return;
     };
@@ -86,7 +86,9 @@ fn scan(base: &Path, prefix: &str, rows: &mut Vec<String>) {
             continue;
         };
         if kind.is_dir() {
-            scan(&path, &format!("{prefix}{name}/"), rows);
+            if !skip_logs || name != "logs" {
+                scan(&path, &format!("{prefix}{name}/"), rows, false);
+            }
         } else if std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
             row(&path, &name, prefix, rows);
         }
@@ -99,9 +101,20 @@ pub fn files_version(root: &Path, dirs: &[&str]) -> String {
     for dir in dirs {
         let base = root.join(dir);
         if base.is_dir() {
-            scan(&base, &format!("{dir}/"), &mut rows);
+            scan(&base, &format!("{dir}/"), &mut rows, false);
         }
     }
+    digest(rows)
+}
+
+/// The response cache watches settings and the entire data root, except its event log.
+pub(crate) fn cache_version(root: &Path) -> String {
+    let mut rows = Vec::new();
+    scan(root, "", &mut rows, true);
+    digest(rows)
+}
+
+fn digest(mut rows: Vec<String>) -> String {
     rows.sort();
     let digest = Sha256::digest(rows.concat().as_bytes());
     format!("{digest:x}")[..16].to_owned()

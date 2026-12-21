@@ -91,6 +91,13 @@ check 0 "bash -n scripts/check.sh"
 # A command that names the checkout folder is blocked from any session folder.
 check 2 "cd $CHECKOUT && uv run pytest" "$OTHER"
 check 2 "cargo test --manifest-path $CHECKOUT/Cargo.toml" "$OTHER"
+# Both native entry points must keep execution behind the test gate.
+check 2 "target/debug/tests-affected --run"
+check 2 "cargo run -p careerbrew-xtask --bin tests-affected -- main --run"
+check 2 "uv run cargo r --bin=tests-affected -- --run"
+check 0 "cargo run -p careerbrew-xtask --bin tests-affected -- main"
+check 0 "target/debug/tests-affected main"
+
 # A subfolder of the checkout counts too.
 check 2 "npm test" "$CHECKOUT/web"
 

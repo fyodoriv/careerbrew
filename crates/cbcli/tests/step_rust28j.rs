@@ -148,6 +148,7 @@ fn start_reuses_a_running_web_app_like_python() {
         true,
         "web reuse",
     );
+    assert_same(&h, &["--no-watch", "--no-refresh"], true, "root web reuse");
 }
 
 /// The usual second run: the watcher holds its lock (it gets `state: on`)
@@ -160,6 +161,8 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
     for args in [
         &["start", "--no-refresh"][..],
         &["start", "--no-web", "--no-refresh"][..],
+        &["--no-refresh"][..],
+        &["--no-web", "--no-refresh"][..],
     ] {
         let want = observe_locked(&h, args, &Side::Python);
         assert_eq!(want.code, Some(0), "{args:?}: {}", want.stdout);

@@ -10,7 +10,7 @@ name: migration measure
 #
 # Same safety rules as ci.yml (docs/ci.md), with one exception that docs/ci.md
 # names: this workflow uploads an artifact, and it holds only the four
-# content-free records (tests/unit/test_migration_records.py pins that). No
+# content-free records (xtask/tests/migration_records.rs pins that). No
 # secret, a read-only token, the standard runners, fresh synthetic homes.
 
 on:
