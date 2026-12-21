@@ -440,7 +440,29 @@ pub fn repair(argv: &[String], cwd: &Path) -> bool {
     if argv.is_empty() {
         return false;
     }
-    let mut child = match Command::new(&argv[0])
+    let mut command = Command::new(&argv[0]);
+    if argv[1..] == ["sync"]
+        && Path::new(&argv[0])
+            .file_name()
+            .is_some_and(|name| name == "agentbrew")
+    {
+        // Agentbrew's LaunchAgent checks expect a shell outside the active venv.
+        command.env_remove("VIRTUAL_ENV");
+        let venv = std::env::var_os("VIRTUAL_ENV").filter(|value| !value.is_empty());
+        if let (Some(venv), Some(path)) = (venv, std::env::var_os("PATH")) {
+            let Ok(parent_dir) = std::env::current_dir() else {
+                return false;
+            };
+            let venv_bin = crate::resolved(&parent_dir.join(venv).join("bin"));
+            let paths = std::env::split_paths(&path)
+                .filter(|entry| crate::resolved(&parent_dir.join(entry)) != venv_bin);
+            let Ok(path) = std::env::join_paths(paths) else {
+                return false;
+            };
+            command.env("PATH", path);
+        }
+    }
+    let mut child = match command
         .args(&argv[1..])
         .current_dir(cwd)
         .stdin(Stdio::null())
