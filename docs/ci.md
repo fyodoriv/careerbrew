@@ -612,6 +612,24 @@ paths. Exit 1 means a finding or a failed check. Exit 2 means the request
 or tree could not be read. Exit 0 covers only these machine checks.
 Manual review stays unsigned, and the hosted gate still runs the script.
 
+#### Verify recorded release reviews (#303)
+
+- **Hypothesis**: Rust can verify all seven recorded reviews against the selected commit without signing any review or overriding a binary inventory failure.
+- **Measurement**: Compare `heavy-run cargo test --locked -p careerbrew-xtask --test release_reviews` with the Python verifier on synthetic Git histories. Compare status, count, note, output bytes and exit status. Check that the working tree stays unchanged.
+- **Success**: 100% agreement on all seven results, zero false passes, zero writes and zero disclosed record contents. Keep the Python gate and tests until complete readiness parity (455 tracked files at `313bd8fef`).
+- **Pivot**: Keep gate dispatch unchanged and revise the candidate on one mismatch, unreported finding, write or disclosure.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The review format and results at `313bd8fef` (2026) define the reference.
+
+Use `cargo run --quiet --locked -p careerbrew-xtask --bin release-tree -- --review-status`
+to verify review records at HEAD. Use `--tree <commit>` to select another
+revision. The result covers S4 through S9 and S18. An invalid file fails all
+seven reviews. Missing records, outstanding findings and stale tree hashes
+fail their own reviews. A binary inventory problem still fails S7.
+
+This read-only command returns 0 for seven passing reviews, 1 for a failed
+review and 2 for invalid arguments or an unreadable tree. It grants no
+release approval. The public audit still treats a clean inventory as unsigned.
+
 ## What the hosted gate cannot check
 
 One check stays local.

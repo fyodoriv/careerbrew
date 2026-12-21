@@ -1,5 +1,5 @@
 //! Differential eval controls use scratch paths and no live model.
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -50,12 +50,66 @@ fn case_stream_and_merge_overrides() {
     let root = tmp.path();
     fs::create_dir_all(root.join("evals/cases")).unwrap();
     fs::write(root.join("evals/cases/example.yaml"),"id: first\nbase: &base {a: 1}\nitem: {<<: *base, a: 2}\n---\nid: second\nfirst: &first {a: 1, b: 2}\nsecond: &second {a: 3, c: 4}\nitem: {<<: [*first, *second], b: 5}\n").unwrap();
+    let expected = json!([
+        {
+            "id": "live-feed-pulls-in-one-parallel-batch",
+            "suite": "regression",
+            "skill": "careerbrew-live-feed",
+            "should": "act",
+            "input": "run one live cycle; sources are chat, tickets, and calendar, plus two teammates",
+            "expect": [
+                "Sends every source and teammate search in one batch of parallel tool calls, not one after another, then runs one `careerbrew work live cycle`",
+                "Bounds the ticket search with a relative cursor such as `updated >= -45m`, never a clock time without a zone"
+            ]
+        },
+        {
+            "id": "live-feed-standup-failed-is-not-a-failed-cycle",
+            "suite": "regression",
+            "skill": "careerbrew-live-feed",
+            "should": "act",
+            "input": "the live cycle printed `standup: failed (StandupError); the cycle goes on` and no not_stored line",
+            "expect": [
+                "Treats the cycle as ok, not failed: does not pull the sources again",
+                "Tells the user once that the standup publish failed, and suggests `careerbrew work standup` by hand if it repeats"
+            ]
+        }
+    ]);
     for repo in [root, Path::new(ROOT)] {
         let [a, b] = run(repo, root, &["--list"]).map(|out| {
             assert!(out.status.success(), "{out:?}");
             serde_json::from_slice::<Value>(&out.stdout).unwrap()
         });
         assert_eq!(a, b);
+        if repo == root {
+            assert_eq!(b[0]["item"], json!({"a":2}));
+            assert_eq!(b[1]["item"], json!({"a":1,"b":5,"c":4}));
+        } else {
+            let live: Vec<_> = b
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|case| {
+                    expected
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|e| e["id"] == case["id"])
+                })
+                .collect();
+            assert_eq!(json!(live), expected);
+        }
+    }
+    fs::write(root.join("evals/cases/example.yaml"),
+        "id: first\ninput: first request\nexpect: [first criterion]\n---\nid: second\ninput: second request\nexpect: [second criterion]\n").unwrap();
+    for out in run(root, root, &["--list"]) {
+        assert!(out.status.success());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&out.stdout).unwrap(),
+            json!([
+                {"id":"first","input":"first request","expect":["first criterion"]},
+                {"id":"second","input":"second request","expect":["second criterion"]}
+            ])
+        );
     }
 }
 
@@ -74,9 +128,22 @@ fn duplicate_keys_nested_merges_and_unsafe_tags() {
         fs::write(root.join("evals/cases/example.yaml"), input).unwrap();
         let [a, b] = run(root, root, &["--list"]);
         assert!(!a.status.success() && !b.status.success());
+        let error = String::from_utf8(a.stderr).unwrap();
+        assert!(error.contains("ConstructorError"), "{error}");
         let message = String::from_utf8(b.stdout).unwrap();
-        assert!(message.contains("example.yaml: line"), "{message}");
+        let path = root
+            .canonicalize()
+            .unwrap()
+            .join("evals/cases/example.yaml");
+        assert!(
+            message.contains(&format!("{}: line", path.display())),
+            "{message}"
+        );
         if input.starts_with("id:") {
+            assert!(
+                error.contains(&format!("\"{}\", line 2", path.display())),
+                "{error}"
+            );
             assert!(message.contains("line 2: found duplicate key"), "{message}");
         }
     }
@@ -161,7 +228,6 @@ fn synthetic_cli_setup_safety_and_failure_output() {
 #[test]
 fn shown_answer_label_and_cached_agreement() {
     use careerbrew_voice::http::Fixture;
-    use serde_json::json;
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let mut python = Command::new(Path::new(ROOT).join(".venv/bin/python"));
@@ -215,4 +281,214 @@ fn shown_answer_label_and_cached_agreement() {
         (results, row)
     });
     assert_eq!(a, b);
+}
+
+#[test]
+fn published_skill_declarations_and_host_contracts() {
+    use careerbrew_setup::{value, workflow};
+    let repo = Path::new(ROOT);
+    let config =
+        value::yaml_read(&fs::read_to_string(repo.join("Agentfile.yaml")).unwrap()).unwrap();
+    let declared = |key| {
+        value::strings(config.get(key))
+            .iter()
+            .any(|s| s == "./skills")
+    };
+    assert!(declared("skillDirectories"));
+    assert!(!declared("sources"));
+    let inventory = workflow::repository(repo).unwrap();
+    assert!(inventory.problems.is_empty(), "{:?}", inventory.problems);
+    let skills: Vec<_> = inventory
+        .entries
+        .iter()
+        .filter(|e| e.kind == workflow::Kind::Skill)
+        .map(|e| {
+            (
+                e.path
+                    .parent()
+                    .unwrap()
+                    .file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap(),
+                &e.path,
+            )
+        })
+        .collect();
+    assert!(!skills.is_empty());
+    let aliases = skills
+        .iter()
+        .map(|(name, _)| regex::escape(name.strip_prefix("careerbrew-").unwrap()))
+        .collect::<Vec<_>>()
+        .join("|");
+    let unpublished = regex::Regex::new(&format!(
+        r"(?i)(?:load|run|use|follow|hand off to|with)(?: the)?\s+`(?:{aliases})`"
+    ))
+    .unwrap();
+    for (name, path) in skills {
+        let text = fs::read_to_string(path).unwrap();
+        let (front, body) = text.strip_prefix("---").unwrap().split_once("---").unwrap();
+        assert_eq!(value::yaml_read(front).unwrap()["name"], name);
+        assert!(
+            !unpublished.is_match(body),
+            "{name} uses an unpublished alias"
+        );
+        for marker in [
+            "<!-- careerbrew:dual-host-shared-memory -->",
+            "careerbrew where",
+            "docs/agent-hosts.md",
+        ] {
+            assert!(body.contains(marker), "{name} lacks {marker}");
+        }
+        assert!(
+            body.rfind("## Agent host contract").unwrap() < body.rfind("## Iterate").unwrap(),
+            "{name}"
+        );
+        assert_eq!(
+            body.lines().rev().find(|line| line.starts_with("## ")),
+            Some("## Iterate"),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn evaluator_requires_first_load_and_final_iterate() {
+    for (variant, expected) in [
+        ("canonical", 0),
+        ("self", 0),
+        ("missing-load", 1),
+        ("missing-iterate", 1),
+        ("late-section", 1),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let name = if variant == "self" {
+            "careerbrew-best-practices"
+        } else {
+            "careerbrew-synthetic"
+        };
+        let folder = root.join("skills").join(name);
+        fs::create_dir_all(&folder).unwrap();
+        let first = if matches!(variant, "self" | "missing-load") {
+            "1. Do synthetic work."
+        } else {
+            "First, load `careerbrew-best-practices`."
+        };
+        let tail = match variant {
+            "missing-iterate" => "",
+            "late-section" => "## Iterate\nRecord a correction.\n## Unexpected later section\n",
+            _ => "## Iterate\nRecord a correction.\n",
+        };
+        fs::write(folder.join("SKILL.md"), format!("---\nname: {name}\ndescription: Use when testing. Don't use outside tests.\n---\n{first}\n\n<!-- careerbrew:dual-host-shared-memory -->\n## Agent host contract\nUse careerbrew where and docs/agent-hosts.md.\n\n{tail}")).unwrap();
+        fs::write(folder.join("LESSONS.md"), "Synthetic lessons.\n").unwrap();
+        fs::create_dir_all(root.join("evals/cases")).unwrap();
+        let cases = ["act", "refrain"].map(|kind| format!("id: {kind}\nskill: {name}\nshould: {kind}\ninput: synthetic\nexpect: [A synthetic assertion]\n"));
+        fs::write(root.join("evals/cases/example.yaml"), cases.join("---\n")).unwrap();
+        let [a, b] = run(root, root, &["--cli", "/usr/bin/false"]);
+        assert_eq!(a.status.code(), Some(expected), "{variant}: {a:?}");
+        assert_eq!(a, b, "{variant}");
+    }
+}
+
+mod completion {
+    use super::*;
+    use careerbrew_voice::{
+        dumps,
+        http::Fixture,
+        judge::{self, CompleteHttpTransport, Judge},
+        models::{Route, Transport, TransportError},
+    };
+
+    fn case() -> Value {
+        json!({"id":"fixture", "skill":"careerbrew-synthetic", "input":"synthetic request", "expect":["one result"]})
+    }
+
+    fn server(choices: Vec<Value>, cache: &Path) -> (Fixture, Judge) {
+        let replies = choices
+            .into_iter()
+            .map(|choice| (200u16, json!({"choices":[choice]}).to_string().into_bytes()))
+            .collect::<Vec<_>>();
+        let http = Fixture::start(replies).unwrap();
+        let route = Route::new("local", "ollama", "synthetic", true, &http.url());
+        let judge = Judge::new(
+            route.clone(),
+            route,
+            Box::new(CompleteHttpTransport),
+            cache.to_owned(),
+        );
+        (http, judge)
+    }
+
+    #[test]
+    fn unfinished_answers_and_verdicts_never_reach_the_cache() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut choices = vec![];
+        for content in [
+            "partial answer",
+            r#"{"verdict":"PASS","evidence":"partial"}"#,
+        ] {
+            choices.push(json!({"message":{"content":content},"finish_reason":"length"}));
+            choices.push(json!({"message":{"content":content}}));
+        }
+        choices.extend([Value::Null, json!("invalid")]);
+        let (http, mut judge) = server(choices, tmp.path());
+        let case = case();
+        for index in 0..6 {
+            let error = if index < 2 {
+                judge.answer(&case).unwrap_err()
+            } else {
+                judge.grade(&case, "answer").unwrap_err()
+            };
+            assert_eq!(error.class, "LLMError");
+            assert!(
+                error
+                    .message
+                    .contains(if index < 4 { "incomplete" } else { "shape" }),
+                "{error:?}"
+            );
+            assert_eq!(http.seen().len(), index + 1);
+            assert!(fs::read_dir(tmp.path()).unwrap().next().is_none());
+        }
+    }
+
+    struct Injected;
+    impl Transport for Injected {
+        fn call(&mut self, _: &Value, _: &str) -> Result<Value, TransportError> {
+            Ok(json!("unqualified partial"))
+        }
+    }
+
+    #[test]
+    fn only_verified_complete_replies_satisfy_http_cache_hits() {
+        let tmp = tempfile::tempdir().unwrap();
+        let replies = ["complete answer", "verified fresh answer"]
+            .map(|content| json!({"finish_reason":"stop","message":{"content":content}}));
+        let (http, mut judge) = server(replies.to_vec(), tmp.path());
+        let mut case = case();
+        let route = &judge.answer_route;
+        let payload = Judge::payload(
+            route,
+            &judge::answer_messages(&case).unwrap(),
+            judge::ANSWER_TOKENS,
+        );
+        let old_key = judge::digest(&dumps(&json!([route.base_url, payload])));
+        let old = tmp.path().join(format!("{old_key}.json"));
+        fs::write(&old, r#"{"text":"legacy partial"}"#).unwrap();
+        for _ in 0..2 {
+            assert_eq!(judge.answer(&case).unwrap(), "complete answer");
+        }
+        assert_eq!(http.seen().len(), 1);
+        assert!(old.exists());
+        case["input"] = json!("another synthetic request");
+        let mut injected = Judge::new(
+            judge.answer_route.clone(),
+            judge.judge_route.clone(),
+            Box::new(Injected),
+            tmp.path().to_owned(),
+        );
+        assert_eq!(injected.answer(&case).unwrap(), "unqualified partial");
+        assert_eq!(judge.answer(&case).unwrap(), "verified fresh answer");
+        assert_eq!(http.seen().len(), 2);
+    }
 }

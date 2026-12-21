@@ -841,7 +841,8 @@ fn graph_problems(every: &[(String, Canon)]) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-/// `calendar.now().isoformat(timespec="seconds")`.
+/// `calendar.now().astimezone(UTC).isoformat(timespec="seconds")`: the
+/// `created_at` of a new record is UTC (`projects.py` schema docstring).
 fn now_iso(ctx: &Ctx, store: &Store) -> Option<String> {
     use chrono::TimeZone;
     let settings = match store
@@ -878,7 +879,11 @@ fn now_iso(ctx: &Ctx, store: &Store) -> Option<String> {
         }
         _ => chrono::Utc::now().with_timezone(&zone).fixed_offset(),
     };
-    Some(at.format("%Y-%m-%dT%H:%M:%S%:z").to_string())
+    Some(
+        at.with_timezone(&chrono::Utc)
+            .format("%Y-%m-%dT%H:%M:%S+00:00")
+            .to_string(),
+    )
 }
 
 /// True when `json.dumps(value, sort_keys=True)` writes it: no date or

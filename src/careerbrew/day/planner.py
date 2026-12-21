@@ -363,12 +363,22 @@ def next_step(now: datetime | None = None) -> dict[str, Any]:
     if window <= 0:
         return {"kind": "done", "text": "Work hours are over. Run `careerbrew day results` to review the day."}
     plan = store.read_json(plan_path(day), {}) or build(day, now)
-    open_ids = {t["id"] for t in priorities.load() if priorities.is_open(t)}
     cal_rows, of = _ratio_rows(), projects.task_projects()
-    ranked = {t["id"]: t for t in priorities.rank(_gap_priorities(), today=day)}
+    gp = _gap_priorities()
+    ranked = {t["id"]: t for t in priorities.rank(gp, today=day)}
+    schedule = plan.get("schedule", [])
+    scheduled = {item["task"] for item in schedule}
+
+    def fits(t: dict[str, Any]) -> bool:
+        return priorities.estimate(t) * 60 * calibration(t, cal_rows, of) <= window
+
+    urgent = next(
+        (t for t in ranked.values() if t["id"] not in scheduled and (due := t["parts"]["due_days"]) is not None and due <= 0 and fits(t)),
+        None,
+    )
     gates = {b["id"]: b for b in _gate_blocks(day, now)}
     study = {b["id"]: b["minutes"] for b in goals.study_blocks(day)}  # the current goal's study blocks (issue #811)
-    for item in plan.get("schedule", []):
+    for item in schedule:
         if gate := gates.get(item["task"]):
             free = Block(now, now + timedelta(minutes=window))
             if _fits(gate, free):
@@ -385,11 +395,12 @@ def next_step(now: datetime | None = None) -> dict[str, Any]:
                 "reason": item["reason"],
             }
         t = ranked.get(item["task"])
-        if t and t["id"] in open_ids and priorities.estimate(t) * 60 * calibration(t, cal_rows, of) <= window:
-            return {"kind": "task", "task": t["id"], "title": t["title"], "text": f"Work on {t['id']} now ({window} min free).", "plain": f"Work on it now ({window} min free).", "reason": item["reason"]}
-    small = [t for t in ranked.values() if priorities.estimate(t) * 60 * calibration(t, cal_rows, of) <= window]
-    if small:
-        t = small[0]
+        if t and fits(t):
+            reason = item["reason"]
+            if urgent and urgent["score"] > t["score"]:
+                t, reason = urgent, _reason(urgent, gp)
+            return {"kind": "task", "task": t["id"], "title": t["title"], "text": f"Work on {t['id']} now ({window} min free).", "plain": f"Work on it now ({window} min free).", "reason": reason}
+    if t := next((t for t in ranked.values() if fits(t)), None):
         return {"kind": "task", "task": t["id"], "title": t["title"], "text": f"{window} min free: {t['id']} fits.", "plain": f"{window} min free: this task fits.", "reason": _reason(t, {})}
     done_today = [r for r in results.load(day) if r.get("kind") in ("commit", "pr", "jira", "github")]
     if done_today and not any(r.get("kind") == "note" for r in results.load(day)):
