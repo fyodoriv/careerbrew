@@ -887,8 +887,10 @@ fn strip_fences(text: &str) -> String {
         .join("\n")
 }
 
-/// `re.findall(r"~/[^\s`\"'<>),;]+", text)`.
-fn home_paths(text: &str) -> Vec<String> {
+/// `re.finditer(r"~/[^\s`\"'<>),;]+", text)`, as the path and whether its line
+/// names it as a fallback (`_FALLBACK`). A placeholder path (`<x>`, `{x}`, `*`)
+/// names a family of paths, so it is left out (#933).
+fn home_paths(text: &str) -> Vec<(String, bool)> {
     let chars: Vec<char> = text.chars().collect();
     let stop = |c: char| py_space(c) || "`\"'<>),;".contains(c);
     let mut out = Vec::new();
@@ -900,7 +902,21 @@ fn home_paths(text: &str) -> Vec<String> {
                 end += 1;
             }
             if end > i + 2 {
-                out.push(chars[i..end].iter().collect());
+                let raw: String = chars[i..end].iter().collect();
+                let placeholder = matches!(chars.get(end).copied(), Some('<' | '{'))
+                    || raw.contains(['{', '}', '*']);
+                if !placeholder {
+                    let from = chars[..i]
+                        .iter()
+                        .rposition(|&c| c == '\n')
+                        .map_or(0, |n| n + 1);
+                    let to = chars[end..]
+                        .iter()
+                        .position(|&c| c == '\n')
+                        .map_or(chars.len(), |n| end + n);
+                    let line: String = chars[from..to].iter().collect();
+                    out.push((raw, careerbrew_setup::preflight::fallback_line(&line)));
+                }
                 i = end;
                 continue;
             }
@@ -1162,11 +1178,16 @@ fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -
         reported_bodies(&report, &source, required)?
     };
     let mut missing: std::collections::BTreeSet<String> = Default::default();
+    let mut optional: std::collections::BTreeSet<String> = Default::default();
     let first = String::from_utf8_lossy(&want).into_owned();
     for text in std::iter::once(&first).chain(installed.iter()) {
-        for p in home_paths(&strip_fences(text)) {
+        for (p, fallback) in home_paths(&strip_fences(text)) {
             if !home_path_exists(&p, home) {
-                missing.insert(p);
+                if fallback {
+                    optional.insert(p);
+                } else {
+                    missing.insert(p);
+                }
             }
         }
     }
@@ -1209,7 +1230,15 @@ fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -
         J::M(vec![
             ("check", s("command-paths")),
             ("ok", J::B(missing.is_empty())),
-            ("value", s(format!("{} missing path(s)", missing.len()))),
+            (
+                "value",
+                s(format!("{} missing path(s)", missing.len())
+                    + &if optional.is_empty() {
+                        String::new()
+                    } else {
+                        format!(", {} optional path(s) not found", optional.len())
+                    }),
+            ),
             ("safe", s("repair the missing ~/ paths in the installed /work source, then agentbrew sync")),
         ]),
         J::M(vec![

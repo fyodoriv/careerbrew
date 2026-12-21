@@ -566,19 +566,56 @@ fn reported_bodies(report: &Value, source: &Path, required: &BTreeSet<String>) -
     texts
 }
 
-fn missing_paths(text: &str, home: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    for token in text.split_whitespace() {
-        if let Some(start) = token.find("~/") {
-            let raw = token[start..]
-                .trim_end_matches(['.', ':', ',', ')', ';', '`', '"', '\''])
-                .to_owned();
-            if !raw.is_empty() && !crate::expand_user(Path::new(&raw), home).exists() {
-                out.push(raw);
+/// `workflow_check._FALLBACK.search(line)`: the line names its path as
+/// optional, so a miss only warns (#933).
+pub fn fallback_line(line: &str) -> bool {
+    let line = line.to_lowercase();
+    let exists = ["exists", "is missing", "is absent", "is present"];
+    [
+        "fallback",
+        "fall back",
+        "optional",
+        "no such ",
+        "not installed",
+        "if present",
+        "if available",
+    ]
+    .iter()
+    .any(|phrase| line.contains(phrase))
+        || ["if ", "if it "].iter().any(|lead| {
+            exists
+                .iter()
+                .any(|tail| line.contains(&format!("{lead}{tail}")))
+        })
+}
+
+/// The `~/` paths in `text` that do not exist, split into required and
+/// optional (named on a fallback line). A placeholder path (`<x>`, `{x}`,
+/// `*`) names a family of paths, so it is left out (#933).
+fn missing_paths(text: &str, home: &Path) -> (Vec<String>, Vec<String>) {
+    let mut required = Vec::new();
+    let mut optional = Vec::new();
+    for line in text.lines() {
+        let fallback = fallback_line(line);
+        for token in line.split_whitespace() {
+            if let Some(start) = token.find("~/") {
+                if token.contains(['<', '>', '{', '}', '*']) {
+                    continue;
+                }
+                let raw = token[start..]
+                    .trim_end_matches(['.', ':', ',', ')', ';', '`', '"', '\''])
+                    .to_owned();
+                if !raw.is_empty() && !crate::expand_user(Path::new(&raw), home).exists() {
+                    if fallback {
+                        optional.push(raw);
+                    } else {
+                        required.push(raw);
+                    }
+                }
             }
         }
     }
-    out
+    (required, optional)
 }
 
 /// Read-only command and plan completeness check over the current files.
@@ -610,8 +647,11 @@ pub fn workflow_check(
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"));
     let mut missing = Vec::new();
+    let mut optional = Vec::new();
     for text in std::iter::once(&want).chain(installed.iter()) {
-        missing.extend(missing_paths(text, &home));
+        let (required, soft) = missing_paths(text, &home);
+        missing.extend(required);
+        optional.extend(soft);
     }
     let planned = declared
         .iter()
@@ -650,9 +690,15 @@ pub fn workflow_check(
         })
         .count();
     let unique_missing = missing.into_iter().collect::<BTreeSet<_>>().len();
+    let unique_optional = optional.into_iter().collect::<BTreeSet<_>>().len();
+    let optional_note = if unique_optional == 0 {
+        String::new()
+    } else {
+        format!(", {unique_optional} optional path(s) not found")
+    };
     Ok(vec![
         json!({"check": "installed-command", "ok": ready, "value": if ready { "ready" } else { "missing, stale or readiness unavailable" }, "safe": "preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit"}),
-        json!({"check": "command-paths", "ok": unique_missing == 0, "value": format!("{unique_missing} missing path(s)"), "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"}),
+        json!({"check": "command-paths", "ok": unique_missing == 0, "value": format!("{unique_missing} missing path(s){optional_note}"), "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"}),
         json!({"check": "plan-steps", "ok": lost == 0, "value": format!("{lost} missing legacy step(s)"), "safe": "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"}),
         json!({"check": "step-files", "ok": unresolved == 0, "value": format!("{unresolved} unresolved step(s)"), "safe": "repair each source_error in careerbrew day run --json; restore its declared file in its owning source"}),
     ])
@@ -670,4 +716,42 @@ pub fn facts(entries: &BTreeMap<String, Value>) -> Value {
         servers.insert(name.clone(), json!({"vars": vars}));
     }
     json!({"servers": servers})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fallback_line, missing_paths};
+    use std::path::Path;
+
+    #[test]
+    fn placeholder_paths_are_not_missing() {
+        let home = Path::new("/nonexistent-home-933");
+        for line in [
+            "Write ~/.cache/<plugin>/fixes-<day>.json first.",
+            "Read ~/.cache/{plugin}/fixes.json first.",
+            "Read ~/.cache/plugin-*/fixes.json first.",
+        ] {
+            assert_eq!(missing_paths(line, home), (vec![], vec![]), "{line}");
+        }
+    }
+
+    #[test]
+    fn fallback_paths_only_warn() {
+        let home = Path::new("/nonexistent-home-933");
+        let (required, optional) =
+            missing_paths("When no such skill is installed, read ~/.old/skill.md", home);
+        assert!(required.is_empty());
+        assert_eq!(optional, vec!["~/.old/skill.md".to_owned()]);
+    }
+
+    #[test]
+    fn a_plain_missing_path_blocks_and_a_fallback_word_elsewhere_does_not_excuse_it() {
+        let home = Path::new("/nonexistent-home-933");
+        let (required, optional) =
+            missing_paths("Optional extras follow.\nFollow ~/missing/file.md\n", home);
+        assert_eq!(required, vec!["~/missing/file.md".to_owned()]);
+        assert!(optional.is_empty());
+        assert!(fallback_line("Fallback: read it"));
+        assert!(!fallback_line("Follow the plan"));
+    }
 }

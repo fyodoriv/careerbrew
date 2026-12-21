@@ -19,6 +19,11 @@ from .. import paths, plugins
 from ..agent_workflows import WorkflowSourceError, command_report_ready, primary_agent_roots, read_workflow_bytes, repository_workflows
 from .steps import StepError, normalize
 
+# A `~/` path in instruction text. It stops at `<`, `>`, a quote or a comma (#305).
+_HOME_PATH = re.compile(r"~/[^\s`\"'<>),;]+")
+# A line that names its path as a fallback: the path is optional by design, so a miss only warns (#933).
+_FALLBACK = re.compile(r"(?i)\b(?:fall ?back|optional(?:ly)?|no such \w+|not installed|if (?:it )?(?:exists|is missing|is absent|is present)|if present|if available)\b")
+
 
 def command_report(repo: Path) -> Any:
     binary = shutil.which("agentbrew")
@@ -110,10 +115,20 @@ def check(
             texts.append(read_workflow_bytes(path, root).decode("utf-8"))
         except (OSError, UnicodeError, WorkflowSourceError):
             missing_steps.append(step)
-    missing_paths = []
+    missing_paths: list[str] = []
+    optional_paths: list[str] = []
     for text in texts:
         plain = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text)
-        missing_paths.extend(p for p in re.findall(r"~/[^\s`\"'<>),;]+", plain) if not Path(p.rstrip(".:")).expanduser().exists())
+        for found in _HOME_PATH.finditer(plain):
+            raw = found.group()
+            # A placeholder names a family of paths, not one file (#933): `~/.cache/<plugin>/x-<day>.json` stops at `<`.
+            if plain[found.end() : found.end() + 1] in ("<", "{") or any(mark in raw for mark in "{}*"):
+                continue
+            if Path(raw.rstrip(".:")).expanduser().exists():
+                continue
+            start = plain.rfind("\n", 0, found.start()) + 1
+            end = plain.find("\n", found.end())
+            (optional_paths if _FALLBACK.search(plain[start : end if end >= 0 else len(plain)]) else missing_paths).append(raw)
     planned = {s["step"] for s in declared}
     lost = []
     for agentfile in agentfiles:
@@ -147,7 +162,12 @@ def check(
             "value": "ready" if ready else "missing, stale or readiness unavailable",
             "safe": "preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit",
         },
-        {"check": "command-paths", "ok": not missing_paths, "value": f"{len(set(missing_paths))} missing path(s)", "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync"},
+        {
+            "check": "command-paths",
+            "ok": not missing_paths,
+            "value": f"{len(set(missing_paths))} missing path(s)" + (f", {len(set(optional_paths))} optional path(s) not found" if optional_paths else ""),
+            "safe": "repair the missing ~/ paths in the installed /work source, then agentbrew sync",
+        },
         {"check": "plan-steps", "ok": not lost, "value": f"{len(set(lost))} missing legacy step(s)", "safe": "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"},
         {"check": "step-files", "ok": not missing_steps, "value": f"{len(missing_steps)} unresolved step(s)", "safe": "repair each source_error in careerbrew day run --json; restore its declared file in its owning source"},
     ]
