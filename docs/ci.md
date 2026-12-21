@@ -1385,3 +1385,13 @@ retires, remove the controller probe with it. Keep the native checks.
 - **Success**: 100% agreement on all seven results, zero false passes, zero writes and zero disclosed record contents. Keep the Python gate and tests until complete readiness parity (455 tracked files at `313bd8fef`).
 - **Pivot**: Keep gate dispatch unchanged and revise the candidate on one mismatch, unreported finding, write or disclosure.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The review format and results at `313bd8fef` (2026) define the reference.
+
+Use `cargo run --quiet --locked -p careerbrew-xtask --bin release-tree -- --review-status`
+to verify review records at HEAD. Use `--tree <commit>` to select another
+revision. The result covers S4 through S9 and S18. An invalid file fails all
+seven reviews. Missing records, outstanding findings and stale tree hashes
+fail their own reviews. A binary inventory problem still fails S7.
+
+This read-only command returns 0 for seven passing reviews, 1 for a failed
+review and 2 for invalid arguments or an unreadable tree. It grants no
+release approval. The public audit still treats a clean inventory as unsigned.
