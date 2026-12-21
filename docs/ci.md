@@ -1377,3 +1377,11 @@ with the caller settings and must create a marker.
 
 The pytest controller still protects the Python suite. When that suite
 retires, remove the controller probe with it. Keep the native checks.
+
+#### Verify recorded release reviews (#303)
+
+- **Hypothesis**: Rust can verify all seven recorded reviews against the selected commit without signing any review or overriding a binary inventory failure.
+- **Measurement**: Compare `heavy-run cargo test --locked -p careerbrew-xtask --test release_reviews` with the Python verifier on synthetic Git histories. Compare status, count, note, output bytes and exit status. Check that the working tree stays unchanged.
+- **Success**: 100% agreement on all seven results, zero false passes, zero writes and zero disclosed record contents. Keep the Python gate and tests until complete readiness parity (455 tracked files at `313bd8fef`).
+- **Pivot**: Keep gate dispatch unchanged and revise the candidate on one mismatch, unreported finding, write or disclosure.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The review format and results at `313bd8fef` (2026) define the reference.
