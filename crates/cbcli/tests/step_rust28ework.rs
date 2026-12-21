@@ -521,8 +521,8 @@ fn work_project_import_adds_records_natively() {
 #[test]
 fn work_project_import_stamps_created_at_in_utc() {
     strict(NOW);
-    let zone: (&str, &str) = ("settings.yaml", "timezone: America/New_York\n");
-    let h = home("rust28e-import-zone", &[zone, PLAIN]);
+    const NEW_YORK: (&str, &str) = ("settings.yaml", "timezone: America/New_York\n");
+    let h = home("rust28e-import-zone", &[NEW_YORK, PLAIN]);
     let args = &[
         "work",
         "project",
