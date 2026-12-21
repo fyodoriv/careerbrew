@@ -32,6 +32,11 @@ policy:
 /// Writes the plugin folder into the home's snapshot (every run restores
 /// it) and returns its path as the runs see it.
 fn plant_plugin(h: &Home, manifest: &str) -> String {
+    plant_plugin_terms(h, manifest, "# synthetic\nZyxquo\nQwvortex\n")
+}
+
+/// `plant_plugin` with its own terms file.
+fn plant_plugin_terms(h: &Home, manifest: &str, terms: &str) -> String {
     let folder = h
         ._dir
         .path()
@@ -47,10 +52,7 @@ fn plant_plugin(h: &Home, manifest: &str) -> String {
             generic.replace("id: generic-swe", "id: zyxquo-eng"),
         ),
         ("evidence.yaml", "sources: []\n".to_owned()),
-        (
-            "sensitive-terms.txt",
-            "# synthetic\nZyxquo\nQwvortex\n".to_owned(),
-        ),
+        ("sensitive-terms.txt", terms.to_owned()),
         (".git/HEAD", "ref: refs/heads/main\n".to_owned()),
     ] {
         let path = folder.join(rel);
@@ -103,6 +105,38 @@ fn plugin_add_installs_a_full_plugin_like_python() {
             true,
             "plugin.add",
         );
+    }
+}
+
+/// A shorter term in the data root and a longer one in the plugin's terms
+/// file (#700): Python redacts the longer term whole, so no part of the name
+/// shows. The terms are synthetic.
+#[test]
+fn plugin_add_redacts_overlapping_terms_longest_first() {
+    strict(NOW);
+    let manifest = MANIFEST.replace("name: zyxquo\n", "name: zyxquo-corp\n");
+    for (id, files) in [
+        (
+            "plugin-install-overlap-plain",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                ("sensitive-terms.txt", "zyxquo\n"),
+            ][..],
+        ),
+        (
+            "plugin-install-overlap-profile",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                ("sensitive-terms.txt", "zyxquo\n"),
+                ("profile.yaml", "name: Synthetic Person\nsensitive:\n- zyx\n"),
+            ][..],
+        ),
+    ] {
+        let h = home(id, files);
+        let folder = plant_plugin_terms(&h, &manifest, "# synthetic\nzyxquo-corp\n");
+        assert_same(&h, &["plugin", "add", &folder], true, "plugin.add");
     }
 }
 
