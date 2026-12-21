@@ -4,10 +4,11 @@ careerbrew reads only message metadata (id, sender address, subject, date),
 never bodies, and never sends. Config: `<data root>/mail.yaml`
 
   accounts:
-    - {name: work, kind: graph, token: keychain:careerbrew.graph, machine: corporate}   # Mail.ReadBasic
     - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                   # Fastmail API token, read-only mail scope
     - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true,             # Proton Mail Bridge
        user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}
+
+Set up Outlook with `careerbrew connect outlook`. The connector adds its inbox.
 
 `machine` (personal | corporate | any; default personal) keeps job-hunt mail
 off corporate machines: on a corporate-role machine only corporate/any
@@ -31,6 +32,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.header import decode_header, make_header
 from typing import Any
+from urllib.error import HTTPError
 
 from . import calendar, connectors, events, machine, msauth, paths, secrets, store
 
@@ -47,6 +49,7 @@ class Message:
 PAGE_SIZE = 100
 PAGE_LIMIT = 5
 IMAP_LIMIT = 200
+LEGACY_OUTLOOK_REF = "keychain:careerbrew.graph"
 
 
 @dataclass(frozen=True)
@@ -65,11 +68,24 @@ class Scan:
 
 def accounts() -> list[dict[str, Any]]:
     accs = list((store.read_yaml(paths.data_root() / "mail.yaml", {}) or {}).get("accounts", []))
+    outlook = connectors.graph_sources("mail")
     have = {a.get("token") for a in accs if a.get("kind") == "graph"}
-    accs += [g for g in connectors.graph_sources("mail") if g["token"] not in have]  # an outlook connector (issue #63)
+    # The old setup and device sign-in each reserve one Outlook slot.
+    device_by_api = {src["api"].rstrip("/"): src for src in outlook if src.get("auth") == "device" and src["token"] == f"keychain:{msauth.REFRESH_SERVICE}"}
+    configured = []
+    for acc in accs:
+        device = None
+        if acc.get("kind") == "graph" and acc.get("token") == LEGACY_OUTLOOK_REF and acc.get("auth") != "device":
+            device = device_by_api.get(str(acc.get("api", connectors.GRAPH_API)).rstrip("/"))
+        if device is None:
+            configured.append(acc)
+        elif device["token"] not in have:
+            configured.append({**acc, **device, "name": acc.get("name", "graph"), "machine": acc.get("machine", "personal")})
+            have.add(device["token"])
+    configured.extend(g for g in outlook if g["token"] not in have)
     if machine.role() == "corporate":
-        accs = [a for a in accs if a.get("machine", "personal") in ("corporate", "any")]
-    return accs
+        configured = [a for a in configured if a.get("machine", "personal") in ("corporate", "any")]
+    return configured
 
 
 def _since(days: int) -> datetime:
@@ -79,7 +95,7 @@ def _since(days: int) -> datetime:
 def graph(acc: dict[str, Any], days: int) -> MailboxRead:
     tok = msauth.bearer(acc)
     since = _since(days).strftime("%Y-%m-%dT%H:%M:%SZ")
-    api = acc.get("api", "https://graph.microsoft.com/v1.0").rstrip("/")
+    api = acc.get("api", connectors.GRAPH_API).rstrip("/")
     url = f"{api}/me/mailFolders/inbox/messages?$select=id,internetMessageId,from,subject,receivedDateTime&$top={PAGE_SIZE}&$orderby=receivedDateTime%20desc&$filter=receivedDateTime%20ge%20{since}"
     headers = {"Authorization": f"Bearer {tok}"}
     messages = []
@@ -207,7 +223,10 @@ def fetch(days: int = 7) -> Scan:
             if result.cut_at is not None:
                 cuts.append(f"{name} (cut at {result.cut_at})")
         except (OSError, KeyError, ValueError, RuntimeError, imaplib.IMAP4.error) as exc:
-            errors.append(f"{name}: {type(exc).__name__}")
+            detail = type(exc).__name__
+            if isinstance(exc, HTTPError) and exc.code == 401 and acc.get("kind") == "graph" and acc.get("auth") != "device":
+                detail = "Graph rejected the static token (HTTP 401). Fix: run `careerbrew connect outlook`"
+            errors.append(f"{name}: {detail}")
             events.emit("mail.error", source_kind=str(acc.get("kind")), error=type(exc).__name__)
     events.emit("mail.fetch", status="partial" if errors or cuts else "ok", messages=len(out))
     return Scan(out, len(configured), errors, cuts)

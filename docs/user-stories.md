@@ -251,6 +251,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
   - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
+  - Given the legacy Outlook entry, a static-token 401 names the sign-in command. After device sign-in for the same mailbox, a scan reads it once.
   - Given more messages than fit in one page, when I scan, then later pages are included up to the provider's limit. If mail remains, the summary marks the scan as partial and names the account and cutoff.
   - Given a corporate-role machine, when I scan, then personal accounts are skipped and job mail is not processed.
 - **Metric**: `interview_followup` in `careerbrew review` (interview emails followed by a logged stage within 2 days). **Target**: >= 90%.
@@ -260,6 +261,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | happy, cutoff and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
+| Outlook sign-in and legacy entry | `tests/e2e/us-81-outlook-sign-in.sh` | `mail.fetch`, `mail.error` |
 
 # Job helper mode
 
