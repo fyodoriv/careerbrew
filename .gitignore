@@ -443,6 +443,7 @@ __pycache__/
 !/xtask/tests/support/cli_sessions.rs
 !/xtask/tests/support/repository_gate.rs
 !/xtask/tests/support/gate_primary.rs
+!/xtask/tests/support/process_identity.rs
 !/xtask/tests/support/cache_cases.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs
@@ -499,6 +500,7 @@ __pycache__/
 !/xtask/tests/live_health_fixture.rs
 !/xtask/tests/fixtures/linux-observer-replay-v7/README.md
 !/xtask/tests/wait4_accounting.rs
+!/xtask/tests/unit_isolation.rs
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
 

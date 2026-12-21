@@ -212,6 +212,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (1/5)** — Suggestions or approvals available.
 
+Accepting a suggestion to mark a task done closes it without recording hours.
+
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
 
