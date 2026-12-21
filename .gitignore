@@ -3,6 +3,9 @@
 /*
 !/.gitignore
 !/.gitattributes
+!/.agents/
+/.agents/*
+!/.agents/local-models
 !/.github/
 !/.env.example
 !/.python-version
