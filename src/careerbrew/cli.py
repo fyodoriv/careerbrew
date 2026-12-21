@@ -136,6 +136,22 @@ def cmd_jobs_levels(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobs_market(a: argparse.Namespace) -> int:
+    """Pay, postings, hiring and permit facts by role, level and city; cashcast reads the JSON (docs/cashcast.md)."""
+    from datetime import date
+
+    from .jobs import market
+
+    machine.guard("jobs")
+    facts = market.select(market.load(), role=a.role, level=a.level, city=a.city)
+    if a.json:
+        say(json.dumps(facts, indent=2, default=str))
+        return 0
+    for line in market.lines(facts, date.today()):
+        say(line)
+    return 0
+
+
 def cmd_jobs_choose(a: argparse.Namespace) -> int:
     """You choose the jobs; careerbrew only suggests."""
     machine.guard("jobs")
@@ -4809,6 +4825,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--token", default="keychain:levels-fyi", help="secret reference to your own levels.fyi sign-in token")
     sp.add_argument("--no-cache", action="store_true", help="ask levels.fyi again even within the 7-day cache")
     sp.add_argument("--json", action="store_true")
+    sp = add(jobs, "market", cmd_jobs_market, "pay, postings, hiring and work-permit facts by role, level and city; no tax or savings (cashcast does that)")
+    sp.add_argument("--role", help="for example ai-engineer")
+    sp.add_argument("--level", help="for example staff")
+    sp.add_argument("--city", help="for example toronto")
+    sp.add_argument("--json", action="store_true", help="the contract cashcast reads")
     add(jobs, "strategy", cmd_jobs_strategy, "build the season plan from your career-ops reports").add_argument("--json", action="store_true")
     sp = add(jobs, "log", cmd_jobs_log, "log an application stage")
     sp.add_argument("company")

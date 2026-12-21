@@ -18,6 +18,8 @@ The constraint that shapes everything: each company gives about one interview lo
 
 **levels.fyi (official free MCP).** For saved company level pay that career-ops's offer modes can use, run `careerbrew jobs levels <company>` (needs `careerbrew secret set levels-fyi` once); with no company it shows the saved bands. Company level pay needs the user's own free levels.fyi sign-in (never a shared token; levels.fyi allows personal, non-commercial use only). When the user asks "what does staff pay at X", "is this offer fair", or "which companies pay most for this level", and the `levels` MCP server is connected, use its read tools: resolve names first (`search-companies`, `search-locations`, `search-job-families`), then `get-salaries-by-company-level`, `get-company-levels`, or `get-salary-percentiles`. All pay is yearly USD. If the server is missing: `claude mcp add --transport http levels https://mcp.levels.fyi/`. Never call `add-salary-submission` or `upload-resume`, never scrape www.levels.fyi, and stay under 20 calls a minute.
 
+**Pay across cities and savings.** For "what does an X earn in Y", use the `careerbrew-job-market` skill. For tax, rent, take-home pay or savings, use cashcast through that skill.
+
 Rules:
 - Never apply or message anyone for the user. Draft only.
 - To plan the whole switch (strategy, a company list with loops, a study plan), use `careerbrew-switch-strategy`, `careerbrew-company-shortlist` and `careerbrew-study-plan`.

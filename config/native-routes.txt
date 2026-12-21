@@ -24,6 +24,7 @@ jobs.choose native
 jobs.unchoose native
 jobs.interview-gaps native
 jobs.levels native
+jobs.market python
 jobs.strategy native
 jobs.log native
 jobs.search-start native
