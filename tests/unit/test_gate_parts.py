@@ -18,6 +18,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 CHECK = ROOT / "scripts/check.sh"
+# A hang guard, not a speed check: a run paused on a loaded Mac needs the room (#794).
+HANG_GUARD_SECONDS = 600
 
 
 def _gate_steps() -> list[str]:
@@ -433,10 +435,10 @@ def _check_repo(tmp_path: Path) -> Path:
     return root
 
 
-def _check(root: Path, steps: str, *args: str) -> subprocess.CompletedProcess[str]:
+def _check(root: Path, steps: str, *args: str, path: str = "/usr/bin:/bin") -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CHECK_EVALS"}
-    env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": "/usr/bin:/bin"})
-    return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+    env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": path})
+    return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=HANG_GUARD_SECONDS, check=False)
 
 
 @pytest.mark.parametrize("os_name", ["linux", "macos"])
@@ -454,7 +456,7 @@ def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
     assert len(parts) == (3 if os_name == "linux" else 2)
     for part in parts:
         env["RUST_TEST_GROUP"] = part["rust_group"]
-        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
+        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=HANG_GUARD_SECONDS)
     expected = ["test -p careerbrew-xtask"]
     if os_name == "linux":
         expected += [
@@ -496,6 +498,56 @@ def test_a_step_does_not_pass_the_filter_on_to_its_children(tmp_path):
     assert (root / "ran").read_text().split() == ["unset"]
 
 
+# ---- web-unit retries a vitest worker RPC timeout once (#794) ----
+
+
+def _web_unit_repo(tmp_path: Path, outcomes: list[tuple[int, str]]) -> Path:
+    """A repo whose stub `npm` answers each call with the next (exit code, output) pair."""
+    root = _check_repo(tmp_path)
+    (root / "web/node_modules").mkdir(parents=True)
+    (root / "web/package.json").write_text("{}\n")
+    (root / "bin").mkdir()
+    for number, (code, output) in enumerate(outcomes, start=1):
+        (root / f"npm-{number}").write_text(f"{output}\n{code}\n")
+    stub = root / "bin/npm"
+    stub.write_text(f'#!/bin/sh\necho run >> "{root}/npm-calls"\nn=$(wc -l < "{root}/npm-calls" | tr -d " ")\nout=$(head -n 1 "{root}/npm-$n"); code=$(tail -n 1 "{root}/npm-$n")\necho "$out"\nexit "$code"\n')
+    stub.chmod(0o755)
+    return root
+
+
+def _web_unit(root: Path) -> tuple[subprocess.CompletedProcess[str], int]:
+    result = _check(root, "web-unit", path=f"{root}/bin:/usr/bin:/bin")
+    return result, len((root / "npm-calls").read_text().splitlines())
+
+
+RPC_TIMEOUT = '[vitest-worker]: Timeout calling "fetch" with "test-setup.ts"'
+
+
+def test_web_unit_runs_once_more_after_a_vitest_worker_rpc_timeout(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, RPC_TIMEOUT), (0, "all tests passed")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls == 2
+    assert "running web-unit once more" in result.stderr
+    assert "check.sh: steps web-unit passed" in result.stdout
+
+
+def test_web_unit_never_retries_a_failure_that_is_not_an_rpc_timeout(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, "FAIL src/live.test.tsx"), (0, "unused")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 1
+    assert calls == 1
+    assert "once more" not in result.stderr
+
+
+def test_web_unit_fails_when_the_second_run_fails_too(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, RPC_TIMEOUT), (1, "FAIL src/live.test.tsx")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 1
+    assert calls == 2
+    assert "step 'web-unit' failed" in result.stderr
+
+
 # ---- E2E_SHARD in a tiny repo with stub stories ----
 
 
@@ -511,7 +563,7 @@ def _e2e_repo(tmp_path: Path, stories: dict[str, str]) -> Path:
 
 def _e2e(root: Path, shard: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "E2E_JOBS": "2", "E2E_SHARD": shard, "RAN": str(root / f"ran-{shard.replace('/', '-')}")}
-    return subprocess.run(["bash", "scripts/e2e.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+    return subprocess.run(["bash", "scripts/e2e.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=HANG_GUARD_SECONDS, check=False)
 
 
 STORIES = {

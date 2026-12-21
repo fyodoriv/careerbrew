@@ -165,6 +165,14 @@ def _why(gutted: bool, suspects: list[str], safe: bool) -> str:
     return "has a sensitive term, ticket key, link or personal detail" if not safe else "too short after the filter"
 
 
+def _report_day(value: Any) -> str:
+    """Show only an ISO calendar day, even when the source carries a timestamp."""
+    try:
+        return datetime.fromisoformat(str(value)).date().isoformat()
+    except ValueError:
+        return ""
+
+
 def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) -> dict[str, Any]:
     """The filtered pack. Every text in it passed the public-facts filter; dropped items are counted, never kept."""
     terms = privacy.sensitive_terms()
@@ -204,7 +212,7 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
                 "metric": _metric(it, terms) if metrics else "",
                 "tags": _tags(it),
                 "source": "plugin" if str(it.get("origin", "")).startswith("plugin:") else "evidence",
-                "at": str(it.get("at") or "")[:10],
+                "at": _report_day(it.get("at")),
             }
         )
     role_text = privacy.scrub_public(role, terms).strip() if role else ""
@@ -235,7 +243,7 @@ def leaks(pack: dict[str, Any], terms: list[str] | None = None) -> list[str]:
     s = pack["suggestion"]
     texts = [pack["role"], s["headline"], s["about"], *s["bullets"]]
     for r in pack["rows"]:
-        texts += [r["text"], r["metric"], *r["links"], *r["tags"]]
+        texts += [r["text"], r["metric"], r["at"], *r["links"], *r["tags"]]
         if r.get("why", "").startswith("unusual word: "):  # the page shows the suspect words, so they get the leak check too
             texts += r["why"].removeprefix("unusual word: ").split(", ")
     blob = "\n".join(texts)

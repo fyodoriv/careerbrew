@@ -179,6 +179,16 @@ def test_the_final_leak_check_blocks_the_page(home, tmp_path, monkeypatch, capsy
     assert list(home.glob("out/reports/proof-pack-*.html")) == [], "no page is written"
 
 
+def test_the_final_leak_check_covers_a_sensitive_calendar_day(home, capsys):
+    _notes("Reduced parser latency")
+    (home / "profile.yaml").write_text("sensitive: ['2026-09-01']\n")
+    assert main(["work", "linkedin", "--pack"]) == 2
+    got = capsys.readouterr()
+    assert "proof pack blocked" in got.err + got.out
+    assert "2026-09-01" not in got.err + got.out
+    assert list(home.glob("out/reports/proof-pack-*.html")) == []
+
+
 def proofs_page_or_raise():
     from careerbrew import cli
 

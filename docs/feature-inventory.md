@@ -144,6 +144,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
+- The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
 - **Actions** — `work.linkedin`
 - **Stories** — `US-16`, `US-118`
 - **Skills** — `careerbrew-linkedin-profile`
