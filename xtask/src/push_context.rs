@@ -3,7 +3,7 @@ use std::{
     collections::HashSet,
     env,
     ffi::OsStr,
-    io::{self, Read, Seek},
+    io::{self, IsTerminal, Read, Seek},
     os::unix::ffi::OsStrExt,
     process::{Child, Command, ExitCode, ExitStatus, Stdio},
     time::Duration,
@@ -224,12 +224,28 @@ fn verify(
     Ok(ExitCode::SUCCESS)
 }
 
-pub(crate) fn command(
-    announce: impl FnOnce(String),
-    privacy: impl FnOnce() -> Result<ExitCode, &'static str>,
-) -> ExitCode {
-    verify(announce, privacy).unwrap_or_else(|message| {
+pub(crate) fn command(privacy: impl FnOnce() -> Result<ExitCode, &'static str>) -> ExitCode {
+    // The reference validator buffers its summary until its child scans
+    // finish when Git pipes stdout. Preserve the order on both kinds of output.
+    let buffered = !io::stdout().is_terminal()
+        && std::env::var_os("PYTHONUNBUFFERED").is_none_or(|v| v.is_empty() || v == "0");
+    let mut summary = None;
+    let status = verify(
+        |line| {
+            if buffered {
+                summary = Some(line);
+            } else {
+                println!("{line}");
+            }
+        },
+        privacy,
+    )
+    .unwrap_or_else(|message| {
         eprintln!("{message}");
         ExitCode::FAILURE
-    })
+    });
+    if let Some(line) = summary {
+        println!("{line}");
+    }
+    status
 }

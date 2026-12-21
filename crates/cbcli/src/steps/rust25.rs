@@ -22,7 +22,7 @@
 //!   float. Every other form writes and refuses.
 //! - `peer.experiment`: the trial list, and the errors `--start` and
 //!   `--close` raise before they measure or write.
-//! - `web.rotate-token`: the confirm line without `--yes` (exit 1).
+//! - `web.rotate-token`: confirmation and token rotation under the web lock.
 //! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
 //!   snapshot on a first run (sealed with the key, which it creates on
@@ -117,7 +117,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn handle(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "web.rotate-token" {
-        return rotate_token(args);
+        return rotate_token(args, ctx);
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -167,14 +167,63 @@ fn peer_error(message: &str) -> Option<Outcome> {
 
 // ---------- web ----------
 
-fn rotate_token(args: &Parsed) -> Option<Outcome> {
-    if args.flag("yes") {
-        // A new token is random and written to the store: Python does it.
+fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_web::{server, token};
+    use std::fs::OpenOptions;
+
+    if !args.flag("yes") {
+        return ok(
+            "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n".to_owned(),
+            1,
+        );
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
         return None;
     }
+    if std::env::var("CAREERBREW_NOW")
+        .is_ok_and(|now| !now.is_empty() && token::parse_iso(&now).is_none())
+    {
+        return None;
+    }
+
+    let day = vault.root.join("day");
+    std::fs::create_dir_all(&day).ok()?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(day.join("web.lock"))
+        .ok()?;
+    // Let Python wait if another process holds the lock. No token has changed.
+    lock.try_lock().ok()?;
+    let settings = token::settings(&vault)?;
+    let days = match get(&settings, "web_token_max_days") {
+        None => token::DEFAULT_TOKEN_DAYS,
+        Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
+        Some(_) => return None,
+    };
+    let created = token::local_now(&vault)
+        .format("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string();
+    let record = Canon::Map(vec![
+        (
+            Canon::Str("token".into()),
+            Canon::Str(server::token_urlsafe()),
+        ),
+        (Canon::Str("created".into()), Canon::Str(created)),
+    ]);
+    vault
+        .store()
+        .write_json(&token::web_token_path(&vault.root), &record)
+        .ok()?;
+    server::emit(
+        &vault.root,
+        "web.token",
+        vec![("status", Canon::Str("request".into()))],
+    );
     ok(
-        "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n".to_owned(),
-        1,
+        format!("web token rotated: open tabs and bookmarks are signed out; run `careerbrew open` for a signed-in tab (the new token lasts {days} days)\n"),
+        0,
     )
 }
 

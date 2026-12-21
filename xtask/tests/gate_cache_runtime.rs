@@ -11,6 +11,13 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
+#[path = "support/cache_cases.rs"]
+mod cache_cases;
+#[path = "support/gate_primary.rs"]
+mod gate_primary;
+#[path = "support/process_identity.rs"]
+mod process_identity;
+
 struct Repo {
     dir: tempfile::TempDir,
     native_steps: Option<&'static str>,
@@ -44,43 +51,45 @@ impl Repo {
     // Run the same assertions on the original gate and the corresponding
     // native steps. Give each its own index, tool stubs and cache.
     fn both(files: &[&str], steps: &'static str) -> [Self; 2] {
-        [None, Some(steps)].map(|native_steps| {
-            let repo = Self {
-                dir: tempfile::tempdir().unwrap(),
-                native_steps,
-            };
-            let scripts = repo.root().join("scripts");
-            fs::create_dir_all(&scripts).unwrap();
-            fs::create_dir(repo.home().join("bin")).unwrap();
-            fs::create_dir(repo.home().join("synthetic")).unwrap();
-            for name in ["check.sh", "input-key.sh"] {
-                fs::copy(
-                    Path::new(env!("CARGO_MANIFEST_DIR"))
-                        .join("../scripts")
-                        .join(name),
-                    scripts.join(name),
-                )
-                .unwrap();
-            }
-            for name in ["check-docs.sh", "leak-check.sh", "e2e.sh"] {
-                stub(&scripts.join(name), "exit 0");
-            }
-            for name in ["uv", "npm", "cargo", "gitleaks"] {
-                repo.tool(name, "exit 0");
-            }
-            repo.write(".gitignore", ".metrics/\n");
-            repo.write("notes.txt", "one\n");
-            fs::create_dir(repo.root().join("docs")).unwrap();
-            repo.write("docs/README.md", "(user-stories.md)\n");
-            repo.write("docs/user-stories.md", "");
-            for file in files {
-                repo.write(file, "{}\n");
-            }
-            repo.git(&["init", "-q", "-b", "main"]);
-            repo.git(&["add", "-A"]);
-            repo.git(&["commit", "-qm", "fixture"]);
-            repo
-        })
+        [None, Some(steps)].map(|native_steps| Self::fixture(files, native_steps))
+    }
+
+    fn fixture(files: &[&str], native_steps: Option<&'static str>) -> Self {
+        let repo = Self {
+            dir: tempfile::tempdir().unwrap(),
+            native_steps,
+        };
+        let scripts = repo.root().join("scripts");
+        fs::create_dir_all(&scripts).unwrap();
+        fs::create_dir(repo.home().join("bin")).unwrap();
+        fs::create_dir(repo.home().join("synthetic")).unwrap();
+        for name in ["check.sh", "input-key.sh"] {
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../scripts")
+                    .join(name),
+                scripts.join(name),
+            )
+            .unwrap();
+        }
+        for name in ["check-docs.sh", "leak-check.sh", "e2e.sh"] {
+            stub(&scripts.join(name), "exit 0");
+        }
+        for name in ["uv", "npm", "cargo", "gitleaks"] {
+            repo.tool(name, "exit 0");
+        }
+        repo.write(".gitignore", ".metrics/\n");
+        repo.write("notes.txt", "one\n");
+        fs::create_dir(repo.root().join("docs")).unwrap();
+        repo.write("docs/README.md", "(user-stories.md)\n");
+        repo.write("docs/user-stories.md", "");
+        for file in files {
+            repo.write(file, "{}\n");
+        }
+        repo.git(&["init", "-q", "-b", "main"]);
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-qm", "fixture"]);
+        repo
     }
 
     fn home(&self) -> &Path {
@@ -123,6 +132,15 @@ impl Repo {
     }
 
     fn run(&self, fresh: bool, e2e: bool) -> Output {
+        self.run_configured(fresh, e2e, |_| {})
+    }
+
+    fn run_configured(
+        &self,
+        fresh: bool,
+        e2e: bool,
+        configure: impl FnOnce(&mut Command),
+    ) -> Output {
         let mut cmd = if let Some(steps) = self.native_steps {
             let mut cmd = self.command(env!("CARGO_BIN_EXE_careerbrew-xtask"));
             cmd.arg("gate-steps")
@@ -144,6 +162,7 @@ impl Repo {
         if fresh {
             cmd.env("NO_CACHE", "1");
         }
+        configure(&mut cmd);
         let mut child = cmd
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -166,9 +185,13 @@ impl Repo {
     }
 
     fn events(&self) -> HashMap<String, bool> {
+        self.events_for(false, |_| {})
+    }
+
+    fn events_for(&self, e2e: bool, configure: impl FnOnce(&mut Command)) -> HashMap<String, bool> {
         let log = self.root().join(".metrics/events.jsonl");
         let offset = fs::metadata(&log).map_or(0, |m| m.len() as usize);
-        success(self.fast());
+        success(self.run_configured(false, e2e, configure));
         fs::read_to_string(log).unwrap()[offset..]
             .lines()
             .map(|line| {

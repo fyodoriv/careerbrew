@@ -1336,16 +1336,17 @@ fn suggestion_kinds(base: &Path) -> Result<Value> {
         let every = projects::load(root)?;
         let goals = notify::goals_load(root)?;
         let rules = feed::rules(root)?;
-        out.insert(
-            kind.into(),
-            json!({
-                "accepted": accepted,
-                "tasks": tasks,
-                "projects": every,
-                "goals": goals,
-                "rules": rules,
-            }),
-        );
+        let mut result = json!({
+            "accepted": accepted,
+            "tasks": tasks,
+            "projects": every,
+            "goals": goals,
+            "rules": rules,
+        });
+        if kind == "task-done" {
+            result["metrics_written"] = json!(root.join("metrics.jsonl").exists());
+        }
+        out.insert(kind.into(), result);
     }
     let workspace = Workspace::new(base, "goal-existing", false)?;
     let root = &workspace.root;

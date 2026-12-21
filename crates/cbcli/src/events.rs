@@ -7,9 +7,7 @@ use std::io::Write;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
-/// The careerbrew version, from the same `pyproject.toml` Python's package
-/// metadata reads.
-const PYPROJECT: &str = include_str!("../../../pyproject.toml");
+pub use careerbrew_vault::events::project_version as version;
 
 /// What the binary may touch, built from the environment only: nothing in
 /// this crate reaches the store or the vault.
@@ -82,13 +80,6 @@ pub fn expand_user(path: &str, home: Option<String>) -> Option<String> {
     } else {
         joined
     })
-}
-
-pub fn version() -> &'static str {
-    PYPROJECT
-        .lines()
-        .find_map(|line| line.strip_prefix("version = "))
-        .map_or("0.0.0", |value| value.trim().trim_matches('"'))
 }
 
 /// `%Y-%m-%dT%H:%M:%SZ` in UTC for seconds since the epoch.

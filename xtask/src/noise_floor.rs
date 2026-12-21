@@ -11,7 +11,6 @@ use std::path::Path;
 pub enum Floor {
     /// No floor yet: every case uses the 1.10 ratio.
     Unmeasured,
-    #[allow(dead_code)]
     Measured {
         cpu: ResourceLimit,
         rss: ResourceLimit,
@@ -27,8 +26,8 @@ pub struct Entry {
     pub floor: Floor,
 }
 
-/// rust-02, rust-03 and rust-04 wait for hosted baseline runs on each OS
-/// (task issues).
+/// rust-03 on Linux is measured; every other entry waits for hosted baseline
+/// runs on each OS (task issues).
 pub const REGISTRY: &[Entry] = &[
     Entry {
         step: "rust-02",
@@ -45,10 +44,26 @@ pub const REGISTRY: &[Entry] = &[
         os: "macos",
         floor: Floor::Unmeasured,
     },
+    // Measured on hosted ubuntu-24.04 (task rust-00-measure-noise-floors).
+    // rust-03 on macos-15 stays unmeasured: its CPU noise floors (1.0 s and
+    // 1.5 s) are above the oracle's own p95 (0.8 s to 1.0 s), so the ratio
+    // would never apply and the ceiling would let a candidate run 70% to 110%
+    // slower. A pair is registered at its larger floor.
     Entry {
         step: "rust-03",
         os: "linux",
-        floor: Floor::Unmeasured,
+        floor: Floor::Measured {
+            cpu: ResourceLimit {
+                floor: 160_450,
+                absolute: 176_495,
+            },
+            rss: ResourceLimit {
+                floor: 8_110_080,
+                absolute: 8_921_088,
+            },
+            method: "10 x bootstrap 95% interval width of the judged statistic (CPU p95, RSS maximum); 2000 resamples of 30 draws, fixed seed; 100-run baselines, larger floor of 2",
+            record: "noise-floor.yml run 50804386091, revision 925e91e31dfbe25282cbc8764fd8d37e4003a4d7",
+        },
     },
     Entry {
         step: "rust-04",
@@ -342,12 +357,57 @@ fn rank(sorted: &[u64], pct: usize) -> u64 {
     sorted[index.min(sorted.len() - 1)]
 }
 
-/// Floor = 10 x (p95 - p5); ceiling = floor x 1.10.
-fn floor_of(mut values: Vec<u64>) -> (u64, u64) {
+/// Resamples drawn for each bootstrap interval.
+const BOOTSTRAP_RESAMPLES: usize = 2000;
+/// Fixed seed: the same record always proposes the same floor.
+const BOOTSTRAP_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
+
+/// SplitMix64 step (Steele, Lea, Flood 2014); the state is local to one call.
+fn splitmix64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// The statistic `decide` judges for CPU: the nearest-rank p95.
+fn p95_of(sorted: &[u64]) -> u64 {
+    rank(sorted, 95)
+}
+
+/// The statistic `decide` judges for memory: the maximum.
+fn max_of(sorted: &[u64]) -> u64 {
+    sorted[sorted.len() - 1]
+}
+
+/// Width of the bootstrap 95% interval of `statistic` (2.5th to 97.5th
+/// percentile of the resampled statistic). It measures the noise of the value
+/// `decide` compares, not the spread of single samples. Each resample has
+/// `MIN_RUNS` draws, the sample count of a decision, so a baseline of more
+/// runs gives a steadier estimate of the same noise.
+fn interval_width(values: &[u64], statistic: fn(&[u64]) -> u64) -> u64 {
+    let mut state = BOOTSTRAP_SEED;
+    let count = values.len() as u64;
+    let mut resampled: Vec<u64> = (0..BOOTSTRAP_RESAMPLES)
+        .map(|_| {
+            let mut draw: Vec<u64> = (0..crate::baseline::MIN_RUNS)
+                .map(|_| values[(splitmix64(&mut state) % count) as usize])
+                .collect();
+            draw.sort_unstable();
+            statistic(&draw)
+        })
+        .collect();
+    resampled.sort_unstable();
+    resampled[BOOTSTRAP_RESAMPLES * 975 / 1000 - 1] - resampled[BOOTSTRAP_RESAMPLES * 25 / 1000]
+}
+
+/// Floor = 10 x interval width; ceiling = floor x 1.10. Also returns the
+/// statistic of the baseline itself, to tell whether the floor is usable.
+fn floor_of(mut values: Vec<u64>, statistic: fn(&[u64]) -> u64) -> (u64, u64, u64) {
     values.sort_unstable();
-    let spread = rank(&values, 95) - rank(&values, 5);
-    let floor = spread * 10;
-    (floor, floor * 11 / 10)
+    let floor = interval_width(&values, statistic).saturating_mul(10);
+    (floor, floor.saturating_mul(11) / 10, statistic(&values))
 }
 
 /// Proposes a floor from one baseline record; content-free JSON.
@@ -388,17 +448,22 @@ pub fn measure(path: &Path) -> Result<Value, String> {
             .map(|sample| sample[name].as_u64().ok_or(format!("malformed {name}")))
             .collect::<Result<Vec<_>, _>>()
     };
-    let (cpu_floor, cpu_absolute) = floor_of(column("tree_cpu_us")?);
-    let (rss_floor, rss_absolute) = floor_of(column("tree_max_rss_bytes")?);
+    let (cpu_floor, cpu_absolute, cpu_oracle) = floor_of(column("tree_cpu_us")?, p95_of);
+    let (rss_floor, rss_absolute, rss_oracle) = floor_of(column("tree_max_rss_bytes")?, max_of);
     Ok(json!({
         "step": step.id,
         "os": os,
         "samples": samples.len(),
-        "method": "floor = 10 x (nearest-rank p95 - p5); ceiling = floor x 1.10",
+        "method": "floor = 10 x width of the bootstrap 95% interval of the judged statistic (CPU nearest-rank p95, RSS maximum; 2000 resamples, fixed seed); ceiling = floor x 1.10",
         "cpu_floor_us": cpu_floor,
         "cpu_absolute_us": cpu_absolute,
         "rss_floor_bytes": rss_floor,
         "rss_absolute_bytes": rss_absolute,
+        "oracle_cpu_p95_us": cpu_oracle,
+        "oracle_rss_max_bytes": rss_oracle,
+        // A floor above the oracle's own cost means the 1.10 ratio never
+        // applies at that cost; such a proposal stays unregistered.
+        "registrable": cpu_floor <= cpu_oracle && rss_floor <= rss_oracle,
     }))
 }
 

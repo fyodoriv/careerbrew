@@ -58,7 +58,7 @@ def test_task_writers_hold_the_same_lock_from_load_to_save(home, monkeypatch):
     priorities.record_impact(tid, expected="less waiting")
     priorities.done(tid, None)
     stored = original_load()[0]
-    assert stored["status"] == "done" and stored["actual_h"] == 1
+    assert stored["status"] == "done" and "actual_h" not in stored
     assert stored["competencies"] == ["design"] and stored["impact"] == 5
 
 

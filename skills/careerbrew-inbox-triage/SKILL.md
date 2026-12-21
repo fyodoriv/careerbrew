@@ -7,10 +7,9 @@ description: Scans the user's Outlook, Fastmail, and Proton (Bridge) mail metada
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
-1. If `private/mail.yaml` has no accounts, help set them up from `profile/examples/mail.yaml`:
-   - Outlook: register a public client app, then store the token with `careerbrew secret set careerbrew.graph` (scope Mail.ReadBasic).
-   - Fastmail: create a read-only API token (Settings → Privacy & Security), then `careerbrew secret set careerbrew.fastmail`.
-   - Proton: run Proton Mail Bridge (paid plan), then store the Bridge password with `careerbrew secret set careerbrew.proton-bridge`.
+1. Help the user set up any missing mail accounts:
+   - Outlook: ask the user to run `careerbrew connect outlook` in their terminal and complete the device sign-in. If they need a client ID, follow [Outlook sign-in](../../docs/integrations.md#outlook-sign-in). The connector refreshes access and adds the inbox to the scan.
+   - Fastmail and Proton: use `profile/examples/mail.yaml`. For Fastmail, create a read-only API token (Settings → Privacy & Security), then run `careerbrew secret set careerbrew.fastmail`. For Proton, start Proton Mail Bridge (paid plan), then run `careerbrew secret set careerbrew.proton-bridge` for the Bridge password.
 2. `uv run careerbrew mail scan --days 7`. Report the counts per group. If the scan is partial, report each account error or cutoff beside the counts.
 3. For each interview email: ask the user which company and stage, then record it in the career-ops tracker (`careerbrew ops mode tracker`), which careerbrew reads for its funnel; use `careerbrew jobs log <company> <tier> <stage>` only for a company with no career-ops report.
 4. Draft replies only when asked; the user sends them.

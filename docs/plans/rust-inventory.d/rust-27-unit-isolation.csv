@@ -1,0 +1,1 @@
+xtask/tests/unit_isolation.rs,keep-native,rust-00,Check the unit session controller and shell environment on a synthetic checkout
