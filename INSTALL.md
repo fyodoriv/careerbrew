@@ -105,6 +105,12 @@ failed and the fix line, and offer the report in step 8.
 Then check it: `scripts/doctor.sh` prints one line per check and ends with
 the failed count.
 
+If you use `local-models`, it reads `.agents/local-models` from this checkout
+under its scan roots and keeps the Ollama model during cleanup. Run
+`local-models status` to check the reservation. If you change the `local`
+route's model in `config/models.yaml`, update the reservation in the same
+change. The unit gate checks that the two tags match.
+
 ### 4b. Contributor setup (only when the person contributes)
 
 Run from the clone, one at a time:

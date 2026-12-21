@@ -1,0 +1,157 @@
+{
+  "bounded_records_fail_before_scans#0": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#1": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#10": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#11": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#12": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#13": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#14": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 0 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#15": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#16": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#17": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#18": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#19": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#2": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#20": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 2 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#21": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "bounded_records_fail_before_scans#3": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#4": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#5": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#6": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#7": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#8": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "bounded_records_fail_before_scans#9": {
+    "code": 1,
+    "stderr": "pre-push context invalid or unavailable; retry through Git\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 2 ref record(s) checked; target not verified\n"
+  },
+  "public_roots_and_all_commit_ranges#1": {
+    "code": 1,
+    "stderr": "pre-push: 2 pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#2": {
+    "code": 1,
+    "stderr": "pre-push: 2 pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#3": {
+    "code": 1,
+    "stderr": "pre-push: 1 pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#4": {
+    "code": 1,
+    "stderr": "pre-push: 1 pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#5": {
+    "code": 1,
+    "stderr": "pre-push: 1 pushed ref(s) do not descend from the public first commit. This checkout holds the history from before the public release (or is a shallow clone). Do not push it. Fix: follow docs/migrate-to-public-history.md\n",
+    "stdout": ""
+  },
+  "public_roots_and_all_commit_ranges#6": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "pre-push context: 1 ref record(s) checked; target not verified\n"
+  },
+  "public_roots_and_all_commit_ranges#7": {
+    "code": 7,
+    "stderr": "",
+    "stdout": "pre-push context: 2 ref record(s) checked; target not verified\n"
+  },
+  "public_roots_and_all_commit_ranges#8": {
+    "code": 1,
+    "stderr": "pre-push: gitleaks found a secret in a pushed commit, or could not scan it. Remove the commit from the branch; never push it\n",
+    "stdout": "pre-push context: 2 ref record(s) checked; target not verified\n"
+  }
+}

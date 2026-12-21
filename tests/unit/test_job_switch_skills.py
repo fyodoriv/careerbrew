@@ -73,6 +73,8 @@ def test_study_plan_commands_parse_and_match_their_claims():
         try:
             parsed = parser.parse_args(filled)
         except SystemExit as exc:
+            if argv[-1] == "--help" and exc.code == 0:
+                continue
             raise AssertionError(f"skill names a command that does not parse: careerbrew {' '.join(argv)}") from exc
         assert parsed.fn is not None, argv
         if argv[:2] == ["jobs", "interview-gaps"]:

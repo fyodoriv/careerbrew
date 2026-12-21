@@ -186,8 +186,8 @@ missing qualifier can change the number several times over.
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |
-| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `uv run python scripts/api-timing.py` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
-| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `uv run python scripts/api-timing.py` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
+| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
+| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
 | Gate time (`scripts/check.sh`) | under the gate budget | 2x the budget | `scripts/metrics.sh` |
 | Cost per run (tokens or money) | $0 (local route or fallback) | any paid call without an ADR | `grep '"route": "paid"' private/logs/events.jsonl \| wc -l` |
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
@@ -240,7 +240,7 @@ is scanned. The key copies the index with its mtime (`cp -p`): git re-reads a
 file as new as the index (racy git), so a same-size edit in the second of a
 `git add` still changes the key. Each cacheable step has one
 file in `.metrics/cache/`, scoped to one checkout or worktree
-(`tests/unit/test_gate_cache.py`). `scripts/input-key.sh` computes the key.
+(`xtask/tests/gate_cache_runtime.rs`). `scripts/input-key.sh` computes the key.
 
 Some steps have inputs, like nx targets: `inputs_of` in `scripts/check.sh`
 gives them git pathspecs that leave out notes no code reads (`TASKS.md`,
@@ -317,4 +317,12 @@ generated report. The public report never needs an account or a machine label.
 - **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
 - **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
 - **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+### Native gate regression checks (#303)
+
+- **Hypothesis**: Rust tests can preserve batch decisions and cache invalidation even when the file tree stays unchanged. This retires two Python test modules.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test gate_cache_runtime --test batch_gate` against temporary repositories with stub steps. Compare statuses, merge order, event flags and G01 to G03 failure evidence. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 lost refusals, 0 hidden failures, 3 of 3 native failures observed, 0 surviving fixture groups and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected module for 1 missed invalidation, refusal, cleanup or evidence check.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).

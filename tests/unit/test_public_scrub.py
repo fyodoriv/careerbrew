@@ -4,7 +4,7 @@ import pytest
 
 from careerbrew import privacy
 
-TERMS = ["PROJECTZEBRA", "AcmeSecretCustomer"]
+TERMS = ["PROJECTZEBRA", "AcmeSecretCustomer", "Project Zebra", "Acme Secret Customer"]
 
 LEAKY = [
     "key " + "AKIA" + "ABCDEFGHIJKLMNOP" + " leaked",  # built at runtime so gitleaks never sees a key-shaped literal
@@ -70,6 +70,35 @@ def test_ordinary_text_survives(ok):
     assert privacy.scrub_public(ok, TERMS) == ok
 
 
+@pytest.mark.parametrize(
+    "text,terms",
+    [
+        ("Led the migration of billing", ["Ion"]),
+        ("Built a cache layer for bit flags", ["Orbit"]),
+        ("Used or bit masks", ["Orbit"]),
+        ("Led building a new search index", []),
+        ("Automated the help desk triage", []),
+    ],
+)
+def test_public_scrub_preserves_prose(text, terms):
+    assert privacy.scrub_public(text, terms) == text
+
+
+@pytest.mark.parametrize("text,term", [("Led the migration", "Ion"), ("for Project Zebra team", "PROJECTZEBRA"), ("with Acme Secret Customer", "AcmeSecretCustomer")])
+def test_broad_check_still_blocks_ambiguous_term_matches(text, term):
+    assert privacy.scrub_public(text, [term]) == text
+    with pytest.raises(privacy.PrivacyError, match="blocked: 1 sensitive term"):
+        privacy.assert_clean(text, "public export", [term])
+
+
+@pytest.mark.parametrize(
+    "text,term",
+    [("shipped the Ion launch", "Ion"), ("shipped the Project   Zebra launch", "Project Zebra"), ("shipped the pr0jectz3bra launch", "PROJECTZEBRA")],
+)
+def test_public_scrub_replaces_complete_terms(text, term):
+    assert privacy.scrub_public(text, [term]) == "shipped an internal project launch"
+
+
 def test_find_leaks_sees_variants():
     assert privacy.find_leaks("Project-Zebra rollout", TERMS)
     assert privacy.find_leaks("ＰＲＯＪＥＣＴＺＥＢＲＡ", TERMS)
@@ -116,6 +145,8 @@ def test_suspects_list_internal_looking_words():
         ("call 415-555-0100 now", "555"),
         ("at 1234 Main St office", "Main St"),
         ("in room 4B Bldg 12 today", "Bldg"),
+        ("Met in building 12 today", "building"),
+        ("Met at desk B12 today", "desk"),
         ("employee id 556677 noted", "556677"),
     ],
 )
