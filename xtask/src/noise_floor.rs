@@ -368,13 +368,15 @@ fn max_of(sorted: &[u64]) -> u64 {
 
 /// Width of the bootstrap 95% interval of `statistic` (2.5th to 97.5th
 /// percentile of the resampled statistic). It measures the noise of the value
-/// `decide` compares, not the spread of single samples.
+/// `decide` compares, not the spread of single samples. Each resample has
+/// `MIN_RUNS` draws, the sample count of a decision, so a baseline of more
+/// runs gives a steadier estimate of the same noise.
 fn interval_width(values: &[u64], statistic: fn(&[u64]) -> u64) -> u64 {
     let mut state = BOOTSTRAP_SEED;
     let count = values.len() as u64;
     let mut resampled: Vec<u64> = (0..BOOTSTRAP_RESAMPLES)
         .map(|_| {
-            let mut draw: Vec<u64> = (0..values.len())
+            let mut draw: Vec<u64> = (0..crate::baseline::MIN_RUNS)
                 .map(|_| values[(splitmix64(&mut state) % count) as usize])
                 .collect();
             draw.sort_unstable();
