@@ -1358,3 +1358,22 @@ deletions take the count from 539 to 537.
 - **Success**: Preserve all 10 Python test functions including both package builds, all 10 invalid argument cases, the four-file upload rule and the failure through `tee`. Retire one Python test (461 to 460 at `823d511f4`).
 - **Pivot**: Keep the Python suite for 1 lost refusal, wrong status, missing summary or upload rule mismatch.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Shared test environment guards (#303)
+
+- **Hypothesis**: Rust can catch a changed or removed interpreter configuration, accidental downloads and inherited gate or startup variables in both test harnesses.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures --test unit_isolation` with synthetic configuration files, a recording child shell and a startup marker. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Both harnesses accept absent and unchanged configurations, flag both mutations with recovery guidance, disable downloads and pass zero caller settings to the child. The marker stays absent in isolated runs and appears in the positive control. Retire two Python tests (457 to 455 at `fc95957f9`).
+- **Pivot**: Keep the affected Python test on one missed mutation, startup, download restriction or incorrect exit status.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The original session guard and #651 tests at `fc95957f9` (2026) supply the cases.
+
+The native fixture tests check the recovery message and the environment
+of a real child shell. The controller test uses a fresh miniature checkout
+per case. It copies the session hooks and the existing moved-installation
+doctor test, whose two Bash calls expose the environment under pytest.
+Only the temporary copy of the doctor script records those four settings
+and changes the synthetic configuration. A separate control starts Bash
+with the caller settings and must create a marker.
+
+The pytest controller still protects the Python suite. When that suite
+retires, remove the controller probe with it. Keep the native checks.
