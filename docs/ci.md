@@ -591,7 +591,11 @@ Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --a
 from a release checkout. Add `--tree <commit>` to check another commit.
 Omit `--released` for a source commit with files to exclude.
 
-The JSON maps each check to its status, count and note. S7 checks
+The JSON maps each check to its status, count and note. S3 checks the
+authorship and repository links in the commit against file names and
+text. It counts a file at most once. The optional `PUBLIC_READINESS_ACCOUNT`
+applies to this invocation only. The audit never reads the local login name.
+The hosted script still owns the release-mode checks. S7 checks
 binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
 against the selected blobs in a temporary folder. It scans a symlink's
 text without following the link. S13 counts files that mention project
