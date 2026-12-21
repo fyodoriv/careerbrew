@@ -3254,7 +3254,9 @@ fn hhmm_seconds(text: &str) -> i64 {
 
 /// The checks both commands share: no redaction input, a naive (or no)
 /// clock pin that `pin_clock` accepts, a plaintext data
-/// folder, and only settings the planner reads the same way.
+/// folder, and only settings the planner reads the same way. A promotion
+/// replan (`promotion`) also serves a sealed folder: it reads and writes
+/// every record through the same store as Python.
 fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
@@ -3263,7 +3265,8 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
             return None;
         }
     }
-    if !root.join(".plaintext").is_file() {
+    let plaintext = root.join(".plaintext").is_file();
+    if !plaintext && !promotion {
         return None;
     }
     let settings = pin_clock(root)?;
@@ -3293,7 +3296,10 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
-    if context.store().encryption_enabled() {
+    let sealed = context.store().encryption_enabled();
+    // Only a promotion replan serves a sealed folder; any other folder
+    // must carry the plaintext marker.
+    if (sealed && !promotion) || (!sealed && !plaintext) {
         return None;
     }
     Some(PlanCtx {

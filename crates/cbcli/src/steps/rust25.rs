@@ -32,7 +32,8 @@
 //!   promotion case cannot be assessed (an unknown saved ladder, or a
 //!   target level the ladder lacks): it is logged as needing attention.
 //!   It also re-assesses and re-plans a ladder change when the model is off
-//!   and the day's plan has no scheduling inputs. Fetching pages, installed
+//!   and the day's plan has no scheduling inputs, in a plaintext or a sealed
+//!   home. Fetching pages, installed
 //!   plugins and other promotion replans stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
@@ -2042,6 +2043,12 @@ fn apply_pivots(
     };
     clock_ok(files)?;
     let ladder = if changes.iter().any(|c| c.kind == "ladder") {
+        // A sealed replan reads settings with the key: a lost key refuses
+        // here, before any read can create one.
+        if files.vault.store().encryption_enabled() {
+            careerbrew_vault::synthetic::key_for_data(&files.root, &files.vault.key_file, false)
+                .ok()?;
+        }
         Some(ladder_pivot(ctx, files, ladders)?)
     } else {
         None

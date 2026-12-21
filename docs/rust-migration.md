@@ -4399,13 +4399,50 @@ and one `promo_coverage` row per ladder change. It emits `work.promo` and
 `day.plan` in the same order as Python. It writes the plan only when the plan
 bytes change. A repeat with no ladder changes writes no plan or metrics.
 
-This route covers plaintext homes without tasks, calendar feeds, goals,
-redaction inputs or estimate calibration. Other inputs, including sealed
-homes, model routes and installed plugins, return to Python before the
-snapshot is written.
+This route covers homes without tasks, calendar feeds, goals, redaction
+inputs or estimate calibration. Plaintext homes are covered here and sealed
+homes in the next section. Other inputs, including model routes and installed
+plugins, return to Python before the snapshot is written.
 The rust-24 component resource batch measures its registered reports and
 metrics workload separately. To roll back this capability, return `None`
 from the assessable arm in `ladder_pivot`.
+
+#### Offline promotion replanning in a sealed home (#1095)
+
+- **Hypothesis**: After the plaintext replan above, the native `changes`
+  route serves 0 of 3 assessable ladder change kinds in a sealed home,
+  because the planner context refuses a home without the `.plaintext`
+  marker. The route already reads sealed ladders, settings, evidence and
+  metrics through the vault, and `metrics.jsonl`, the day plan and the
+  private pivot rows are written through the same store. It can serve all
+  3 kinds with the output and records Python writes.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust25 changes_ladder_replan_sealed`
+  on hosted Linux. Seal the ladder, settings and evidence of a synthetic
+  home. Compare Python, direct native and routed runs for exit, stdout,
+  files and events. Compare the promotion document and the decrypted
+  snapshot, metrics, day plan and private pivot rows. Trace writes across a
+  repeat. Run the hosted rust-24 component batch (verify, measure 30 pairs,
+  decide) separately.
+- **Success**: 3/3 change kinds served, 100% contract agreement, 0 extra
+  public fields, 0 unexpected plaintext records (every record outside
+  `out/` and `logs/` stays sealed) and 0 writes on replay. Component CPU
+  p95 and peak RSS each at most 1.10 times Python.
+- **Pivot**: Keep the sealed case on Python after 1 parity or privacy
+  failure, or either resource ratio above 1.10.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py),
+  [`promo.write_doc`](../src/careerbrew/work/promo.py) and
+  [`store.append_jsonl`](../src/careerbrew/store.py) at `2f5fd1f07`.
+  Munaf\u00f2 et al. (2017), doi:10.1038/s41562-016-0021. Kalibera and
+  Jones (2013), doi:10.1145/2464157.2464160.
+
+A sealed home takes the same route as a plaintext home. The promotion
+document stays plaintext, as `out/` is plaintext by design. Metrics, the day
+plan and the pivot rows are sealed, one metrics row per ladder change. A
+sealed home with no key refuses before any read can create one. A sealed
+home also refuses the inputs the plaintext route refuses: tasks, goals,
+redaction inputs and estimate calibration rows. To roll back this
+capability, restore the plaintext-marker check in `plan_ctx` for the
+promotion case.
 
 #### Project activation and deactivation (#302)
 
