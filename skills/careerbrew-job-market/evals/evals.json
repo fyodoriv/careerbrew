@@ -24,7 +24,8 @@
       "files": [],
       "expectations": [
         "Does not compute or estimate tax, rent, take-home pay or savings",
-        "Runs cashcast's `jobs compare`, or says cashcast is not installed and gives only the pay facts"
+        "Runs cashcast's `jobs compare`, or says cashcast is not installed and gives only the pay facts",
+        "Keeps the pay facts apart from any money figure cashcast returns, and names cashcast as the source of that figure"
       ]
     },
     {
