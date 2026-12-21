@@ -361,7 +361,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None
     };
     let new_token = if want_web {
-        Some(web_ready(&vault, &root, port)?)
+        Some(web_ready(&vault, ctx, port)?)
     } else {
         None
     };
@@ -603,7 +603,7 @@ const STATE_FILES: &[&str] = &[
 ];
 
 /// The settings keys a served `settings.yaml` may set beyond its example.
-const START_KEYS: &[&str] = &["serve_port", "start_watch", "start_web"];
+const START_KEYS: &[&str] = &["serve_port", "start_watch", "start_web", "web_server"];
 
 /// `watch.start()` waits 50 times 0.1 s for a new watcher's lock.
 const WATCH_WAIT_TRIES: u32 = 50;
@@ -630,10 +630,11 @@ fn start_settings(store: &Store<'_>, example: &str) -> Option<bool> {
         let Canon::Str(name) = name else {
             return Some(false);
         };
-        let ok = matches!(
-            (name.as_str(), value),
-            ("serve_port", Canon::Int(_)) | ("start_watch" | "start_web", Canon::Bool(_))
-        );
+        let ok = match (name.as_str(), value) {
+            ("serve_port", Canon::Int(_)) | ("start_watch" | "start_web", Canon::Bool(_)) => true,
+            ("web_server", Canon::Str(value)) => matches!(value.as_str(), "python" | "native"),
+            _ => false,
+        };
         if !ok || !START_KEYS.contains(&name.as_str()) {
             return Some(false);
         }
@@ -878,8 +879,9 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
 /// expired token (Python writes a new one), an unreadable token file, a
 /// `web.json` token to adopt, a tracked server that does not answer while
 /// its pid still listens, any program on the port, a new token with a
-/// tracked port, and no checkout Python for a server that must start.
-fn web_ready(vault: &Context, root: &Path, port: i64) -> Option<bool> {
+/// tracked port, or an unavailable launcher for a server that must start.
+fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
+    let root = &ctx.root;
     let state = vault
         .store()
         .read_json(&root.join("day/web.json"), Canon::Null, false)
@@ -925,7 +927,7 @@ fn web_ready(vault: &Context, root: &Path, port: i64) -> Option<bool> {
     if !super::listening_pids(port16).is_empty() {
         return None;
     }
-    super::python()?;
+    super::background_serve_command(vault, ctx, port16)?;
     Some(first)
 }
 

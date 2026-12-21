@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # US-66: LLM-judged evals on the local route, checked against the owner's labels.
-# A fake OpenAI-compatible judge (tests/e2e/fake-judge.py) stands in for the model: no download, no network.
+# A fake OpenAI-compatible judge (careerbrew-voice) stands in for the model: no download, no network.
 source "$(dirname "$0")/lib.sh"
 export EVALS_CACHE="$SCRATCH/evals-cache" EVALS_LABELS="$SCRATCH/labels.jsonl" CAREERBREW_NOW=2026-10-22T10:00
 unset EVALS_LLM
-"$ROOT/.venv/bin/python" "$ROOT/tests/e2e/fake-judge.py" "$SCRATCH/port" "$SCRATCH/requests.log" &
+# Build before starting the readiness timer. The story owns the server process.
+judge="$(cd "$ROOT" && cargo build --locked -q -p careerbrew-voice --bin fake-judge --message-format=json-render-diagnostics |
+  jq -r 'select(.reason == "compiler-artifact" and .target.name == "fake-judge") | .executable')"
+[ -x "$judge" ] || fail "the fake judge builds"
+"$judge" "$SCRATCH/port" "$SCRATCH/requests.log" &
 judge_pid=$!
-trap 'kill "$judge_pid" 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+trap 'kill "$judge_pid" 2>/dev/null || true; wait "$judge_pid" 2>/dev/null || true; rm -rf "$SCRATCH"' EXIT
 for _ in $(seq 100); do [ -s "$SCRATCH/port" ] && break; sleep 0.1; done
 [ -s "$SCRATCH/port" ] || fail "the fake judge listens"
 export EVALS_LLM_URL="http://127.0.0.1:$(cat "$SCRATCH/port")/v1"
