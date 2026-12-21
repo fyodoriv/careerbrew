@@ -5349,6 +5349,18 @@ They also check the existing plugin path and the two shell warnings.
   replacement; 0 lost negative controls; clean install, doctor, fast, full and
   eval gates pass without Python.
 
+#### Eval harness (#303, 2026-12-17)
+
+The [eval harness checks](../evals/README.md#eval-harness-migration-303-2026-12-17)
+in `crates/voice/tests/eval_cases.rs` cover the original
+`test_eval_case_loading.py`, `test_agent_skill_declaration.py` and
+`test_judge_completion.py`. They compare the case loaders, check published
+skills and exercise the HTTP completion rules with a per-test cache.
+US-66 owns the Rust `fake-judge` child until the story exits.
+`crates/voice/tests/fake_judge.rs` pins the original fixture's JSON replies
+and log bytes. Keep the Python eval runner and judge for the remaining
+orchestration and path checks.
+
 #### Hosted gate test coverage (#303, 2026-12-16)
 
 The [hosted checks](agent-hosts.md#hosted-check-coverage-303-2026-12-16)
