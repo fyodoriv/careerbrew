@@ -717,15 +717,32 @@ fn leader_exited(child: &mut Child) -> std::io::Result<bool> {
     })
 }
 
+/// The longest budget one owned capture command may take: 30 seconds, times
+/// `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value, or none,
+/// means 1). `scripts/check.sh` sets 4 for a run that `heavy-run` holds, because
+/// a run on a loaded or paused Mac needs more wall-clock time (#794). The
+/// variable is read per call, so its scope is the current process environment.
+pub(crate) fn owner_cap() -> Duration {
+    cap_for_scale(std::env::var("CAREERBREW_TIME_SCALE").ok().as_deref())
+}
+
+pub(crate) fn cap_for_scale(value: Option<&str>) -> Duration {
+    let scale = value
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|scale| (1..=8).contains(scale))
+        .unwrap_or(1);
+    Duration::from_secs(30 * scale)
+}
+
 pub(crate) fn execute(command: Command) -> Result<(u32, Option<i32>, String, String), String> {
-    execute_bounded(command, Duration::from_secs(30))
+    execute_bounded(command, owner_cap())
 }
 
 pub(crate) fn execute_during(
     command: Command,
     during: impl FnOnce(u32, &mut dyn FnMut() -> Result<bool, String>) -> Result<(), String>,
 ) -> Result<(u32, Option<i32>, String, String), String> {
-    execute_during_bounded(command, Duration::from_secs(30), during)
+    execute_during_bounded(command, owner_cap(), during)
 }
 
 #[cfg_attr(test, allow(dead_code))]
@@ -733,7 +750,7 @@ pub(crate) fn execute_bounded(
     command: Command,
     budget: Duration,
 ) -> Result<(u32, Option<i32>, String, String), String> {
-    if budget == Duration::from_secs(30) {
+    if budget == owner_cap() {
         execute_during(command, |_, _| Ok(()))
     } else {
         execute_during_bounded(command, budget, |_, _| Ok(()))
@@ -833,10 +850,10 @@ fn execute_during_observed_inner(
         observation: None,
         message: message.into(),
     };
-    if budget.is_zero() || budget > Duration::from_secs(30) {
+    if budget.is_zero() || budget > owner_cap() {
         return Err(before_spawn(
             OwnerFailureCause::InvalidBudget,
-            "capture command budget must be positive and at most 30 seconds",
+            "capture command budget must be positive and within the owner cap (30 seconds unless CAREERBREW_TIME_SCALE widens it)",
         ));
     }
     let streams = tempfile::tempdir()
