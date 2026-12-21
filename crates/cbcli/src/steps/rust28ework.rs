@@ -112,13 +112,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// could read differently from Python.
 fn redaction_terms(ctx: &Ctx) -> Option<Vec<String>> {
     let plugins = super::machine_facts::plugins()?;
-    let mut terms = super::machine_facts::sensitive_terms(ctx, &plugins)?;
-    let mut seen = std::collections::HashSet::new();
-    terms.retain(|term| seen.insert(term.clone()));
-    // `sorted(set(terms), key=len, reverse=True)`: equal lengths keep set
-    // order in Python, which no overlap of two distinct terms can show.
-    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Some(terms)
+    // `sensitive_terms` already dedupes and sorts longest first.
+    super::machine_facts::sensitive_terms(ctx, &plugins)
 }
 
 /// Python's `say` on each printed line: `print(privacy.redact(text))`.

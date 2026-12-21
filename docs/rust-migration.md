@@ -5909,7 +5909,10 @@ Import and absorb no longer refuse a home with redaction inputs (the
 example `profile.yaml` that `careerbrew init` writes, a
 `sensitive-terms.txt`, an installed plugin's terms): every printed line goes
 through `privacy.redact` with the terms `machine_facts::sensitive_terms`
-reads, as Python's `say` does. Absorb with a plugin installed reads the
+reads, as Python's `say` does. `machine_facts::sensitive_terms` drops repeats
+and sorts longest first, as `sorted(set(terms), key=len, reverse=True)` does
+(#700), so a short term never splits a longer one. `plugin add` sorts again
+after it adds the new plugin's terms. Absorb with a plugin installed reads the
 merged plugin policy; when it allows business reading, the run counts as a
 terminal run. Only a terms source the port cannot read still refuses.
 `machine new-user` with no email prints Python's `ValueError` line, after
