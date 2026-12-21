@@ -623,9 +623,7 @@ pub fn listing_text(rows: &[Value], cap: i64, show: bool) -> String {
         .collect::<String>();
     let live = rows
         .iter()
-        .filter(|row| {
-            text(field(row, "state")) == "live" && field(row, "has_handoff") != Some(&json!(true))
-        })
+        .filter(|row| text(field(row, "state")) == "live")
         .count();
     let stale = rows
         .iter()

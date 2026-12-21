@@ -345,11 +345,9 @@ def run(declared: list[dict[str, Any]]) -> dict[str, Any]:
     from .. import config, events
     from ..calendar import now
     from ..day import pm_promises
-    from ..work import sessions
     from . import status
 
     pm_promises.reconcile(now().date())
-    swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
     found = checkouts(declared)
     results = []
     for c in found:
@@ -367,8 +365,6 @@ def run(declared: list[dict[str, Any]]) -> dict[str, Any]:
     if sign["status"] in ("ok", "none needed"):
         questions.close("signin", "signed in" if sign["status"] == "ok" else "no step needs sign-in")
     record = {**record, "questions": asks}
-    if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start refuses these stores, so its answer never lacks the key
-        record["sessions"] = swept
     events.emit(
         "workday.start",
         checkouts=len(results),

@@ -1039,7 +1039,7 @@ def cmd_work_session(a: argparse.Namespace) -> int:
         return 0
     for r in rows:
         say(_session_line(r, show))
-    n = sum(1 for r in rows if r["state"] == "live" and not r["has_handoff"])
+    n = sum(1 for r in rows if r["state"] == "live")
     say(f"sessions: {n} of {config.get('work_session_cap')} live" + (f", {sum(1 for r in rows if r['state'] == 'stale')} left from an earlier day" if any(r["state"] == "stale" for r in rows) else ""))
     if not show:
         say("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data")
@@ -3566,6 +3566,7 @@ def cmd_day_active(a: argparse.Namespace) -> int:
 
 def cmd_day_start(a: argparse.Namespace) -> int:
     """The start of the work day (#260): fast-forward the checkouts, check the shell, probe sign-in, once, before stage 1."""
+    from .work import sessions
     from .workday import plan as workday_plan
     from .workday import start as workday_start
     from .workday.steps import StepError
@@ -3615,8 +3616,11 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     try:
         declared = workday_plan.build()["steps"]
         got = workday_start.run(declared)
+        swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
     except StepError as e:
         return _workday_fail(str(e), "US-102")
+    if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start hands over to Python for these stores
+        got["sessions"] = swept
     if not may_show_business():
         got = workday_start.redact(got, workday_start.labels(declared))  # a plugin's folder name may name the company
     if a.json:
