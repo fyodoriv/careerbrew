@@ -24,6 +24,9 @@ if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run 
   exec heavy-run "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
+# A run that heavy-run holds shares a loaded Mac and can pause, so the 30-second owned-command
+# cap of the capture tests grows 4 times (xtask/src/capture_actions.rs, owner_cap; #794).
+if [[ -n "${HEAVY_RUN_HELD:-}" ]]; then export CAREERBREW_TIME_SCALE="${CAREERBREW_TIME_SCALE:-4}"; fi
 # A git hook exports GIT_DIR and friends; tests that run git would then write to this repo.
 unset $(git rev-parse --local-env-vars)
 mode="${1:-full}"
@@ -232,10 +235,27 @@ if [ -f Cargo.toml ]; then
   step rust-policy-io cargo xtask policy-no-io
 fi
 
+# On a loaded or paused Mac, vitest can end a run with `[vitest-worker]: Timeout calling "fetch"`: its main
+# process answered a worker too late. That message names the runner's transport, not a test. Run the step once
+# more only then. A real test failure fails the second run too, so the retry never hides one (#794).
+web_unit() {
+  local log code
+  log="$(mktemp)"
+  (cd web && npm run --silent test) 2>&1 | tee "$log"
+  code="${PIPESTATUS[0]}"
+  if [ "$code" -ne 0 ] && grep -q '\[vitest-worker\]: Timeout calling' "$log"; then
+    echo "check.sh: vitest worker RPC timeout; running web-unit once more" >&2
+    code=0
+    (cd web && npm run --silent test) || code=$?
+  fi
+  rm -f "$log"
+  return "$code"
+}
+
 if [ -f web/package.json ]; then
   step web-types bash -c "cd web && npm run --silent typecheck"
   step web-lint bash -c "cd web && npm run --silent lint"
-  step web-unit bash -c "cd web && npm run --silent test"
+  step web-unit web_unit
   step web-build bash -c "cd web && npm run --silent build >/dev/null"
 fi
 if [ "$mode" != fast ]; then step e2e scripts/e2e.sh; fi
