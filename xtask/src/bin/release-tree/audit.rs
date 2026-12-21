@@ -16,6 +16,9 @@ use wait_timeout::ChildExt;
 
 type Finding = (&'static str, usize, String);
 
+#[path = "reviews.rs"]
+pub(super) mod reviews;
+
 fn counted(hits: usize) -> Finding {
     (if hits == 0 { "pass" } else { "fail" }, hits, String::new())
 }
