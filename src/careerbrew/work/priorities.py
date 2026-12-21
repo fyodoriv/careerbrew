@@ -315,11 +315,11 @@ def done(task_id: str, actual_h: float | None) -> dict[str, Any]:
         if t.get("status") == "done":
             raise ValueError(f"task {task_id} is already done")
         t["status"] = "done"
-        t["done_at"] = _clock().isoformat(timespec="seconds")
         if actual_h is None:
             t.pop("actual_h", None)
         else:
             t["actual_h"] = actual_h
+        t["done_at"] = _clock().isoformat(timespec="seconds")
     if actual_h is None:
         return t
     ratio = min(MAX_RATIO, actual_h / max(0.25, estimate(t)))
