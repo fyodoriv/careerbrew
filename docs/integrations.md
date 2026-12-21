@@ -220,13 +220,13 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 ## Mail (read-only metadata)
 
-`private/mail.yaml` (shape: `profile/examples/mail.yaml`):
-
-| Provider | How | Secret |
+| Provider | Setup | Secret |
 |---|---|---|
-| Outlook / Microsoft 365 | Microsoft Graph `/me/mailFolders/inbox/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
+| Outlook / Microsoft 365 | Run [`careerbrew connect outlook`](#outlook-sign-in). The connector adds the inbox automatically. | Device sign-in with automatic refresh |
 | Fastmail | JMAP with a read-only API token (Fastmail API tokens are for your own personal use; an app for other people must use OAuth) | `keychain:careerbrew.fastmail` |
 | Proton Mail | Proton Mail Bridge IMAP on `127.0.0.1:1143` (paid plan) | `keychain:careerbrew.proton-bridge` |
+
+Add Fastmail and Proton to `private/mail.yaml` using `profile/examples/mail.yaml`. If you already use the legacy Outlook entry with `keychain:careerbrew.graph`, connect the same mailbox with `careerbrew connect outlook`. When the Graph endpoint matches, the scan uses the device sign-in for that entry and keeps your `me` filter. Use separate secret references for any other Graph mailboxes. A static access token can expire in about an hour. If Graph rejects one with HTTP 401, the scan tells you to run `careerbrew connect outlook`.
 
 The scan and watcher read the Outlook inbox and the Fastmail mailbox with the inbox role. A missing inbox is an account error. IMAP defaults to INBOX. To ignore your own incoming copies, list your addresses in each account's `me` field, for example `me: [me@example.com]`. The scan recognizes “interviews”, “interviewing”, recruiter calls and job offers. “Offer”, “availability”, “recruiter” and “next steps” alone do not trigger an alert.
 
