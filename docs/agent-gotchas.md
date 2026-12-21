@@ -59,7 +59,7 @@ Normal web unit tests bound their file-worker pool to one or two available CPUs
 in vite.config.ts. Keep waits and assertions unchanged when calibrating load.
 Use `UNIT_JOBS=2 E2E_JOBS=2 CHECK_EVALS=1 heavy-run scripts/check.sh` for the full gate on
 this Mac; that invocation does not change the E2E runner default. Scratch gate
-tests set their own eval mode. Scratch checkup tests that supply a fake gh
+tests set their own eval mode (`xtask/tests/story_batches.rs`, issue #1100). Scratch checkup tests that supply a fake gh
 must keep shell startup files from replacing the fixture PATH. The unit
 conftest drops `CHECK_EVALS`, `BASH_ENV` and `ENV` once per pytest process
 (`CALLER_ENV_KEYS`, `xtask/tests/unit_isolation.rs`); a test that needs one sets it itself.
