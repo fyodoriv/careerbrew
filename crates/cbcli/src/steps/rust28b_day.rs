@@ -1870,7 +1870,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     record.push(("questions", J::L(asks)));
     let moved = refresh
         .iter()
-        .filter(|(r, _, _)| r.status == "fast-forwarded")
+        .filter(|(r, _, _)| super::start::moved(r.status))
         .count();
     let left = refresh
         .iter()
@@ -1902,13 +1902,18 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
-            let note = if st == "fast-forwarded" {
+            let note = if super::start::moved(st) {
                 let behind = match jf(r, "behind") {
                     Some(J::I(n)) => *n,
                     _ => 0,
                 };
+                let kept = if st == super::start::FF_KEPT {
+                    " (local changes kept)"
+                } else {
+                    ""
+                };
                 format!(
-                    "fast-forwarded {behind} commit(s) {} -> {}",
+                    "fast-forwarded {behind} commit(s) {} -> {}{kept}",
                     jt(r, "before"),
                     jt(r, "after")
                 )

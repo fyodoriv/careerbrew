@@ -19,6 +19,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// `start.FAST_FORWARDED`.
+pub(crate) const FAST_FORWARDED: &str = "fast-forwarded";
+/// `start.FF_KEPT`: upstream commits missed every edited file, so the edit stays.
+pub(crate) const FF_KEPT: &str = "fast-forwarded (local changes kept)";
+
 /// `start.NOT_TOUCHED`.
 pub(crate) const NOT_TOUCHED: &[&str] = &[
     "local changes",
@@ -171,9 +176,11 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
         &["status", "--porcelain", "--untracked-files=no"],
         30,
     );
-    if rc != 0 || !dirty.is_empty() {
+    if rc != 0 {
         return done(out, "local changes");
     }
+    let dirty = !dirty.is_empty();
+    // Fetch first: a dirty checkout still reports its real `behind`.
     let (rc, _) = git(&where_, &["fetch", "--quiet", "--no-tags"], 60);
     if rc != 0 {
         return done(out, "fetch failed");
@@ -199,6 +206,9 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
         _ => return done(out, "fetch failed"),
     };
     out.behind = behind;
+    if dirty && (ahead != 0 || behind == 0) {
+        return done(out, "local changes");
+    }
     if ahead != 0 && behind != 0 {
         return done(out, "diverged");
     }
@@ -213,7 +223,12 @@ pub(crate) fn refresh_one(top: &str) -> Refresh {
         return done(out, "local changes");
     }
     out.after = commit(&where_);
-    done(out, "fast-forwarded")
+    done(out, if dirty { FF_KEPT } else { FAST_FORWARDED })
+}
+
+/// `start.moved`: a refresh moved the checkout, with or without local changes kept.
+pub(crate) fn moved(status: &str) -> bool {
+    status == FAST_FORWARDED || status == FF_KEPT
 }
 
 /// The `work_checkouts` setting as `config.get` returns it: None refuses a
@@ -595,7 +610,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let mut changed = Vec::new();
     for (top, why) in &found {
         let result = refresh_one(top);
-        if result.status == "fast-forwarded" {
+        if moved(result.status) {
             let (rc, names) = git(
                 Path::new(top),
                 &["diff", "--name-only", &result.before, &result.after],
@@ -613,7 +628,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         refresh.push((result, why.clone()));
     }
     let refused = refresh.iter().any(|(r, _)| NOT_TOUCHED.contains(&r.status));
-    let updated = refresh.iter().any(|(r, _)| r.status == "fast-forwarded");
+    let updated = refresh.iter().any(|(r, _)| moved(r.status));
     let mut ok = !refused;
     let mut repairs: Vec<(String, bool, String)> = Vec::new();
     if !refused {

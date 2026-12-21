@@ -106,6 +106,21 @@ pub struct Ranked {
     promo_bonus: f64,
 }
 
+#[derive(Clone, Copy)]
+pub enum NextTask {
+    Planned(usize),
+    Urgent(usize),
+    Fallback(usize),
+}
+
+impl NextTask {
+    pub fn index(self) -> usize {
+        match self {
+            Self::Planned(index) | Self::Urgent(index) | Self::Fallback(index) => index,
+        }
+    }
+}
+
 /// `planner.Block`.
 #[derive(Clone, Copy)]
 struct Block {
@@ -523,19 +538,37 @@ impl Planner {
         self.ranked.iter().position(|r| self.tasks[r.task].id == id)
     }
 
-    /// `next_step`'s task when a planned item fits the window, else the
-    /// first ranked task that fits; `plan` lists the day plan's task ids.
-    pub fn next_task(&self, plan: &[String], window: i64) -> Option<usize> {
+    /// Prefer the first fitting planned task unless a higher-ranked,
+    /// unscheduled task due today or earlier also fits.
+    pub fn next_task(&self, plan: &[String], day: i64, window: i64) -> Option<NextTask> {
         #[allow(clippy::cast_precision_loss)]
         let fits = |ri: usize| self.need_f(self.ranked[ri].task) <= window as f64;
-        for id in plan {
-            if let Some(ri) = self.ranked_of(id) {
-                if fits(ri) {
-                    return Some(ri);
-                }
-            }
+        if let Some(planned) = plan
+            .iter()
+            .filter_map(|id| self.ranked_of(id))
+            .find(|&ri| fits(ri))
+        {
+            let urgent = self
+                .ranked
+                .iter()
+                .enumerate()
+                .take(planned)
+                .find(|&(ri, ranked)| {
+                    let task = &self.tasks[ranked.task];
+                    ranked.score > self.ranked[planned].score
+                        && !plan.contains(&task.id)
+                        && task
+                            .due
+                            .as_deref()
+                            .and_then(|due| due_days(due, day))
+                            .is_some_and(|days| days <= 0)
+                        && fits(ri)
+                });
+            return Some(urgent.map_or(NextTask::Planned(planned), |(ri, _)| NextTask::Urgent(ri)));
         }
-        (0..self.ranked.len()).find(|&ri| fits(ri))
+        (0..self.ranked.len())
+            .find(|&ri| fits(ri))
+            .map(NextTask::Fallback)
     }
 }
 
