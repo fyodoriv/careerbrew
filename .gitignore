@@ -97,6 +97,16 @@ __pycache__/
 !/crates/tutor/tests/
 /crates/tutor/tests/*
 !/crates/tutor/tests/card_refresh.rs
+!/crates/day/
+/crates/day/*
+!/crates/day/src/
+/crates/day/src/*
+!/crates/day/src/bin/
+/crates/day/src/bin/*
+!/crates/day/src/bin/pm-sent-coverage.rs
+!/crates/day/tests/
+/crates/day/tests/*
+!/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
 !/crates/voice/
 /crates/voice/*
