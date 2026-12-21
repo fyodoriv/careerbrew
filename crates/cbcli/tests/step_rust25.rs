@@ -1647,7 +1647,12 @@ fn sealed_replan_home(
 fn changes_ladder_replan_sealed_matches_python() {
     strict(NOW);
     let mut home = sealed_replan_home(SEALED_REPLAN, &SEALED_FIXTURES);
-    assert!(assert_same(&home, &["changes"], true, "sealed ladder replan"));
+    assert!(assert_same(
+        &home,
+        &["changes"],
+        true,
+        "sealed ladder replan"
+    ));
     observe(&home, &["changes"], &Side::Python);
     let python = sealed_replan_records(&home);
     let first = observe(&home, &["changes"], &Side::Native);
