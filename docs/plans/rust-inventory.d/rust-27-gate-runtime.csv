@@ -1,3 +1,4 @@
 xtask/tests/batch_gate.rs,keep-native,rust-00,Exercise batch decisions against a file-only local origin
 xtask/tests/support/cache_cases.rs,keep-native,rust-00,Test cache invalidation and merge replay in temporary checkouts
 xtask/tests/support/gate_primary.rs,keep-native,rust-00,Record G01 to G03 tool arguments and process cleanup
+xtask/tests/support/process_identity.rs,keep-native,rust-00,Verify a fast command still owns its session and group
