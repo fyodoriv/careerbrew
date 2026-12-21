@@ -3,7 +3,6 @@ use regex::Regex;
 use std::{
     collections::BTreeSet,
     fs,
-    io::Write,
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
@@ -630,29 +629,24 @@ fn setup_health_line_survives_pipefail() {
             input += "doctor: all checks passed\n";
         }
         input += "synthetic line\n".repeat(200_000).as_str();
-        let mut cmd = Command::new("bash")
-            .args([
-                "-o",
-                "pipefail",
-                "-c",
-                &format!("out=$(cat)\n{}", assertions[0]),
-            ])
-            .env_remove("BASH_ENV")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()
-            .unwrap();
-        cmd.stdin
-            .take()
-            .unwrap()
-            .write_all(input.as_bytes())
-            .unwrap();
-        let result = cmd.wait_with_output().unwrap();
-        assert_eq!(result.status.success(), start.is_some());
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("health");
+        fs::write(&file, input).unwrap();
+        let (code, out, _) = run(
+            Command::new("bash")
+                .args([
+                    "-o",
+                    "pipefail",
+                    "-c",
+                    &format!("out=$(cat \"$1\")\n{}", assertions[0]),
+                    "synthetic",
+                ])
+                .arg(file),
+            10,
+        );
+        assert_eq!(code == Some(0), start.is_some());
         if start.is_none() {
-            assert!(String::from_utf8(result.stdout)
-                .unwrap()
-                .contains("FAIL: setup did not end healthy"))
+            assert!(out.contains("FAIL: setup did not end healthy"));
         }
     }
 }
@@ -1087,4 +1081,65 @@ fn tasks_gate_refuses_a_second_task_source() {
     let (code, out, _) = check();
     assert_eq!(code, Some(1));
     assert!(out.contains("tasks live in GitHub issues (label tasks.md)"));
+}
+
+#[test]
+fn fresh_worktree_names_setup_until_web_dependencies_exist() {
+    for native in [false, true] {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        fs::create_dir_all(repo.join("scripts")).unwrap();
+        fs::create_dir(repo.join("web")).unwrap();
+        fs::copy(
+            root().join("scripts/check.sh"),
+            repo.join("scripts/check.sh"),
+        )
+        .unwrap();
+        fs::write(repo.join("web/package.json"), "{}").unwrap();
+        let isolated = |program: &str| {
+            let mut cmd = Command::new(program);
+            cmd.current_dir(&repo)
+                .env_clear()
+                .env("HOME", tmp.path())
+                .env("PATH", "/usr/bin:/bin")
+                .env("GIT_CONFIG_NOSYSTEM", "1");
+            cmd
+        };
+        assert!(isolated("git")
+            .args(["init", "-q"])
+            .status()
+            .unwrap()
+            .success());
+        let check = || {
+            let mut cmd = if native {
+                let mut cmd = isolated(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+                cmd.arg("gate-steps");
+                cmd
+            } else {
+                let mut cmd = isolated("bash");
+                cmd.arg("scripts/check.sh");
+                cmd
+            };
+            // Only the offline task-file check should run after the preflight.
+            run(
+                cmd.arg("fast")
+                    .env("CHECK_STEPS", "tasks")
+                    .env("NO_CACHE", "1"),
+                60,
+            )
+        };
+        let missing = check();
+        assert_eq!(missing.0, Some(1), "{missing:?}");
+        assert!(
+            missing
+                .2
+                .contains("web/node_modules is missing -> fix: scripts/setup.sh"),
+            "{missing:?}"
+        );
+        fs::create_dir(repo.join("web/node_modules")).unwrap();
+        let ready = check();
+        assert!(ready.0 == Some(0), "{ready:?}");
+        assert!(!ready.2.contains("web/node_modules is missing"));
+        assert!(ready.1.contains("steps tasks passed"));
+    }
 }
