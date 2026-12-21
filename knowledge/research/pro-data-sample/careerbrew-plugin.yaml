@@ -1,0 +1,9 @@
+# The free sample of careerbrew's maintained "Pro data" (issue #306).
+# One public company ladder mapped to levels and three sourced interview loops, each with a dated changelog line.
+# It is a normal plugin: install it from this folder, or from a signed release tag (docs/plugins.md, "Pro data free sample").
+name: pro-data-sample
+version: 0.1.0
+requires: ">=0.1.0"
+provides:
+  ladders: ladders/*.yaml
+  knowledge: knowledge/companies/*.yaml
