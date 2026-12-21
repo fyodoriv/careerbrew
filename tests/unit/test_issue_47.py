@@ -90,6 +90,7 @@ def test_sweep_leaves_today_alone(monkeypatch):
 
 
 def test_sweep_keeps_an_earlier_day_session_that_is_still_running(monkeypatch):
+    config.set_value("work_session_cap", "20")
     for n, ident in enumerate(("night-run", "quiet-run", "held", "done-run", "idle")):
         sessions.open_session(f"proj0{n + 1}", ident)
         sessions.write_handoff(ident, "Handed off; next: continue")
