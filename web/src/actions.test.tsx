@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActionsView } from "./actions";
 
@@ -6,6 +7,8 @@ const catalog = {
   actions: [
     { name: "config.set", command: "careerbrew config set", help: "validate and save a setting", ui: true, terminal_only: null, confirm: null,
       args: [{ name: "key", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "value", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }] },
+    { name: "day.question.add", command: "careerbrew day question add", help: "add a question", ui: true, terminal_only: null, confirm: null,
+      args: [{ name: "text", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "option", flag: "--option", kind: "text", choices: null, required: false, many: true, help: "", default: null }] },
     { name: "machine.set", command: "careerbrew machine set", help: "set the role", ui: true, terminal_only: null, confirm: "changes this machine's role",
       args: [{ name: "role", flag: null, kind: "choice", choices: ["personal", "corporate"], required: true, many: false, help: "", default: null }] },
     { name: "secret.set", command: "careerbrew secret set", help: "hidden prompt", ui: false, terminal_only: "the secret goes to a hidden prompt", confirm: null, args: [] },
@@ -31,6 +34,7 @@ describe("Actions view", () => {
     fireEvent.change(screen.getByLabelText("value"), { target: { value: "18:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(await screen.findByText("work_end = 18:00 (saved to settings.yaml)")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(JSON.parse(posts[0].body)).toEqual({ values: { key: "work_end", value: "18:00" }, confirm: false });
     fireEvent.click(screen.getByRole("button", { name: "machine.set" }));
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
@@ -38,6 +42,18 @@ describe("Actions view", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "secret.set" }));
     expect(screen.getByText(/Terminal only/)).toHaveTextContent("careerbrew secret set");
+  });
+
+  it("announces a nonzero exit and keeps the diagnostic visible (#853)", async () => {
+    const failed = { action: "config.set", argv: ["careerbrew", "config", "set"], exit: 1, output: "Invalid setting" };
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      Promise.resolve(new Response(JSON.stringify(init?.method === "POST" ? failed : catalog)))));
+    render(<ActionsView name="config.set" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run" }));
+    expect(await screen.findByText("Invalid setting")).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Failed: exit 1");
+    expect(alert).toHaveClass("error");
   });
 
   it("clears the confirm tick after each run, so a second send needs a new tick (#845)", async () => {
@@ -66,8 +82,96 @@ describe("Actions view", () => {
     fireEvent.click(screen.getByLabelText(/I understand/));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryByText("role = personal")).toBeNull();
     expect(posts).toHaveLength(2);
     expect(screen.getByLabelText(/I understand/)).not.toBeChecked();
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
+  });
+
+  it("keeps raw text while typing a list field and splits on commas only at submit (#843)", async () => {
+    const user = userEvent.setup();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      posts.push(String(init.body));
+      return Promise.resolve(new Response(JSON.stringify({ action: "day.question.add", argv: [], exit: 0, output: "question added" }), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    await user.click(await screen.findByRole("button", { name: "day.question.add" }));
+    await user.type(screen.getByLabelText("text"), "Ship now?");
+    const option = screen.getByLabelText("option");
+    await user.type(option, "Ship today, Wait");
+    expect(option).toHaveValue("Ship today, Wait");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("question added")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { text: "Ship now?", option: ["Ship today", "Wait"] }, confirm: false });
+  });
+
+  it("offers one input per item with add and remove, so a list value can contain a comma (#843)", async () => {
+    const user = userEvent.setup();
+    const posts: string[] = [];
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") return Promise.resolve(new Response(JSON.stringify(catalog), { status: 200 }));
+      posts.push(String(init.body));
+      return Promise.resolve(new Response(JSON.stringify({ action: "day.question.add", argv: [], exit: 0, output: "question added" }), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    await user.click(await screen.findByRole("button", { name: "day.question.add" }));
+    await user.type(screen.getByLabelText("text"), "Ship now?");
+    await user.click(screen.getByRole("button", { name: "Add option" }));
+    await user.type(screen.getByLabelText("option 1"), "Ship, today");
+    await user.type(screen.getByLabelText("option 2"), "Wait");
+    await user.click(screen.getByRole("button", { name: "Add option" }));
+    await user.type(screen.getByLabelText("option 3"), "Dropped");
+    await user.click(screen.getByRole("button", { name: "Remove option 3" }));
+    expect(screen.queryByLabelText("option 3")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("option 1")).toHaveValue("Ship, today");
+    await user.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("question added")).toBeInTheDocument();
+    expect(JSON.parse(posts[0])).toEqual({ values: { text: "Ship now?", option: ["Ship, today", "Wait"] }, confirm: false });
+  });
+
+  it("accepts decimals such as 1.5 in number fields while int fields still refuse them (#844)", async () => {
+    const numberCatalog = {
+      actions: [
+        { name: "work.done", command: "careerbrew work done", help: "mark a task done with actual hours", ui: true, terminal_only: null, confirm: null,
+          args: [{ name: "id", flag: null, kind: "text", choices: null, required: true, many: false, help: "", default: null }, { name: "hours", flag: null, kind: "number", choices: null, required: true, many: false, help: "", default: null }] },
+        { name: "cards.next", command: "careerbrew cards next", help: "show due cards", ui: true, terminal_only: null, confirm: null,
+          args: [{ name: "count", flag: "--count", kind: "int", choices: null, required: false, many: false, help: "", default: null }] },
+      ],
+    };
+    const posts: { url: string; body: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") posts.push({ url: String(url), body: String(init.body) });
+      const out = init?.method === "POST" ? { action: "work.done", argv: ["careerbrew", "work", "done", "task-1", "1.5"], exit: 0, output: "logged 1.5h" } : numberCatalog;
+      return Promise.resolve(new Response(JSON.stringify(out), { status: 200 }));
+    }));
+    render(<ActionsView />);
+    fireEvent.click(await screen.findByRole("button", { name: "work.done" }));
+    const form = screen.getByRole("form", { name: "Run work.done" });
+    const hours = screen.getByLabelText("hours") as HTMLInputElement;
+    expect(hours).toHaveAttribute("type", "number");
+    expect(hours).toHaveAttribute("step", "any");
+    expect(hours).toHaveAttribute("inputmode", "decimal");
+    fireEvent.change(screen.getByLabelText("id"), { target: { value: "task-1" } });
+    fireEvent.change(hours, { target: { value: "1.5" } });
+    expect(hours.validity.stepMismatch).toBe(false);
+    expect(form.checkValidity()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    expect(await screen.findByText("logged 1.5h")).toBeInTheDocument();
+    expect(posts).toHaveLength(1);
+    expect(posts[0].url).toBe("/api/actions/work.done");
+    expect(JSON.parse(posts[0].body)).toEqual({ values: { id: "task-1", hours: "1.5" }, confirm: false });
+
+    fireEvent.click(screen.getByRole("button", { name: "cards.next" }));
+    const intForm = screen.getByRole("form", { name: "Run cards.next" });
+    const count = screen.getByLabelText("count") as HTMLInputElement;
+    expect(count).toHaveAttribute("type", "number");
+    expect(count).toHaveAttribute("step", "1");
+    expect(count).not.toHaveAttribute("inputmode", "decimal");
+    count.value = "1.5";
+    expect(count.validity.stepMismatch).toBe(true);
+    expect(count.checkValidity()).toBe(false);
+    expect(intForm.checkValidity()).toBe(false);
   });
 });

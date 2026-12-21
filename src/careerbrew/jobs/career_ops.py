@@ -164,6 +164,18 @@ def status(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
 
 def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
     """Fetch the pinned commit, refuse any other commit, install its npm deps, and turn off its community asks."""
+    from ..cli import say
+
+    def step(what: str, cmd: list[str], **kw: Any) -> None:
+        if _has_descriptor(sys.stdout):
+            result = runner(cmd, check=False, **kw)
+        else:
+            result = _run_piped(runner, cmd, **kw)
+            if result.stdout:
+                say(result.stdout.removesuffix("\n"))
+        if result.returncode != 0:
+            raise CareerOpsError(f"{what} failed with exit {result.returncode}")
+
     m = manifest()
     h = home(m)
     for tool, package in (("git", "git"), ("npm", "node")):
@@ -177,24 +189,19 @@ def install(runner: Callable[..., Any] = subprocess.run) -> dict[str, Any]:
         h.mkdir(parents=True, exist_ok=True)
         git = ["git", "-C", str(h)]
         if not (h / ".git").exists():
-            _ok(runner([*git, "init", "--quiet"], check=False), "git init")
-            _ok(runner([*git, "remote", "add", "origin", m["upstream"]], check=False), "git remote add")
-        _ok(runner([*git, "fetch", "--quiet", "--depth", "1", "origin", m["commit"]], check=False), "git fetch")
-        _ok(runner([*git, "checkout", "--quiet", "FETCH_HEAD"], check=False), "git checkout")
+            step("git init", [*git, "init", "--quiet"])
+            step("git remote add", [*git, "remote", "add", "origin", m["upstream"]])
+        step("git fetch", [*git, "fetch", "--quiet", "--depth", "1", "origin", m["commit"]])
+        step("git checkout", [*git, "checkout", "--quiet", "FETCH_HEAD"])
     head = runner(["git", "-C", str(h), "rev-parse", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
     if head != m["commit"]:
         raise CareerOpsError(f"{h} is at {head[:12] or 'no commit'}, not the pinned {m['commit'][:12]} ({m['tag']}); remove that folder and run `careerbrew ops install` again")
     write_marker(h)
-    _ok(runner(["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], cwd=h, env=env(), check=False), "npm install")
+    step("npm install", ["npm", "install", "--no-audit", "--no-fund", "--loglevel=error"], cwd=h, env=env())
     asks = data_root() / "data" / ".community-asks"
     asks.mkdir(parents=True, exist_ok=True)
     (asks / "off").touch()
     return status(runner)
-
-
-def _ok(r: Any, what: str) -> None:
-    if r.returncode != 0:
-        raise CareerOpsError(f"{what} failed with exit {r.returncode}")
 
 
 def _require_installed(m: dict[str, Any]) -> Path:
@@ -230,13 +237,18 @@ def run(script: str, args: list[str], runner: Callable[..., Any] = subprocess.ru
         raise CareerOpsError(f"`{script}` serves a page until you stop it, so the web app does not run it; run `careerbrew ops run {script}` in a terminal")
     piped = _run_in_group if runner is subprocess.run else runner
     try:
-        r = piped(cmd, cwd=h, env=env(), check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=WEB_SECONDS)
+        r = _run_piped(piped, cmd, cwd=h, env=env(), timeout=WEB_SECONDS)
     except subprocess.TimeoutExpired as e:
         sys.stdout.write(e.output if isinstance(e.output, str) else (e.output or b"").decode(errors="replace"))
         sys.stdout.write(f"\nstopped `{script}` after {WEB_SECONDS} s; run `careerbrew ops run {script}` in a terminal for a longer run\n")
         return 124
     sys.stdout.write(r.stdout or "")
     return r.returncode
+
+
+def _run_piped(runner: Callable[..., Any], cmd: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
+    """Keep both streams in order for a web action instead of inheriting the server terminal."""
+    return runner(cmd, check=False, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", **kw)
 
 
 def _run_in_group(cmd: list[str], *, timeout: float, check: bool = False, **kw: Any) -> subprocess.CompletedProcess[str]:

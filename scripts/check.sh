@@ -13,7 +13,7 @@
 # NO_CACHE=1 forces a full run (do it after a tool upgrade). CHECK_OFFLINE=1
 # skips steps that need the network.
 # The cache lives in .metrics/cache/<step>, one file per step, per checkout.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -euo pipefail
 if [[ "${1:-}" == --help ]]; then
   echo "Usage: scripts/check.sh [full|fast] or scripts/check.sh inputs [STEP ...]"
@@ -24,6 +24,9 @@ if [[ "${1:-}" != inputs && -z "${HEAVY_RUN_HELD:-}" ]] && command -v heavy-run 
   exec heavy-run "$script_dir/${0##*/}" "$@"
 fi
 cd "$script_dir/.."
+# A run that heavy-run holds shares a loaded Mac and can pause, so the 30-second owned-command
+# cap of the capture tests grows 4 times (xtask/src/capture_actions.rs, owner_cap; #794).
+if [[ -n "${HEAVY_RUN_HELD:-}" ]]; then export CAREERBREW_TIME_SCALE="${CAREERBREW_TIME_SCALE:-4}"; fi
 # A git hook exports GIT_DIR and friends; tests that run git would then write to this repo.
 unset $(git rev-parse --local-env-vars)
 mode="${1:-full}"
@@ -35,7 +38,7 @@ mode="${1:-full}"
 NOT_READ=(':(exclude)TASKS.md' ':(exclude)RECURRING.md' ':(exclude)docs/learnings/')  # notes no step below reads
 inputs_of() { # inputs_of <step>: print its pathspecs, one per line (none: every file)
   case "$1" in
-    # unit reads every file: test_no_conflict_markers.py scans each tracked file.
+    # Keep unit inputs complete. The Rust repository checks also scan all tracked text.
     format | lint | types | registry | public-cards | card-code | exercises | web-* | e2e) printf '%s\n' "${NOT_READ[@]}" ;;
   esac
 }
@@ -104,15 +107,17 @@ step() {
 }
 
 step docs scripts/check-docs.sh
-step activation-anchors uv run --quiet python -I scripts/check-activation-anchors.py
-step learnings uv run --quiet python scripts/learnings-table.py --check
+# rust-27b (#452): these five checks run their native ports in careerbrew-xtask (xtask/tests/fixtures/oracle holds
+# the retired Python scripts' recorded outputs).
+step activation-anchors cargo xtask check-activation-anchors
+step learnings cargo xtask learnings-table --check
 # Leak terms can change outside the tracked tree. Always scan the current terms.
 content_key="$key"; key=""
 step leaks scripts/leak-check.sh
 key="$content_key"
-step sources uv run --quiet python scripts/check-sources.py
-step handbook uv run --quiet python scripts/check-handbook-coverage.py
-step stories uv run --quiet python scripts/check-stories.py
+step sources cargo xtask check-sources
+step handbook cargo xtask handbook
+step stories cargo xtask check-stories
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.
   content_key="$key"; key="${key:+$key-$(git rev-parse HEAD)}"
@@ -207,6 +212,14 @@ if [ -f Cargo.toml ]; then
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
+      cli-nextest)
+        cargo nextest run -p careerbrew-cli --no-fail-fast &&
+          cargo test --doc -p careerbrew-cli
+        ;;
+      workspace-libs)
+        cargo build -p careerbrew-xtask --bins &&
+          cargo test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli
+        ;;
       new-user | workspace-rest)
         local filter=(new_user)
         if [ "$1" = workspace-rest ]; then filter=(--skip "${filter[@]}"); fi
@@ -219,13 +232,30 @@ if [ -f Cargo.toml ]; then
   step rust-test rust_tests "${RUST_TEST_GROUP:-}"
   step rust-inventory cargo xtask migration inventory --check
   # The policy crate's library does no IO (rust-04d; docs/rust-migration.md, rust-04 "Ownership split").
-  step rust-policy-io uv run --quiet python -I scripts/policy-no-io.py
+  step rust-policy-io cargo xtask policy-no-io
 fi
+
+# On a loaded or paused Mac, vitest can end a run with `[vitest-worker]: Timeout calling "fetch"`: its main
+# process answered a worker too late. That message names the runner's transport, not a test. Run the step once
+# more only then. A real test failure fails the second run too, so the retry never hides one (#794).
+web_unit() {
+  local log code
+  log="$(mktemp)"
+  (cd web && npm run --silent test) 2>&1 | tee "$log"
+  code="${PIPESTATUS[0]}"
+  if [ "$code" -ne 0 ] && grep -q '\[vitest-worker\]: Timeout calling' "$log"; then
+    echo "check.sh: vitest worker RPC timeout; running web-unit once more" >&2
+    code=0
+    (cd web && npm run --silent test) || code=$?
+  fi
+  rm -f "$log"
+  return "$code"
+}
 
 if [ -f web/package.json ]; then
   step web-types bash -c "cd web && npm run --silent typecheck"
   step web-lint bash -c "cd web && npm run --silent lint"
-  step web-unit bash -c "cd web && npm run --silent test"
+  step web-unit web_unit
   step web-build bash -c "cd web && npm run --silent build >/dev/null"
 fi
 if [ "$mode" != fast ]; then step e2e scripts/e2e.sh; fi

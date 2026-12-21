@@ -9,6 +9,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Use `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
+- The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
 - Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
 - Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
@@ -52,6 +53,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 ### Today, Dashboard and day planning
 
 **Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
+
+Today's plan uses the time left in the workday, including when you approve a goal. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.
 
@@ -107,7 +110,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs choose`. [Workflow guide](career-ops.md).
 
-**Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins.
+**Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
 - **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
@@ -141,6 +144,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
+- The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
 - **Actions** — `work.linkedin`
 - **Stories** — `US-16`, `US-118`
 - **Skills** — `careerbrew-linkedin-profile`
@@ -208,6 +212,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (1/5)** — Suggestions or approvals available.
 
+Accepting a suggestion to mark a task done closes it without recording hours.
+
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
 
@@ -247,7 +253,9 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 <a name="surfaces"></a>
 ### Browser controls and shared action catalog
 
-**Foundation · Rank 22.** Actions, `careerbrew actions --json`. [Workflow guide](web.md).
+**Foundation · Rank 22.** Actions, `careerbrew actions --json`. The Actions view flags failed runs and marks gaps in long output. [Workflow guide](web.md).
+
+The Actions view shows the command’s exit code and any error message it gives when it stops.
 
 **Setup (2/5)** — A running local web app or compatible agent host.
 
@@ -331,6 +339,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Setup (4/5)** — Personal role, target level, availability and fresh sources.
 
+- **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`
 
@@ -361,7 +370,9 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Job search · Rank 30.** `careerbrew mail scan`. [Workflow guide](integrations.md).
 
-**Setup (3/5)** — Personal role and authorized mailbox access.
+The scan reads later inbox pages and names each account where the scan stopped early.
+
+**Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
 - **Actions** — `mail.scan`
 - **Stories** — `US-21`

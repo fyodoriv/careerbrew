@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Health check. One line per check: "ok", or "FAIL" plus the exact fix.
 # Exit 0 only when every check passes. Content-free: never prints user data.
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -25,12 +25,11 @@ fi
 if [ -d web/node_modules/@axe-core/playwright ]; then ok "browser test deps installed (axe-core)"; else echo "note  browser test deps missing -> fix: cd web && npm ci (npx playwright test needs them)"; fi
 # Optional artifact source-preflight tooling.
 if [ "${CAREERBREW_CHECK_ARTIFACT_PREFLIGHT:-0}" = 1 ]; then
-  artifact_py=python3
-  [ -x .venv/bin/python ] && artifact_py=.venv/bin/python
-  if command -v "$artifact_py" >/dev/null 2>&1; then
-    "$artifact_py" scripts/check-artifact-preflight.py || fails=$((fails + 1))
+  # The native checker (rust-27b, #452) reads the manifests without importing a parser.
+  if command -v cargo >/dev/null 2>&1; then
+    cargo run --quiet --locked --offline -p careerbrew-xtask --bin check-artifact-preflight || fails=$((fails + 1))
   else
-    fail "artifact preflight metadata checker unavailable" "install Python 3 (developer tooling only)"
+    fail "artifact preflight metadata checker unavailable" "install Rust with scripts/setup.sh (developer tooling only)"
   fi
 fi
 # End optional artifact source-preflight tooling.
@@ -140,21 +139,32 @@ pop="$(uv run --quiet careerbrew notify status 2>/dev/null | sed -n 's/^pop-ups:
 ok "notifications: ${pop:-unknown (run: uv run careerbrew notify status)}"
 if curl -s -m 2 http://localhost:11434/api/tags >/dev/null 2>&1; then ok "local model (ollama) reachable"; else ok "local model not running: LLM steps use deterministic fallbacks (optional: ollama serve)"; fi
 # A deployed /careerbrew-* command older than its source makes an agent follow old steps (task checkup-command-drift).
-# The venv's python has PyYAML for agentbrew's state file; a crash of the check is a failure, never a pass.
-py=python3
-[ -x .venv/bin/python ] && py=.venv/bin/python
-if command -v "$py" >/dev/null 2>&1; then
-  out="$("$py" scripts/check-deployed-commands.py 2>&1)"
+# Empty homes have no deployment to inspect. Keep fresh, offline setup free of builds.
+agent_dir="$HOME/.config/agentbrew"
+if [ ! -e "$agent_dir/manifest.json" ] && [ ! -e "$agent_dir/state.yaml" ] && [ ! -d "$HOME/.claude" ] && [ ! -d "$HOME/.codex" ]; then
+  ok "deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)"
+  for binary in claude codex; do
+    if type -P "$binary" >/dev/null; then
+      ok "$binary CLI installed; auth not checked (agent not configured)"
+    else
+      ok "$binary CLI not installed (optional; agent not configured)"
+    fi
+  done
+elif [ "$rust_ready" = 1 ]; then
+  out="$(RUSTUP_AUTO_INSTALL=0 "$RUST_READY_BIN/cargo" run --quiet --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check "$agent_dir/state.yaml" "$agent_dir/manifest.json" . 2>/dev/null)"
   code=$?
-  if [ "$code" -le 1 ] && ! grep -q Traceback <<< "$out" && grep -qE '^(ok|FAIL) ' <<< "$out" && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$out"; }; then
+  if [ "$code" -le 1 ] && grep -qE '^(ok|FAIL) ' <<< "$out" && ! grep -qvE '^(ok|FAIL) ' <<< "$out" && { [ "$code" = 0 ] || grep -q '^FAIL ' <<< "$out"; }; then
     while IFS= read -r line; do
       echo "$line"
       case "$line" in FAIL*) fails=$((fails + 1)) ;; esac
     done <<< "$out"
   else
-    fail "deployed commands check crashed (exit $code)" "$py scripts/check-deployed-commands.py"
+    fail "deployed commands check crashed (exit $code)" "cargo run --locked --offline -p careerbrew-xtask --bin deployment-doctor -- check ~/.config/agentbrew/state.yaml ~/.config/agentbrew/manifest.json ."
   fi
+else
+  fail "deployed commands check unavailable" "scripts/setup.sh"
 fi
+# End deployed commands check.
 if git rev-parse --git-dir >/dev/null 2>&1; then
   [ -z "$(git ls-files private)" ] && ok "no private/ file tracked by git" || fail "private/ files are tracked" "git rm -r --cached private"
 fi

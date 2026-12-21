@@ -137,6 +137,7 @@ export interface InboxGroup {
   links: TaskLink[]; lands: { label: string; url: string } | null; project: string; priority: number | null; created_at: string; ids: string[];
 }
 export interface InboxView { inbox: InboxItem[]; groups?: InboxGroup[]; expired?: InboxItem[] }
+export interface InboxGroupResult { decided: number; failed: { id: string; error: string }[]; left: number }
 // Issue #268: a promise you made in a sent message, tracked as a project until done (`work promise list`).
 export interface PromiseRow { name: string; title: string; to: string; due: string; overdue: boolean; made_at: string; url: string; parent: string; next: "research" | "draft" | "status"; steps: Record<string, string>; closed: string }
 // US-119: every personal project on one page (`careerbrew indie dashboard`). Each fact names its source, or says why
@@ -318,6 +319,15 @@ function view<T>(path: string): (() => Promise<T>) & { key: string } {
   return Object.assign(() => call<T>(path), { key: path });
 }
 
+// POST /api/actions/<name> answers 200 with `exit !== 0` when the command fails (issue #856).
+// A control that reloads only on success runs this inside `useAct().run`, so the failure shows in its alert.
+// The Actions runner keeps `runAction`, because it prints the exit code and output of every run itself.
+async function runActionOrThrow(name: string, values: Record<string, unknown>, confirm = false): Promise<ActionResult> {
+  const out = await api.runAction(name, values, confirm);
+  if (out.exit !== 0) throw new Error(out.output.trim().replace(/^error: /, "") || `${name.split(".").join(" ")} stopped with exit ${out.exit}`);
+  return out;
+}
+
 export interface DrillView { item: { id: string; topic: string; prompt: string; mode: string } | null; criteria: { id: string; text: string }[]; stt: boolean }
 // A voice answer's keyword grade is only a proposal (#770): nothing is recorded until the confirm call.
 export interface DrillVoiceReply { transcript: string; source: "audio" | "typed"; item: string; met: string[]; missed: string[]; recorded: false; feedback: string[] }
@@ -351,7 +361,7 @@ export const api = {
   inbox: (id: string, action: "accept" | "dismiss" | "answer" | "reopen", text = "") => call<DayLogView>(`/api/inbox/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ text }) }),
   // Accept all or Dismiss all of one group (issue #147): the page asks first, then sends yes and the ids it showed, so
   // rows that joined the group since stay open (`left`).
-  inboxGroup: (id: string, action: "accept" | "dismiss", ids: string[]) => call<DayLogView & { result: { decided: number; failed: { id: string; error: string }[]; left: number } }>(`/api/inbox-group/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ yes: true, ids }) }),
+  inboxGroup: (id: string, action: "accept" | "dismiss", ids: string[]) => call<DayLogView & { result: InboxGroupResult }>(`/api/inbox-group/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify({ yes: true, ids }) }),
   timeSaved: view<TimeSaved>("/api/time-saved"),
   promises: view<Promises>("/api/promises"),
   indie: view<IndieBoard>("/api/indie"),
@@ -361,6 +371,7 @@ export const api = {
   sendPm: (text: string) => call<{ sent: { via: string; to: string; ts: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
+  runActionOrThrow,
   notifications: view<Notifications>("/api/notifications"),
   notificationAct: (id: string, action: NotificationAction) => call<Notifications>(`/api/notifications/${encodeURIComponent(id)}/${action}`, { method: "POST", body: "{}" }),
   config: view<{ settings: Setting[] }>("/api/config"),

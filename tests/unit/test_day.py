@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from careerbrew import calendar, store
-from careerbrew.day import planner, results, watch
+from careerbrew.day import inbox, planner, results, watch
 from careerbrew.work import evidence, priorities
 
 from . import watch_gate_child
@@ -42,6 +42,59 @@ def test_literal_ics_link_is_refused(home):
     (home / "day" / "calendars.yaml").write_text("calendars:\n  - {kind: ics, url: 'https://calendar.example.com/private-abc/basic.ics'}\n")
     evs, errors = calendar.events_for(DAY)
     assert evs == [] and errors == ["ics: SecretError"]
+
+
+def test_plan_uses_remaining_hours_only_for_today(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T15:00")
+    tasks = [priorities.add(f"Task {i}", 3, 3, 2, [])["id"] for i in range(3)]
+
+    for requested_day in (None, DAY):
+        plan = planner.build(requested_day, persist=False)
+        assert (plan["free_minutes"], plan["focus_minutes"]) == (150, 120)
+        assert [block["task"] for block in plan["schedule"]] == tasks[:1]
+        assert [block["start"][11:16] for block in plan["schedule"]] == ["15:00"]
+        assert plan["unplaced"] == tasks[1:]
+
+    for other_day in (date(2026, 10, 18), date(2026, 10, 20)):
+        plan = planner.build(other_day, persist=False)
+        assert plan["free_minutes"] == 510
+        assert plan["schedule"][0]["start"][11:16] == "09:00"
+        assert plan["unplaced"] == []
+
+
+def test_plan_remaining_hours_start_at_the_next_full_minute(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-10-19T15:00:01")
+    priorities.add("Short task", 3, 3, 1, [])
+    plan = planner.build(persist=False)
+    assert plan["free_minutes"] == 149
+    assert plan["schedule"][0]["start"][11:16] == "15:01"
+
+
+def test_untimed_inbox_accepts_leave_calibration_unchanged(home):
+    for hours in (1.5, 1.8, 2.0):
+        task = priorities.add("Measured task", 3, 3, 1, [])
+        priorities.done(task["id"], hours)
+
+    metrics = home / "metrics.jsonl"
+    measured_rows = store.read_jsonl(metrics)
+    assert [row["value"] for row in measured_rows] == [1.5, 1.8, 2.0]
+    assert planner.calibration() == 1.8
+
+    proposals = []
+    for index in range(3):
+        task = priorities.add("Untimed task", 3, 3, 1, [])
+        proposals.append({"id": f"untimed-{index}", "type": "proposal", "kind": "task-done", "status": "open", "data": {"task": task["id"]}})
+    inbox._save(proposals)
+    for item in proposals:
+        assert inbox.accept(item["id"])["status"] == "accepted"
+
+    assert planner.calibration() == 1.8
+    assert store.read_jsonl(metrics) == measured_rows
+    tasks = {task["id"]: task for task in priorities.load()}
+    for item in proposals:
+        task = tasks[item["data"]["task"]]
+        assert task["status"] == "done" and task["done_at"]
+        assert "actual_h" not in task
 
 
 def test_plan_uses_free_blocks_calibration_and_carry_over(cal):
@@ -82,18 +135,19 @@ def test_results_append_is_idempotent(home):
 
 
 def _watch_rss_within_budget(platform: str, rss_mb: float) -> bool:
-    # Hosted Linux peaks include shared library pages and reached 161.1 MB (#893).
-    return rss_mb < {"darwin": 120, "linux": 192}.get(platform, 160)
+    # Linux reads VmHWM, the child's own peak: 44.3 MB in a Linux container (#892).
+    # The 160.1-162.3 MB hosted readings (#893) were pytest's peak, copied in by exec.
+    return rss_mb < {"darwin": 120, "linux": 120}.get(platform, 160)
 
 
 @pytest.mark.parametrize(
     "platform,rss_mb,expected",
     [
-        ("linux", 160.1, True),
-        ("linux", 161.0, True),
-        ("linux", 161.1, True),
-        ("linux", 191.9, True),
-        ("linux", 192, False),
+        ("linux", 44.3, True),
+        ("linux", 119.9, True),
+        ("linux", 120, False),
+        ("linux", 160.1, False),
+        ("linux", 191.9, False),
         ("darwin", 119.9, True),
         ("darwin", 120, False),
         ("freebsd14", 159.9, True),
@@ -102,6 +156,20 @@ def _watch_rss_within_budget(platform: str, rss_mb: float) -> bool:
 )
 def test_watch_rss_budget(platform, rss_mb, expected):
     assert _watch_rss_within_budget(platform, rss_mb) is expected
+
+
+def test_watch_peak_rss_ignores_the_parent_peak(home):
+    # Linux exec copies the parent's peak into ru_maxrss, so the watch child read pytest's peak (#892).
+    child = "import resource\nfrom careerbrew.day import watch\nprint(watch._peak_rss_mb(resource.getrusage(resource.RUSAGE_SELF)))"
+    parent = (
+        "import subprocess, sys\n"
+        "ballast = bytearray(256 * 1024 * 1024)\n"
+        "for offset in range(0, len(ballast), 4096):\n"
+        "    ballast[offset] = 1\n"
+        "print(subprocess.run([sys.executable, '-c', sys.argv[1]], capture_output=True, text=True, check=True).stdout)\n"
+    )
+    out = subprocess.run([sys.executable, "-c", parent, child], capture_output=True, text=True, check=True, timeout=60).stdout
+    assert float(out) < 200, f"the child reported {out.strip()} MB, its 256 MiB parent's peak"
 
 
 def test_watch_once_appends_today_evidence_and_is_cheap(home, pytestconfig):

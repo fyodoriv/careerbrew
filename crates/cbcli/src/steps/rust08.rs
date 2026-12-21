@@ -10,8 +10,11 @@
 //! - a key that is not the canonical 44-character form;
 //! - a key path inside the data folder, relative, or not plain;
 //! - a key path or a folder above it that is not a file or folder;
-//! - any redaction input, or a `machine.yaml` Python could read otherwise.
-use super::Ctx;
+//! - a redaction source that could read differently from Python
+//!   (`Ctx::say_terms`), or a `machine.yaml` Python could read otherwise.
+//!
+//! Each line is one `say` text and is redacted as Python does.
+use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -32,9 +35,12 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // Both commands print through `say`. The terms are read before the
+    // key is written: a refusal after the write would write it twice.
+    let terms = ctx.say_terms()?;
     match name {
-        "pair.init" => pair_init(ctx),
-        "pair.join" => pair_join(args.text("key")?, ctx),
+        "pair.init" => pair_init(ctx, &terms),
+        "pair.join" => super::said(pair_join(args.text("key")?, ctx)?, &terms, Said::One),
         _ => None,
     }
 }
@@ -95,9 +101,6 @@ fn writable_shape(path: &Path) -> bool {
 /// The checks both commands share, before any write: the key path, its
 /// shape, and that it lies outside the data folder.
 fn checked_key_path(ctx: &Ctx) -> Option<PathBuf> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     let root_text = ctx.root.to_str()?;
     if !root_text.starts_with('/') {
         return None;
@@ -151,7 +154,7 @@ fn served(stdout: String) -> Option<Outcome> {
     })
 }
 
-fn pair_init(ctx: &Ctx) -> Option<Outcome> {
+fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     // On a terminal Python prints the key itself. The console script runs
     // this binary with its output captured, so a terminal shows only on
     // stdin there: either one goes to Python.
@@ -162,16 +165,18 @@ fn pair_init(ctx: &Ctx) -> Option<Outcome> {
     let corporate = corporate(ctx)?;
     // Nothing is written before this point. A failed write is left to
     // Python, which makes the same folders and prints its own error.
+    let written = format!(
+        "pairing key written to {} (not printed: stdout is not a terminal). Copy it to your password manager yourself.",
+        path.to_str()?
+    );
     careerbrew_vault::sync::pair_init(&path, &ctx.root).ok()?;
+    // One `say` call per text, each redacted on its own.
+    let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, terms));
     let mut stdout = String::new();
     if corporate {
-        stdout.push_str(CORPORATE_LINE);
-        stdout.push('\n');
+        stdout.push_str(&say(CORPORATE_LINE));
     }
-    stdout.push_str(&format!(
-        "pairing key written to {} (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n",
-        path.to_str()?
-    ));
+    stdout.push_str(&say(&written));
     served(stdout)
 }
 

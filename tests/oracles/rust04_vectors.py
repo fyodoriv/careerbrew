@@ -219,6 +219,9 @@ def _public_scrub() -> list[dict[str, Any]]:
         "phone": "call +1 " + "-".join(["555", "123", "4567"]),  # joined at runtime
         "address": "at 12 Maple Street",
         "office": "room 4B floor 2",
+        "office-desk": "Met at desk B-12 today",
+        "prose-desk": "Automated the help desk triage",
+        "prose-building": "Led building a new search index",
         "employee": "badge id 12345",
         "term": f"we shipped the {CANARY_LONG} launch",
         "term-leet": "we shipped V4ntr3lux",
@@ -254,8 +257,10 @@ def _public_scrub() -> list[dict[str, Any]]:
     out = [_case(f"scrub-{k}", "scrub-public", text=v, terms=TERMS) for k, v in texts.items()]
     out.append(_case("scrub-replacement", "scrub-public", text=texts["term"], terms=TERMS, replacement="a project"))
     out.append(_case("scrub-no-terms", "scrub-public", text=texts["clean"], terms=[]))
-    # An empty term matches empty at every place: re.sub puts the replacement there too.
     out.append(_case("scrub-empty-term", "scrub-public", text="we shipped it.", terms=[""]))
+    out.append(_case("scrub-prose-substring", "scrub-public", text="Led the migration of billing", terms=["Ion"]))
+    out.append(_case("scrub-prose-cross-word", "scrub-public", text="Built a cache layer for bit flags", terms=["Orbit"]))
+    out.append(_case("scrub-configured-phrase", "scrub-public", text="the Project   Zebra launch", terms=["Project Zebra"]))
     return out
 
 

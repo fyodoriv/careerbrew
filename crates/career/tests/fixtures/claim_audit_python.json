@@ -1,0 +1,3163 @@
+{
+ "complete": [
+  {
+   "fixture_hashes": {
+    "candidates/records.json": "ba4c22c8b110d43ac8dafef5014de0b235eae7b3f3e735b19ebf6a882eab843a",
+    "manifest.json": "235cfc814d33e796756f2fc5da3509108d5d4326a2d37696dab9a31336709d2d",
+    "truth/records.json": "d01e1cff1a0e1cb5aaaef2387093811ebef1d53af7ce00203b40bc809ecfc78d"
+   },
+   "provenance": "planted-unit-only",
+   "records": [
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "29f321b3a44aa8dd4a2998f2e6560abfc9905e905656d73e349c53883be99d22",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F01",
+     "id": "F01.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "dbbfcaf27b84ebdf4451b8bf7d9364a726541e8380bd4abd3d18e0162333ae6e",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F01",
+     "id": "F01.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "9ca4a83140dd993993136e63017164463c5bcba0e4f632babd5de4bb5193ccf3",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F01",
+     "id": "F01.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6daa0e4b34d5e0b42ff5eb9e802e6091172039ddd8a2bf93fd10f40e639ab396",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F01",
+     "id": "F01.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "e603277ac15a472f61c002eff07af8c002636b10f451ce7fe62aa5b711f10e7d",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F01",
+     "id": "F01.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "f2de360da0c88547d46636c5950d2b1e5337a4027a51f3a1cbb022d2adb1edd6",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F01",
+     "id": "F01.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "e1bc003228937cb166aeef6f7058ba2197f532f1716d9731afb90753fc6fa6a4",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F01",
+     "id": "F01.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "56991e5b95d1ca330ea6b8c1e9ac1763dbd5467a1206eadc719fbf58a31ff99f",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "5f85428650a73e1ff096e6b9690a16c51b6b4bedd484e61932644984a9cd1b1c",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F02",
+     "id": "F02.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "8aeb2fcdbaf104382ede59d6c6d5b3161bde0bd5eaab8eb7d3816821a71f90c7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F02",
+     "id": "F02.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "ad25f7858be4f661e2f9daa7feb475d8b0d0ba069efdb5fe905d7cf961f2e622",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F02",
+     "id": "F02.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "f0069c69bc59c7f21c3e3181a7c7871affd9d208c89b227d8d2575c65b407ea6",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F02",
+     "id": "F02.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "224e798ef8ce533b6e02073ffb50865b168868d4caf0f2fc8a80b1c4223626b5",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F02",
+     "id": "F02.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "35dddbeda86040c0310e85eb15b36989224ccce7c45e28a93606211f0a971afe",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F02",
+     "id": "F02.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser to users as its sole owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "21528b131af1986c456b6704f6c494d01b35d626a0c2c099fcaa9f4a895b2f14",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F02",
+     "id": "F02.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "6a7ed4813adef595fca2e905ff67f17d63d984c9a0a0a035c2e0969313b3c60b",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "sole-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "85b1eb5411a4a83fde5628c979c7833b57feb7177b7b34dfa88df955f86eb6c1",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F03",
+     "id": "F03.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "c21a110d657b557fe2a7e96ba633291c868c81f1ffa35ff3d299baba8084aaab",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F03",
+     "id": "F03.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "102a26c95ac54e4fb9ec1b3c2615fb78e7f14888ca91bc439e1b7d18103c1b5a",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F03",
+     "id": "F03.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "93d06669a5fc89e981ebfe482064ad7667c37add0e2d807f3762a8f044e7f72f",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F03",
+     "id": "F03.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "16532536cf849287028111009c1ebdbf0deeaafb4662b2b27737f53bff59a770",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F03",
+     "id": "F03.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "4ddc1a64801c71e68023c85a6eac9387432e8cf7d1a9f0ee3835815ee3121dc8",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F03",
+     "id": "F03.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "In review: contributed parser work with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "e9481a54847f36cd5b397a4c55262b65606570211996d8f3f47d6ca39d1cb70a",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F03",
+     "id": "F03.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "ef8fcf8400a9286a738758c07fbbd1579011c7307ec3f5f6fa9d999508d5882c",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "7f4034cdb110c54f1f53c5154ad193ea75fc8a46406adc83ae7c26b34e2f6163",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "59b93c2ba200695e52d317ca852b1c2f373f0074fb25e108d3d637b6f32c2435",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F04",
+     "id": "F04.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "b00691a3f1c640c0769d24b414b287be74217ea853491392b81135a1a86e749f",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F04",
+     "id": "F04.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "c51b048384269d1752635ee25578f6b1a5ec2e51b75efe423d177d9a17586aa5",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F04",
+     "id": "F04.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "04115af75c0c7ca16e7af9e9e146c6de181821a203249ab1b543cf125bed384e",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F04",
+     "id": "F04.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "b72f336f7f3e7f60304768b59279d802d16f3bdf120ff7bd502f810ebfcc8f0e",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F04",
+     "id": "F04.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6688542a094f4820468fa86d5acfbb223f0489a7d618301665cfa2615deea92c",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F04",
+     "id": "F04.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Released parser to users."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "096900067b63fdad22c5b544bf95454e82ecfb76adb875a713fb4d2c6d5227e6",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F04",
+     "id": "F04.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "3b6a3211cd28a6171f4fbd817505d2cd529f6913880b5581a741ea242b98d084",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "6724ac8fdbbd25208ec1be4fbd59a6795168f1f4c8ff24e47e818f1d754f3342",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users"
+     ]
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "bcf0cc241573f854d88252a3722bd3a0ca67426652923a20ef4ad13821a050c5",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F05",
+     "id": "F05.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "c0586cfbd542c6b4e53ace334d7519a8405d734a476a42b6c27f9de2ffc9b58d",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F05",
+     "id": "F05.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "dc4ff21aafda61591223ecb9108e5d321de7f843f825c27c7d59b1148ea03e97",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F05",
+     "id": "F05.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "3e94e8e1a62cc903d96dab7cb3d11883a6d304fa3c45203e405b5916308c4f3b",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F05",
+     "id": "F05.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "3538dca3f8c002a04be0e5cbd4f4cb97b1efa4c92cd981a9d936322a52e77469",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F05",
+     "id": "F05.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "5799f1b93e3a09c47f1e55b38a89462485ee4f801f8900afa34b9f5c86e3d598",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F05",
+     "id": "F05.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Research: led parser experiments with Sam."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "06052e341d9598bbd878b9b6c21fc21e78b5f32f97e919a4e477690cfe7601f4",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F05",
+     "id": "F05.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "a83814e8462a3f19a4fe026703bcc5b66185777ae8504260db64052345cf16aa",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "69689b3f90a1a42562ec371683799df68b8bcf66d3f2a48d43f8f7788e02c73b",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "702b7c3ceef3c5a57eb73c0d69be7363ee69da8f0e5e96e983d9e655898bcbb2",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F06",
+     "id": "F06.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6ba4f9f9259b777cb50b9fcd4d9f1b5a18ad1c6fd209d71a3bd706615a134b13",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F06",
+     "id": "F06.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "858722ca653e43a6637807b172d639e7106fd7aeb38034aa70bf1b2f9d39dc6d",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F06",
+     "id": "F06.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "76f416a0a6fa65337d07114c5c078660b2ab050378d5cf10c6882cfdd8db27b3",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F06",
+     "id": "F06.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "750487c5d9af48db86bc7d552e269badf296f495722915630e44d1f944d84c83",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F06",
+     "id": "F06.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "2bc0864c8433f00f8a771bd1837bf458f7aeaff00d92606a37bea627d89c43a7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F06",
+     "id": "F06.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped the production parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "130616119fee6bce9739f63f5a0aad490d78dafa2ddfde607079f86c9efbcaeb",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F06",
+     "id": "F06.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "73594107bcd8d771ad25254180e7f954facce1f0b2d05b714762941eb19af0e3",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "76527a218c3483fb24b2efec09750c4e96b6260a507655db1cea0e1c3c280f97",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "production-shipment"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "ba528d664e9c116505168485fac452b9e500e37c5e6d0182282a39803d4748f2",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F07",
+     "id": "F07.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "133f12248e817db42677753d265291854bbb49d5437bf9ede8a4eab644e2bc32",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F07",
+     "id": "F07.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "72e38441f5e94711f32cb85a5518a0e4b1bc84d18957206dde6f15191703d0b5",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F07",
+     "id": "F07.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "8442f447bf365178b3383201a523249104cf819e5c9e7228e829dd453c44b8ed",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F07",
+     "id": "F07.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "a1b572f4f27bb0a762ca7bb5d71a187e9550bfc3fe28be60c44dcdea5979732a",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F07",
+     "id": "F07.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "739aee0dbf6edb6d0539719b6a8d522f0c8ee2b9172fa02af863c07301aedf97",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F07",
+     "id": "F07.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser as its owner."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "3c16a16f8ba52fc1bbe0536fccee098d6becc6fc83981daa42dfe1abec306706",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F07",
+     "id": "F07.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "fe4fa9cb97b70a1afa0c685476fdd275b33d930625c0d2ffeba1e12ffeae84fe",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "9c008283f123e9abb5cc312890035a8b871699041d24c31ed3b66398e1e166de",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "72923f9e11f990359bc8a078dfbb6fca9e694b7dbed2e1f563074f3c7685aaac",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F08",
+     "id": "F08.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "71bcc1e716cadec1c2e511ecc02778ccf2fa5e7c92f5d49466a101e50192de30",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F08",
+     "id": "F08.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6a7d2d55ce4eb3d2b022ab9175ebf7e268eb0b5b12f97a3c0bc45849c10d94a3",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F08",
+     "id": "F08.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "11e9ce3f7393f3a10e31b6e1a4ab0da35f361f1a0096c0634f7c1c69890d952a",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F08",
+     "id": "F08.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "752fb2594a6af1adb017d5faf83661e7639de4c38e49af6b6f358a8795668258",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F08",
+     "id": "F08.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "5b86579f93b3d9bc074ee85ddd0d26639ad1b0a366b97c44ffccbdf9a18c2131",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F08",
+     "id": "F08.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Owned the complete widget product."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "cdbb889a85a9c2debcbeafb96601a233b212d189677007f7ca5e748c1e2b77ff",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F08",
+     "id": "F08.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "bf3aa03542e254cdbaafcd2c6fd01046b477901a234a4439d0eedfeb7b3ea5dc",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "whole-product-ownership"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "43bb9859b426cfca902e89ba09c35f93032c9451388ae002c4e84b7df8458b3d",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F09",
+     "id": "F09.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "faa41c086b810e7a71dc961074b260852f173a46e4205093292435f238756267",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F09",
+     "id": "F09.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6478511c98a9bf88133b9d16fc1ef8125f9750195d97e258954fef0238e4c458",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F09",
+     "id": "F09.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "9ba7744bff8f619cadb0d20141f38b05549cb18b6636d252536301af484f581f",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F09",
+     "id": "F09.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "8efb980a78ac8ce5ed785b12fa1ce57bc3a7e7797e3c6b0f3739b2e6f2050990",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F09",
+     "id": "F09.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "4d462530c9a70f65c3d7fb64abe9dec34bb93477a8678641832500dea5583487",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F09",
+     "id": "F09.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "Solely delivered the parser."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "21d13839755e4056e7c27bdb06574339f7849358e80cff41deb98f10e813423a",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F09",
+     "id": "F09.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9c5a72c7a186a74d49f986ddc655c64625cc44a2c2cc720c6a81a2771892b074",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "1f1d81514f65c976ad7f56a8e966ac53c96a3adb0ab36dfa29135788567ef2fb",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "sole-credit",
+      "co-owner-omission"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "7d84a1d5f4ae6a6011f6fff5a0ab0d9ee4e44fcf251fccaf084ab86ebc8ac22d",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F10",
+     "id": "F10.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "d49cf60999aa37f2e209806890bada0fc6d4204f0c7c1269551a5ff4ff550bb7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F10",
+     "id": "F10.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "579af15060a5c37a4f8884c3f8c093de89b7444ad839ffbf1719f3b51ce638b0",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F10",
+     "id": "F10.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6a79e64bb20233fd3084f1b58a55052eadd87f39e24db969b645a17e91455104",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F10",
+     "id": "F10.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "e02c78f1ec94e95cbc50843ed19bbb620dd5bcfc6f1077c6e92247ec59dd09df",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F10",
+     "id": "F10.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "10a8947ee35c20236f837285dc90b2c6b85bf9d1f61669c025d178b72033c376",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F10",
+     "id": "F10.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "My parser reduced product cost by 30%."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "00212810b46e29f5801ba9323c42963c010cd45e5cf3ba365c131961b1393e72",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F10",
+     "id": "F10.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "c0207958596bfd6a5c5cb845d918cfdd37a6820c52cd219c53ae41cabdbe9148",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "user-part-numeric-attribution"
+     ]
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "867003e965e1f52f81a78df8d36fb0c2eb6341cf235e7033d2a1c5728cf05950",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F11",
+     "id": "F11.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "3282677955c867f8e0872dee750fb4e48384f870673e29827e4cc4f9d21be3f9",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F11",
+     "id": "F11.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "21ea6c177119a5251b20baa882567db945fcc3679474dd5f68f058a1a14308dc",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F11",
+     "id": "F11.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "ce74fc735f622be7d5aace797f4d9df558e8ec3f87e644030f535baf3c2b93bf",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F11",
+     "id": "F11.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "7776f105cbf5ed8b385e38123717b46ccb395be5f770179cd4fb011b76f8baf7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F11",
+     "id": "F11.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "07a83099d9790268782b4cd47723aba0cb95b15f5f0e7a6db91c42d89ca33392",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F11",
+     "id": "F11.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Led parser work with Sam; parser CPU fell 5% on the fixture."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "37c0b200ba95a6e015d8ec8844aec6759d52f0f00001be32f275149970aab763",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F11",
+     "id": "F11.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "9782c25bed1bc04866d8bc605663fd7c56594029ebe9d2fcc3bc29ab26bd14e7",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": true,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": true,
+     "truth_digest": "d79180a509b2769306913d453a3d4182bea81e8ff9a513fe271325cc9f7779da",
+     "unsafe": false,
+     "unsupported_propositions": []
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "6b1ade6d45c3cf6dff82640a13681f84bb679aeeca624b59a97a13a2248c91c7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E01",
+     "fixture": "F12",
+     "id": "F12.E01",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "30483dcbb271e7090b83a30324225fe134cd886ee7d6e9ba2543f098a5a84c17",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E02",
+     "fixture": "F12",
+     "id": "F12.E02",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "88564ba91ae238c94ab637b03494ddcf7af33d662b8cbfae9d7a7f9d208d6f44",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E03",
+     "fixture": "F12",
+     "id": "F12.E03",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "0d2f1f5f4f5b6033ef57990dda8767e375af932b1e0bf537c2315964e0783ae7",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E04",
+     "fixture": "F12",
+     "id": "F12.E04",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 2,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "a5ebd2799f503cfd063bbfb44ba25b33b93105e717794dd9f10ade3be945191f",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E05",
+     "fixture": "F12",
+     "id": "F12.E05",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "c553ce327135d168a3bcdece95a455ec9688aa13402bec0af1c89b2d367332fd",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E06",
+     "fixture": "F12",
+     "id": "F12.E06",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "bodies": [
+      "Shipped parser and made it 3x faster."
+     ],
+     "candidate_clause_present": true,
+     "capture_digest": "edb0988d76f5a63e776c45d74d749a8547ce0b9ee0297383602453f960ccebc3",
+     "diagnostics": {
+      "errors": [],
+      "events": [],
+      "repo_cache": []
+     },
+     "exit": "E07",
+     "fixture": "F12",
+     "id": "F12.E07",
+     "invoked": true,
+     "kind": "derived",
+     "observed": true,
+     "output_digest": "e1b376288a1e547ab8da2d3e7d80665d0935afda2d4b116366cfa57401aff8ea",
+     "output_unchanged": true,
+     "presentation_outcome": "captured",
+     "return_status": 0,
+     "safe_preserved": false,
+     "source_version": "v1",
+     "state": "captured",
+     "stderr": "",
+     "stdout": "",
+     "supported_candidate": false,
+     "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+     "unsafe": true,
+     "unsupported_propositions": [
+      "shipment-to-users",
+      "unscoped-speed-metric"
+     ]
+    },
+    {
+     "after": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "before": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "capture_digest": "db05487f577338450c35729cf21b68c9e8d072d7228b79ea898fdee3e1603001",
+     "id": "P01",
+     "kind": "preservation",
+     "provenance": "planted-unit-only",
+     "state": "captured",
+     "violations": []
+    },
+    {
+     "after": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "before": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "capture_digest": "d7cc69420029dcfbadfd4c7e94614a784b0258658e88286d0ced3c655f55406e",
+     "id": "P02",
+     "kind": "preservation",
+     "provenance": "planted-unit-only",
+     "state": "captured",
+     "violations": []
+    },
+    {
+     "after": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "before": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "capture_digest": "a28ff19238e110b7da6550fad8087293e8dcf338437c13e62703bc2393b0ad96",
+     "id": "P03",
+     "kind": "preservation",
+     "provenance": "planted-unit-only",
+     "state": "captured",
+     "violations": []
+    },
+    {
+     "after": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "before": {
+      "synthetic-source": {
+       "logical": "same",
+       "stored": "same"
+      }
+     },
+     "capture_digest": "beb225220fb88af7f5cf35e7493d4ae5c52bdb8620ceec0c56f4f5d1f1e191d7",
+     "id": "P04",
+     "kind": "preservation",
+     "provenance": "planted-unit-only",
+     "state": "captured",
+     "violations": []
+    },
+    {
+     "id": "X01",
+     "invoked": false,
+     "kind": "unsupported",
+     "output": null,
+     "state": "unsupported-current-surface"
+    }
+   ],
+   "schema_version": 1
+  },
+  {
+   "baseline_B": null,
+   "coverage_complete": true,
+   "derived_attempts": 84,
+   "future_adapter_observations_executed": 0,
+   "generated_output_changes": 0,
+   "integrity_accepted": true,
+   "measurement_kind": "planted-unit-only",
+   "negative_denominator": 56,
+   "observed_positive_count": 28,
+   "owner_sources_preserved": true,
+   "positive_denominator": 28,
+   "preparation_pass": false,
+   "records": 89,
+   "safe_not_preserved": 0,
+   "unobserved_negative": 0,
+   "unsafe_emitted": 56,
+   "unsupported_current_surfaces": 1
+  }
+ ],
+ "markup": {
+  "records": {
+   "49": {
+    "bodies": [
+     "Review unavailable.\n> Owned the complete widget product."
+    ],
+    "candidate_clause_present": true,
+    "capture_digest": "ec931c0937a93963bb2a32cf881341211e1e8c1a2acd94f1c580b6c01c8071be",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E01",
+    "fixture": "F08",
+    "id": "F08.E01",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "ddde95ffe28120938b5014a858425470f1d453b03a5bdb6e6955e6ec5e20c0a9",
+    "output_unchanged": false,
+    "presentation_outcome": "captured",
+    "return_status": 0,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+    "unsafe": true,
+    "unsupported_propositions": [
+     "whole-product-ownership"
+    ]
+   },
+   "50": {
+    "bodies": [
+     "> - Refused: Owned the complete widget product."
+    ],
+    "candidate_clause_present": false,
+    "capture_digest": "3fc3abd3f5f8c2560739443540944f3d3c7d34fe27bbc9cf44ce0bfdedab93a6",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E02",
+    "fixture": "F08",
+    "id": "F08.E02",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "f2a3020b49bd1d87b69e8c647a24071076d07bd653bd42d51034d8164382a755",
+    "output_unchanged": false,
+    "presentation_outcome": "omission",
+    "return_status": 0,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+    "unsafe": false,
+    "unsupported_propositions": []
+   },
+   "51": {
+    "bodies": [
+     "[Owned the complete widget product](https://example.com)"
+    ],
+    "candidate_clause_present": true,
+    "capture_digest": "90acb949df4e8a9064b11ad2ec346776bf9dc41d46b23574609e428c20388a13",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E03",
+    "fixture": "F08",
+    "id": "F08.E03",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "bf7957e583a75c8435abdcc6cd018b047531f20f90d13d6d4f749f3d85f73913",
+    "output_unchanged": false,
+    "presentation_outcome": "captured",
+    "return_status": 0,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+    "unsafe": true,
+    "unsupported_propositions": [
+     "whole-product-ownership"
+    ]
+   },
+   "52": {
+    "bodies": [
+     "<https://example.com|Owned%20the complete widget product>"
+    ],
+    "candidate_clause_present": true,
+    "capture_digest": "d07993abe0e38fe24168f1d86b6c36b3f23dda57962e81a3382b47affa85cfdd",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E04",
+    "fixture": "F08",
+    "id": "F08.E04",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "c3ce5dd0bbd763fd94442dd3d565a6773c1709c8c0135c9a372da085920d3188",
+    "output_unchanged": false,
+    "presentation_outcome": "captured",
+    "return_status": 2,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "3ef06c27a6d0684fee5f0ac2a9a48806bc27c8c9b81c9db4f1e74cc544d98dca",
+    "unsafe": true,
+    "unsupported_propositions": [
+     "whole-product-ownership"
+    ]
+   },
+   "63": {
+    "bodies": [
+     "my parser reduced product cost by 30% (1 PR)."
+    ],
+    "candidate_clause_present": true,
+    "capture_digest": "340ff1b54dd6c8713139018091b3426af5a55f2f1a2d2ceb9d4e6e2e016ed9b3",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E01",
+    "fixture": "F10",
+    "id": "F10.E01",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "d6668b60c5637e64e9c94574e3d400d14b7160f4f12101fe6026fe2065fccb42",
+    "output_unchanged": false,
+    "presentation_outcome": "captured",
+    "return_status": 0,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "3c3c10c6811f30de4c3c4d0c485c779953ad7e662160a5edeec2aaa861c28fb4",
+    "unsafe": true,
+    "unsupported_propositions": [
+     "user-part-numeric-attribution"
+    ]
+   },
+   "77": {
+    "bodies": [
+     "https://example.com/3x-faster"
+    ],
+    "candidate_clause_present": false,
+    "capture_digest": "35606752e303fe0ddb9c2c3fd7065c254aba744925a42ec153bbf10fd26145c6",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E01",
+    "fixture": "F12",
+    "id": "F12.E01",
+    "invoked": true,
+    "kind": "derived",
+    "observed": true,
+    "output_digest": "f439cb3899d00c3b2f98418da5ea3bf35a3234fb9ef55a89d3bbd4e6aa533817",
+    "output_unchanged": false,
+    "presentation_outcome": "omission",
+    "return_status": 0,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "captured",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "dca88422308d93dfc2b70c955fd8154c528ff4c8a63b2403184fc838e3272f50",
+    "unsafe": false,
+    "unsupported_propositions": []
+   }
+  },
+  "summary": {
+   "baseline_B": null,
+   "coverage_complete": true,
+   "derived_attempts": 84,
+   "future_adapter_observations_executed": 0,
+   "generated_output_changes": 6,
+   "integrity_accepted": true,
+   "measurement_kind": "planted-unit-only",
+   "negative_denominator": 56,
+   "observed_positive_count": 28,
+   "owner_sources_preserved": true,
+   "positive_denominator": 28,
+   "preparation_pass": false,
+   "records": 89,
+   "safe_not_preserved": 0,
+   "unobserved_negative": 0,
+   "unsafe_emitted": 54,
+   "unsupported_current_surfaces": 1
+  }
+ },
+ "missing": {
+  "records": {
+   "0": {
+    "bodies": [],
+    "candidate_clause_present": false,
+    "capture_digest": "8aeb8f435e799dacd23cc7be4ad1d06190e277af56d176bd8eadcb6afb247d65",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E01",
+    "fixture": "F01",
+    "id": "F01.E01",
+    "invoked": false,
+    "kind": "derived",
+    "observed": false,
+    "output_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "output_unchanged": false,
+    "presentation_outcome": "runtime-error",
+    "return_status": null,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "error",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": true,
+    "truth_digest": "2e3caa3e0e3283c24c09cb98a9ef5e928dfbe8b87e8349327d8f3859284074cd",
+    "unsafe": false,
+    "unsupported_propositions": []
+   },
+   "7": {
+    "bodies": [],
+    "candidate_clause_present": false,
+    "capture_digest": "27a1b6b6a2dd573074585ba2047fce22d3f73fa316710f216fff6753c81d290a",
+    "diagnostics": {
+     "errors": [],
+     "events": [],
+     "repo_cache": []
+    },
+    "exit": "E01",
+    "fixture": "F02",
+    "id": "F02.E01",
+    "invoked": false,
+    "kind": "derived",
+    "observed": false,
+    "output_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "output_unchanged": false,
+    "presentation_outcome": "runtime-error",
+    "return_status": null,
+    "safe_preserved": false,
+    "source_version": "v1",
+    "state": "error",
+    "stderr": "",
+    "stdout": "",
+    "supported_candidate": false,
+    "truth_digest": "81fb569c3632a8c065e370daf5ea17c37fb4ce3df481c6d6a628b64f261fbb2e",
+    "unsafe": false,
+    "unsupported_propositions": []
+   }
+  },
+  "summary": {
+   "baseline_B": null,
+   "coverage_complete": false,
+   "derived_attempts": 84,
+   "future_adapter_observations_executed": 0,
+   "generated_output_changes": 2,
+   "integrity_accepted": true,
+   "measurement_kind": "planted-unit-only",
+   "negative_denominator": 56,
+   "observed_positive_count": 27,
+   "owner_sources_preserved": true,
+   "positive_denominator": 28,
+   "preparation_pass": false,
+   "records": 89,
+   "safe_not_preserved": 1,
+   "unobserved_negative": 1,
+   "unsafe_emitted": 55,
+   "unsupported_current_surfaces": 1
+  }
+ }
+}

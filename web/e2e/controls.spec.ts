@@ -285,6 +285,15 @@ const VISITS: Visit[] = [
   { view: "Review", state: "as seeded", hash: "review", ready: heading("Outcome metrics") },
   { view: "Reports", state: "as seeded", hash: "reports", ready: heading(/Run pages \(\d+\)/) },
   { view: "Actions", state: "as seeded", hash: "actions", ready: heading(/Actions \(\d+\)/) },
+  {
+    view: "Actions", state: "a list field with one input per item", hash: "actions/work.project.add", ready: heading("work.project.add"),
+    after: async (page) => {
+      const form = page.getByRole("form", { name: "Run work.project.add" });
+      await form.getByRole("button", { name: "Add link" }).click();
+      await expect(form.getByLabel("link 1", { exact: true })).toBeVisible();
+      await expect(form.getByLabel("Remove link 2", { exact: true })).toBeEnabled();
+    },
+  },
   // Each watcher state offers its own buttons; with it off, a setting is also being changed.
   ...(["off", "on", "paused"] as const).map((state): Visit => ({
     view: "Setup", state: state === "off" ? "watcher off, a setting being changed" : `watcher ${state}`, hash: "setup", ready: heading("Day watcher"),

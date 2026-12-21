@@ -164,6 +164,7 @@ summary:hover { color: var(--text); }
 .feed-health { margin-block: var(--space-3); }
 .feed-health code { overflow-wrap: anywhere; white-space: normal; }
 .feed-health p + p, .feed-health ul { margin-top: var(--space-2); }
+.feed-health .block-error:last-child { margin-bottom: 0; }
 .source-age { display: block; }
 .note { padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); background: var(--sunken); font-size: var(--fs-sm); }
 .skeleton { height: 160px; border-radius: var(--radius); border: 1px solid var(--line); background: linear-gradient(90deg, var(--card) 0%, var(--sunken) 50%, var(--card) 100%) 0 0 / 200% 100%; animation: shimmer 1.2s linear infinite; }
@@ -208,6 +209,12 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
+.field.many-field { flex-wrap: wrap; }
+.many-field > input, .many-row input { flex: 1; min-width: 0; }
+.many-field legend { padding: 0; font-size: var(--fs-sm); color: var(--muted); }
+.many-row { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.many-field button { padding-inline: var(--space-2); font-size: var(--fs-sm); }
+.many-field > button { margin-top: var(--space-2); }
 /* a checklist the person ticks (the voice grade proposal, #770): no bullets, the box beside its text */
 .checks { list-style: none; margin: 0; padding: 0; }
 .checks .field { color: var(--text); }
@@ -522,6 +529,10 @@ li[data-notification] > .quick-add > * { flex: 0 0 auto; }
 .maybe-done { margin: 0 0 var(--space-2); }
 .confirm { margin: var(--space-2) 0; }
 .confirm > p { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.group-failures { margin: var(--space-2) 0; overflow-wrap: anywhere; }
+.group-failures > p { margin: 0 0 var(--space-2); }
+.group-failures > p:last-child { margin-bottom: 0; }
+.group-failures ul { margin: 0; padding-left: var(--space-5); }
 .group-rows { margin-top: var(--space-2); padding-left: var(--space-3); border-left: 2px solid var(--line); }
 .pager-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0 0 var(--space-3); }
 .pager-tools select { max-width: 100%; }

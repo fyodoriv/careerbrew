@@ -688,6 +688,29 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
     let apps_text = jsonl_text(&apps_rows)?;
 
     // ---- the notion deck ----
+    let mut overrides: Vec<(String, (String, String, String))> =
+        match files.json("tutor/card-overrides.json")? {
+            Canon::Null => Vec::new(),
+            Canon::Map(pairs) => pairs
+                .into_iter()
+                .map(|(k, v)| {
+                    let Canon::Str(cid) = k else { return None };
+                    if !plain_map(&v) {
+                        return None;
+                    }
+                    Some((
+                        cid,
+                        (
+                            opt_text(&v, "question")?.to_owned(),
+                            opt_text(&v, "previous")?.to_owned(),
+                            opt_text(&v, "answer")?.to_owned(),
+                        ),
+                    ))
+                })
+                .collect::<Option<_>>()?,
+            _ => return None,
+        };
+    let mut overrides_changed = false;
     let mut skipped = 0usize;
     let mut deck = Vec::new();
     for card in &data[FLASHCARDS] {
@@ -714,15 +737,25 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
         if odd_space(answer) {
             return None;
         }
-        let answer = answer.trim();
+        let mut answer = answer.trim().to_owned();
         if question.is_empty() || answer.is_empty() {
             continue;
         }
+        let cid = format!("notion-{}", text(card, "id")?);
+        if let Some(at) = overrides.iter().position(|(id, _)| id == &cid) {
+            let (fixed_q, previous, fixed) = &overrides[at].1;
+            if *fixed_q == question && (&answer == previous || &answer == fixed) {
+                answer = fixed.clone();
+            } else {
+                overrides.remove(at);
+                overrides_changed = true;
+            }
+        }
         let topic = careerbrew_tutor::casefold(tags.first().map_or("general", String::as_str));
         deck.push(map(vec![
-            ("id", s(&format!("notion-{}", text(card, "id")?))),
+            ("id", s(&cid)),
             ("question", s(&question)),
-            ("answer", s(answer)),
+            ("answer", s(&answer)),
             ("topic", Canon::Str(topic)),
             (
                 "tags",
@@ -870,6 +903,27 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
     store
         .write_text(&files.root.join("tutor/decks/notion.yaml"), &deck_text)
         .ok()?;
+    if overrides_changed {
+        let pairs = overrides
+            .into_iter()
+            .map(|(cid, (question, previous, answer))| {
+                (
+                    s(&cid),
+                    map(vec![
+                        ("question", s(&question)),
+                        ("previous", s(&previous)),
+                        ("answer", s(&answer)),
+                    ]),
+                )
+            })
+            .collect();
+        store
+            .write_json(
+                &files.root.join("tutor/card-overrides.json"),
+                &Canon::Map(pairs),
+            )
+            .ok()?;
+    }
     if let Some(text) = profile_text {
         store
             .write_text(&files.root.join("profile.yaml"), &text)

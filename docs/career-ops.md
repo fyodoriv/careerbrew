@@ -22,8 +22,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
-    there, `args` takes the script's own arguments, `--` ones included
-    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    leave `args` blank to run `scan` with no arguments. For a dry run, enter
+    `--dry-run` in `args`. Use **Add args** to enter more arguments.
+    A web run stops the script after 15 minutes, and refuses
     `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
     stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
@@ -96,6 +97,12 @@ rows after yours keeps your practice loops (issue 838). The native
 `crates/cbcli/src/steps/rust28e3.rs`. Tests: `tests/unit/test_issue_838.py`,
 `crates/cbcli/tests/step_rust28e3.rs`.
 
+The native `metrics weekly` also joins rows by `company_key`, so `Acme` and
+`acme` are one loop on both sides (issue 875). It refuses a non-ASCII company
+name, and Python serves that run. Code: `practice_pass_rate` in
+`crates/cbcli/src/steps/rust28e3.rs` with `company_key` from
+`crates/cbcli/src/steps/rust28f.rs`. Test: `crates/cbcli/tests/step_rust28e3.rs`.
+
 ## Evaluation reports
 
 careerbrew reads the company and the role from each report's first heading,
@@ -119,6 +126,8 @@ Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
 
 Install Git and Node (which includes npm) before running `careerbrew ops install`.
 Allow a few minutes to download career-ops, its npm packages and Chromium.
+In the web Actions view, open the `ops.install` result to see Git and npm
+output. If a step fails, look just above its exit code for the cause.
 
 To find a prompt in a supported language, run `careerbrew ops mode <code>`.
 For example, `careerbrew ops mode de` lists German prompt paths, including

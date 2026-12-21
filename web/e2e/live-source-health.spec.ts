@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test } from "@playwright/test";
+import { expect, test, type JSHandle } from "@playwright/test";
 import { TOKEN } from "../playwright.config";
 import { trackInitialDayLog, waitForTodayDayLogs } from "./health-setup";
 
@@ -45,6 +45,42 @@ test("US-61 US-65 US-97 both views expire without data writes and refresh after 
     await expect(standup.getByRole("region", { name: "Work source health" })).toContainText("review is due");
   } finally {
     await context.close();
+  }
+});
+
+test("US-61 US-65 a failed feed-health read shows its error and Retry on Today and Standup (#855)", async ({ page }) => {
+  let retry: JSHandle<{ clicked: boolean }> | undefined;
+  await page.route("**/api/feed/health", async (route) => {
+    if (route.request().method() === "GET" && !(await retry?.evaluate(state => state.clicked))) {
+      return route.fulfill({ status: 500, json: { error: "synthetic feed health failure" } });
+    }
+    return route.fallback();
+  });
+  await page.goto(`/#token=${TOKEN}`);
+  for (const view of ["today", "standup"]) {
+    await page.goto(`/#/${view}`);
+    const notice = page.getByRole("region", { name: "Work source health" });
+    const alert = notice.getByRole("alert");
+    await expect(alert).toContainText("Could not check work source health: synthetic feed health failure");
+    await expect(alert).toContainText("Fix:");
+    await expect(notice).not.toContainText("freshness is unknown");
+    await expect(notice).not.toContainText("Ask Claude");
+    // Capture the actual click before React starts the retry. The alert itself
+    // is replaced during loading, so listen on the enclosing notice for this view.
+    retry = await notice.evaluateHandle(region => {
+      const state = { clicked: false };
+      region.addEventListener("click", () => { state.clicked = true; }, { capture: true, once: true });
+      return state;
+    });
+    // A live update can arrive while Playwright is preparing the click (#1058).
+    const refresh = page.waitForResponse("**/api/feed/health");
+    await page.evaluate(() => window.dispatchEvent(new Event("careerbrew:changed")));
+    expect((await refresh).status()).toBe(500);
+    await alert.getByRole("button", { name: "Retry" }).click();
+    await expect(notice.getByRole("alert")).toHaveCount(0);
+    await expect(notice).toContainText("Set up my Careerbrew work feed.");
+    await retry.dispose();
+    retry = undefined;
   }
 });
 

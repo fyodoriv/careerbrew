@@ -12,6 +12,10 @@ struct ResultSet {
 }
 
 fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
+    batch(native, share, variant, jobs, false)
+}
+
+fn batch(native: bool, share: &str, variant: &str, jobs: &str, gate: bool) -> ResultSet {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     for folder in ["scripts", "docs", "tests/e2e"] {
@@ -20,6 +24,7 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
     for script in [
         "scripts/input-key.sh",
         "scripts/e2e.sh",
+        "scripts/check.sh",
         "scripts/metrics.sh",
     ] {
         fs::copy(
@@ -39,6 +44,11 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
             ("03-c","# e2e: weight: 30 slow\n# npx playwright\nbrowser_story() { :; }\necho c >>runs\ntest -z \"$E2E_SHARD\"\n"),
             ("04-d","echo d >>runs\n")
         ] {
+            let body = if gate {
+                format!("test -z \"$CHECK_STEPS$RUST_TEST_GROUP$E2E_SHARD\" || exit 44\n{body}")
+            } else {
+                body.to_owned()
+            };
             fs::write(root.join(format!("tests/e2e/us-{name}.sh")),body).unwrap();
         }
     }
@@ -68,7 +78,15 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
     } else {
         Command::new("bash")
     };
-    if coverage {
+    if gate {
+        cmd.arg(if native {
+            "gate-steps"
+        } else {
+            "scripts/check.sh"
+        })
+        .env("CHECK_STEPS", "e2e")
+        .env("RUST_TEST_GROUP", "xtask");
+    } else if coverage {
         if !native {
             cmd.arg("scripts/metrics.sh");
         }
@@ -91,6 +109,13 @@ fn run(native: bool, share: &str, variant: &str, jobs: &str) -> ResultSet {
         .env("LC_ALL", "C")
         .output()
         .unwrap();
+    if gate {
+        let events = fs::read_to_string(root.join(".metrics/events.jsonl")).unwrap();
+        let event: Value = serde_json::from_str(&events).unwrap();
+        assert_eq!(event["name"], "e2e");
+        assert_eq!(event["ok"], out.status.success());
+        assert!(event.get("cached").is_none());
+    }
     let mut lines: Vec<_> = String::from_utf8(out.stdout)
         .unwrap()
         .lines()
@@ -153,5 +178,455 @@ fn weighted_shares() {
         let result = run(true, share, "ok", "1");
         assert!(result.receipt.is_none());
         assert_eq!(result, run(false, share, "ok", "1"), "{share}");
+    }
+}
+
+#[test]
+fn gate_runs_only_selected_shares_and_preserves_failures() {
+    for (share, variant) in [
+        ("", "ok"),
+        ("", "fail"),
+        ("", "drift"),
+        ("", "empty"),
+        ("", "browser"),
+        ("1/2", "ok"),
+        ("2/2", "ok"),
+        ("5/5", "ok"),
+        ("2/1", "ok"),
+    ] {
+        let actual = batch(true, share, variant, "1", true);
+        let expected = batch(false, share, variant, "1", true);
+        assert_eq!(actual, expected, "{share} {variant}");
+        if variant == "ok" && share != "2/1" {
+            assert_eq!(actual.code, Some(0));
+        } else if variant == "fail" {
+            assert_eq!(actual.code, Some(1));
+            assert!(String::from_utf8(actual.err)
+                .unwrap()
+                .contains("story exit status: 42"));
+        }
+    }
+}
+
+// Each scenario owns its checkout and a sibling directory for external
+// inputs and run logs. This keeps the logs out of the repository key.
+struct Stories {
+    dir: tempfile::TempDir,
+    native: bool,
+}
+
+const WEB: &str = "browser_story() { :; }\nbrowser_story\n# npx playwright test\n";
+
+impl Stories {
+    fn new(native: bool) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("repo");
+        for sub in ["tests/e2e", "docs", "scripts"] {
+            fs::create_dir_all(root.join(sub)).unwrap();
+        }
+        for script in ["e2e.sh", "metrics.sh", "input-key.sh"] {
+            fs::copy(
+                Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("../scripts")
+                    .join(script),
+                root.join("scripts").join(script),
+            )
+            .unwrap();
+        }
+        fs::create_dir(dir.path().join("bin")).unwrap();
+        Self { dir, native }
+    }
+
+    fn root(&self) -> std::path::PathBuf {
+        self.dir.path().join("repo")
+    }
+
+    fn story(&self, name: &str, body: &str) {
+        fs::write(
+            self.root().join("tests/e2e").join(name),
+            format!("#!/usr/bin/env bash\nset -euo pipefail\n{body}\n"),
+        )
+        .unwrap();
+    }
+
+    fn command(&self, program: &str) -> Command {
+        let mut cmd = Command::new(program);
+        cmd.env_clear()
+            .current_dir(self.root())
+            .env("HOME", self.dir.path())
+            .env(
+                "PATH",
+                format!("{}/bin:/usr/bin:/bin", self.dir.path().display()),
+            )
+            .env("LC_ALL", "C")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("SHARED", self.dir.path());
+        cmd
+    }
+
+    fn git(&self, args: &[&str]) {
+        let out = self
+            .command("git")
+            .args([
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=test@example.com",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+    }
+
+    fn run(&self, jobs: u8, coverage: bool, fresh: bool, expected: i32) -> (String, String) {
+        use std::{process::Stdio, time::Duration};
+        use wait_timeout::ChildExt;
+        let mut cmd = if self.native {
+            self.command(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+        } else {
+            self.command("bash")
+        };
+        if coverage {
+            if !self.native {
+                cmd.arg("scripts/metrics.sh");
+            }
+            cmd.arg("capability-coverage");
+        } else {
+            cmd.arg(if self.native { "e2e" } else { "scripts/e2e.sh" });
+        }
+        if fresh {
+            cmd.env("NO_CACHE", "1");
+        }
+        let mut child = cmd
+            .env("E2E_JOBS", jobs.to_string())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        if child
+            .wait_timeout(Duration::from_secs(120))
+            .unwrap()
+            .is_none()
+        {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("synthetic story run timed out");
+        }
+        let out = child.wait_with_output().unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(expected),
+            "native={}: {out:?}",
+            self.native
+        );
+        (
+            String::from_utf8(out.stdout).unwrap(),
+            String::from_utf8(out.stderr).unwrap(),
+        )
+    }
+
+    fn passed(&self, jobs: u8, count: usize) {
+        let (out, _) = self.run(jobs, false, false, 0);
+        assert!(
+            out.contains(&format!("e2e: {count} file(s) passed")),
+            "{out}"
+        );
+    }
+
+    fn order(&self) -> String {
+        fs::read_to_string(self.dir.path().join("order")).unwrap()
+    }
+}
+
+#[test]
+fn parallel_workers_overlap_for_cli_and_browser_stories() {
+    for native in [false, true] {
+        for (first, second) in [("", ""), (WEB, WEB), (WEB, "")] {
+            let s = Stories::new(native);
+            for (name, prefix, me, other) in [
+                ("us-01-a.sh", first, "a", "b"),
+                ("us-02-b.sh", second, "b", "a"),
+            ] {
+                s.story(
+                    name,
+                    &format!(
+                        r#"{prefix}touch "$SHARED/{me}.up"
+for ((i=0; i<300; i++)); do
+  test -e "$SHARED/{other}.up" && exit 0
+  sleep 0.1
+done
+exit 1"#
+                    ),
+                );
+            }
+            s.passed(4, 2);
+        }
+    }
+}
+
+#[test]
+fn browser_priority_serial_isolation_and_single_worker_order() {
+    let directives = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/e2e/us-59-pm-update.sh"),
+    )
+    .unwrap()
+    .lines()
+    .filter(|l| l.starts_with("# e2e:"))
+    .collect::<Vec<_>>()
+    .join("\n");
+    for native in [false, true] {
+        let s = Stories::new(native);
+        s.story("us-01-cli.sh", r#"echo cli >> "$SHARED/order""#);
+        s.story(
+            "us-02-web.sh",
+            &format!(r#"{WEB}echo web >> "$SHARED/order""#),
+        );
+        s.passed(1, 2);
+        assert_eq!(s.order(), "web\ncli\n");
+
+        let s = Stories::new(native);
+        for (name, prefix, label) in [
+            (
+                "us-01-alone.sh",
+                format!("# e2e: serial: alone\n{WEB}"),
+                "s",
+            ),
+            ("us-02-web.sh", WEB.to_owned(), "w"),
+            ("us-03-cli.sh", String::new(), "c"),
+        ] {
+            s.story(
+                name,
+                &format!(
+                    r#"{prefix}echo "start {label}" >> "$SHARED/order"
+sleep 1
+echo "end {label}" >> "$SHARED/order""#
+                ),
+            );
+        }
+        s.passed(4, 3);
+        assert!(s.order().ends_with("start s\nend s\n"));
+
+        let s = Stories::new(native);
+        s.story(
+            "us-59-pm-update.sh",
+            &format!(
+                r#"{directives}
+{WEB}test -f "$SHARED/peer-finished""#
+            ),
+        );
+        s.story("us-99-peer.sh", r#"touch "$SHARED/peer-finished""#);
+        s.passed(1, 2);
+
+        let s = Stories::new(native);
+        for i in 1..=3 {
+            s.story(
+                &format!("us-0{i}-s.sh"),
+                &format!(r#"echo {i} >> "$SHARED/order""#),
+            );
+        }
+        s.passed(1, 3);
+        assert_eq!(s.order(), "1\n2\n3\n");
+    }
+}
+
+#[test]
+fn failures_keep_their_logs_status_and_attribution() {
+    for native in [false, true] {
+        let s = Stories::new(native);
+        s.story("us-01-web.sh", "# npx playwright test\ntrue");
+        let (_, err) = s.run(4, false, false, 1);
+        assert!(err.contains("us-01-web.sh runs Playwright without browser_story"));
+        assert!(err.contains("fix: call browser_story"));
+
+        let s = Stories::new(native);
+        s.story("us-01-ok.sh", "echo passing-noise");
+        s.story("us-02-bad.sh", "echo why it broke; exit 1");
+        s.story("us-03-after.sh", r#"touch "$SHARED/after-ran""#);
+        let (out, err) = s.run(4, false, false, 1);
+        assert!(s.dir.path().join("after-ran").is_file());
+        assert!(err.contains("e2e: 1 of 3 file(s) failed: tests/e2e/us-02-bad.sh"));
+        assert!(err.contains("why it broke"));
+        assert!(!format!("{out}{err}").contains("passing-noise"));
+
+        let s = Stories::new(native);
+        s.story("us-01-silent.sh", "exit 37");
+        assert!(s
+            .run(4, false, false, 1)
+            .1
+            .contains("story exit status: 37"));
+        s.story("us-02-noisy.sh", "echo synthetic failure; exit 19");
+        s.story(
+            "us-03-serial.sh",
+            "# e2e: serial: synthetic control\nexit 23",
+        );
+        s.story("us-04-success.sh", "echo passing output");
+        let (_, err) = s.run(4, false, false, 1);
+        for line in [
+            "us-01-silent.sh\nstory exit status: 37\n",
+            "us-02-noisy.sh\nstory exit status: 19\nsynthetic failure\n",
+            "us-03-serial.sh\nstory exit status: 23\n",
+        ] {
+            assert!(
+                err.contains(&format!("---- log of tests/e2e/{line}")),
+                "{err}"
+            );
+        }
+        assert!(
+            !err.contains("passing output") && !err.contains("log of tests/e2e/us-04-success.sh")
+        );
+    }
+}
+
+#[test]
+fn unavailable_shell_worker_status_never_prints_receipt_contents() {
+    use std::os::unix::fs::PermissionsExt;
+    for body in [
+        "exit 0",
+        r#"echo synthetic-canary > "$E2E_LOGS/us-01-unstarted.status"
+echo FAIL > "$E2E_LOGS/us-01-unstarted.result""#,
+    ] {
+        let s = Stories::new(false);
+        s.story("us-01-unstarted.sh", "exit 0");
+        let xargs = s.dir.path().join("bin/xargs");
+        fs::write(&xargs, format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(xargs, fs::Permissions::from_mode(0o755)).unwrap();
+        let (out, err) = s.run(1, false, false, 1);
+        assert!(err.contains("story exit status: unavailable"));
+        assert!(!format!("{out}{err}").contains("synthetic-canary"));
+    }
+}
+
+const STORY_A: &str = r#"echo a >> "$SHARED/runs""#;
+
+impl Stories {
+    fn project(native: bool, tracked: bool) -> Self {
+        let s = Self::new(native);
+        s.story("us-01-a.sh", STORY_A);
+        s.story(
+            "us-02-b.sh",
+            r#"echo b >> "$SHARED/runs"
+test ! -e "$SHARED/broken""#,
+        );
+        fs::write(s.root().join(".gitignore"), ".metrics/\n").unwrap();
+        fs::write(s.root().join("notes.txt"), "one\n").unwrap();
+        fs::write(s.root().join("docs/metrics.md"),"| 1 | A | `tests/e2e/us-01-a.sh` |\n| 2 | Again | `tests/e2e/us-01-a.sh` |\n| 3 | B | `tests/e2e/us-02-b.sh` |\n").unwrap();
+        if tracked {
+            s.git(&["init", "-q", "-b", "main"]);
+            s.git(&["add", "."]);
+            s.git(&["commit", "-qm", "fixture"]);
+        }
+        s
+    }
+
+    fn key(&self) -> String {
+        let out = self
+            .command("bash")
+            .arg("scripts/input-key.sh")
+            .output()
+            .unwrap();
+        assert!(out.status.success() && !out.stdout.is_empty(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    }
+
+    fn saved(&self) -> std::path::PathBuf {
+        self.root().join(".metrics/e2e-results.json")
+    }
+
+    fn check_record(&self, b: &str) {
+        let saved: Value = serde_json::from_slice(&fs::read(self.saved()).unwrap()).unwrap();
+        assert_eq!(
+            saved,
+            serde_json::json!({"key":self.key(),"results":{
+                "tests/e2e/us-01-a.sh":"ok","tests/e2e/us-02-b.sh":b
+            }})
+        );
+    }
+
+    fn coverage(&self, fresh: bool, score: &str) {
+        let runs = self.dir.path().join("runs");
+        fs::write(&runs, "").unwrap();
+        let ok = score == "3/3";
+        let (out, _) = self.run(2, true, fresh, if ok { 0 } else { 1 });
+        assert_eq!(
+            out.lines().last().unwrap(),
+            format!("capability-coverage: {score}")
+        );
+        assert!(out.contains("ran 2 distinct story file(s)"));
+        if !ok {
+            assert!(out.contains("FAIL  capability 3 (tests/e2e/us-02-b.sh)"));
+        }
+        let log = fs::read_to_string(runs).unwrap();
+        let mut calls = log.split_whitespace().collect::<Vec<_>>();
+        calls.sort();
+        assert_eq!(calls, ["a", "b"]);
+    }
+}
+
+#[test]
+fn coverage_rechecks_external_inputs_even_with_matching_saved_results() {
+    use std::io::Write;
+    for native in [false, true] {
+        let s = Stories::project(native, true);
+        let external = s.dir.path().join("broken");
+        assert!(!external.starts_with(s.root()));
+        s.passed(2, 2);
+        let key = s.key();
+        s.check_record("ok");
+        s.coverage(false, "3/3");
+        s.coverage(true, "3/3");
+        fs::write(&external, "").unwrap();
+        assert_eq!(s.key(), key);
+        s.coverage(false, "2/3");
+        assert_eq!(s.key(), key);
+        s.run(2, false, false, 1);
+        s.check_record("fail");
+        fs::remove_file(&external).unwrap();
+        s.coverage(false, "3/3");
+
+        let mut metrics = fs::OpenOptions::new()
+            .append(true)
+            .open(s.root().join("docs/metrics.md"))
+            .unwrap();
+        writeln!(metrics, "| 4 | Again | `tests/e2e/us-02-b.sh` |").unwrap();
+        fs::write(external, "").unwrap();
+        s.coverage(false, "2/4");
+    }
+}
+
+#[test]
+fn edited_tracked_untracked_and_story_files_require_fresh_coverage() {
+    for native in [false, true] {
+        for change in ["edit", "untracked", "story"] {
+            let s = Stories::project(native, true);
+            s.passed(2, 2);
+            let key = s.key();
+            match change {
+                "edit" => fs::write(s.root().join("notes.txt"), "two\n").unwrap(),
+                "untracked" => fs::write(s.root().join("extra.txt"), "new\n").unwrap(),
+                _ => s.story("us-01-a.sh", &format!("{STORY_A}\ntrue")),
+            }
+            assert_ne!(s.key(), key);
+            s.coverage(false, "3/3");
+        }
+    }
+}
+
+#[test]
+fn changed_or_unavailable_repository_keys_prevent_recording() {
+    for native in [false, true] {
+        let s = Stories::project(native, true);
+        s.story(
+            "us-01-a.sh",
+            &format!("{STORY_A}\necho during >> notes.txt"),
+        );
+        s.git(&["commit", "-qam", "mutating story"]);
+        s.passed(2, 2);
+        assert!(!s.saved().exists());
+
+        let s = Stories::project(native, false);
+        s.passed(2, 2);
+        assert!(!s.saved().exists());
+        s.coverage(false, "3/3");
     }
 }

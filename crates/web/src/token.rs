@@ -76,6 +76,14 @@ pub fn token_days(ctx: &Context) -> i64 {
     }
 }
 
+/// The expiry for the server response cache. Zero disables it.
+pub(crate) fn cache_seconds(ctx: &Context) -> u64 {
+    setting(&settings(ctx), "web_cache_seconds")
+        .and_then(to_i64)
+        .unwrap_or(300)
+        .max(0) as u64
+}
+
 /// `config.get("web_tab_cache") is not False`.
 pub fn tab_cache_on(ctx: &Context) -> bool {
     let saved = settings(ctx);

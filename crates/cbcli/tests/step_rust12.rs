@@ -12,6 +12,13 @@ const NOW: &str = "2026-11-20T09:00:00+00:00";
 
 const CONCEPTS: &str = "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n";
 
+/// A profile with two terms that the learn lines hold: the project name
+/// and a word of careerbrew's own text. Python's `say` redacts both.
+const TERMS_PROFILE: (&str, &str) = (
+    "profile.yaml",
+    "name: Synthetic Person\nsensitive:\n  - alpha\n  - concept\n",
+);
+
 const START_ALPHA: &[&str] = &["learn", "start", "alpha", "--file", "readme:README.md"];
 
 /// Runs more Python CLI setup in a prepared home (paths only known at run
@@ -120,17 +127,18 @@ fn learn_list_matches_python() {
 #[test]
 fn learn_list_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // Python prints through `privacy.redact`, which reads the profile.
-    let redact = prepare_setup(&Setup {
-        id: "redact",
-        cli: &[START_ALPHA],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
+    // Python prints through `privacy.redact`, which reads the profile. A
+    // profile that is not a map stops Python: native refuses.
+    let odd = prepare_setup(&Setup {
+        id: "odd-profile",
+        cli: &[],
+        files: &[("profile.yaml", "- one\n- two\n")],
     });
     assert!(!assert_same(
-        &redact,
+        &odd,
         &["learn", "list"],
         false,
-        "learn.list redact"
+        "learn.list odd profile"
     ));
 
     // A folder whose name is not its own slug: Python reads another folder.
@@ -411,14 +419,48 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
         false,
         "learn.next unsorted sections"
     ));
-    // Python prints through `privacy.redact`, which reads the profile.
-    let redact = prepare_setup(&Setup {
-        id: "status-redact",
+}
+
+/// Python prints each line through `privacy.redact` (`say`). With terms in
+/// the profile the native lines are redacted the same way (#302).
+#[test]
+fn learn_lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "redact",
+        cli: &[START_ALPHA],
+        files: &[TERMS_PROFILE],
+    });
+    let good = concepts_file(&home, "in/good.yaml", CONCEPTS);
+    let cases: [(&[&str], &str); 4] = [
+        (&["learn", "list"], "[REDACTED]: 0/0 mastered, 0 due\n"),
+        (&["learn", "status", "alpha"], "[REDACTED]: 0/0 mastered "),
+        (&["learn", "next", "alpha"], "build: (no [REDACTED]s yet: "),
+        (
+            &["learn", "concepts", "alpha", &good, "--check"],
+            "[REDACTED]s check: pass\n",
+        ),
+    ];
+    for (args, start) in cases {
+        assert_same(&home, args, true, "learn redact");
+        let native = observe(&home, args, &Side::Native);
+        assert!(
+            native.stdout.starts_with(start),
+            "{args:?}: {}",
+            native.stdout
+        );
+    }
+    // A profile with no term in the lines changes nothing.
+    let plain = prepare_setup(&Setup {
+        id: "redact-none",
         cli: &[START_ALPHA],
         files: &[("profile.yaml", "name: Synthetic Person\n")],
     });
     for args in [["learn", "status", "alpha"], ["learn", "next", "alpha"]] {
-        assert!(!assert_same(&redact, &args, false, "learn redact"));
+        assert_same(&plain, &args, true, "learn profile");
+        assert!(!observe(&plain, &args, &Side::Native)
+            .stdout
+            .contains("[REDACTED]"));
     }
 }
 
@@ -693,19 +735,6 @@ fn learn_concepts_refuses_what_it_cannot_repeat() {
     for (label, args) in cases {
         assert!(!assert_same(&sealed, args, false, label));
     }
-    // Python prints through `privacy.redact`, which reads the profile.
-    let redact = prepare_setup(&Setup {
-        id: "concepts-redact",
-        cli: &[START_ALPHA],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
-    });
-    let good = concepts_file(&redact, "in/good.yaml", CONCEPTS);
-    assert!(!assert_same(
-        &redact,
-        &["learn", "concepts", "alpha", &good, "--check"],
-        false,
-        "learn.concepts redact"
-    ));
 }
 
 /// Negative control: a passing and a failing concepts file give different

@@ -6,9 +6,12 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
+
+from careerbrew import __version__
 
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust25.py"
@@ -66,6 +69,11 @@ def test_every_native_case_answers_byte_for_byte_like_the_python_server(candidat
     assert set(actual) == NATIVE
     differing = sorted(case for case in NATIVE if expected[case] != actual[case])
     assert differing == []
+    assert json.loads(actual["short-body-config"])["status"] == 400
+    for suffix in ("1c", "1d", "1e", "1f"):
+        row = json.loads(actual[f"length-separator-{suffix}"])
+        assert row["status"] == 400
+        assert "opened" not in row
     # The checks are real: a sign-in sets the cookie, a wrong token and a bad host are refused.
     assert json.loads(actual["session-set-ok"])["status"] == 200
     assert any(h[0] == "set-cookie" and "HttpOnly; SameSite=Strict" in h[1] for h in json.loads(actual["session-set-ok"])["headers"])
@@ -83,12 +91,21 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
             for side in ("python", "native"):
                 row[side]["body"].pop("warm", None)
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
+        if row["case"] in {"feed-asks-empty", "feed-asks-limit"}:
+            # The two processes warm independently. The cache has its own lifecycle test below.
+            for side in ("python", "native"):
+                assert dict(row[side]["headers"])["x-careerbrew-cache"] in {"hit", "miss"}
+                row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "x-careerbrew-cache"]
         assert row["python"] == row["native"], row["case"]
+    prep = next(row for row in rows if row["case"] == "work-projects-prep")
+    assert prep["native"]["body"]["projects"][0]["prep"]["total"] == 4
     statuses = {r["case"]: r["native"]["status"] for r in rows}
     assert statuses["config-get"] == 200
     assert statuses["config-post-ok"] == 200
     assert statuses["config-post-unknown-key"] == 400
     assert statuses["forward-post-not-object"] == 400
+    assert "short-body-forward" in FORWARDED
+    assert statuses["short-body-forward"] == 400
     assert statuses["forward-put"] == 501
 
 
@@ -127,8 +144,7 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
     command, extra = server.serve_command(8999)
     assert command[:4] == [str(fake), "serve", "--port", "8999"]
     assert command[command.index("--python") + 1] == sys.executable
-    assert extra["CAREERBREW_HOME"] == str(tmp_path / "data")
-    assert "CAREERBREW_SERVE_TOKEN" not in extra
+    assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:
@@ -152,6 +168,61 @@ def test_the_native_server_never_prints_the_token(candidate: Path, tmp_path: Pat
     assert "synthetic-pinned-token" not in line + out + err
 
 
+def test_native_cache_warms_and_checks_inputs_and_auth(candidate: Path, tmp_path: Path) -> None:
+    oracle = _oracle_module()
+    token = "synthetic-cache-token"
+    env = synthetic_env(tmp_path) | {"CAREERBREW_SERVE_TOKEN": token}
+    port = oracle._free_port()
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port)], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and b"(native)" in proc.stdout.readline()
+
+            def ask(path: str, *, cache_token: str = token, body: str | None = None) -> tuple[int, str | None]:
+                case = {
+                    "method": "GET" if body is None else "POST",
+                    "path": path,
+                    "body": body or "",
+                    "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]],
+                }
+                raw = oracle.send_raw(port, oracle.request_bytes(case, port, cache_token))
+                row = oracle.normalize("asks-cache", raw, port)
+                return row["status"], dict(row["headers"]).get("x-careerbrew-cache")
+
+            # Only the warmer requests the unqualified path before this call.
+            # A query is a separate response cache entry.
+            marker = tmp_path / "data" / "work" / "feed"
+            deadline = time.monotonic() + 5
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
+            assert marker.exists(), "the native warmer did not visit open asks"
+            # A concurrent GET waits for the warmer's first build to finish.
+            assert ask("/api/feed/asks") == (200, "hit")
+            view = "/api/feed/asks?limit=5"
+            assert ask(view) == (200, "miss")
+            assert ask(view, cache_token="wrong-token") == (401, None)
+            assert ask(view) == (200, "hit")
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
+            config_body = '{"key":"no_such_setting","value":"1"}'
+            assert ask("/api/config", cache_token="wrong-token", body=config_body) == (401, None)
+            assert ask("/api/timing", body='{"saves":"pm_update","step":"copy","seconds":2}') == (200, None)
+            assert ask(view) == (200, "hit")
+            assert ask("/api/config", body=config_body) == (400, None)
+            assert ask("/api/work/projects") == (200, "miss")
+            assert ask("/api/work/projects") == (200, "hit")
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "hit")
+            (tmp_path / "data" / "synthetic-cache-input.txt").write_text("changed", encoding="utf-8")
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "hit")
+            assert ask("/api/config", body='{"key":"web_cache_seconds","value":"0"}') == (200, None)
+            assert ask(view) == (200, "miss")
+            assert ask(view) == (200, "miss")
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+
+
 def _oracle_module():
     import importlib.util
 
@@ -166,8 +237,7 @@ def test_a_change_version_that_moves_between_the_two_reads_is_asked_again(monkey
     # Main run 46069583483 (macos-15): the warmer moved the version between the two reads.
     oracle = _oracle_module()
     versions = iter(["1c289a00699ac47e", "a9e03c8d06456a02", "a9e03c8d06456a02", "a9e03c8d06456a02"])
-    monkeypatch.setattr(oracle, "send_raw", lambda port, data: b"")
-    monkeypatch.setattr(oracle, "request_bytes", lambda case, port, token: b"")
+    monkeypatch.setattr(oracle, "send_case", lambda case, port, token: b"")
     monkeypatch.setattr(oracle, "normalize", lambda case_id, raw, port: {"body": {"version": next(versions)}})
     monkeypatch.setattr(oracle.time, "sleep", lambda seconds: None)
     answers = oracle._ask_both({"id": "changes-ok", "path": "/api/changes"}, "t", 1, 2)
@@ -177,8 +247,7 @@ def test_a_change_version_that_moves_between_the_two_reads_is_asked_again(monkey
 def test_a_stable_case_is_asked_once_so_a_real_difference_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
     oracle = _oracle_module()
     calls = []
-    monkeypatch.setattr(oracle, "send_raw", lambda port, data: b"")
-    monkeypatch.setattr(oracle, "request_bytes", lambda case, port, token: b"")
+    monkeypatch.setattr(oracle, "send_case", lambda case, port, token: b"")
     monkeypatch.setattr(oracle, "normalize", lambda case_id, raw, port: calls.append(port) or {"port": port})
     answers = oracle._ask_both({"id": "today-ok", "path": "/api/today"}, "t", 1, 2)
     assert calls == [1, 2]
@@ -303,7 +372,11 @@ def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_pat
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    log.unlink()
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    rows_on_disk = log.read_text().splitlines()
+    assert {json.loads(row)["v"] for row in rows_on_disk} == {__version__}
     for case, rows in ACT_EVENTS.items():
         assert expected[case] == actual[case], case
         events = json.loads(actual[case])["events"]
@@ -346,7 +419,54 @@ def test_read_only_views_answer_like_python_with_no_python_at_all(candidate: Pat
     assert json.loads(actual["report-page-missing-run"])["body"]["error"].startswith("no run page nothing (run ")
 
 
+JOB_VIEWS = ("jobs-empty", "jobs-postings", "interviews-list", "interview-known", "interview-by-name", "interview-unknown", "interview-blank")
+
+
+def test_job_hunt_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """rust-29i: the Job hunt strategy and board and the interview loops answer natively with no Python handler and no Python on hand."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in JOB_VIEWS:
+        assert expected[case] == actual[case], case
+    status = {case: json.loads(actual[case])["status"] for case in JOB_VIEWS}
+    assert status == {**dict.fromkeys(JOB_VIEWS, 200), "interview-blank": 400}
+    jobs = json.loads(actual["jobs-postings"])
+    assert ["x-careerbrew-cache", "miss"] in jobs["headers"]
+    body = jobs["body"]
+    assert set(body) == {"strategy", "board"}
+    assert body["strategy"] == {"tier": "stretch", "chosen": ["p1"], "score": 0.5, "built": "2026-11-20"}
+    assert body["board"][1] == dict.fromkeys(("id", "company", "role", "stage", "want", "salary", "location", "remote", "url", "reason_no", "last_their_contact", "created")) | {"id": "b2", "company": "Example Data"}
+    assert json.loads(actual["jobs-empty"])["body"] == {"strategy": {}, "board": []}
+    listing = json.loads(actual["interviews-list"])["body"]
+    assert {c["id"]: c["prep_score"] for c in listing["companies"]}["stripe"] == 0.8
+    known = json.loads(actual["interview-known"])["body"]
+    assert isinstance(known["uncovered"], list)
+    assert (known["company"], known["known"], known["stale"]) == ("Stripe", True, {"reason": "synthetic", "at": "2026-11-19"})
+    assert json.loads(actual["interview-by-name"])["body"]["company"] == "GitLab"
+    unknown = json.loads(actual["interview-unknown"])["body"]
+    assert unknown["checked"] is None
+    assert (unknown["company"], unknown["known"], unknown["stale"], unknown["loop"][-1]["id"]) == ("Example Co", False, None, "offer-negotiation")
+    assert json.loads(actual["interview-blank"])["body"] == {"error": "bad request: name a company, e.g. careerbrew interview Stripe"}
+
+
 # rust-29d: the Work and Dashboard views the native front answers itself (crates/web/src/work_views.rs).
+def test_native_work_projects_keeps_project_status_and_source_counts(candidate: Path, tmp_path: Path) -> None:
+    env = synthetic_env(tmp_path)
+    actual = by_case(run([str(candidate), "--all"], env))
+    assert json.loads(actual["work-projects-empty"])["body"] == {"projects": []}
+    assert json.loads(actual["work-projects-no-token"])["status"] == 401
+    rows = json.loads(actual["work-projects-stored"])["body"]["projects"]
+    assert [(r["name"], r["status"], r["sources"], r["stale"]) for r in rows] == [
+        ("active-project", "active", 3, 1),
+        ("archived-project", "inactive", 1, 0),
+        ("inactive-project", "inactive", 0, 0),
+    ]
+    assert rows[0]["last_update"] == "2026-11-19T08:00:00+00:00"
+    assert (rows[1]["status_reason"], rows[1]["status_since"]) == ("archived", "2026-11-12")
+    assert (rows[2]["parent"], rows[2]["status_reason"], rows[2]["last_update"]) == ("active-project", "Synthetic pause", "2026-11-17T08:00:00+00:00")
+
+
 WORK_VIEWS = {
     "priority-empty": 200,
     "priority-ranked": 200,
@@ -455,8 +575,14 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
     """rust-28i: with the event log on, each case writes the same content-free rows (`web.api`, `web.view`, ...)."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
-    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}
+    log = tmp_path / "data" / "logs" / "events.jsonl"
+    python_rows = log.read_bytes()
+    log.unlink()
+    native_env = {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent", "CAREERBREW_VERSION": "98.76.54"}
     actual = by_case(run([str(candidate), "--all"], native_env))
+    native_rows = log.read_bytes()
+    assert {json.loads(row)["v"] for row in python_rows.splitlines()} == {__version__}
+    assert {json.loads(row)["v"] for row in native_rows.splitlines()} == {__version__}
     assert set(actual) == NATIVE
     differing = sorted(case for case in NATIVE if expected[case] != actual[case])
     assert differing == []
@@ -469,6 +595,9 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("actions-catalog", "actions"),
             ("reports-empty", "reports"),
             ("report-page-latest", "reports.page"),
+            ("jobs-empty", "jobs"),
+            ("interviews-list", "interviews"),
+            ("interview-known", "interviews.company"),
             ("overview-fresh", "overview"),
             ("daylog-day-kept", "daylog.day"),
             ("mistakes-empty", "mistakes"),
@@ -477,6 +606,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("library-list", "library"),
             ("library-page-public", "library.page"),
             ("cards-public", "cards"),
+            ("work-projects-empty", "work.projects"),
             ("priority-empty", "priority"),
             ("promises-empty", "promises"),
             ("checklist-empty", "checklist"),
@@ -600,6 +730,8 @@ def test_the_native_view_routes_are_the_python_view_routes() -> None:
 # rust-25 (#301): request lines Python's `parse_request` refuses or reads oddly, and
 # `/api/session/open` bodies `json.loads(bytes)` reads or refuses.
 SIGN_IN_VIEWS = {
+    "short-body-view": "week",
+    "short-body-empty": "today",
     "session-open-no-body": "today",
     "session-open-nan-view": "nan",
     "session-open-infinity-view": "inf",
@@ -612,6 +744,7 @@ SIGN_IN_VIEWS = {
     "session-open-utf16": "week",
 }
 SIGN_IN_ERRORS = {
+    "short-body-invalid": "Unterminated string starting at: line 1 column 10 (char 9)",
     "session-open-not-json": "Expecting value: line 1 column 1 (char 0)",
     "session-open-trailing-comma": "Expecting property name enclosed in double quotes: line 1 column 17 (char 16)",
     "session-open-extra-data": "Extra data: line 3 column 2 (char 18)",

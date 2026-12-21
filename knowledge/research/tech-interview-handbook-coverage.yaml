@@ -1,8 +1,8 @@
 # Tech Interview Handbook coverage, one entry per Markdown file at the pinned revision.
 # Researched 2026-11-29 from the official repository tree; the item list comes from
-# tech-interview-handbook-manifest.json (scripts/gen-handbook-manifest.py).
+# tech-interview-handbook-manifest.json (cargo xtask handbook generate).
 # Every reason and note is written in our own words: no handbook text is copied here.
-# Checked by scripts/check-handbook-coverage.py (gate step `handbook`).
+# Checked by cargo xtask handbook (gate step `handbook`).
 #
 # Fields per item:
 #   id        manifest id (exactly once)

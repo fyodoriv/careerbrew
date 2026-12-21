@@ -1,5 +1,4 @@
 tests/oracles/rust10.py,keep-native,rust-00,Synthetic Python oracle retained for the rust-10 differential gate
-tests/unit/test_rust10_component.py,keep-native,rust-00,rust-10 native component and assigned CLI assertions
 crates/sessions/Cargo.toml,keep-native,rust-00,Component-only session crate manifest
 crates/sessions/src/lib.rs,port,rust-10,Component-only synthetic storage clock and value boundary
 crates/sessions/src/sessions.rs,port,rust-10,Session ownership expiring claims loop registration and fresh handoffs

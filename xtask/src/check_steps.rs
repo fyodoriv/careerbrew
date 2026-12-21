@@ -6,7 +6,7 @@ use std::{
     ffi::OsString,
     fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitCode, Stdio},
     time::Instant,
 };
@@ -25,7 +25,12 @@ fn inputs(name: &str) -> &'static [&'static str] {
 }
 
 fn text(tool: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(tool).args(args).output().ok()?;
+    let out = Command::new(tool)
+        .args(args)
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .output()
+        .ok()?;
     out.status
         .success()
         .then(|| String::from_utf8_lossy(&out.stdout).trim_end().to_owned())
@@ -38,6 +43,16 @@ fn run(program: &str, args: &[&str]) -> bool {
         .env_remove("RUST_TEST_GROUP")
         .status()
         .is_ok_and(|s| s.success())
+}
+
+fn check_result(result: io::Result<ExitCode>) -> bool {
+    match result {
+        Ok(code) => code == ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("Error: {error:?}");
+            false
+        }
+    }
 }
 
 fn env_is_one(key: &str) -> bool {
@@ -64,7 +79,11 @@ impl Gate {
         match name {
             "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
             | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
-            | "rust-inventory" => None,
+            | "rust-inventory" | "evals" | "native-evals" => None,
+            // Optional knowledge may be ignored by Git. Never reuse a pass
+            // for it. Base citations also change age at local midnight.
+            "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
+            "sources" => Some(format!("{all}-base-{}", chrono::Local::now().date_naive())),
             "secrets" => Some(format!("{all}-{}", text("git", &["rev-parse", "HEAD"])?)),
             _ if inputs(name).is_empty() => Some(all.clone()),
             _ => self
@@ -112,37 +131,29 @@ impl Gate {
         self.step(name, || run(program, args))
     }
     fn execute(&mut self, fast: bool) -> io::Result<()> {
-        self.cmd("docs", "scripts/check-docs.sh", &[])?;
-        self.cmd(
-            "activation-anchors",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "-I",
-                "scripts/check-activation-anchors.py",
-            ],
-        )?;
-        self.cmd(
-            "learnings",
-            "uv",
-            &[
-                "run",
-                "--quiet",
-                "python",
-                "scripts/learnings-table.py",
-                "--check",
-            ],
-        )?;
-        self.cmd("leaks", "scripts/leak-check.sh", &[])?;
-        for (name, path) in [
-            ("sources", "scripts/check-sources.py"),
-            ("handbook", "scripts/check-handbook-coverage.py"),
-            ("stories", "scripts/check-stories.py"),
-        ] {
-            self.cmd(name, "uv", &["run", "--quiet", "python", path])?;
-        }
+        self.step("docs", || {
+            crate::check_docs_command(&["--repo".into(), ".".into()]) == ExitCode::SUCCESS
+        })?;
+        self.step("activation-anchors", || {
+            crate::activation_anchors::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("learnings", || {
+            crate::learnings_table_command(&["--repo".into(), ".".into(), "--check".into()])
+                == ExitCode::SUCCESS
+        })?;
+        self.step("leaks", || {
+            crate::leak_check_command(&["--configured".into(), "--repo".into(), ".".into()])
+                == ExitCode::SUCCESS
+        })?;
+        self.step("sources", || {
+            check_result(careerbrew_xtask::sources::check())
+        })?;
+        self.step("handbook", || {
+            careerbrew_xtask::handbook::command(&[]) == ExitCode::SUCCESS
+        })?;
+        self.step("stories", || {
+            check_result(careerbrew_xtask::stories::check())
+        })?;
         if env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .any(|d| d.join("gitleaks").is_file())
             && text("git", &["rev-parse", "-q", "--verify", "HEAD"]).is_some()
@@ -246,11 +257,9 @@ impl Gate {
                 "cargo",
                 &["xtask", "migration", "inventory", "--check"],
             )?;
-            self.cmd(
-                "rust-policy-io",
-                "uv",
-                &["run", "--quiet", "python", "-I", "scripts/policy-no-io.py"],
-            )?;
+            self.step("rust-policy-io", || {
+                crate::repository_checks::policy(&[]) == ExitCode::SUCCESS
+            })?;
         }
         if Path::new("web/package.json").is_file() {
             for (name, target) in [
@@ -273,15 +282,20 @@ impl Gate {
             }
         }
         if !fast {
-            self.cmd("e2e", "scripts/e2e.sh", &[])?;
+            self.step("e2e", || {
+                crate::story_batches::command(true) == ExitCode::SUCCESS
+            })?;
         }
         if env_is_one("CHECK_EVALS") {
-            if !Path::new("evals/run.sh").is_file() {
+            if self.requested.iter().any(|name| name == "evals")
+                && !Path::new("evals/run.sh").is_file()
+            {
                 return Err(io::Error::other(
                     "CHECK_EVALS=1 but evals/run.sh is missing",
                 ));
             }
             self.cmd("evals", "evals/run.sh", &[])?;
+            self.step("native-evals", || check_result(native_evals()))?;
         }
         let missing = self
             .requested
@@ -297,12 +311,98 @@ impl Gate {
     }
 }
 
+// Cargo names the actual executables, including for non-default target
+// directories. Never fall back to an old binary after a failed build.
+fn native_evals() -> io::Result<ExitCode> {
+    let output = Command::new("cargo")
+        .args([
+            "build",
+            "--locked",
+            "--quiet",
+            "--message-format=json-render-diagnostics",
+            "-p",
+            "careerbrew-cli",
+            "-p",
+            "careerbrew-voice",
+            "--bin",
+            "eval-cases",
+            "--bin",
+            "careerbrew-native",
+        ])
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .stderr(Stdio::inherit())
+        .output()?;
+    if !output.status.success() {
+        return Ok(ExitCode::FAILURE);
+    }
+    let (mut runner, mut cli) = (None, None);
+    for line in output
+        .stdout
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+    {
+        let message: serde_json::Value = serde_json::from_slice(line)?;
+        if message["reason"] != "compiler-artifact" || message["target"]["kind"] != json!(["bin"]) {
+            continue;
+        }
+        let slot = match message["target"]["name"].as_str() {
+            Some("eval-cases") => &mut runner,
+            Some("careerbrew-native") => &mut cli,
+            _ => continue,
+        };
+        let path = message["executable"]
+            .as_str()
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute() && p.is_file())
+            .ok_or_else(|| io::Error::other("missing native eval executable"))?;
+        if slot.replace(path).is_some() {
+            return Err(io::Error::other("ambiguous native eval executable"));
+        }
+    }
+    let (Some(runner), Some(cli)) = (runner, cli) else {
+        return Err(io::Error::other("incomplete native eval build"));
+    };
+    let status = Command::new(runner)
+        .arg("--cli")
+        .arg(cli)
+        .env_remove("CHECK_STEPS")
+        .env_remove("RUST_TEST_GROUP")
+        .status()?;
+    Ok(ExitCode::from(status.code().unwrap_or(1) as u8))
+}
+
 fn rust_tests() -> bool {
-    match env::var("RUST_TEST_GROUP").unwrap_or_default().as_str() {
+    rust_group(&env::var("RUST_TEST_GROUP").unwrap_or_default())
+}
+
+fn rust_group(group: &str) -> bool {
+    match group {
+        "xtask-new-user" => rust_group("xtask") && rust_group("new-user"),
         "" => run("cargo", &["test", "--all"]),
         "xtask" => {
             run("cargo", &["build", "--workspace", "--bins"])
                 && run("cargo", &["test", "-p", "careerbrew-xtask"])
+        }
+        "cli-nextest" => {
+            run(
+                "cargo",
+                &["nextest", "run", "-p", "careerbrew-cli", "--no-fail-fast"],
+            ) && run("cargo", &["test", "--doc", "-p", "careerbrew-cli"])
+        }
+        "workspace-libs" => {
+            run("cargo", &["build", "-p", "careerbrew-xtask", "--bins"])
+                && run(
+                    "cargo",
+                    &[
+                        "test",
+                        "--workspace",
+                        "--exclude",
+                        "careerbrew-xtask",
+                        "--exclude",
+                        "careerbrew-cli",
+                    ],
+                )
         }
         group @ ("new-user" | "workspace-rest") => {
             let mut args = vec!["test", "--workspace", "--exclude", "careerbrew-xtask", "--"];
@@ -432,8 +532,25 @@ fn selected(fast: bool) -> io::Result<()> {
     for name in vars.lines() {
         env::remove_var(name);
     }
+    if requested
+        .iter()
+        .any(|s| matches!(s.as_str(), "docs" | "leaks" | "native-evals"))
+        && text(
+            "git",
+            &["rev-parse", "--is-inside-work-tree", "--show-prefix"],
+        )
+        .as_deref()
+            != Some("true")
+    {
+        return Err(io::Error::other(
+            "run selected checks from the worktree root",
+        ));
+    }
     fs::create_dir_all(".metrics/native-cache")?;
-    if Path::new("web/package.json").is_file() && !Path::new("web/node_modules").is_dir() {
+    if requested != ["native-evals"]
+        && Path::new("web/package.json").is_file()
+        && !Path::new("web/node_modules").is_dir()
+    {
         return Err(io::Error::other("web/node_modules is missing -> fix: scripts/setup.sh (or: cd web && npm ci && npm run build)"));
     }
     let all = if env_is_one("NO_CACHE") {

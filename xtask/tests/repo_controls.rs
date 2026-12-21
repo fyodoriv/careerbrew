@@ -4,9 +4,12 @@ use std::{
     collections::BTreeSet,
     fs,
     io::Write,
+    os::unix::fs::PermissionsExt,
     path::Path,
     process::{Command, Stdio},
+    time::Duration,
 };
+use wait_timeout::ChildExt;
 
 fn root() -> &'static Path {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
@@ -32,9 +35,10 @@ fn ordered(input: &str, parts: &[&str]) -> bool {
     }
     true
 }
-fn tracked() -> Vec<String> {
+fn source_files(extra: &[&str]) -> Vec<String> {
     let files = Command::new("git")
         .args(["ls-files", "-z"])
+        .args(extra)
         .current_dir(root())
         .output()
         .unwrap();
@@ -188,6 +192,110 @@ fn install_prompt_and_steps() {
             script.as_str()
         );
     }
+}
+
+#[test]
+fn feedback_destination_matches_the_live_package_and_author() {
+    let readme = text("README.md");
+    let link = Regex::new(r"github\.com/([\w-]+/careerbrew)").unwrap();
+    let address = link.captures(&readme).expect("missing repository link");
+    let repo = &address[1];
+    let owner = repo.split_once('/').unwrap().0;
+    let project: toml::Table = toml::from_str(&text("pyproject.toml")).unwrap();
+    let author = project["project"]["authors"][0]["name"]
+        .as_str()
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    contains_all(
+        &report_section(),
+        &[
+            &format!("{author}, the author of careerbrew, is glad to get every report"),
+            &format!("--repo {repo}"),
+        ],
+    );
+
+    // Read the package attributes used by callers while Python ships.
+    let home = tempfile::tempdir().unwrap();
+    let (status, stdout, _) = run(
+        Command::new(root().join(".venv/bin/python"))
+            .env_clear()
+            .current_dir(root())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                "import careerbrew as c; print(c.REPO); print(c.CONTACT)",
+            ]),
+        30,
+    );
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, format!("{repo}\ngithub.com/{owner}\n"));
+}
+
+fn report_section() -> String {
+    text("CONTRIBUTING.md")
+        .split_once("## Report problems and ideas")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn feedback_requires_consent_at_the_command_and_in_the_guide() {
+    let guide = report_section();
+    let safe = |section: &str| {
+        [
+            "agentbrew report --title",
+            "never posts anything on its own",
+            "Only after your yes",
+            "second yes",
+            "agentbrew report --off",
+            "never includes anything from `private/`",
+        ]
+        .iter()
+        .all(|step| section.contains(step))
+    };
+    assert!(safe(&guide));
+    assert!(!safe(&guide.replace("Only after your yes", "")));
+
+    contains_all(
+        &text("commands/careerbrew.md"),
+        &["report-upstream", "post only after they say yes"],
+    );
+    assert!(text("AGENTS.md").contains("CONTRIBUTING.md#report-problems-and-ideas"));
+    assert!(text("Agentfile.yaml").contains("  - report-upstream"));
+    assert!(text(".gitignore").contains("!/CONTRIBUTING.md"));
+}
+
+#[test]
+fn setup_offers_plugin_reuse_first_and_explains_shell_traps() {
+    let guide = text("docs/corporate-machine.md");
+    let link = "#a-second-person-at-the-company";
+    let reuse_first = |doc: &str| {
+        let opening = doc.split("## Rules first").next().unwrap();
+        opening.contains(link) && opening.contains("already has a plugin")
+    };
+    assert!(reuse_first(&guide));
+    let late = format!("{}\n## Rules first\n{link}", guide.replace(link, ""));
+    assert!(!reuse_first(&late));
+    contains_all(
+        &text("skills/careerbrew-work-day/shell-traps.md"),
+        &[
+            "zsh `=word` expansion",
+            "echo '====='",
+            "whole line",
+            "`git fetch`",
+            "literal paths",
+        ],
+    );
 }
 
 #[test]
@@ -385,7 +493,7 @@ fn hosted_ci_and_browser_pins() {
         .collect();
     assert!(pinned.into_iter().eq(versions));
     let story = text("tests/e2e/us-75-visual-stories.sh");
-    for check in ["check-stories.py", "pw_total visual"] {
+    for check in ["xtask_tool check-stories", "pw_total visual"] {
         assert!(ordered(
             &story,
             &[
@@ -401,7 +509,8 @@ fn hosted_ci_and_browser_pins() {
     assert!(text("docs/web.md").contains("scripts/visual-pictures.sh fetch"));
     assert!(text("web/playwright.visual.config.ts")
         .contains("if (process.platform !== \"linux\" && !process.argv.includes(\"--list\")) {"));
-    let files = tracked();
+    // Include new pictures and configs before staging, excluding generated files.
+    let files = source_files(&["--cached", "--others", "--exclude-standard", "--", "web/"]);
     let pictures: Vec<_> = files
         .iter()
         .filter(|p| p.starts_with("web/visual/__screenshots__/") && p.ends_with(".png"))
@@ -463,9 +572,27 @@ fn no_conflict_markers_or_union_merges() {
         assert!(marker.is_match(&ch.repeat(7)));
     }
     assert!(!marker.is_match("heading\n=======\n"));
-    for path in tracked() {
+    for path in source_files(&[]) {
         let file = root().join(&path);
-        if !file.is_file() || file.is_symlink() {
+        if !file.is_file() {
+            continue;
+        }
+        if file.is_symlink() {
+            // The tracked target is scanned separately. Refuse links that
+            // would silently skip a source or escape the checkout.
+            let target = file.canonicalize().unwrap();
+            let rel = target.strip_prefix(root().canonicalize().unwrap()).unwrap();
+            assert!(
+                Command::new("git")
+                    .current_dir(root())
+                    .args(["ls-files", "--error-unmatch", "--"])
+                    .arg(rel)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success(),
+                "{path}"
+            );
             continue;
         }
         let data = fs::read(file).unwrap();
@@ -473,7 +600,12 @@ fn no_conflict_markers_or_union_merges() {
             continue;
         }
         assert!(
-            !marker.is_match(&String::from_utf8_lossy(&data)),
+            !String::from_utf8_lossy(&data)
+                .split([
+                    '\r', '\u{b}', '\u{c}', '\u{1c}', '\u{1d}', '\u{1e}', '\u{85}', '\u{2028}',
+                    '\u{2029}'
+                ])
+                .any(|part| marker.is_match(part)),
             "conflict marker in {path}"
         );
     }
@@ -523,4 +655,436 @@ fn setup_health_line_survives_pipefail() {
                 .contains("FAIL: setup did not end healthy"))
         }
     }
+}
+
+/// Runs a command with a time limit and without the caller's shell startup files.
+/// Output goes to files, so a full pipe cannot block the child.
+fn run(command: &mut Command, seconds: u64) -> (Option<i32>, String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let (out, err) = (dir.path().join("out"), dir.path().join("err"));
+    let mut child = command
+        .env_remove("BASH_ENV")
+        .env_remove("ENV")
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(&out).unwrap())
+        .stderr(fs::File::create(&err).unwrap())
+        .spawn()
+        .unwrap();
+    let Some(status) = child.wait_timeout(Duration::from_secs(seconds)).unwrap() else {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("no exit within {seconds} s");
+    };
+    let read = |path| String::from_utf8_lossy(&fs::read(path).unwrap()).into_owned();
+    (status.code(), read(out), read(err))
+}
+
+#[test]
+fn agent_guide_and_careerbrew_command_budgets() {
+    // The always-loaded agent guide stays within the repository budget (#532).
+    assert!(fs::metadata(root().join("AGENTS.md")).unwrap().len() < 16_000);
+    // agentbrew refuses a command above 8,000 bytes (#523).
+    let command = text("commands/careerbrew.md");
+    assert!(command.len() <= 8_000);
+    let flat = command.split_whitespace().collect::<Vec<_>>().join(" ");
+    contains_all(
+        &flat,
+        &[
+            "`telemetry on` only after they say yes",
+            "Never answer the consent question for them",
+        ],
+    );
+}
+
+#[test]
+fn speed_report_max_is_the_largest_number() {
+    // As text "97.0" sorts after "151.9", so a text compare showed a max below the average (2026-10-26).
+    let tmp = tempfile::tempdir().unwrap();
+    for dir in ["scripts", ".metrics"] {
+        fs::create_dir(tmp.path().join(dir)).unwrap();
+    }
+    fs::copy(
+        root().join("scripts/metrics.sh"),
+        tmp.path().join("scripts/metrics.sh"),
+    )
+    .unwrap();
+    let rows: String = [151.9, 97.0, 120.5]
+        .iter()
+        .map(|s| {
+            format!(r#"{{"event": "step", "name": "e2e", "seconds": {s:?}, "ok": true}}"#) + "\n"
+        })
+        .collect();
+    fs::write(tmp.path().join(".metrics/gate.jsonl"), rows).unwrap();
+    let (code, out, err) = run(
+        Command::new("bash")
+            .arg("scripts/metrics.sh")
+            .current_dir(tmp.path()),
+        60,
+    );
+    assert_eq!(code, Some(0), "{err}");
+    let row = out
+        .lines()
+        .skip(1)
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .filter(|words| words.first() == Some(&"e2e"))
+        .last()
+        .expect("the report has an e2e row");
+    assert_eq!((row[1], row[3], row[4]), ("3", "151.9", "0"), "{out}");
+    assert!(row[2].parse::<f64>().unwrap() <= row[3].parse::<f64>().unwrap());
+}
+
+#[test]
+fn block_local_tests_hook_fixture_and_registration() {
+    contains_all(
+        &text("Agentfile.yaml"),
+        &["hooks/block-local-tests.sh", "event: PreToolUse"],
+    );
+    if Command::new("perl").args(["-e", "1"]).output().is_err() {
+        eprintln!("skip: the hook needs perl");
+        return;
+    }
+    // A hang guard, not a speed check (#668): the fixture makes 136 hook calls,
+    // 30 s alone at load 35, and passed 120 s in a fast gate shared with five others.
+    let (code, out, err) = run(
+        Command::new("bash")
+            .arg(root().join("hooks/block-local-tests.test.sh"))
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin:/usr/local/bin")
+            .env("HOME", root())
+            .env("TMPDIR", "/tmp"),
+        600,
+    );
+    assert_eq!(code, Some(0), "{out}{err}");
+    assert!(out.contains("block-local-tests: all passed"), "{out}");
+}
+
+#[test]
+fn daily_log_selections_read_a_large_inbox_and_keep_failures() {
+    let story = text("tests/e2e/us-52-daily-log.sh");
+    let selection = |name: &str| {
+        let start = format!("{name}=");
+        story
+            .lines()
+            .find(|line| line.starts_with(&start))
+            .unwrap_or_else(|| panic!("the story has no {start} line"))
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let inbox = tmp.path().join("inbox");
+    let head = "proposal task-done-synthetic task-done\nproposal goal-synthetic goal\n\
+                question competency-synthetic competency\nproposal plugin-synthetic plugin\n\
+                proposal task-done-later task-done\nproposal goal-later goal\n\
+                question competency-later competency\nproposal plugin-later plugin\n";
+    fs::write(
+        &inbox,
+        head.to_string() + &"filler synthetic row\n".repeat(100_000),
+    )
+    .unwrap();
+    for (name, first) in [
+        ("id", "task-done-synthetic"),
+        ("gid", "goal-synthetic"),
+        ("qid", "competency-synthetic"),
+        ("pid", "plugin-synthetic"),
+    ] {
+        let script = format!(
+            "set -euo pipefail\ninbox=\"$(cat \"$1\")\"\ninbox_path=\"$1\"\ncb() {{ cat \"$inbox_path\"; }}\n{}\nprintf \"%s\\n\" \"${{{name}}}\"\n",
+            selection(name)
+        );
+        let (code, out, err) = run(
+            Command::new("bash")
+                .args(["-c", &script, "synthetic"])
+                .arg(&inbox),
+            120,
+        );
+        assert_eq!(code, Some(0), "{name}: {err}");
+        assert_eq!(out.trim(), first, "{name}");
+    }
+    for name in ["qid", "pid"] {
+        let script = format!(
+            "set -euo pipefail\ncb() {{ printf \"question synthetic competency\\nproposal synthetic plugin\\n\"; return 7; }}\n{}\n",
+            selection(name)
+        );
+        let (code, _, err) = run(Command::new("bash").args(["-c", &script]), 60);
+        assert_eq!(code, Some(7), "{name}: {err}");
+    }
+}
+
+/// Runs scripts/open-prs.sh with a fake `gh` whose body is `gh_body`.
+fn open_prs(gh_body: &str) -> (Option<i32>, String) {
+    let tmp = tempfile::tempdir().unwrap();
+    let gh = tmp.path().join("gh");
+    fs::write(&gh, format!("#!/bin/sh\n{gh_body}")).unwrap();
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).unwrap();
+    let (code, out, _) = run(
+        Command::new("bash")
+            .arg(root().join("scripts/open-prs.sh"))
+            .env("GH_BIN", &gh),
+        60,
+    );
+    (code, out)
+}
+
+#[test]
+fn open_prs_lists_next_steps_and_keeps_a_gh_failure_loud() {
+    let (code, out) = open_prs("exit 0\n");
+    assert_eq!(code, Some(0), "{out}");
+    assert!(out.contains("no open pull requests"), "{out}");
+
+    let (code, out) =
+        open_prs("printf '1\\ttrue\\tCONFLICTING\\tdev/x\\t2026-10-19\\tfeat: big work\\n'\n");
+    assert_eq!(code, Some(1), "{out}");
+    contains_all(
+        &out,
+        &[
+            "OPEN  #1 feat: big work",
+            "draft, conflicts with main",
+            "merge main into dev/x and resolve the conflicts",
+            "mark it ready",
+        ],
+    );
+
+    let (code, out) = open_prs("echo 'tls: failed to verify certificate' >&2; exit 1\n");
+    assert_eq!(code, Some(2), "{out}");
+    assert!(out.contains("FAIL  could not list open PRs: tls"), "{out}");
+}
+
+#[test]
+fn gitleaks_archives_are_pinned_and_verified_even_on_cache_hits() {
+    use yaml_rust2::YamlLoader;
+    let pinned = Regex::new(r"^actions/cache@[0-9a-f]{40}$").unwrap();
+    for (name, digest) in [
+        ("gate-part.yml", "${{ inputs.gitleaks_sha256 }}"),
+        ("public-readiness.yml", "${{ env.GITLEAKS_SHA256 }}"),
+    ] {
+        let source = text(&format!(".github/workflows/{name}"));
+        let docs = YamlLoader::load_from_str(&source).unwrap();
+        let job = docs[0]["jobs"].as_hash().unwrap().values().next().unwrap();
+        let steps = job["steps"].as_vec().unwrap();
+        let unique = |label: &str| {
+            let mut matches = steps.iter().filter(|s| s["name"].as_str() == Some(label));
+            let step = matches.next().unwrap();
+            assert!(matches.next().is_none(), "duplicate {label} in {name}");
+            step
+        };
+        let cache = unique("Cache gitleaks release tarball");
+        let uses = cache["uses"].as_str().unwrap();
+        assert!(pinned.is_match(uses) && source.contains(&format!("uses: {uses} # v")));
+        assert_eq!(
+            cache["with"]["path"].as_str(),
+            Some("~/.cache/careerbrew/gitleaks")
+        );
+        contains_all(
+            cache["with"]["key"].as_str().unwrap(),
+            &[
+                "${{ runner.os }}",
+                "${{ runner.arch }}",
+                "${{ env.GITLEAKS_VERSION }}",
+                digest,
+            ],
+        );
+        if name == "gate-part.yml" {
+            assert_eq!(cache["if"].as_str(), Some("${{ !inputs.cold }}"));
+        }
+        let install = unique("gitleaks (pinned release, checked SHA-256)");
+        assert!(
+            install["if"].is_badvalue() && install["if:"].is_badvalue(),
+            "a cache hit still needs verification"
+        );
+        let script = install["run"].as_str().unwrap();
+        assert!(ordered(script, &["shasum -a 256 -c -", "tar -xzf"]));
+        exercise_archive_cache(
+            script,
+            if name == "gate-part.yml" {
+                "SHA256"
+            } else {
+                "GITLEAKS_SHA256"
+            },
+        );
+    }
+}
+
+// A per-workflow temporary directory owns the download stub, cache and all four installs.
+fn exercise_archive_cache(script: &str, digest_var: &str) {
+    use sha2::{Digest, Sha256};
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let binary = b"#!/bin/sh\necho synthetic-gitleaks\n";
+    fs::write(root.join("gitleaks"), binary).unwrap();
+    fs::set_permissions(root.join("gitleaks"), fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(Command::new("tar")
+        .current_dir(root)
+        .args(["-czf", "release.tar.gz", "gitleaks"])
+        .status()
+        .unwrap()
+        .success());
+    let payload = fs::read(root.join("release.tar.gz")).unwrap();
+    let digest = format!("{:x}", Sha256::digest(&payload));
+    let tools = root.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let curl = tools.join("curl");
+    fs::write(
+        &curl,
+        r#"#!/bin/sh
+printf '%s\n' "$@" >> calls
+[ ! -f offline ] || exit 99
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then cp release.tar.gz "$2"; exit $?; fi
+  shift
+done
+exit 1
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(curl, fs::Permissions::from_mode(0o755)).unwrap();
+    let cached = root.join("home/.cache/careerbrew/gitleaks/gitleaks_8.30.1_linux_x64.tar.gz");
+    let calls = root.join("calls");
+    let install = |attempt: &str, hash: &str| {
+        let runner = root.join(attempt);
+        let path = root.join(format!("{attempt}-path"));
+        fs::write(&path, "").unwrap();
+        let result = Command::new("/bin/bash")
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", format!("{}:/usr/bin:/bin", tools.display()))
+            .env("HOME", root.join("home"))
+            .env("RUNNER_TEMP", &runner)
+            .env("GITHUB_PATH", &path)
+            .env("GITLEAKS_VERSION", "8.30.1")
+            .env("ASSET", "linux_x64")
+            .env(digest_var, hash)
+            .args(["-ec", script])
+            .output()
+            .unwrap();
+        let installed = runner.join("bin/gitleaks");
+        if result.status.success() {
+            assert_eq!(fs::read(installed).unwrap(), binary);
+            assert!(fs::read_to_string(path)
+                .unwrap()
+                .lines()
+                .any(|p| Path::new(p) == runner.join("bin")));
+        } else {
+            assert!(!installed.exists());
+        }
+        result
+    };
+    let miss = install("miss", &digest);
+    assert!(miss.status.success(), "{miss:?}");
+    let args = fs::read_to_string(&calls).unwrap();
+    let args: Vec<_> = args.lines().collect();
+    assert!(args.contains(&"--retry-all-errors"));
+    assert!(args.windows(2).any(|pair| pair == ["--retry", "5"]));
+    assert_eq!(fs::read(&cached).unwrap(), payload);
+    fs::remove_file(&calls).unwrap();
+    fs::write(root.join("offline"), "").unwrap();
+    let hit = install("hit", &digest);
+    assert!(hit.status.success(), "{hit:?}");
+    assert!(String::from_utf8_lossy(&hit.stdout).contains(": OK"));
+    assert!(!calls.exists());
+    fs::write(&cached, "tampered").unwrap();
+    let bad = install("corrupt", &digest);
+    assert!(!bad.status.success());
+    assert!(
+        String::from_utf8_lossy(&bad.stdout).contains("FAILED")
+            || String::from_utf8_lossy(&bad.stderr).contains("FAILED")
+    );
+    assert!(!calls.exists());
+    fs::remove_file(&cached).unwrap();
+    fs::remove_file(root.join("offline")).unwrap();
+    assert!(!install("wrong-hash", &"0".repeat(64)).status.success());
+    assert!(calls.exists() && !cached.exists());
+}
+
+#[test]
+fn drawing_workflow_and_picture_checks_share_the_hosted_safety_rules() {
+    let story = text("tests/e2e/us-75-visual-stories.sh");
+    assert!(ordered(
+        &story,
+        &[
+            "fail \"approved linux pictures exist\"",
+            "fail \"no picture of another platform is kept (only *-linux.png)\"",
+            "xtask_tool check-stories",
+            "skip US-75",
+        ]
+    ));
+    let draw = text(".github/workflows/visual-pictures.yml");
+    let gate = text(".github/workflows/gate-part.yml");
+    contains_all(
+        &draw,
+        &[
+            "permissions:\n  contents: read\n",
+            "runs-on: ubuntu-24.04\n",
+            "GREP: ${{ inputs.grep }}",
+            "scripts/visual-pictures.sh draw \"$UPDATE\"",
+            "npx playwright install --with-deps chromium",
+        ],
+    );
+    for forbidden in [
+        "pull_request_target",
+        "upload-artifact",
+        "secrets.",
+        "macos",
+    ] {
+        assert!(!draw.contains(forbidden), "{forbidden}");
+    }
+    contains_all(
+        &gate,
+        &[
+            "npx playwright install --with-deps chromium",
+            "run: scripts/visual-pictures.sh failures",
+        ],
+    );
+    assert!(!gate.contains("upload-artifact"));
+    let actions: Vec<_> = draw
+        .lines()
+        .filter_map(|line| line.split_once("uses:"))
+        .collect();
+    assert!(!actions.is_empty());
+    for (_, action) in actions {
+        assert!(
+            gate.contains(&format!("uses: {}\n", action.trim())),
+            "unmatched drawing action {action}"
+        );
+    }
+}
+
+#[test]
+fn agentfile_and_guide_use_one_issue_backend() {
+    let docs = yaml_rust2::YamlLoader::load_from_str(&text("Agentfile.yaml")).unwrap();
+    assert_eq!(docs[0]["task_backend"].as_str(), Some("github-issues"));
+    assert!(docs[0]["repo"].as_str().unwrap().ends_with("/careerbrew"));
+    assert!(!root().join("TASKS.md").exists());
+    assert!(!text(".gitignore").contains("!/TASKS.md"));
+    contains_all(
+        &text("AGENTS.md"),
+        &[
+            "gh issue list --label tasks.md --state open",
+            "--label tasks.md --label priority/P2",
+            "gh issue edit <N> --add-assignee @me",
+            "`Closes #<N>`",
+        ],
+    );
+}
+
+#[test]
+fn tasks_gate_refuses_a_second_task_source() {
+    let gate = text("scripts/check.sh");
+    assert!(gate.contains("\nstep tasks no_task_file\n"));
+    let body = Regex::new(r"(?ms)^no_task_file\(\) \{\n.*?^\}\n")
+        .unwrap()
+        .find(&gate)
+        .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let script = format!("{}no_task_file\n", body.as_str());
+    let check = || {
+        run(
+            Command::new("bash")
+                .current_dir(dir.path())
+                .args(["-c", &script]),
+            10,
+        )
+    };
+    assert_eq!(check().0, Some(0));
+    fs::write(dir.path().join("TASKS.md"), "# Tasks\n").unwrap();
+    let (code, out, _) = check();
+    assert_eq!(code, Some(1));
+    assert!(out.contains("tasks live in GitHub issues (label tasks.md)"));
 }

@@ -66,6 +66,23 @@ Run `careerbrew settings team team-a` to select a unique team from the installed
 
 Supported schedule keys are `work_start`, `work_end`, `work_days`, `work_wrap_minutes`, `standup_time`, `standup_days`, `standup_minutes`, `standup_tz`, and `standup_window`. Teams can also set `standup_me`, `standup_proof_minutes`, `ladder`, `target_level`, `project_priority`, `feed_ask_overdue_hours`, `notify_min_priority`, and `pm_report_title`. Other keys remain owner-controlled. For team-aware plugins these defaults are read at use time. An existing saved value keeps precedence. This includes ladder and level values written during initial setup or by an older plugin. Use `careerbrew config unset ladder` and `careerbrew config unset target_level` to inherit those values.
 
+## Pro data free sample
+
+`knowledge/research/pro-data-sample/` is a small free sample of the maintained "Pro data" (issue #306). It is a normal plugin, so it uses the same path as a company plugin: no code runs, `plugin verify` checks it, `plugin remove` takes it out.
+
+| Part | What it holds |
+|---|---|
+| `ladders/gitlab-backend.yaml` | one public company ladder (GitLab's Dev framework for backend engineers) mapped to careerbrew's `intermediate`, `senior` and `staff` levels, with the three source pages in its header and a `changelog` line |
+| `knowledge/companies/{stripe,gitlab,datadog}.yaml` | three sourced interview loops from `knowledge/research/interview-research.yaml`, each with a dated `changelog` line. A loop equals its base file apart from the changelog: `tests/unit/test_pro_data_sample.py` fails when they drift |
+
+Install it from the folder with `careerbrew plugin add knowledge/research/pro-data-sample`, or from a signed release tag as in "Install a signed Git release" above. Then `careerbrew config set ladder gitlab-backend` and `careerbrew config set target_level senior` use the ladder. The descriptions paraphrase the public pages. The evidence counts (`expect`) are careerbrew's estimates, not GitLab's.
+
+A changelog line is `{date: YYYY-MM-DD, text: ...}`. Add one each time a loop or ladder changes, so a reader can see what moved and when.
+
+### The waitlist link
+
+`careerbrew config set pro_data_url https://example.com/pro-data` adds one static link to the promotion chart (`careerbrew work promo`) and to the interview guide (`careerbrew interview <company>`). The setting is empty by default, so nothing shows until you set it. The link is plain text in the page: careerbrew makes no network call, sends no event and holds no buyer data. The setting accepts one `http(s)` link with no spaces or quotes (`javascript:` and similar are refused). The native `interview` handler hands the command to Python while the setting is set, because only Python writes the link line.
+
 ## Guarantees
 
 | Property | How |
@@ -104,6 +121,7 @@ proofs:
 - A link stays only when it is an https link on `github.com` or `gitlab.com` and its `owner/repo` is in `public_repos` in your `profile.yaml`, or the plugin marks it `public: true`. A leak check runs on it either way.
 - Each dropped item shows on the page as "held back: internal", with no text. A row that is not a mapping with a `title` is skipped and counted as a blocker. A file that is not valid YAML is skipped and counted the same way.
 - Common YAML shapes are read as you meant them: an unquoted `at: 2026-10-01` (a date) and a quoted one sort together, `impact: 40` counts as text, an empty `tags:` means no tags, and a tag that is not text is dropped. A link that is not a valid URL is held back. A row whose `at` or `impact` is a list or a mapping is skipped and counted.
+- The proof pack shows valid dates and timestamps as calendar days. A missing or invalid date leaves the Day cell blank. The final leak check includes the displayed days.
 - `--since` takes a date as YYYY-MM-DD; any other text is refused.
 
 ## Live feed sources and roster
@@ -177,7 +195,7 @@ agentbrew allows one team at a time and trusts its Agentfile. careerbrew allows 
 
 ## Work steps
 
-The owner can order a deployed command without giving a plugin access to a host command. For an empty setting, set `work_steps` to a JSON array, for example `careerbrew config set work_steps '[{"step":"/example-check","scope":["example-work"],"after":["/example-prep"]}]'`. `config set` replaces the whole list: read `careerbrew config` first and retain existing entries when adding or updating one. Comma-separated names still work. Plugin steps must be shipped under that plugin's `provides`; they never fall back to host commands. Every long-running step needs a `scope` or `uses` entry when it shares the plan with another long-running step.
+The owner can order a deployed command without giving a plugin access to a host command. For an empty setting, set `work_steps` to a JSON array, for example `careerbrew config set work_steps '[{"step":"/example-check","scope":["example-work"],"after":["/example-prep"]}]'`. `config set` replaces the whole list: read `careerbrew config` first and retain existing entries when adding or updating one. Comma-separated names still work. The web app's Setup → Settings shows a `work_steps` list that holds a mapping as JSON, and its Change field pre-fills that JSON, so you can edit and save it there (issue #860). Plugin steps must be shipped under that plugin's `provides`; they never fall back to host commands. Every long-running step needs a `scope` or `uses` entry when it shares the plan with another long-running step.
 
 With a plugin installed, `careerbrew day check` checks the deployed work command and compares Agentfile steps with the plan. It checks home-relative paths in plugin instructions and step fields. A failed check holds new dispatch and still processes running-step timeouts. It exits nonzero on failure. The owner's terminal shows the missing names and paths. Restricted output shows counts and repair instructions. Move omitted Agentfile steps into the manifest's `work_steps` and refresh the plugin.
 

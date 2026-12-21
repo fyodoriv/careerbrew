@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+OUTPUT_KEEP = 20_000
+
 TERMINAL_ONLY = {
     "peer.export": "redirect scanned lesson lines to a local transfer file",
     "peer.import": "it reads an owner-reviewed file from the personal machine",
@@ -230,7 +232,7 @@ def _arg(a: argparse.Action) -> dict[str, Any] | None:
 
 
 # The generated action registry (rust-03): scripts/gen-registry.py writes it from the parser walk
-# below, and tests/unit/test_action_registry.py fails when it drifts. `careerbrew actions`, the web
+# below, and crates/cbcli/tests/step_registry.rs fails when it drifts. `careerbrew actions`, the web
 # app's Actions view, and the native pilot binary all read this one file.
 REGISTRY = Path(__file__).resolve().parents[2] / "crates" / "cbcli" / "registry" / "registry.json"
 
@@ -368,7 +370,7 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
 
 def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) -> dict[str, Any]:
     """Run a catalog action and return its output and exit code to the web client."""
-    from . import cli, machine
+    from . import cli, events, machine
 
     action = next((a for a in catalog() if a["name"] == name), None)
     if action is None:
@@ -397,8 +399,16 @@ def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) 
             code = cli.main(argv)
     except machine.RoleError as exc:
         raise ActionError(str(exc)) from None
-    except SystemExit as e:  # argparse errors
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=out)
         code = int(e.code or 0) if isinstance(e.code, int) else 2
+    except Exception as exc:  # noqa: BLE001 (a crash keeps what the command printed and exits nonzero; issue #840)
+        if web:  # cli.main already counted its own crash; a web handler has no cli.main around it
+            events.emit("cli.error", command=name, error=type(exc).__name__.lower(), via=cli.ran_via())
+        code = 2
+        detail = str(exc)[:500]
+        out.write(f"error: {type(exc).__name__}{f': {detail}' if detail else ''}\n")
     finally:
         _LOCAL.out = _LOCAL.inp = None
         OWNER_UI.reset(token)
@@ -408,4 +418,10 @@ def run(name: str, values: dict[str, Any] | None = None, confirm: bool = False) 
         shown = ["careerbrew", "data", "set", "[arguments redacted]"]
     else:
         shown = ["careerbrew", *argv]
-    return {"action": name, "argv": shown, "exit": code, "output": out.getvalue()[-20000:]}
+    output = out.getvalue()
+    omitted = len(output) - OUTPUT_KEEP
+    if omitted > 0:
+        half = OUTPUT_KEEP // 2
+        unit = "character" if omitted == 1 else "characters"
+        output = f"{output[:half]}\n… {omitted} {unit} omitted …\n{output[-half:]}"
+    return {"action": name, "argv": shown, "exit": code, "output": output}

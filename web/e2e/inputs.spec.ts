@@ -510,12 +510,42 @@ async function showStep(page: Page, step: Record<string, unknown>) {
   await page.unroute("**/api/teach");
 }
 
+test("Teach me: a failed exercise draft save says Not saved with the fix, and the next keystroke saves it", async ({ page }) => {
+  await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
+  const exercise = {
+    id: "draft-save-e2e", order: 1, pattern: "arrays", difficulty: "easy", title: "Draft save check",
+    statement: "Return the first item.", signature: "def first(items):", lesson: "",
+    starter: "def first(items):\n    pass\n", hints: [], tests: [],
+  };
+  await showStep(page, { kind: "exercise", title: "Draft save check", why: "synthetic draft save check", exercise });
+  let fail = true;
+  await page.route("**/api/teach/draft", async (route) => {
+    if (fail) await route.fulfill({ status: 500, json: { error: "synthetic broken drafts file" } });
+    else await route.fallback();
+  });
+  const editor = page.getByLabel("Your solution");
+  await editor.fill("def first(items):\n    return items[0]\n");
+  const alert = page.getByRole("alert").filter({ hasText: "Not saved:" });
+  await expect(alert).toContainText("synthetic broken drafts file");
+  await expect(alert).toContainText("Fix:");
+  await expect(editor).toHaveValue("def first(items):\n    return items[0]\n");
+  fail = false;
+  const saved = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/teach/draft" && r.request().method() === "POST" && r.ok());
+  await editor.fill("def first(items):\n    return items[0] or None\n");
+  await saved;
+  await expect(alert).toHaveCount(0);
+});
+
 test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) => {
   await setGoals(page, [{ kind: "promotion", title: "Promotion packet", minutes_per_day: 90 }]);
-  const card = { id: "e2e-mine-1", question: "What does an index cost on writes?", answer: "Nothing", topic: "databases", tags: ["databases"], deck: "mine", mode: "new" };
+  const added = await action(page, "cards.add", { question: "What does an index cost on writes?", answer: "Nothing", tags: "databases", deck: "notion" });
+  expect(added.exit).toBe(0);
+  const view = await get<{ queue: { id: string; question: string; answer: string; topic: string; tags: string[]; deck: string }[]; stats: { total: number } }>(page, "/api/cards");
+  const found = view.queue.find((c) => c.question === "What does an index cost on writes?");
+  expect(found?.deck).toBe("notion");
+  const card = { ...found!, mode: "new" };
   const step = { kind: "validate", title: `Check your card: ${card.question}`, why: "cards you wrote are checked once", card };
-  const total = async () => (await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total;
-  const before = await total();
+  const before = view.stats.total;
   for (const [button, said] of [["It is right: keep", "Validated."], ["Save my fix", "Fixed and validated."], ["Drop it", "Dropped from your review."]]) {
     await showStep(page, step);
     if (button === "Save my fix") {
@@ -526,8 +556,13 @@ test("Teach me: your own card: keep it, fix it, or drop it", async ({ page }) =>
     await page.getByRole("button", { name: button }).click();
     expect((body(await sent).step as { kind: string }).kind).toBe("validate");
     await expect(page.locator(".teacher-says")).toContainText(said);
+    if (button === "Save my fix") {
+      const fixed = await get<{ queue: { id: string; answer: string }[] }>(page, "/api/cards");
+      expect(fixed.queue.find((c) => c.id === card.id)?.answer).toBe("Every write also updates the index");
+    }
   }
-  expect(await total()).toBe(before + 1);  // the fix is a new card with your corrected answer
+  // #846: the fix updates the Notion card in place, never adding a second card
+  expect((await get<{ stats: { total: number } }>(page, "/api/cards")).stats.total).toBe(before);
 });
 
 test("Teach me: a chosen job's resume: I sent it, or Skip for now", async ({ page }) => {
@@ -646,6 +681,29 @@ test("Setup: the day watcher turns on, pauses, resumes, and turns off", async ({
 
 // ---------- Actions ----------
 
+for (const [label, args, npm] of [
+  ["without script arguments", [], "npm <run> <--silent> <scan>"],
+  ["with script flags", ["--dry-run", "--limit 5"], "npm <run> <--silent> <scan> <--> <--dry-run> <--limit> <5>"],
+] as const) {
+  test(`Actions: ops.run ${label} (US-126)`, async ({ page }) => {
+    await go(page, "Actions");
+    await page.getByLabel("Filter actions").fill("ops.run");
+    await page.getByRole("button", { name: "ops.run", exact: true }).click();
+    const form = page.getByRole("form", { name: "Run ops.run" });
+    await form.getByLabel("script", { exact: true }).fill("scan");
+    if (args.length) {
+      await form.getByRole("button", { name: "Add args", exact: true }).click();
+      for (const [index, value] of args.entries()) {
+        await form.getByLabel(`args ${index + 1}`, { exact: true }).fill(value);
+      }
+    }
+    await form.getByRole("button", { name: "Run", exact: true }).click();
+    const result = form.getByLabel("Result", { exact: true });
+    await expect(result).toContainText("exit 0");
+    await expect(result.locator("pre")).toHaveText(npm);
+  });
+}
+
 test("Actions: the filter ignores case, and each action in the list opens its generated form", async ({ page }) => {
   await go(page, "Actions");
   const list = page.getByRole("region", { name: /^Actions \(\d+\)$/ });
@@ -680,6 +738,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // whole number and flag
   let form = await pick("cards.next");
+  await expect(form.getByLabel("count", { exact: true })).toHaveAttribute("step", "1");
+  await expect(form.getByLabel("count", { exact: true })).not.toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("count", { exact: true }).fill("2");
   await form.getByLabel("json", { exact: true }).check();
   let r = await run(form);
@@ -697,6 +757,8 @@ test("Actions: generated fields of every kind reach the command: text, list, num
 
   // number and choice
   form = await pick("work.task");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("step", "any");
+  await expect(form.getByLabel("hours", { exact: true })).toHaveAttribute("inputmode", "decimal");
   await form.getByLabel("title", { exact: true }).fill("Size the e2e work");
   await form.getByLabel("hours", { exact: true }).fill("2.5");
   await form.getByLabel("source", { exact: true }).selectOption("agent");
@@ -721,6 +783,50 @@ test("Actions: generated fields of every kind reach the command: text, list, num
   r = await run(form);
   expect(r.output).toContain(`${id} rejected`);
   expect((await action(page, "approvals.list", {})).output).toMatch(new RegExp(`${id}.*rejected`));
+});
+
+test("Actions: list fields keep typed text until Run, and per-item rows send literal values (#843)", async ({ page }) => {
+  await go(page, "Actions");
+  const pick = async (name: string) => {
+    await page.getByLabel("Filter actions").fill(name);
+    await page.getByRole("button", { name, exact: true }).click();
+    return page.getByRole("form", { name: `Run ${name}` });
+  };
+  const run = async (form: ReturnType<Page["getByRole"]>) => {
+    await form.getByRole("button", { name: "Run" }).click();
+    const result = form.getByLabel("Result");
+    await expect(result).toContainText("exit 0");
+    return { argv: await result.locator("code").innerText(), output: await result.locator("pre").innerText() };
+  };
+  const linksOf = async (title: string) =>
+    (await get<{ tasks: { title: string; links: { label: string; url: string }[] }[] }>(page, "/api/work")).tasks.find((t) => t.title === title)?.links;
+
+  // Key-by-key typing keeps spaces and the trailing comma until Run splits the list.
+  let form = await pick("work.task");
+  await form.getByLabel("title", { exact: true }).fill("Typed list links");
+  await form.getByLabel("hours", { exact: true }).fill("1");
+  await form.getByLabel("link", { exact: true }).pressSequentially("Ship today, Wait");
+  await expect(form.getByLabel("link", { exact: true })).toHaveValue("Ship today, Wait");
+  let r = await run(form);
+  expect(r.argv).toBe("careerbrew work task --hours=1 --link=Ship today --link=Wait -- Typed list links");
+  expect((await linksOf("Typed list links"))?.map((l) => l.url)).toEqual(["Ship today", "Wait"]);
+
+  // One input per item sends a comma inside an item literally, and rows can be added and removed.
+  await pick("config.set");
+  form = await pick("work.task");
+  await form.getByLabel("title", { exact: true }).fill("Row list links");
+  await form.getByLabel("hours", { exact: true }).fill("1");
+  await form.getByRole("button", { name: "Add link" }).click();
+  await form.getByLabel("link 1", { exact: true }).pressSequentially("Spec, v2=https://example.com/spec");
+  await form.getByLabel("link 2", { exact: true }).fill("https://example.com/checkout");
+  await form.getByRole("button", { name: "Add link" }).click();
+  await form.getByLabel("link 3", { exact: true }).fill("https://example.com/dropped");
+  await form.getByRole("button", { name: "Remove link 3" }).click();
+  await expect(form.getByLabel("link 3", { exact: true })).toHaveCount(0);
+  r = await run(form);
+  expect(r.argv).toBe("careerbrew work task --hours=1 --link=Spec, v2=https://example.com/spec --link=https://example.com/checkout -- Row list links");
+  expect((await linksOf("Row list links"))?.map((l) => l.url)).toEqual(["https://example.com/spec", "https://example.com/checkout"]);
+  expect((await linksOf("Row list links"))?.[0].label).toBe("Spec, v2");
 });
 
 test("Today: impact notes follow the saved PM lines and reset with the draft", async ({ page }, info) => {

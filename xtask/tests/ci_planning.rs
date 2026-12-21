@@ -1,3 +1,5 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 use serde_json::{json, Value};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
@@ -55,11 +57,8 @@ fn complete_windows_include_cancellations_but_skip_empty_jobs() {
     let compare = |runs: Value, flag: &str, count: &str, ok: bool| {
         fs::write(root.join("runs"), runs.to_string()).unwrap();
         let args = [flag, "2026-11-09T00:00:00Z", "--count", count];
-        let reference = command(root, source("../.venv/bin/python").to_str().unwrap())
-            .arg(source("ci-minutes.py"))
-            .args(args)
-            .output()
-            .unwrap();
+        // What the retired scripts/ci-minutes.py printed for these inputs.
+        let reference = oracle::expected("ci_planning", root);
         assert_eq!(reference.status.success(), ok, "{reference:?}");
         assert_eq!(
             command(root, PLAN)

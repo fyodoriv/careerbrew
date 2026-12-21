@@ -25,6 +25,7 @@ from typing import Any
 
 from . import __version__, backup, config, connectors, events, machine, paths, plugins, privacy, review, secrets, store, sync, vault
 from .charts import Report
+from .console import AGENT_ENV, _native_route  # the agent env vars and the rust-03 route prelude
 from .jobs import strategy
 from .tutor import engine as tutor
 from .work import evidence, linkedin, priorities, promo
@@ -843,11 +844,15 @@ def _assessment(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_work_promo(a: argparse.Namespace) -> int:
+    from . import runs
+
     asm = _assessment(a)
     path = promo.write_doc(asm)
     rep = Report(f"Promotion case: {asm['level']}", f"Ladder {asm['ladder']} · coverage of the bar per competency")
     rep.kpis([("overall coverage", f"{asm['overall']:.0%}"), ("gaps", str(len(promo.gaps(asm))))])
     rep.bars("Coverage by competency", [(r["name"], r["coverage"]) for r in asm["competencies"]])
+    if pro_url := runs.pro_data_link():
+        rep.link("Maintained ladders and interview loops: join the Pro data waitlist", pro_url)
     html_path = paths.sub("out", f"promo-{asm['ladder']}-{asm['level']}.html")
     html_path.write_text(rep.html(), encoding="utf-8")
     say(f"overall coverage {asm['overall']:.0%} for {asm['level']} on {asm['ladder']}")
@@ -2443,10 +2448,12 @@ def cmd_sync_import(a: argparse.Namespace) -> int:
 
 # ---------- interview / prep ----------
 def cmd_interview(a: argparse.Namespace) -> int:
-    from . import interview
+    from . import interview, runs
 
     info = interview.loop_for(a.company, a.level)
     text = interview.render(info, with_sources=not a.no_sources)
+    if pro_url := runs.pro_data_link():
+        text += f"\nMaintained interview loops and ladders: join the Pro data waitlist at {pro_url}\n"
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
     say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")
@@ -2581,15 +2588,18 @@ def cmd_prep_story(a: argparse.Namespace) -> int:
 def cmd_mail_scan(a: argparse.Namespace) -> int:
     from . import mail
 
-    msgs, errors = mail.fetch(a.days)
-    groups = mail.classify(msgs)
-    say(f"mail: {len(msgs)} message(s) from {len(mail.accounts())} account(s) in {a.days} day(s): " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))
+    scan = mail.fetch(a.days)
+    groups = mail.classify(scan.messages)
+    coverage = " (partial scan)" if scan.errors or scan.cuts else ""
+    say(f"mail: {len(scan.messages)} message(s) from {scan.account_count} account(s) in {a.days} day(s){coverage}: " + ", ".join(f"{k}={len(v)}" for k, v in groups.items()))
+    for cut in scan.cuts:
+        say(f"  {cut}")
     if machine.role() == "corporate":
         say("corporate machine: job-hunt mail is not processed here")
     elif groups["interview"]:
         mail.save_interviews(groups["interview"])
         say(f"{len(groups['interview'])} interview or recruiter email(s): update stages with careerbrew jobs log <company> <tier> <stage>")
-    for err in errors:
+    for err in scan.errors:
         say(f"  account error {err}")
     return 0
 
@@ -5749,7 +5759,7 @@ def main(argv: list[str] | None = None) -> int:
     if argv is None and sys.argv[1:] == ["where"]:
         print(paths.REPO_ROOT)
         return 0
-    if argv is None and (native_rc := _native_route(sys.argv[1:])) is not None:  # only the console script; actions.run passes argv
+    if argv is None and (native_rc := _native_route(sys.argv[1:], via=ran_via)) is not None:  # `python -m careerbrew.cli`; actions.run passes argv
         return native_rc
     if (sys.argv[1:] if argv is None else argv)[:2] == ["jobs", "search"]:
         print("Find openings: careerbrew ops run scan\nStart tracking: careerbrew jobs search-start (sets week 1)", file=sys.stderr)
@@ -5783,146 +5793,11 @@ def main(argv: list[str] | None = None) -> int:
     return rc
 
 
-# Env vars an agent host sets in the shells it runs: Claude Code sets CLAUDECODE, the Codex CLI sandbox CODEX_SANDBOX.
-AGENT_ENV = ("CLAUDECODE", "CODEX_SANDBOX")
-
-
 def ran_via() -> str:
     """Where this command runs, for the event log: `ui` (the web app's Actions), `agent` (an agent's shell), or `cli`."""
     if _owner_ui():
         return "ui"
     return "agent" if any(os.environ.get(k) for k in AGENT_ENV) else "cli"
-
-
-# rust-03 per-action native route (docs/rust-migration.md, rust-03). The console script passes no argv, so only it
-# reaches `_native_route`; `actions.run` (the web app) passes argv and always stays in this process.
-NATIVE_ROUTES = Path(__file__).resolve().parents[2] / "config" / "native-routes.txt"
-NATIVE_BIN = Path(__file__).resolve().parents[2] / "target" / "release" / "careerbrew-native"
-NATIVE_UNSUPPORTED = 64  # careerbrew-native's exit code for argv outside its pilot surface
-# Routes careerbrew-native hands over to Python (`exec`): long or live runs, so they share this process's streams.
-NATIVE_HANDOFF = frozenset({"start", "checkup", "serve"})
-# Hand-over routes the console script `exec`s in place (rust-28a3): `server.start_background` records the pid of the
-# `careerbrew serve` it starts, so that pid must stay the one that listens (console script, binary, then Python).
-NATIVE_EXEC = frozenset({"serve"})
-NATIVE_STDIN = {"day.sessions-page"}  # native actions that read stdin: the console script reads it first (_native_route)
-
-
-def _native_routes() -> dict[str, str]:
-    """`<action> <python|native>` lines of config/native-routes.txt; a missing file (an installed wheel) routes nothing."""
-    try:
-        text = NATIVE_ROUTES.read_text(encoding="utf-8")
-    except OSError:
-        return {}
-    routes: dict[str, str] = {}
-    for line in text.splitlines():
-        parts = line.split()
-        if len(parts) == 2 and not line.startswith("#"):
-            routes[parts[0]] = parts[1]
-    return routes
-
-
-def _native_action(rest: list[str], routes: dict[str, str]) -> str | None:
-    """The action an argv names, as a route-table key (`work.priority.set`, `config.show`, `actions`), or None.
-
-    The longest key wins, as the native binary reads it (`crates/cbcli/src/steps/mod.rs`, `command_of`).
-    """
-    if len(rest) > 2 and f"{rest[0]}.{rest[1]}.{rest[2]}" in routes:
-        return f"{rest[0]}.{rest[1]}.{rest[2]}"
-    if len(rest) > 1 and f"{rest[0]}.{rest[1]}" in routes:
-        return f"{rest[0]}.{rest[1]}"
-    return rest[0] if rest[0] in routes else None
-
-
-def _native_route(argv: list[str]) -> int | None:
-    """Run a natively routed action in careerbrew-native and return its exit code; None means run it in Python.
-
-    Order: the kill switch `CAREERBREW_NATIVE=off`, then the action (no leading flag: the binary refuses root flags), then
-    `CAREERBREW_ROUTE_<ACTION>=native|python` (wins, for rollback) or the route file, then the binary
-    (`CAREERBREW_NATIVE_BIN` or `target/release/careerbrew-native`). A missing binary logs `cli.native_fallback`;
-    exit 64 (outside the pilot) logs `cli.native_unsupported`; both then run in Python. Reads env and one plaintext
-    repo file only: no settings, no vault.
-    """
-    if os.environ.get("CAREERBREW_NATIVE", "").strip().lower() == "off":
-        return None
-    rest = list(argv)
-    if not rest or rest[0].startswith("-"):
-        return None  # a bare run or a root flag (careerbrew-native serves neither)
-    if ("-h" in rest or "--help" in rest) and os.environ.get("COLUMNS") != "80":
-        return None  # the native help is stored at 80 columns only
-    routes = _native_routes()
-    if (name := _native_action(rest, routes)) is None:
-        return None
-    if name == "day.start" and ("--update-only" in rest or "--force" in rest):
-        return None  # All launcher invocations share the Python refresh stamp and lock.
-    override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()
-    if (override if override in ("native", "python") else routes[name]) != "native":
-        return None
-    binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or NATIVE_BIN)
-    if not (binary.is_file() and os.access(binary, os.X_OK)):
-        events.emit("cli.native_fallback", command=name, via=ran_via())
-        return None
-    import subprocess
-
-    sys.stdout.flush()
-    # The binary cannot find this package's repo, so it gets it here for the default `private/` data root.
-    child_env = {**os.environ, "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT)}
-    # Its output is captured below, so it cannot see a terminal itself (`may_show_business`, rust-28p).
-    child_env["CAREERBREW_NATIVE_STDOUT_TTY"] = "1" if sys.stdout.isatty() else "0"
-    # A confirmed promise checks both real terminal streams in the child.
-    confirm_promise = name == "work.promise.accept" and "--yes" in rest and sys.stdin is not None and sys.stdin.isatty() and sys.stdout.isatty()
-    if name in NATIVE_HANDOFF or confirm_promise:
-        child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
-        if name in NATIVE_EXEC:
-            # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.
-            if not (rest == ["serve"] or (len(rest) == 3 and rest[1] == "--port" and rest[2].isdigit())):
-                return None
-            sys.stderr.flush()
-            try:
-                os.execve(str(binary), [str(binary), *argv], child_env)  # noqa: S606 -- same pid: the binary execs Python in turn
-            except OSError:
-                events.emit("cli.native_fallback", command=name, via=ran_via())
-                return None
-        try:
-            rc = subprocess.run([str(binary), *argv], check=False, env=child_env).returncode
-        except KeyboardInterrupt:
-            return 130
-        except OSError:
-            events.emit("cli.native_fallback", command=name, via=ran_via())
-            return None
-        if rc == NATIVE_UNSUPPORTED:  # it refuses before printing anything
-            events.emit("cli.native_unsupported", command=name, via=ran_via())
-            return None
-        return 128 - rc if rc < 0 else rc
-    # An action that reads a piped stdin gets it read here first: a refusal (exit 64) then hands the same text to Python.
-    # A flag form (--save-url, --show-url) and a terminal never read stdin, so a pipe that stays open cannot hang them.
-    piped = None
-    if name in NATIVE_STDIN and not any(arg.startswith("--s") for arg in rest) and sys.stdin is not None and not sys.stdin.isatty():
-        if getattr(sys.stdin, "buffer", None) is None:
-            return None  # a text-only stdin (a test's StringIO) has no bytes to hand over: Python reads it
-        piped = sys.stdin.buffer.read()
-    try:  # careerbrew-native buffers its whole output until exit, so capturing both streams delays nothing
-        if piped is None:
-            done = subprocess.run([str(binary), *argv], capture_output=True, check=False, env=child_env)
-        else:
-            done = subprocess.run([str(binary), *argv], input=piped, capture_output=True, check=False, env=child_env)
-    except KeyboardInterrupt:
-        return 130  # Ctrl-C reached the child too; exit as a shell would, with no traceback
-    except OSError:  # present and executable, but it cannot start (wrong architecture, bad interpreter)
-        events.emit("cli.native_fallback", command=name, via=ran_via())
-        return None
-    if done.returncode == NATIVE_UNSUPPORTED:  # nothing it printed is shown, so Python never runs after native output
-        events.emit("cli.native_unsupported", command=name, via=ran_via())
-        if piped is not None:
-            import io
-
-            old = sys.stdin
-            sys.stdin = io.TextIOWrapper(io.BytesIO(piped), encoding=getattr(old, "encoding", None), errors=getattr(old, "errors", None))
-        return None
-    sys.stdout.buffer.write(done.stdout)
-    sys.stdout.flush()
-    sys.stderr.buffer.write(done.stderr)
-    sys.stderr.flush()
-    return 128 - done.returncode if done.returncode < 0 else done.returncode  # a signal: 128 + N, as a shell reports it
 
 
 if __name__ == "__main__":

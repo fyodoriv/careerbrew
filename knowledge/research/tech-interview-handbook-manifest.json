@@ -3,7 +3,7 @@
   "revision": "e1d28e8886c0b6ff3e50da991ce0e895134ddc59",
   "license": "MIT (repository LICENSE at this revision)",
   "scope": "every .md and .mdx file in the repository tree at the revision",
-  "generated_by": "scripts/gen-handbook-manifest.py",
+  "generated_by": "cargo xtask handbook generate",
   "count": 73,
   "items": [
     {

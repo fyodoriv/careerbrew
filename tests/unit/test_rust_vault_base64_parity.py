@@ -13,12 +13,12 @@ from cryptography.fernet import Fernet
 
 from careerbrew import backup, vault
 from tests.unit.test_rust_vault_interop import candidate as candidate
-from tests.unit.test_rust_vault_interop import invoke, output, same
+from tests.unit.test_rust_vault_interop import invoke, output, refused, same
 from tests.unit.test_rust_vault_interop import python_vault as python_vault
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = base64.urlsafe_b64encode(bytes(range(32)))
-SOURCE_SHA = "ad3a2b1c726e8b4e88da815670d8e3bc36af363fffaa5b85f8a739e339b489a6"
+SOURCE_SHA = "102d19636c417a4e373131696c4c0474fa2a789c5b9b5dca0f501acaf7055085"
 
 
 def fail(case):
@@ -75,11 +75,31 @@ def test_batch_response_validation():
             responses(item, {0})
 
 
+def fixed_token(plain):
+    # A fixed stamp and IV make the same token on every run (issue #868).
+    return vault.MAGIC + Fernet(KEY)._encrypt_from_parts(plain, 1_700_000_000, bytes(range(16)))
+
+
 def test_trailing_data_single_request(candidate, python_vault):
-    token = vault.seal_bytes(b"") + b"A"
-    expected = vault.open_bytes(token)
-    actual = output(invoke(candidate, "open", token), "trailing data")
-    same(actual, expected, "trailing data")
+    # Plaintext lengths 0, 16 and 32 give the "==", "=" and no-padding token shapes.
+    if vault.open_bytes(fixed_token(b"") + b"A") != b"":
+        fail("trailing data oracle control")
+    for length in (0, 16, 32):
+        for suffix in (b"A", b"AA", b"=", b"!"):
+            token = fixed_token(b"x" * length) + suffix
+            case = f"trailing data length {length} suffix {suffix.decode()}"
+            try:
+                expected = vault.open_bytes(token)
+            except vault.VaultError:
+                expected = None
+            result = invoke(candidate, "open", token)
+            if expected is None:
+                refused(result, case)
+                continue
+            if result.returncode != 0:
+                # A negative exit is a signal (load, a replaced binary), not a decoder refusal.
+                fail(f"{case}: exit {result.returncode}")
+            same(output(result, case), expected, case)
 
 
 def test_batch_rejects_malformed_requests(candidate):

@@ -5,9 +5,10 @@
 //! form (`Canon`), and refuses (Python then runs the command) on any shape
 //! Python would read differently or crash on: a non-text field, a hidden or
 //! non-file `*.yaml` entry, a malformed row, an unreadable or encrypted file
-//! it cannot open, a corporate machine role, or a redaction input (all
-//! output here can hold the owner's text). A refusal always comes before a
-//! write.
+//! it cannot open, a corporate machine role, a plugin lock, or a redaction
+//! source that could read differently from Python (`Ctx::say_terms`). A
+//! refusal always comes before a write. Every line is redacted as Python's
+//! `say` does.
 //!
 //! Left in Python, with the reason:
 //! - `cards.grade` is served here (rust-28d) with its own f64 port of
@@ -39,7 +40,7 @@
 //!   `explain_queue`: that one keeps JSON keys sorted, while Python keeps
 //!   insertion key order. A prompt
 //!   file with a carriage return (Python's universal newlines) refuses.
-use super::Ctx;
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -86,9 +87,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `import.notion --check` prints fixed words and counts only: it reads
     // the redaction terms itself and refuses when one would match.
-    if name != "import.notion" && ctx.redact_inputs_present() {
-        return None;
-    }
+    let terms = if name == "import.notion" {
+        Vec::new()
+    } else {
+        // A plugin can add rubrics and knowledge files
+        // (`plugins.resources`), which this module does not read.
+        if ctx.plugins_present() {
+            return None;
+        }
+        // Every line prints through `say`; the terms are read before any
+        // write.
+        ctx.say_terms()?
+    };
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
@@ -97,7 +107,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         root: ctx.root.clone(),
         vault: &vault,
     };
-    match name {
+    let out = match name {
         "cards.public-check" => public_check(),
         "cards.next" => {
             files.personal()?;
@@ -141,14 +151,31 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         "cards.review" => {
             files.personal()?;
-            cards_review(args, &files)
+            cards_review(args, &files, &terms)
         }
         "import.notion" => {
             files.personal()?;
             import_notion(args, &files)
         }
         _ => None,
-    }
+    }?;
+    let how = match name {
+        // `import.notion` checks its own text; `cards.review` redacts each
+        // `say` text inside (its prompt is not one).
+        "import.notion" | "cards.review" => return Some(out),
+        // `--json` there is a plain `print`.
+        "cards.explain-queue" if args.flag("json") => return Some(out),
+        // One `say` text: one line after a write, a page, or a JSON text.
+        "cards.add"
+        | "cards.grade"
+        | "cards.unsuspend"
+        | "cards.explain-queue"
+        | "library.show" => Said::One,
+        "cards.next" | "drill.next" if args.flag("json") => Said::One,
+        // One `say` per row, and no write: the guarded form.
+        _ => Said::Unknown,
+    };
+    super::said(out, &terms, how)
 }
 
 fn ok(stdout: String, code: i32) -> Option<Outcome> {
@@ -567,7 +594,8 @@ fn stdin_is_dev_null() -> bool {
 /// less, an empty queue, or standard input at `/dev/null` (the first
 /// prompt reads end of file, and the session stops with no review). Any
 /// other input could grade a card, which Python does.
-fn cards_review(args: &Parsed, files: &Files) -> Option<Outcome> {
+fn cards_review(args: &Parsed, files: &Files, terms: &[String]) -> Option<Outcome> {
+    let say = |text: &str| say_text(text, terms);
     let count = args.int("count")?;
     let mut out = String::new();
     if count > 0 {
@@ -576,16 +604,18 @@ fn cards_review(args: &Parsed, files: &Files) -> Option<Outcome> {
             if !stdin_is_dev_null() {
                 return None;
             }
-            out.push_str(&format!("[{mode}] {topic}  ({id})\nQ: {question}\n"));
-            // `input()`'s prompt goes to stdout with no newline; the
-            // `EOFError` branch then prints an empty line.
-            out.push_str("Answer from memory (out loud or on paper), then press Enter to see the answer (q quits)... \n");
+            out.push_str(&say(&format!("[{mode}] {topic}  ({id})")));
+            out.push_str(&say(&format!("Q: {question}")));
+            // `input()`'s prompt goes to stdout as it is, with no newline;
+            // the `EOFError` branch then prints an empty line.
+            out.push_str("Answer from memory (out loud or on paper), then press Enter to see the answer (q quits)... ");
+            out.push_str(&say(""));
         }
     }
     let (_, due_now, reviewed_today) = stats(files)?;
-    out.push_str(&format!(
-        "session done: 0 card(s); due now {due_now}, reviewed today {reviewed_today}\n"
-    ));
+    out.push_str(&say(&format!(
+        "session done: 0 card(s); due now {due_now}, reviewed today {reviewed_today}"
+    )));
     ok(out, 0)
 }
 

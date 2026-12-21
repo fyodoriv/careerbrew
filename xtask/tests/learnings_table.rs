@@ -1,8 +1,10 @@
-//! Python/Rust differential controls for `cargo xtask learnings-table`
-//! (rust-27b slice 5). Each test builds a synthetic temp repo, copies
-//! `scripts/learnings-table.py` into it, and compares stdout, stderr and the
-//! exit code of the Python script and the native command, in both the table
-//! mode and `--check`.
+//! Differential controls for `cargo xtask learnings-table` (rust-27b slice
+//! 5). Each test builds a synthetic temp repo and compares the native
+//! command's stdout, stderr and exit code, in both the table mode and
+//! `--check`, with what the retired `scripts/learnings-table.py` printed on
+//! the same repo (`fixtures/oracle/learnings_table.json`).
+#[path = "support/oracle.rs"]
+mod oracle;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -19,14 +21,7 @@ fn write(dir: &Path, rel: &str, text: &str) {
 }
 
 fn repo() -> tempfile::TempDir {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir(dir.path().join("scripts")).unwrap();
-    std::fs::copy(
-        root().join("scripts/learnings-table.py"),
-        dir.path().join("scripts/learnings-table.py"),
-    )
-    .unwrap();
-    dir
+    tempfile::tempdir().unwrap()
 }
 
 fn learning(dir: &Path, name: &str, text: &str) {
@@ -35,16 +30,6 @@ fn learning(dir: &Path, name: &str, text: &str) {
 
 const GOOD: &str =
     "# A change\n\n## Predicted\n\nfast\n\n## Observed\n\nfaster\n\n## Lesson\n\nmeasure\n";
-
-fn python(dir: &Path, check: bool) -> Output {
-    let mut cmd = Command::new(root().join(".venv/bin/python"));
-    cmd.arg(dir.join("scripts/learnings-table.py"))
-        .env("PYTHONIOENCODING", "utf-8");
-    if check {
-        cmd.arg("--check");
-    }
-    cmd.output().unwrap()
-}
 
 fn native(dir: &Path, check: bool) -> Output {
     let mut cmd = Command::new(XTASK);
@@ -58,7 +43,7 @@ fn native(dir: &Path, check: bool) -> Output {
 /// Both modes agree on stdout, stderr and exit code; returns the `--check` run.
 fn same(dir: &Path) -> Output {
     for check in [false, true] {
-        let p = python(dir, check);
+        let p = oracle::expected("learnings_table", dir);
         let n = native(dir, check);
         assert_eq!(
             String::from_utf8_lossy(&n.stdout),
@@ -228,9 +213,9 @@ fn an_unreadable_learning_fails_with_the_same_stdout_and_exit() {
         .join("2026-01-02-bad.md");
     std::fs::write(bad, b"# \xff\n").unwrap();
     for check in [false, true] {
-        let p = python(dir.path(), check);
+        let p = oracle::expected("learnings_table", dir.path());
         let n = native(dir.path(), check);
-        // Python prints a traceback; the native command a short line (a known gap).
+        // Python printed a traceback; the native command a short line.
         assert_eq!(n.stdout, p.stdout);
         assert_eq!(n.status.code(), p.status.code());
         assert_eq!(n.status.code(), Some(1));
@@ -248,20 +233,188 @@ fn a_wrong_argument_is_a_usage_error() {
     assert!(out.stdout.is_empty());
 }
 
-/// Negative control: a planted change in the Python script (one character
-/// of the summary line) must make the comparison fail.
 #[test]
-fn a_planted_script_change_is_caught() {
+fn unicode_decimal_dates_fail_as_dates_not_as_slugs() {
     let dir = repo();
-    learning(dir.path(), "2026-01-01-ok.md", GOOD);
-    let script = dir.path().join("scripts/learnings-table.py");
-    let source = std::fs::read_to_string(&script).unwrap();
-    let planted = source.replace("learning file(s)", "learning file(z)");
-    assert_ne!(planted, source, "the plant must change the script");
-    std::fs::write(&script, planted).unwrap();
-    let caught = std::panic::catch_unwind(|| same(dir.path()));
-    assert!(
-        caught.is_err(),
-        "the differential accepted a planted defect"
+    learning(dir.path(), "２０２６-01-01-title.md", GOOD);
+    learning(dir.path(), "2026-٠١-01-title.md", GOOD);
+    let out = same(dir.path());
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(text(&out).matches("is not a date").count(), 2);
+}
+
+// The controls of the retired tests/unit/test_learnings_table.py.
+
+fn shaped(predicted: &str, observed: &str, lesson: &str) -> String {
+    format!("# x\n\n## Predicted\n\n{predicted}\n\n## Observed\n\n{observed}\n\n## Lesson\n\n{lesson}\n")
+}
+
+fn with_page() -> tempfile::TempDir {
+    let dir = repo();
+    write(
+        dir.path(),
+        "docs/learnings.md",
+        "# Learnings\n\nOne file per change in learnings/.\n",
     );
+    std::fs::create_dir_all(dir.path().join("docs/learnings")).unwrap();
+    dir
+}
+
+fn rows(out: &Output) -> Vec<String> {
+    text(out)
+        .lines()
+        .filter(|l| l.starts_with('|'))
+        .skip(2)
+        .map(String::from)
+        .collect()
+}
+
+#[test]
+fn each_broken_shape_fails_the_check_and_stays_out_of_the_table() {
+    let good = shaped("0 → 1", "1", "keep it");
+    let cases = [
+        ("notes.md", good.clone(), "name it <YYYY-MM-DD>-<slug>.md"),
+        ("2026-10-23-Upper.md", good.clone(), "name it"),
+        ("2026-13-40-bad-date.md", good.clone(), "is not a date"),
+        (
+            "2026-10-23-no-title.md",
+            good.splitn(3, '\n').nth(2).unwrap().to_string(),
+            "no '# <what changed>'",
+        ),
+        (
+            "2026-10-23-missing.md",
+            good.split("## Lesson").next().unwrap().to_string(),
+            "needs the sections",
+        ),
+        (
+            "2026-10-23-order.md",
+            "# x\n\n## Observed\n\n1\n\n## Predicted\n\n0\n\n## Lesson\n\nl\n".to_string(),
+            "in that order",
+        ),
+        (
+            "2026-10-23-empty.md",
+            shaped("0 → 1", "", "keep it"),
+            "'## Observed' is empty",
+        ),
+        (
+            "2026-10-23-extra.md",
+            format!("{good}\n## Notes\n\nmore\n"),
+            "unexpected heading",
+        ),
+        (
+            "2026-10-23-stray.md",
+            format!("intro\n\n{good}"),
+            "text outside a section",
+        ),
+    ];
+    for (name, body, says) in cases {
+        let dir = with_page();
+        learning(dir.path(), name, &body);
+        let out = same(dir.path());
+        assert_eq!(out.status.code(), Some(1), "{name}");
+        assert!(text(&out).contains(says), "{name}: {}", text(&out));
+        assert!(rows(&native(dir.path(), false)).is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn a_diff3_marker_keeps_its_row_at_five_cells() {
+    let dir = with_page();
+    let lesson = "strip the diff3 `|||||||` line";
+    learning(
+        dir.path(),
+        "2026-10-23-pipes.md",
+        &shaped("0 → 1", "1", lesson),
+    );
+    assert_eq!(same(dir.path()).status.code(), Some(0));
+    let [row] = rows(&native(dir.path(), false)).try_into().unwrap();
+    assert!(row.contains("`\\|\\|\\|\\|\\|\\|\\|`"), "{row}");
+}
+
+fn git(dir: &Path, args: &[&str]) -> Output {
+    Command::new("git")
+        .args([
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .output()
+        .unwrap()
+}
+
+/// One file per learning: two pull requests that each add one merge
+/// cleanly, while two rows appended to one shared table conflict.
+#[test]
+fn per_file_learnings_merge_and_a_shared_table_conflicts() {
+    let dir = with_page();
+    let repo = dir.path();
+    let ok = |out: Output| assert!(out.status.success(), "{out:?}");
+    ok(git(repo, &["init", "-q", "-b", "main"]));
+    ok(git(repo, &["add", "-A"]));
+    ok(git(repo, &["commit", "-qm", "main"]));
+    for branch in ["alpha", "beta"] {
+        ok(git(repo, &["switch", "-q", "-c", branch, "main"]));
+        let body = shaped("0 → 1", "1", &format!("synthetic change {branch}"));
+        learning(repo, &format!("2026-10-23-{branch}.md"), &body);
+        assert_eq!(native(repo, true).status.code(), Some(0));
+        ok(git(repo, &["add", "-A"]));
+        ok(git(repo, &["commit", "-qm", branch]));
+    }
+    let merged = git(repo, &["merge-tree", "--write-tree", "alpha", "beta"]);
+    assert!(merged.status.success(), "{merged:?}");
+    let tree = text(&merged);
+    let listed = git(
+        repo,
+        &[
+            "ls-tree",
+            "-r",
+            "--name-only",
+            tree.trim(),
+            "docs/learnings",
+        ],
+    );
+    let files = text(&listed);
+    for branch in ["alpha", "beta"] {
+        assert!(
+            files.contains(&format!("2026-10-23-{branch}.md")),
+            "{files}"
+        );
+    }
+
+    let shared = tempfile::tempdir().unwrap();
+    let repo = shared.path();
+    write(
+        repo,
+        "log.md",
+        "| Date | Change |\n|---|---|\n| 2026-10-22 | old |\n",
+    );
+    ok(git(repo, &["init", "-q", "-b", "main"]));
+    ok(git(repo, &["add", "-A"]));
+    ok(git(repo, &["commit", "-qm", "main"]));
+    for branch in ["alpha", "beta"] {
+        ok(git(repo, &["switch", "-q", "-c", branch, "main"]));
+        let old = std::fs::read_to_string(repo.join("log.md")).unwrap();
+        write(repo, "log.md", &format!("{old}| 2026-10-23 | {branch} |\n"));
+        ok(git(repo, &["commit", "-qam", branch]));
+    }
+    let conflict = git(repo, &["merge-tree", "--write-tree", "alpha", "beta"]);
+    assert_eq!(conflict.status.code(), Some(1));
+    assert!(text(&conflict).contains("CONFLICT"));
+}
+
+#[test]
+fn the_gate_runs_the_native_learnings_check_and_the_repository_passes() {
+    let gate = std::fs::read_to_string(root().join("scripts/check.sh")).unwrap();
+    assert!(gate.contains("step learnings cargo xtask learnings-table --check"));
+    assert_eq!(native(root(), true).status.code(), Some(0));
 }

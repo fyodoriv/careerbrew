@@ -1,7 +1,7 @@
 """Interview knowledge: shared step patterns, company loops, tips and traps, all sourced.
 
 Data (public, committed, every fact cites knowledge/sources.yaml; checked by
-scripts/check-sources.py):
+cargo xtask check-sources):
 - knowledge/interview/steps.yaml   shared steps (recruiter screen → offer);
 - knowledge/companies/<id>.yaml    company loops built from those steps (your own batch: knowledge/companies-extra/);
 - plugin `knowledge` files may add company files for a private employer.

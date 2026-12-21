@@ -12,7 +12,8 @@ expect "$out" " passed" "cache hits, invalidation, the cached-repeat limit, idle
 # 2. The seeded web app: two requests per view. Every cached view answers the second from memory,
 #    and no read moved the change version. Then an idle `day watch once` moves nothing, and every
 #    cached view still answers from memory. Times are printed for the record, not asserted (machine load).
-out="$(cd "$ROOT" && .venv/bin/python scripts/api-timing.py --check 2>&1)" || { echo "$out"; fail "cached views on the e2e seed"; }
+timing="$(xtask_tool api-timing)"
+out="$(cd "$ROOT" && "$timing" --check 2>&1)" || { echo "$out"; fail "cached views on the e2e seed"; }
 echo "$out"
 expect "$out" "/api/daylog" "the day log was timed"
 expect "$out" "/api/changes version moved during the reads: no" "a read does not look like new data"

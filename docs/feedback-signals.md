@@ -19,7 +19,8 @@ Only decisions from the last 90 days count, so an old run of dismissals fades. O
 | Rate a Teach me step 2 or lower (twice in 30 days, one step kind) | `teach/feedback.jsonl` | Low-rated card steps move after exercises: Teach me offers the next exercise before due cards |
 | Add a task from the web app, CLI or inbox | `work/tasks.yaml` | Each writer waits for the previous update to finish. The next ID follows the highest numbered task, even when there are gaps. |
 | `careerbrew work task-set <id> --impact --urgency --hours` | `work/tasks.yaml` | An accepted task starts at impact 3, urgency 3, 1 hour; your grade replaces it, and the ranks and the plan use it |
-| Finish a task (`work done <id> <hours>`) | `metrics.jsonl` (`estimate_ratio` with the task and its source) | The plan stretches each task's estimate by its project's own ratio once 3 of its tasks are done, else its source's (yours, an agent's, a proposal's), else everyone's median |
+| Finish a task with actual hours (`work done <id> <hours>`) | `metrics.jsonl` (`estimate_ratio` with the task and its source) | The plan uses the project's median ratio once it has 3 measured tasks. It falls back to the task source's median with 3 measured tasks, then to everyone's median. |
+| Accept a suggestion to mark a task done from the inbox or a notification | `work/tasks.yaml` (status and completion date) | Closes the task. Accepting records no actual hours and adds no calibration sample. |
 | Snooze a notification | `day/notifications.json` (`snoozes`) | 3 snoozes of one kind (a DM, a mention, a suggestion kind) in 14 days lower that kind's priority by one |
 | A note on an approval decision | `approvals.json` (`note`) | Standing guidance: `careerbrew approvals request` prints your last notes to the agent before it asks again; `careerbrew approvals guidance` lists them. A malformed `approvals.json` (a record that is not an object, a missing `id`, `status`, `title` or `at`, an unknown status, a decision without `decided_at`, or a duplicate id) is refused: the command prints an error that names only the shape and record index, and exits 2. |
 | Not an ask, Done (Today's open asks, or `work feed mark <id> not-ask\|done`) | `work/feed/events.jsonl` (`ask_mark`) | The ask leaves your open asks and stays closed after later pulls; `ask` opens it again. 3 not-ask marks, or dismissed ask notifications, from one channel or sender propose a `triage: fyi` rule for it in the inbox |
@@ -61,7 +62,12 @@ Malformed receipts are preserved and ignored. The event log records only an
 `InvalidReceipt` reason. DM type flags must be actual booleans.
 
 Run the aggregate audit from your terminal or with the business-read policy.
-Use `uv run python scripts/pm-sent-coverage.py --from YYYY-MM-DD --to YYYY-MM-DD --json`.
+From the repository root, run
+`cargo run --quiet --locked -p careerbrew-day --bin pm-sent-coverage -- --from YYYY-MM-DD --to YYYY-MM-DD --json`.
+Choose an inclusive window of 1 to 366 days. Each run takes shared locks on
+existing lock files and checks input metadata again before reporting. It creates
+no missing key, lock or record. Exit 0 returns aggregate counts, exit 1
+reports an incomplete audit and exit 2 signals a denied or invalid request.
 It counts edited sent days with an identified source and a shown draft, and
 checks for matching sent history on the same day. Unchanged drafts and
 ambiguous sources are excluded. An empty denominator gives an insufficient
@@ -80,3 +86,11 @@ The two-week real-use coverage check is still pending (`pm-sent-edits-and-dms`,
 a task issue). Use the content-free coverage audit for this observation;
 current signal summaries and data key names do not measure that coverage.
 An unchanged sent draft remains a no-op and creates no empty lesson.
+
+### Read-only PM coverage audit migration (#303)
+
+- **Hypothesis**: Rust can produce the same aggregate sent-edit coverage and detect the same defects without creating a key, opening business records before authorization or changing any audit inputs.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --bin pm-sent-coverage --test pm_sent_coverage`. Compare JSON, exit status and empty or content-free diagnostics with the Python command at `65e9a2def` on isolated synthetic inputs before retirement. Snapshot files, modes and modification times before and after each run. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Cover all 14 Python tests, both retained-message routes and every defect bucket. Require 100% agreement on the supported audit cases, zero unintended writes, zero unauthorized record reads and zero leaked fixture values. Target 459 to 457 tracked Python files.
+- **Pivot**: Keep the affected Python path for one disagreement, missing refusal, unreported concurrent change, unintended write, unauthorized read or leaked value.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare with the original coverage audit at `65e9a2def` (2026).

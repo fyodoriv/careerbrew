@@ -8,7 +8,7 @@ add a new file instead of editing the old one.
 
 ## Read them
 
-- All of them as one table, newest first: `uv run python scripts/learnings-table.py`
+- All of them as one table, newest first: `cargo xtask learnings-table`
 - By topic: `rg -il <topic>` in that folder
 
 ## Add one
@@ -37,8 +37,7 @@ pull request that adds one ([ci.md](ci.md)). The steps below are for a private f
    <what to do differently next time>
    ```
 
-3. Run `uv run python scripts/learnings-table.py --check` (the gate's `learnings` step runs it too).
+3. Run `cargo xtask learnings-table --check` (the gate's `learnings` step runs it too).
 
 Never add a table row to this page. One shared table made every open pull request conflict on GitHub
-after each merge. The gate fails on a row here; `uv run python scripts/learnings-table.py --split` moves
-each row into its own file.
+after each merge. The gate fails on a row here; move each row into its own file.

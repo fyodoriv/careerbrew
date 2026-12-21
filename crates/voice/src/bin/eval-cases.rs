@@ -218,10 +218,16 @@ fn cli_case(binary: &Path, c: &Value, errors: &mut Vec<String>) -> Result<bool> 
     let pattern = c["expect_regex"]
         .as_str()
         .ok_or_else(|| Error::llm("missing expect_regex"))?;
-    if !Regex::new(pattern)
-        .map_err(|_| Error::llm("invalid expect_regex"))?
-        .is_match(&output)
-    {
+    let expected = Regex::new(pattern).map_err(|_| Error::llm("invalid expect_regex"))?;
+    // Python's $ also matches immediately before a single final newline.
+    // Try the intact output first for patterns that consume the newline.
+    let before_newline = || {
+        pattern.contains('$')
+            && output
+                .strip_suffix('\n')
+                .is_some_and(|line| expected.is_match(line))
+    };
+    if !expected.is_match(&output) && !before_newline() {
         errors.push(format!(
             "{id}: output did not match /{pattern}/: {}",
             py_repr_str(&output.chars().take(200).collect::<String>())

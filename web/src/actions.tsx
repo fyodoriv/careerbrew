@@ -9,6 +9,39 @@ import { CachedNote, Empty, Section, State } from "./views";
 
 // Every careerbrew action, generated from the CLI: pick one, fill its form, run it. The CLI and agents run the same list.
 
+function splitItems(text: string): string[] {
+  return text.split(",").map((x) => x.trim()).filter(Boolean);
+}
+
+function ManyField({ arg, label, value, set }: { arg: ActionArg; label: string; value: unknown; set: (v: unknown) => void }) {
+  const id = `arg-${arg.name}`;
+  if (Array.isArray(value)) {
+    const rows = value.map(String);
+    return (
+      <fieldset className="plain many-field">
+        <legend>{label}</legend>
+        {rows.map((row, i) => (
+          <div className="many-row" key={i}>
+            <input aria-label={`${arg.name} ${i + 1}`} type="text" value={row} placeholder={arg.help || undefined}
+              onChange={(e) => set(rows.map((r, j) => (j === i ? e.target.value : r)))} />
+            <button type="button" className="secondary" aria-label={`Remove ${arg.name} ${i + 1}`} disabled={rows.length === 1}
+              onClick={() => set(rows.filter((_, j) => j !== i))}>Remove</button>
+          </div>
+        ))}
+        <button type="button" className="secondary" onClick={() => set([...rows, ""])}>Add {arg.name}</button>
+      </fieldset>
+    );
+  }
+  const text = String(value ?? "");
+  return (
+    <div className="field many-field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} aria-label={arg.name} type="text" value={text} placeholder="comma-separated" onChange={(e) => set(e.target.value)} />
+      <button type="button" className="secondary" onClick={() => set([text, ""])}>Add {arg.name}</button>
+    </div>
+  );
+}
+
 function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: unknown) => void }) {
   const label = `${arg.name.replace(/_/g, " ")}${arg.required ? " (required)" : ""}`;
   if (arg.kind === "flag") {
@@ -24,11 +57,13 @@ function Field({ arg, value, set }: { arg: ActionArg; value: unknown; set: (v: u
       </label>
     );
   }
+  if (arg.many) return <ManyField arg={arg} label={label} value={value} set={set} />;
   const event = arg.name === "event_on";
+  const numeric = arg.kind === "int" || arg.kind === "number";
   return (
     <label className="field">{label}
-      <input aria-label={arg.name} title={event ? arg.help : undefined} type={arg.kind === "int" || arg.kind === "number" ? "number" : "text"} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.many ? "comma-separated" : arg.help}
-        onChange={(e) => set(arg.many ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : e.target.value)} />
+      <input aria-label={arg.name} title={event ? arg.help : undefined} type={numeric ? "number" : "text"} step={arg.kind === "number" ? "any" : numeric ? 1 : undefined} inputMode={arg.kind === "number" ? "decimal" : undefined} value={String(value ?? "")} placeholder={event ? "YYYY-MM-DD[THH:MM]" : arg.help}
+        onChange={(e) => set(e.target.value)} />
     </label>
   );
 }
@@ -83,9 +118,15 @@ function Runner({ action }: { action: Action }) {
     if (busy || (action.confirm && !confirm)) return;
     if (action.confirm) setConfirm(false);
     setBusy(true);
+    setResult(null);
+    setError(null);
     try {
-      setResult(await api.runAction(action.name, values, confirm));
-      setError(null);
+      const lists = new Set(action.args.filter((a) => a.many).map((a) => a.name));
+      const sent = Object.fromEntries(Object.entries(values).map(([k, v]) => [
+        k,
+        lists.has(k) ? (Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean) : splitItems(String(v ?? ""))) : v,
+      ]));
+      setResult(await api.runAction(action.name, sent, confirm));
     } catch (e) {
       setError(explain(e));
     } finally {
@@ -102,7 +143,8 @@ function Runner({ action }: { action: Action }) {
       {error && <p className="error" role="alert">{withCode(error)}</p>}
       {result && (
         <div aria-label="Result">
-          <p className="muted small">exit {result.exit} · <code>{result.argv.join(" ")}</code></p>
+          {result.exit !== 0 && <p className="error" role="alert">Failed: exit {result.exit}</p>}
+          <p className="muted small">{result.exit === 0 && "exit 0 · "}<code>{result.argv.join(" ")}</code></p>
           <pre className="page">{result.output || "(no output)"}</pre>
         </div>
       )}

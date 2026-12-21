@@ -40,7 +40,7 @@ reading user data. Built in from the first commit, not added later.
 | `telemetry.send` | each telemetry send (US-89) | `status`, `count`, `error` |
 | `careerbrew.install` | once per data folder, at the yes after setup (US-89): setup only saves the numbers locally (`careerbrew telemetry record-install`) | `duration_ms` (setup start to its end), `ok` (true: setup finished and the doctor passed), `tier` (`personal` or `corporate`), `story` |
 | `careerbrew.upgrade` | once when the careerbrew version changes, at the daily send after a yes (US-89); the first version seen is only the baseline | `from_version` (the old release version), `story`; the new one is `app_version` |
-| `web.act` | the owner clicked a web control that changes data (a POST that passed the token and host check, to a route in `telemetry.WEB_ACTS`; never the page's own timing beacon) | `route` (a name from `telemetry.WEB_ACTS`, such as `promises.done`, `inbox.accept`, or `actions.run`; the id in the path never), `status` (`ok`, `refused`, `error`), `ms`; an action run from the web app also logs its own `cli.run` with `via` `ui` |
+| `web.act` | the owner clicked a web control that changes data (a POST that passed the token and host check, to a route in `telemetry.WEB_ACTS`; never the page's own timing beacon) | `route` (a name from `telemetry.WEB_ACTS`, such as `promises.done`, `inbox.accept`, or `actions.run`; the id in the path never), `status` (`ok`, `refused`, or `error` when an unhandled exception answered 500, issue #840), `ms`; an action run from the web app also logs its own `cli.run` with `via` `ui` |
 | `web.view` | the web app served a view, at most once per view per day in one server process (US-89) | `route` (a name from `telemetry.VIEW_ROUTES`, such as `today` or `interviews.company`; a company or page name in the path is never part of it), `story` |
 | `careerbrew.week` | at most once per ISO week, for the last finished week, just before the watcher's daily send (US-89) | `days_active` (days with a user-run command), `cards_reviewed`, `exercises_solved` (distinct exercises), `work_days_started`, `evidence_items` (counts only; a count that cannot be read is left out), `story` |
 | `jobs.strategy`, `jobs.application` | job-hunt steps (career-ops scans and scores jobs) | `status`, `tier` |
@@ -132,9 +132,9 @@ reading user data. Built in from the first commit, not added later.
 | `work.proofs` | the proof store (US-129): a save, an import, a correction, a retirement or a use view | `action` (`save`, `import`, `correct`, `retire`, `view`) and numbers only: `added`, `merged`, `unchanged`, `skipped`, `snapshots`, `count`; never a claim, a project or a link |
 | `day.cycle`, `day.source.error`, `day.watch.start`, `day.watch.stop` | each watcher cycle and lifecycle; an invalid sent-message receipt is preserved and ignored with `source_kind: pm-receipt`, `error: InvalidReceipt` (never its contents) | `added`, `cpu_ms`, `rss_mb`, `source_kind`, `error`, `story` |
 | `day.plan` | daily plan built | `tasks`, `meetings` |
-| `web.api` | the web app's API answered a read, or a view failed on a broken file or a bug (`status: error`, answered 500, issue #841) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory), `ms` |
-| `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `ms` |
-| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error` |
+| `web.api` | the web app's API answered a read, or a request failed on a broken file or a bug (`status: error`, answered 500, issues #841, #840) | `status`, `error` (the error class, on a failure), `route` (the view, such as `daylog` or `feed.asks`, the write control, such as `promises.done` or `actions.run`, or `session`; a company, page name, or run page id in the path is never logged), `cached` (answered from memory, reads only), `ms` |
+| `web.warm` | the web server built its warm views at start or after new data (issue #142) | `status` (`ok`, `fail` when one or more warm views raised, or `error` when a warm cycle failed), `views`, `rebuilt` (how many were not in memory yet), `failed` (how many warm views raised, issue #840), `ms` |
+| `calendar.error`, `mail.fetch`, `mail.error` | calendar and mail reads | `source_kind`, `messages`, `error`; `mail.fetch` has `status=partial` if an account failed or had unread pages |
 | `prep.check` | preparation check run | `score`, `gaps` |
 
 A cold PM read can create an empty sent-day control lock. That file is not a
@@ -186,18 +186,20 @@ missing qualifier can change the number several times over.
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |
-| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `uv run python scripts/api-timing.py` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
-| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `uv run python scripts/api-timing.py` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
+| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
+| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
 | Gate time (`scripts/check.sh`) | under the gate budget | 2x the budget | `scripts/metrics.sh` |
 | Cost per run (tokens or money) | $0 (local route or fallback) | any paid call without an ADR | `grep '"route": "paid"' private/logs/events.jsonl \| wc -l` |
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
 
 The US-23 CLI smoke test checks the 120 MB goal. The isolated watcher unit
-test measures peak RSS including shared library pages. Hosted Linux runners
-reported 160.1–161.1 MB (#893).
-That test requires less than 192 MB on Linux, 120 MB on macOS and 160 MB
-elsewhere. If Linux reaches 192 MB, profile imports and shared pages before
-raising the limit.
+test requires less than 120 MB on Linux and macOS and 160 MB elsewhere.
+On Linux, `rss_mb` is `VmHWM` from `/proc/self/status`, not `ru_maxrss`:
+exec copies the parent's peak into `ru_maxrss`, so a watcher started by a
+large process reported that process's peak (#892). The hosted 160.1–162.3 MB
+readings (#893) were pytest's peak; the watcher's own peak was 44.3 MB.
+If Linux reaches 120 MB, profile imports and shared pages before raising the
+limit.
 
 Compare the main metrics with the closest competitor in `docs/VISION.md` → Prior art.
 
@@ -238,7 +240,7 @@ is scanned. The key copies the index with its mtime (`cp -p`): git re-reads a
 file as new as the index (racy git), so a same-size edit in the second of a
 `git add` still changes the key. Each cacheable step has one
 file in `.metrics/cache/`, scoped to one checkout or worktree
-(`tests/unit/test_gate_cache.py`). `scripts/input-key.sh` computes the key.
+(`xtask/tests/gate_cache_runtime.rs`). `scripts/input-key.sh` computes the key.
 
 Some steps have inputs, like nx targets: `inputs_of` in `scripts/check.sh`
 gives them git pathspecs that leave out notes no code reads (`TASKS.md`,
@@ -258,7 +260,7 @@ during the run. `scripts/metrics.sh capability-coverage` runs each distinct stor
 report, even after a green gate. It shares a result only among duplicate rows
 in that report; external inputs can change between runs without changing the
 repository key. It prints the number of distinct stories run
-(`tests/unit/test_e2e_results.py`). Other saved-result consumers still report
+(`xtask/tests/story_batches.rs`). Other saved-result consumers still report
 their recorded run and are not qualified as fresh by this rule.
 
 ### Native repository monitoring (#303)
@@ -290,10 +292,37 @@ the gate is over its budget, file a task to make it faster.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/metrics.sh` and `scripts/proof.py`. The native collector below replaces the Python entry point.
 Resource measurements wait for the hosted migration batch.
 
 From the repo root run `cargo xtask metrics` to summarize step timings.
 `cargo xtask proof check` verifies the required metric fields and the
 README proof block. `cargo xtask proof render` updates that block using
 the existing proof JSON. Neither command collects fresh measurements.
+
+#### Native proof collection (#303)
+
+Use `cargo xtask proof collect` to update the report without editing the README.
+The collector owns its counts for one invocation. It reads the last story results
+and gate events, then asks the existing test, eval and privacy tools for counts.
+Set `PROOF_EVENTS` to a colon-separated list of extra event files.
+Each metric keeps one value per local day. A second run replaces that day's entry.
+
+Only `PROOF_FIELD=1` requests local usage totals from the CLI. Use it only in
+a local copy. A default run drops those metrics and their history from the
+generated report. The public report never needs an account or a machine label.
+
+
+- **Hypothesis**: Rust can collect the same README metrics and history without requesting local usage totals unless the owner opts in.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test proof_report` with synthetic commands, story results, gate events and field totals. Compare metric JSON, history, command calls and README output. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement except for the new repair command, 0 unexpected field queries, 0 disclosed machine labels and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Retain the script for 1 difference, unrequested field query or leaked label.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+### Native gate regression checks (#303)
+
+- **Hypothesis**: Rust tests can preserve batch decisions and cache invalidation even when the file tree stays unchanged. This retires two Python test modules.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test gate_cache_runtime --test batch_gate` against temporary repositories with stub steps. Compare statuses, merge order, event flags and G01 to G03 failure evidence. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 0 lost refusals, 0 hidden failures, 3 of 3 native failures observed, 0 surviving fixture groups and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected module for 1 missed invalidation, refusal, cleanup or evidence check.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).

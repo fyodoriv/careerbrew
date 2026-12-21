@@ -8,7 +8,7 @@
 #   scripts/migration-records.sh run <step> <pairs> <dir> on the runner: build the candidate's package, write the four records in <dir>
 #   scripts/migration-records.sh fetch <run-id>           on your machine: download a run's records into .metrics/migration/
 #   scripts/migration-records.sh fetch --dir <dir>        the same, from artifacts already downloaded into <dir>
-# rust-tooling: builds or checks Rust on purpose and ships nothing (tests/unit/test_rust_shipped_crates.py).
+# rust-tooling: builds or checks Rust on purpose and ships nothing (xtask/tests/rust_layout.rs).
 set -euo pipefail
 # MIGRATION_RECORDS_ROOT: tests point the script at a scratch folder.
 ROOT="${MIGRATION_RECORDS_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
@@ -91,6 +91,10 @@ run() {
     | jq -r --arg bin "$bin" '.packages[] | select(any(.targets[]; .name == $bin and (.kind | index("bin")))) | .name')"
   [ -n "$package" ] || die "no workspace package builds the bin $bin"
   cargo build --locked ${release[@]+"${release[@]}"} -p "$package" --bins
+  if [ "$step" = rust-25 ]; then
+    # The web Actions cases execute the native CLI next to the web component.
+    cargo build --locked ${release[@]+"${release[@]}"} -p careerbrew-cli --bin careerbrew-native
+  fi
   local -a few=()
   [ "$pairs" -ge 30 ] || few=(--test-allow-few-pairs)
   # verify exits 1 on a differing case and decide exits 1 on keep-python: both still write their record.

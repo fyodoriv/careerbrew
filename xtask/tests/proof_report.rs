@@ -1,3 +1,5 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
 
@@ -7,26 +9,27 @@ fn fixture() -> tempfile::TempDir {
     for dir in ["scripts", "docs/proof", ".metrics"] {
         fs::create_dir_all(tmp.path().join(dir)).unwrap();
     }
-    for file in [
-        "scripts/metrics.sh",
-        "scripts/proof.py",
-        "docs/proof/metrics.json",
-    ] {
+    for file in ["scripts/metrics.sh", "docs/proof/metrics.json"] {
         fs::copy(Path::new(ROOT).join(file), tmp.path().join(file)).unwrap();
     }
     tmp
 }
 fn compare(path: &Path, args: &[&str], code: i32) {
-    let mut old = if args[0] == "metrics" {
-        let mut c = Command::new("bash");
-        c.arg("scripts/metrics.sh");
-        c
+    let expected = if args[0] == "metrics" {
+        Command::new("bash")
+            .arg("scripts/metrics.sh")
+            .current_dir(path)
+            .env("LC_ALL", "C")
+            .output()
+            .unwrap()
     } else {
-        let mut c = Command::new("python3");
-        c.arg("scripts/proof.py").args(&args[1..]);
-        c
+        let mut old = oracle::expected("proof", path);
+        old.stdout = String::from_utf8(old.stdout)
+            .unwrap()
+            .replace("scripts/proof.py render", "cargo xtask proof render")
+            .into_bytes();
+        old
     };
-    let expected = old.current_dir(path).env("LC_ALL", "C").output().unwrap();
     let actual = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
         .args(args)
         .current_dir(path)
@@ -66,7 +69,14 @@ fn public_and_local_proof_preserve_the_surrounding_document() {
     let root = dir.path();
     let readme = root.join("README.md");
     let metrics = root.join("docs/proof/metrics.json");
-    let mut data: Value = serde_json::from_slice(&fs::read(&metrics).unwrap()).unwrap();
+    // Replay a stable synthetic report so refreshing the real README cannot change the cases.
+    let mut data: Value =
+        serde_json::from_str(include_str!("fixtures/oracle/proof-collection.json")).unwrap();
+    data["metrics"]
+        .as_object_mut()
+        .unwrap()
+        .retain(|name, _| !name.starts_with("field_"));
+    fs::write(&metrics, data.to_string()).unwrap();
     fs::write(&readme, "No markers\n").unwrap();
     compare(root, &["proof", "check"], 1);
     for mode in ["public", "since", "weekly", "missing"] {
@@ -85,14 +95,10 @@ fn public_and_local_proof_preserve_the_surrounding_document() {
         let before = "above\n<!-- proof:start -->old<!-- proof:end -->\nbelow\n";
         fs::write(&readme, before).unwrap();
         compare(root, &["proof", "check"], 1);
-        let oracle = Command::new("python3")
-            .args(["scripts/proof.py", "render"])
-            .current_dir(root)
-            .output()
-            .unwrap();
-        let expected = fs::read(&readme).unwrap();
+        // The saved render case stores the complete file in the stdout slot.
+        let mut oracle = oracle::expected("proof", root);
+        let expected = std::mem::take(&mut oracle.stdout);
         assert!(oracle.status.success());
-        fs::write(&readme, before).unwrap();
         let actual = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
             .args(["proof", "render"])
             .current_dir(root)
@@ -105,5 +111,291 @@ fn public_and_local_proof_preserve_the_surrounding_document() {
             "{mode}"
         );
         compare(root, &["proof", "check"], i32::from(mode == "missing"));
+    }
+}
+
+fn proof_command(dir: &Path, action: &str, code: i32) -> String {
+    let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"))
+        .args(["proof", action])
+        .current_dir(dir)
+        .env_remove("PROOF_FIELD")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(code), "{out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn public_proof_matches_readme_and_contains_no_field_totals() {
+    let root = Path::new(ROOT);
+    proof_command(root, "check", 0);
+    let data: Value =
+        serde_json::from_slice(&fs::read(root.join("docs/proof/metrics.json")).unwrap()).unwrap();
+    for (name, metric) in data["metrics"].as_object().unwrap() {
+        assert!(!name.starts_with("field_"), "{name}");
+        assert!(
+            metric["history"].as_array().is_some_and(|h| !h.is_empty()),
+            "{name}"
+        );
+        assert!(
+            metric["value"].is_number() || metric["value"].is_string(),
+            "{name}"
+        );
+        assert!(!metric.to_string().contains("private/"), "{name}");
+    }
+    let readme = fs::read_to_string(root.join("README.md")).unwrap();
+    let table = readme
+        .split_once("<!-- proof:start -->")
+        .unwrap()
+        .1
+        .split_once("**Engineering health**")
+        .unwrap()
+        .0;
+    assert_eq!(
+        table
+            .matches("your own number: run `careerbrew metrics field`")
+            .count(),
+        4
+    );
+    assert!(!table.contains("Machines so far"));
+    assert!(!table.to_lowercase().contains("field recording on since"));
+}
+
+#[test]
+fn incomplete_proof_reports_each_gap_and_never_substitutes_unit_counts() {
+    let tmp = fixture();
+    let root = tmp.path();
+    let readme = root.join("README.md");
+    fs::write(&readme, "<!-- proof:start --><!-- proof:end -->").unwrap();
+    let metrics = root.join("docs/proof/metrics.json");
+    fs::write(
+        &metrics,
+        json!({"metrics":{"unit_tests":{"value":5,"unit":"unit tests","date":"","kind":null}}})
+            .to_string(),
+    )
+    .unwrap();
+    proof_command(root, "render", 0);
+    assert_eq!(
+        proof_command(root, "check", 1),
+        "proof: unit_tests: no date\nproof: unit_tests: no kind\nproof: unit_tests: no command\nproof: 3 problem(s)\n"
+    );
+    let since = json!({"metrics": {
+        "field_recording_since": {"value": "2026-10-26"},
+        "unit_tests": {"value": 1345, "unit": "unit tests"}
+    }});
+    fs::write(metrics, since.to_string()).unwrap();
+    proof_command(root, "render", 0);
+    let output = fs::read_to_string(readme).unwrap();
+    let table = output.split_once("**Engineering health**").unwrap().0;
+    assert_eq!(
+        table
+            .matches("not measured yet (field recording on since 2026-10-26)")
+            .count(),
+        4
+    );
+    assert!(!table.contains("1345"));
+}
+fn stub(root: &Path, name: &str, script: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let path = root.join(name);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, format!("#!/bin/sh\nset -eu\n{script}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn collect(root: &Path, field: Option<&str>) -> Value {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_careerbrew-xtask"));
+    cmd.args(["proof", "collect"])
+        .current_dir(root)
+        .env_clear()
+        .env("TZ", "UTC")
+        .env("HOME", root)
+        .env("PATH", root.join("bin"))
+        .env("PROOF_EVENTS", "extra:absent");
+    if let Some(field) = field {
+        cmd.env("PROOF_FIELD", field);
+    }
+    let out = cmd.output().unwrap();
+    assert!(
+        out.status.success() && out.stdout.is_empty() && out.stderr.is_empty(),
+        "{out:?}"
+    );
+    let data = fs::read_to_string(root.join("docs/proof/metrics.json")).unwrap();
+    assert!(!data.contains("omit-canary"));
+    serde_json::from_str(&data).unwrap()
+}
+
+#[test]
+fn collect_matches_saved_metrics_and_replaces_only_todays_history() {
+    for field in [None, Some("0"), Some("true"), Some("1")] {
+        let dir = fixture();
+        let root = dir.path();
+        stub(
+            root,
+            "bin/uname",
+            r#"case "$1" in -s) echo Linux;; -m) echo fixture;; *) exit 1;; esac"#,
+        );
+        stub(
+            root,
+            "bin/uv",
+            r#"case "$*" in
+"run --quiet python -m pytest --collect-only -q -p no:xdist tests/unit") echo '17 tests collected' ;;
+"run --quiet python -m careerbrew metrics field --json")
+    echo called >> field-calls
+    echo prefix
+    echo '{"since":"2025-02-02","runs":3,"action_runs":2,"runs_failed":1,"minutes_saved":12,"success_rate":66.7,"minutes_saved_by_week":{"2025-W01":12},"measured_baselines":1,"baselines":3,"machine":"omit-canary"}' ;;
+*) exit 2;;
+esac"#,
+        );
+        stub(
+            root,
+            "evals/run.sh",
+            r#"case "$*" in
+"") echo '5 CLI cases run, 3 LLM-judged cases listed, 1 failure' >&2; exit 1 ;;
+agreement) echo '2/3 labels' ;;
+*) exit 2 ;;
+esac"#,
+        );
+        stub(
+            root,
+            "scripts/leak-check.sh",
+            "echo 'privacy scan: 8 file(s), 1 finding(s)'; exit 1",
+        );
+        fs::write(root.join("docs/metrics.md"),"| 1 | tests/e2e/us-04-strategy.sh |\n| 2 | tests/e2e/us-04-strategy.sh |\n| 3 | tests/e2e/us-05-drill.sh |\n").unwrap();
+        let results = root.join(".metrics/e2e-results.json");
+        fs::write(&results,r#"{"results":{"tests/e2e/us-04-strategy.sh":"ok","tests/e2e/us-05-drill.sh":"failed"}}"#).unwrap();
+        fs::File::open(results)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1704067200))
+            .unwrap();
+        fs::write(
+            root.join(".metrics/events.jsonl"),
+            r#"bad
+{"event":"other"}
+{"event":"check.step","ts":"2025-01-01T00:00","name":"e2e","ok":true,"seconds":2}
+"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("extra"),
+            r#"{"event":"check.step","ts":"2025-01-02","name":"e2e","ok":true,"seconds":3}
+{"event":"check.step","ts":"2025-01-02","name":"e2e","ok":false,"seconds":100}
+"#,
+        )
+        .unwrap();
+        fs::write(root.join("docs/proof/metrics.json"),r#"{"metrics":{"unit_tests":{"history":[{"date":"2020-01-01","value":4}]},"field_recording_since":{"value":"2025-01-01"}}}"#).unwrap();
+        let actual = collect(root, field);
+        let day = actual["metrics"]["unit_tests"]["date"].as_str().unwrap();
+        chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").unwrap();
+        let mut expected: Value = serde_json::from_str(
+            &include_str!("fixtures/oracle/proof-collection.json").replace("TODAY", day),
+        )
+        .unwrap();
+        if field != Some("1") {
+            expected["metrics"]
+                .as_object_mut()
+                .unwrap()
+                .retain(|key, _| !key.starts_with("field_"));
+        }
+        assert_eq!(actual, expected);
+        let second = collect(root, field);
+        let next = second["metrics"]["unit_tests"]["date"].as_str().unwrap();
+        if next == day {
+            assert_eq!(second, expected)
+        } else {
+            assert_eq!(
+                second["metrics"]["unit_tests"]["history"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                3
+            )
+        }
+        let calls = root.join("field-calls");
+        if field == Some("1") {
+            assert_eq!(fs::read_to_string(calls).unwrap(), "called\ncalled\n")
+        } else {
+            assert!(!calls.exists())
+        }
+    }
+}
+
+#[test]
+fn empty_field_and_unavailable_counts_stay_unmeasured() {
+    let dir = fixture();
+    let root = dir.path();
+    stub(root, "bin/uname", "echo fixture");
+    stub(root, "evals/run.sh", "exit 1");
+    stub(root, "scripts/leak-check.sh", "exit 1");
+    stub(
+        root,
+        "bin/uv",
+        r#"case "$*" in *field*) echo '{"since":null,"runs":0,"action_runs":0,"runs_failed":0,"minutes_saved":0,"success_rate":null,"minutes_saved_by_week":{},"measured_baselines":0,"baselines":3}' ;; esac"#,
+    );
+    fs::remove_file(root.join("docs/proof/metrics.json")).unwrap();
+    fs::write(root.join("docs/metrics.md"), "").unwrap();
+    let data = collect(root, Some("1"));
+    let m = &data["metrics"];
+    for name in [
+        "field_time_saved",
+        "field_actions_done",
+        "field_success_rate",
+        "field_errors_per_run",
+        "unit_tests",
+        "judge_labels",
+    ] {
+        assert_eq!(m[name].get("value"), Some(&Value::Null), "{name}");
+    }
+    assert_eq!(m["field_machine"]["since"], Value::Null);
+    assert_eq!(m["e2e_stories"]["value"], "0/0");
+    for name in [
+        "gate_step_pass_rate",
+        "e2e_seconds",
+        "eval_cases",
+        "leak_findings",
+    ] {
+        assert!(m.get(name).is_none())
+    }
+    let public = collect(root, None);
+    assert!(public["metrics"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .all(|name| !name.starts_with("field_")));
+}
+
+#[test]
+fn wrapper_stops_on_a_failed_stage() {
+    for fail in ["collect", "render", "check", "none"] {
+        let dir = fixture();
+        let root = dir.path();
+        stub(
+            root,
+            "bin/cargo",
+            r#"echo "$*" >> calls
+[ "$3" != "$FAIL_STAGE" ] || exit 9"#,
+        );
+        let out = Command::new("/bin/bash")
+            .args(["scripts/metrics.sh", "proof"])
+            .current_dir(root)
+            .env_clear()
+            .env("HOME", root)
+            .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+            .env("FAIL_STAGE", fail)
+            .output()
+            .unwrap();
+        assert_eq!(
+            out.status.code(),
+            Some(if fail == "none" { 0 } else { 9 }),
+            "{out:?}"
+        );
+        let mut expected = String::new();
+        for stage in ["collect", "render", "check"] {
+            expected.push_str(&format!("xtask proof {stage}\n"));
+            if stage == fail {
+                break;
+            }
+        }
+        assert_eq!(fs::read_to_string(root.join("calls")).unwrap(), expected);
     }
 }

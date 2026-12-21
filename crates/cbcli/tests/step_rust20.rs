@@ -7,6 +7,15 @@ use common::{assert_same, prepare_setup, strict, Setup};
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
 const TERMS: (&str, &str) = ("sensitive-terms.txt", "zebrafruit\n");
+/// A profile that is not a map stops Python's `say`: the native side must
+/// refuse, and the console script then gives Python's result.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+/// Terms these commands print. `body second` matches across a line break of
+/// the one `library show` text; `press enter` is in a raw `input()` prompt.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "heap\ncards\nqueued\nreview\nsession done\npress enter\nexplain queue\ntopic\nadded card\nback in the queue\ngraph notes\nbody second\n",
+);
 const PLAIN: (&str, &str) = (".plaintext", "");
 const SEED: &[&[&str]] = &[&["cards", "add", "What is a heap?", "A tree with order"]];
 const PUBLIC_ID: &str = "kb-b34d21ae5816";
@@ -164,8 +173,9 @@ fn cards_add_matches_python() {
     );
     let terms = Setup {
         id: "add-terms",
-        cli: SEED,
-        files: &[PLAIN, TERMS],
+        // No seed: Python's own setup run would stop at its first `say`.
+        cli: &[],
+        files: &[PLAIN, ODD_PROFILE],
     };
     refuses(
         &terms,
@@ -284,7 +294,7 @@ fn cards_stats_matches_python() {
     let terms = Setup {
         id: "stats-terms",
         cli: &[],
-        files: &[PLAIN, TERMS],
+        files: &[PLAIN, ODD_PROFILE],
     };
     refuses(&terms, &["cards", "stats"], "cards.stats redaction");
     let naive = Setup {
@@ -400,7 +410,7 @@ fn cards_public_check_matches_python() {
     let terms = Setup {
         id: "public-check-terms",
         cli: &[],
-        files: &[TERMS],
+        files: &[ODD_PROFILE],
     };
     refuses(
         &terms,
@@ -495,7 +505,7 @@ fn drill_list_matches_python() {
     let terms = Setup {
         id: "drill-terms",
         cli: &[],
-        files: &[TERMS],
+        files: &[ODD_PROFILE],
     };
     refuses(&terms, &["drill", "list"], "drill.list redaction");
 }
@@ -600,7 +610,7 @@ fn drill_next_matches_python() {
             &["drill", "next"],
         ),
         ("next-corp", &[CORPORATE], &["drill", "next"]),
-        ("next-terms", &[TERMS], &["drill", "next"]),
+        ("next-terms", &[ODD_PROFILE], &["drill", "next"]),
         (
             "next-float",
             &[(
@@ -774,7 +784,7 @@ fn cards_explain_queue_matches_python() {
     );
     let refused: &[Case] = &[
         ("eq-corp", &[CORPORATE], &["cards", "explain-queue"]),
-        ("eq-terms", &[TERMS], &["cards", "explain-queue"]),
+        ("eq-terms", &[ODD_PROFILE], &["cards", "explain-queue"]),
         (
             "eq-negative",
             &[PLAIN, QUEUE_DECK],
@@ -926,7 +936,7 @@ fn cards_review_matches_python() {
     let terms = Setup {
         id: "review-terms",
         cli: &[],
-        files: &[PLAIN, TERMS],
+        files: &[PLAIN, ODD_PROFILE],
     };
     refuses(&terms, &["cards", "review"], "cards.review redaction");
     // Negative control: a deck card with no topic is a Python KeyError.
@@ -1266,6 +1276,34 @@ fn import_notion_matches_python() {
         &["import", "notion"],
         true,
         "import.notion rich again",
+    );
+    // Teach me's saved fix survives a re-import; a stale fix is pruned (#846).
+    let mut fixed_files = with(&[(
+        "tutor/card-overrides.json",
+        r#"{
+  "notion-f1": {
+    "answer": "First in, first out, in O(1).",
+    "previous": "First in, first out.",
+    "question": "What is a queue?"
+  },
+  "notion-f2": {
+    "answer": "kept",
+    "previous": "old",
+    "question": "Blank in Notion?"
+  }
+}"#,
+    )]);
+    fixed_files.push(PLAIN);
+    let fixed = prepare_setup(&Setup {
+        id: "import-with-fixes",
+        cli: IMPORT,
+        files: Box::leak(fixed_files.into_boxed_slice()),
+    });
+    assert_same(
+        &fixed,
+        &["import", "notion"],
+        true,
+        "import.notion with fixes",
     );
 
     // An encrypted folder seals every write: Python runs it.
@@ -1620,8 +1658,9 @@ fn cards_grade_refuses_what_python_must_run() {
     );
     let home = prepare_setup(&Setup {
         id: "grade-terms",
-        cli: SEED,
-        files: &[PLAIN, TERMS],
+        // No seed: Python's own setup run would stop at its first `say`.
+        cli: &[],
+        files: &[PLAIN, ODD_PROFILE],
     });
     common::assert_refused(
         &home,
@@ -1639,4 +1678,115 @@ fn cards_grade_uses_configured_day_across_utc_midnight() {
         files: &[PLAIN, ("settings.yaml", "timezone: Pacific/Kiritimati\n")],
     });
     first_grade_matches(&home, "again");
+}
+
+/// Every command prints through `say`: with terms to redact, the native
+/// lines are Python's lines.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "say-terms",
+        cli: SEED,
+        files: &[
+            PLAIN,
+            SAY_TERMS,
+            (
+                "library/notion/index.json",
+                "[{\"id\": \"a1b2c3d4e5f6\", \"section\": \"guides\", \"title\": \"Graph notes\", \"file\": \"graph.md\"}]",
+            ),
+            (
+                "library/notion/graph.md",
+                "Graph notes body.\nSecond line on heaps.\n",
+            ),
+        ],
+    });
+    let native = |args: &[&str]| common::observe(&home, args, &common::Side::Native).stdout;
+    let served: [&[&str]; 13] = [
+        &["cards", "next"],
+        &["cards", "next", "--json"],
+        &["cards", "add", "What is a queue?", "First in first out"],
+        &["cards", "stats"],
+        &["cards", "unsuspend", PUBLIC_ID],
+        &["cards", "public-check"],
+        &["cards", "explain-queue"],
+        &["cards", "explain-queue", "--json"],
+        &["library", "list"],
+        &["library", "show", "a1b2c3d4"],
+        &["drill", "list"],
+        &["drill", "next"],
+        &["cards", "review"],
+    ];
+    for args in served {
+        assert!(assert_same(&home, args, true, "say-terms"), "{args:?}");
+    }
+    let exact: [(&[&str], &str); 4] = [
+        (
+            &["cards", "unsuspend", PUBLIC_ID],
+            "kb-b34d21ae5816 is [REDACTED]\n",
+        ),
+        (&["library", "list"], "guides    a1b2c3d4  [REDACTED]\n"),
+        // One `say` text: a term matches across the line break, as in Python.
+        (
+            &["library", "show", "a1b2c3d4"],
+            "# [REDACTED]\n\n[REDACTED] [REDACTED] line on [REDACTED]s.\n\n",
+        ),
+        (
+            &["cards", "review", "--count", "0"],
+            "[REDACTED]: 0 card(s); due now 0, [REDACTED]ed today 0\n",
+        ),
+    ];
+    for (args, text) in exact {
+        assert_eq!(native(args), text, "{args:?}");
+    }
+    let added = native(&["cards", "add", "What is a queue?", "First in first out"]);
+    assert!(
+        added.starts_with("[REDACTED] mine-") && added.ends_with(" to deck mine\n"),
+        "{added}"
+    );
+    let queue = native(&["cards", "next"]);
+    assert!(
+        queue.ends_with(" card(s) [REDACTED]. [REDACTED]: careerbrew [REDACTED] [REDACTED]\n"),
+        "{queue}"
+    );
+    // A JSON text printed with `say` is redacted as one text, keys too.
+    let json = native(&["cards", "next", "--json"]);
+    assert!(json.contains("\"[REDACTED]\": "), "{json}");
+    // `explain-queue --json` is a plain `print`: nothing is redacted.
+    let raw = native(&["cards", "explain-queue", "--json"]);
+    assert!(raw.contains("heap") && !raw.contains("[REDACTED]"), "{raw}");
+    // The `input()` prompt is not a `say` text: it stays as it is.
+    let review = native(&["cards", "review"]);
+    assert!(
+        review.ends_with(
+            "press Enter to see the answer (q quits)... \n[REDACTED]: 0 card(s); due now 0, [REDACTED]ed today 0\n"
+        ),
+        "{review}"
+    );
+    // A grade writes a card id from the wall clock, so only its line is
+    // compared here (`cards_grade_first_reviews_match_python` has the rest).
+    let grade = ["cards", "grade", PUBLIC_ID, "good"];
+    let want = common::observe(&home, &grade, &common::Side::Python);
+    let got = common::observe(&home, &grade, &common::Side::Native);
+    assert_eq!(got.code, Some(0));
+    assert_eq!(got.stdout, want.stdout);
+    assert!(
+        got.stdout
+            .starts_with("kb-b34d21ae5816: good; next [REDACTED] "),
+        "{}",
+        got.stdout
+    );
+
+    // A plugin can add rubrics and knowledge files: Python runs the command.
+    let plugin = prepare_setup(&Setup {
+        id: "say-terms-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    assert!(!assert_same(
+        &plugin,
+        &["cards", "stats"],
+        false,
+        "cards.stats plugin"
+    ));
 }

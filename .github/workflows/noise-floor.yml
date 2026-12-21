@@ -6,6 +6,8 @@ name: noise floor
 # checkout, then `migration noise-floor` on each record, and prints the two
 # content-free proposals to the log and the job summary. Registering a floor
 # stays a reviewed edit of xtask/src/noise_floor.rs that names this run id.
+# Register a proposal only when both baselines of an OS agree within 3x and
+# `registrable` is true. The `runs` input sets the samples per baseline.
 #
 # Same safety rules as ci.yml (docs/ci.md): no secret, no artifact, a read-only
 # token, the standard runners. The baseline runs in fresh synthetic homes.
@@ -18,6 +20,10 @@ on:
         type: choice
         options: [rust-03, rust-02, rust-04]
         default: rust-03
+      runs:
+        description: "Samples per baseline (30 is the protocol minimum; more steadies the floor)."
+        type: string
+        default: "30"
 
 permissions:
   contents: read
@@ -30,16 +36,19 @@ env:
   # Never send usage data from a runner: an empty key means nothing is sent.
   CAREERBREW_POSTHOG_KEY: ""
   STEP: ${{ inputs.step }}
+  RUNS: ${{ inputs.runs }}
 
 jobs:
   measure:
     name: measure (${{ matrix.os }})
     strategy:
       fail-fast: false
+      # At most 2 of the account's 5 macOS slots (issue #1030).
+      max-parallel: 2
       matrix:
         os: [ubuntu-24.04, macos-15]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,12 +77,18 @@ jobs:
           out="$RUNNER_TEMP/noise-floor"
           mkdir -p "$out"
           for n in 1 2; do
-            cargo xtask migration baseline --step "$STEP" --python "$PWD/.venv/bin/python" --out "$out/baseline-$n.json"
+            cargo xtask migration baseline --step "$STEP" --python "$PWD/.venv/bin/python" --runs "$RUNS" --out "$out/baseline-$n.json"
             cargo xtask migration noise-floor --baseline "$out/baseline-$n.json" > "$out/floor-$n.json"
           done
           {
             echo "### noise floor: $STEP on ${{ matrix.os }} (run $GITHUB_RUN_ID, $GITHUB_SHA)"
             echo '```json'
             cat "$out/floor-1.json" "$out/floor-2.json"
+            echo '```'
+            echo "Raw sample columns (numbers only), one line per baseline:"
+            echo '```json'
+            for n in 1 2; do
+              jq -c '{cpu_us: [.samples[].tree_cpu_us], rss_bytes: [.samples[].tree_max_rss_bytes], summary: .summary}' "$out/baseline-$n.json"
+            done
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"

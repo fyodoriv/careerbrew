@@ -49,6 +49,7 @@ fn home(
 fn start_inits_a_new_home_like_python() {
     strict(NOW);
     let h = home("rust28h-new", &[], &[PLAIN]);
+    assert_same(&h, &ARGS[1..], true, "root flags");
     assert_same(&h, ARGS, true, "start");
 }
 
@@ -94,6 +95,7 @@ fn start_refuses_what_it_cannot_match() {
     );
     assert_same(&edited, ARGS, false, "start");
     assert_refused(&edited, ARGS, "start edited settings");
+    assert_refused(&edited, &ARGS[1..], "root flags with edited settings");
     let other = home(
         "rust28h-other",
         &[],
@@ -106,4 +108,75 @@ fn start_refuses_what_it_cannot_match() {
         &["start", "--no-web", "--no-refresh"],
         "start watch",
     );
+}
+
+#[test]
+fn startup_flags_alone_use_the_start_route_once_and_respect_rollback() {
+    use std::process::Command;
+
+    let h = home("root-flag-routing", &[], &[PLAIN]);
+    let flags = &ARGS[1..];
+    let mut cases = Vec::new();
+    for mask in 1..8 {
+        let words: Vec<_> = flags
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| mask & (1 << i) != 0)
+            .map(|(_, flag)| *flag)
+            .collect();
+        cases.push(words);
+    }
+    cases.push(vec!["--no-web", "--no-refresh", "--no-web", "--no-watch"]);
+    let supported = cases.len();
+    cases.extend([
+        vec![],
+        vec!["--no-"],
+        vec!["--no-web", "actions"],
+        vec!["--no-refresh", "--other"],
+    ]);
+    let mut python = Command::new(repo().join(".venv/bin/python"));
+    base(&mut python, &h);
+    let result = python
+        .env("CAREERBREW_NATIVE_BIN", BIN)
+        .args([
+            "-I",
+            "-c",
+            r#"
+import json, os, sys
+from unittest.mock import patch
+from careerbrew import console
+for override in ("", "python"):
+    os.environ["CAREERBREW_ROUTE_START"] = override
+    for words in json.loads(sys.argv[1]):
+        with patch("subprocess.run") as run:
+            run.return_value.returncode = 35
+            code = console._native_route(words)
+            print(json.dumps([code, [call.args[0][1:] for call in run.call_args_list]]))
+"#,
+            &serde_json::json!(cases).to_string(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let answers: Vec<serde_json::Value> = String::from_utf8(result.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(answers.len(), cases.len() * 2);
+    for (i, words) in cases.iter().enumerate() {
+        let args: Vec<_> = words.iter().map(|s| s.to_string()).collect();
+        if i < supported {
+            assert_eq!(careerbrew_cli::steps::command_of(&args), Some(("start", 0)));
+            assert_eq!(answers[i], serde_json::json!([35, [words]]));
+        } else {
+            assert_eq!(careerbrew_cli::steps::command_of(&args), None);
+            assert_eq!(answers[i], serde_json::json!([null, []]));
+        }
+        assert_eq!(answers[i + cases.len()], serde_json::json!([null, []]));
+    }
 }
