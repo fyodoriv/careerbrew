@@ -1,15 +1,18 @@
 """Refresh work-day inputs before reading a plan (#330).
 
 Lifecycle: the data root holds one encrypted success stamp for 30 minutes.
-Child output is discarded because plugin installs can name private paths.
+A failed repair keeps a short, scrubbed output tail (see `failure_detail`); a passing one keeps none,
+because plugin installs can name private paths.
 """
 
 from __future__ import annotations
 
 import fcntl
 import os
+import re
 import shutil
 import subprocess
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +27,32 @@ def declared_steps() -> list[dict[str, Any]]:
     return [{**s, **steps.resolve(s["step"], origin=s["from"])} for s in steps.declared()]
 
 
-def repair(argv: list[str], cwd: Path) -> bool:
+_TAIL_BYTES = 64 * 1024
+_TAIL_LINES = 3
+_LINE_CHARS = 200
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b.?")
+
+
+def failure_detail(code: int | str, output: bytes) -> str:
+    """Exit code plus the last 3 non-empty output lines, for a failed repair (#1137).
+
+    Output can name private paths, so keep only the last 64 KiB, strip escape and control characters,
+    cut each line to 200 characters and show the home folder as `~`. The caller redacts checkout paths.
+    """
+    text = output[-_TAIL_BYTES:].decode("utf-8", errors="replace")
+    home = str(Path.home())
+    lines = []
+    for raw in re.split(r"[\r\n]+", _ANSI.sub("", text)):
+        line = "".join(c for c in raw.replace("\t", " ") if unicodedata.category(c) != "Cc").strip()
+        if home not in ("", "/"):
+            line = line.replace(home, "~")
+        if line:
+            lines.append(line[:_LINE_CHARS])
+    return "\n".join([f"exit code {code}", *lines[-_TAIL_LINES:]])
+
+
+def repair_detail(argv: list[str], cwd: Path) -> tuple[bool, str]:
+    """Run one repair; return (ok, detail). The detail is empty when it passed."""
     env = None
     if argv[1:] == ["sync"] and Path(argv[0]).name == "agentbrew":
         # Agentbrew's LaunchAgent checks expect a shell outside the active venv.
@@ -34,10 +62,18 @@ def repair(argv: list[str], cwd: Path) -> bool:
             venv_bin = os.path.realpath(Path(venv) / "bin")
             env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if os.path.realpath(entry) != venv_bin)
     try:
-        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return done.returncode == 0
+        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
+    except subprocess.TimeoutExpired:
+        return False, "timed out after 300 seconds"
+    except OSError:
+        return False, "could not start"
+    if done.returncode == 0:
+        return True, ""
+    return False, failure_detail(done.returncode, done.stdout)
+
+
+def repair(argv: list[str], cwd: Path) -> bool:
+    return repair_detail(argv, cwd)[0]
 
 
 def launcher_ready() -> bool:
@@ -137,10 +173,10 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
             return out
         commands.append(("agent commands", [str(Path(agentbrew).absolute()), "sync"]))
     for name, argv in commands:
-        ok = repair(argv, root)
-        if ok and name == "launcher":
-            ok = launcher_ready()  # the installer preserves foreign commands and skips linked worktrees
-        out["repairs"].append({"check": name, "ok": ok})
+        ok, detail = repair_detail(argv, root)
+        if ok and name == "launcher" and not launcher_ready():  # the installer preserves foreign commands and skips linked worktrees
+            ok, detail = False, "exit code 0\nlauncher not ready"
+        out["repairs"].append({"check": name, "ok": ok, **({"detail": detail} if detail else {})})
         if not ok:
             out["ok"] = False
             break

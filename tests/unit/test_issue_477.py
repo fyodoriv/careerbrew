@@ -26,7 +26,7 @@ def refresh_calls(monkeypatch, tmp_path):
         return refresh(top)
 
     monkeypatch.setattr(start, "refresh_one", observe)
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: calls.append(argv[0]) or True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (calls.append(argv[0]) or True, ""))
     return calls
 
 
@@ -53,7 +53,7 @@ def test_skips_do_not_extend_the_window(refresh_calls, monkeypatch):
 def test_force_failure_invalidates_previous_success(refresh_calls, monkeypatch):
     assert self_update.run()["ok"]
     refresh_calls.clear()
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: False)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (False, ""))
     assert not self_update.run(force=True)["ok"]
     assert not self_update.run()["ok"]
     assert refresh_calls == ["fetch", "fetch"]

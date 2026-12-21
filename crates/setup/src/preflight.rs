@@ -434,11 +434,82 @@ pub fn launcher_ready() -> bool {
     })
 }
 
-/// Run one self-update repair with no input or captured payload and a bounded
-/// process lifetime. Output is discarded because it may contain private paths.
-pub fn repair(argv: &[String], cwd: &Path) -> bool {
+const TAIL_BYTES: u64 = 64 * 1024;
+const TAIL_LINES: usize = 3;
+const LINE_CHARS: usize = 200;
+
+/// `self_update._ANSI` (`\x1b\[[0-?]*[ -/]*[@-~]|\x1b.?`): drop terminal escapes.
+fn strip_escapes(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '\x1b' {
+            out.push(chars[i]);
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        if chars.get(j) == Some(&'[') {
+            j += 1;
+            while chars.get(j).is_some_and(|c| ('\x30'..='\x3f').contains(c)) {
+                j += 1;
+            }
+            while chars.get(j).is_some_and(|c| ('\x20'..='\x2f').contains(c)) {
+                j += 1;
+            }
+            if chars.get(j).is_some_and(|c| ('\x40'..='\x7e').contains(c)) {
+                i = j + 1;
+                continue;
+            }
+        }
+        // No full sequence: the escape and one following character (not a newline) go.
+        i += 1;
+        if chars.get(i).is_some_and(|c| *c != '\n') {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// `self_update.failure_detail`: the exit code plus the last 3 non-empty output
+/// lines, scrubbed of escapes and control characters, cut to 200 characters,
+/// with the home folder shown as `~`.
+pub fn failure_detail(code: &str, output: &[u8]) -> String {
+    let start = output.len().saturating_sub(TAIL_BYTES as usize);
+    let text = String::from_utf8_lossy(&output[start..]);
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut lines: Vec<String> = Vec::new();
+    for raw in strip_escapes(&text).split(['\r', '\n']) {
+        let cleaned: String = raw
+            .replace('\t', " ")
+            .chars()
+            .filter(|c| !c.is_control())
+            .collect();
+        let mut line = cleaned.trim().to_owned();
+        if !home.is_empty() && home != "/" {
+            line = line.replace(&home, "~");
+        }
+        if !line.is_empty() {
+            lines.push(line.chars().take(LINE_CHARS).collect());
+        }
+    }
+    let keep = lines.len().saturating_sub(TAIL_LINES);
+    let mut detail = format!("exit code {code}");
+    for line in &lines[keep..] {
+        detail.push('\n');
+        detail.push_str(line);
+    }
+    detail
+}
+
+/// Run one self-update repair with no input and a bounded process lifetime.
+/// Returns `(ok, detail)`. The detail is empty when it passed. Output goes to an
+/// unnamed temporary file, and only a scrubbed tail of a failed run is kept,
+/// because it may contain private paths.
+pub fn repair_detail(argv: &[String], cwd: &Path) -> (bool, String) {
     if argv.is_empty() {
-        return false;
+        return (false, "could not start".into());
     }
     let mut command = Command::new(&argv[0]);
     if argv[1..] == ["sync"]
@@ -451,47 +522,79 @@ pub fn repair(argv: &[String], cwd: &Path) -> bool {
         let venv = std::env::var_os("VIRTUAL_ENV").filter(|value| !value.is_empty());
         if let (Some(venv), Some(path)) = (venv, std::env::var_os("PATH")) {
             let Ok(parent_dir) = std::env::current_dir() else {
-                return false;
+                return (false, "could not start".into());
             };
             let venv_bin = crate::resolved(&parent_dir.join(venv).join("bin"));
             let paths = std::env::split_paths(&path)
                 .filter(|entry| crate::resolved(&parent_dir.join(entry)) != venv_bin);
             let Ok(path) = std::env::join_paths(paths) else {
-                return false;
+                return (false, "could not start".into());
             };
             command.env("PATH", path);
         }
     }
+    let Ok(mut output) = tempfile::tempfile() else {
+        return (false, "could not start".into());
+    };
+    let Ok(errors) = output.try_clone() else {
+        return (false, "could not start".into());
+    };
     let mut child = match command
         .args(&argv[1..])
         .current_dir(cwd)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stdout(output.try_clone().map_or(Stdio::null(), Stdio::from))
+        .stderr(Stdio::from(errors))
         .spawn()
     {
         Ok(child) => child,
-        Err(_) => return false,
+        Err(_) => return (false, "could not start".into()),
     };
     let deadline = Instant::now() + Duration::from_secs(300);
     loop {
         match child.try_wait() {
-            Ok(Some(status)) => return status.success(),
+            Ok(Some(status)) if status.success() => return (true, String::new()),
+            Ok(Some(status)) => {
+                use std::io::{Read, Seek, SeekFrom};
+                let size = output.metadata().map_or(0, |m| m.len());
+                let mut tail = Vec::new();
+                if output
+                    .seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))
+                    .is_ok()
+                {
+                    let _ = output.read_to_end(&mut tail);
+                }
+                // A signal death has no code; Python reports it as a negative number.
+                let code = status
+                    .code()
+                    .map_or_else(|| format!("-{}", signal_of(&status)), |c| c.to_string());
+                return (false, failure_detail(&code, &tail));
+            }
             Ok(None) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(10));
             }
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return false;
+                return (false, "timed out after 300 seconds".into());
             }
             Err(_) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return false;
+                return (false, "could not start".into());
             }
         }
     }
+}
+
+fn signal_of(status: &std::process::ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+    status.signal().unwrap_or(0)
+}
+
+/// `self_update.repair`: whether the repair passed.
+pub fn repair(argv: &[String], cwd: &Path) -> bool {
+    repair_detail(argv, cwd).0
 }
 
 fn command_report_ready(report: &Value, source: &Path, required: &BTreeSet<String>) -> bool {
