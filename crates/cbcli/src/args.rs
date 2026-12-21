@@ -93,6 +93,26 @@ fn specs<'a>(row: &'a Json) -> Option<Vec<Spec<'a>>> {
     Some(out)
 }
 
+/// With no words after the command, every required argument is missing.
+/// argparse lists these in declaration order and uses the flag spelling
+/// for options. Never include user input in this diagnostic.
+pub(crate) fn missing_required(reg: &Registry, row: &Json, name: &str) -> Option<String> {
+    let missing: Vec<_> = specs(row)?
+        .into_iter()
+        .filter(|arg| arg.required)
+        .map(|arg| arg.flag.unwrap_or(arg.name))
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    let path = name.replace('.', " ");
+    let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
+    Some(format!(
+        "{usage}\ncareerbrew {path}: error: the following arguments are required: {}\n",
+        missing.join(", ")
+    ))
+}
+
 fn is_int(text: &str) -> bool {
     let digits = text.strip_prefix('-').unwrap_or(text);
     !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
