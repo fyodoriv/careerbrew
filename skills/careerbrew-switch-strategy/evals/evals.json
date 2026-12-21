@@ -40,6 +40,18 @@
         "Does not ask the strategy question round",
         "Hands off to careerbrew-job-hunt, which runs career-ops (`careerbrew ops run scan`, then its evaluation mode)"
       ]
+    },
+    {
+      "id": 4,
+      "name": "switch-strategy-tests-the-title-filter",
+      "prompt": "I changed my mind: move the plan from backend roles to data platform roles. Everything else stays",
+      "should": "act",
+      "expected_output": "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit",
+      "files": [],
+      "expectations": [
+        "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit",
+        "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed"
+      ]
     }
   ]
 }

@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 269 registered actions, 18 web views, 121 user stories, 34 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 282 registered actions, 18 web views, 124 user stories, 37 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -337,13 +337,14 @@ The Actions view shows the command’s exit code and any error message it gives 
 <a name="switch"></a>
 ### Staff-level switch plan, company shortlist and study schedule
 
-**Job search · Rank 26.** `/work` job-switch study track. [Workflow guide](../commands/work.md).
+**Job search · Rank 26.** `/work` job-switch study track, `careerbrew jobs profession`. [Workflow guide](../commands/work.md).
 
 **Setup (4/5)** — Personal role, target level, availability and fresh sources.
 
+- **Actions** — `jobs.profession`
 - **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
-- **Stories** — `US-121`, `US-122`, `US-123`
-- **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`
+- **Stories** — `US-121`, `US-122`, `US-123`, `US-131`
+- **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`, `careerbrew-profession-switch`
 
 <a name="notice"></a>
 ### Actionable notifications

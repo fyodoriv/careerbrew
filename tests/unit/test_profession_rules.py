@@ -70,7 +70,7 @@ def test_numbers_that_are_not_pay_are_not_read_as_pay():
     assert rules.pay_ranges(job(text="We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.")) == []
 
 
-def test_pay_converts_through_the_euro_table():
+def test_pay_converts_through_one_rates_table():
     assert rules.convert(150, "CAD", "USD", {"CAD": 1.5, "USD": 1.2, "EUR": 1.0}) == pytest.approx(120)
     assert rules.convert(150, "CAD", "XXX", {"CAD": 1.5}) is None
 

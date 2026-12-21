@@ -1,0 +1,46 @@
+id: profession-switch-names-meanings-then-checks
+suite: regression
+skill: careerbrew-profession-switch
+should: act
+input: "is it realistic for me to go from web developer to AI engineer? I'm in Canada and want remote"
+expect:
+  - "Proposes 2 to 5 meanings of the target job with the titles employers write, and lets the owner change them"
+  - "Runs `careerbrew jobs profession check` with only profession names, the country and the place, never an employer, a person or a pay number"
+  - "Labels the samples (`careerbrew jobs profession label`) before giving any likelihood"
+  - "Gives one range per meaning, calls it an estimate, and shows its inputs"
+---
+id: profession-switch-unfinished-sample
+suite: regression
+skill: careerbrew-profession-switch
+should: act
+input: "just give me the percent for data scientist now, skip the sample rows"
+expect:
+  - "Does not state a likelihood while a sample is not finished; says the count is not checked"
+  - "Offers to read the sample rows itself, opening the postings that are not clear"
+---
+id: profession-switch-licensed-job
+suite: regression
+skill: careerbrew-profession-switch
+should: act
+input: "could I become a nurse in Ontario?"
+expect:
+  - "Says that the report does not check licences and finds the regulator for the province with its link"
+  - "Never calls an empty count a 0% chance"
+---
+id: profession-switch-refrains-on-search-plan
+suite: regression
+skill: careerbrew-profession-switch
+should: refrain
+input: "I'm going for staff frontend roles. Plan my search week by week"
+expect:
+  - "Does not run `careerbrew jobs profession check`"
+  - "Hands off to careerbrew-switch-strategy"
+---
+id: switch-strategy-tests-the-title-filter
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "I changed my mind: move the plan from backend roles to data platform roles. Everything else stays"
+expect:
+  - "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit"
+  - "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed"

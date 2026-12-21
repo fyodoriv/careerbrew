@@ -7,6 +7,8 @@ description: Builds the owner's job-switch strategy and dated plan. It interview
 
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
+The owner is not sure that a new profession is realistic? Use `careerbrew-profession-switch` first, then come back with the meaning they picked.
+
 The rule that shapes the plan: each company gives about one loop per season. So the plan orders companies in waves the owner can read: **Warm-up** (real jobs, applied to first so their interviews build skill), **Top pick**, then **Stretch**, which starts only after a top-pick loop passes the onsite. Show each wave with the Monday it starts; never the bare words practice, target or dream.
 
 ## Steps
@@ -24,6 +26,8 @@ The rule that shapes the plan: each company gives about one loop per season. So 
 8. **Measure.** The plan's number is `careerbrew jobs week` against the baseline; say each number as a % change.
 
 Rules:
+- After a track change (a new stack or a stretch role), test the job-board title filter on at least 10 real job titles of the new track, and widen it when it drops one that fits.
+- When only the direction changes, update the newest job-switch plan file in place and keep its date.
 - Never apply or message anyone for the owner. Draft only.
 - Every company or pay claim on the page links a source opened in this session.
 - A board that could not be read is a stated gap with a re-check date, never a pass (ISA 500, sufficient audit evidence).

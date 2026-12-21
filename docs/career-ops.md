@@ -379,6 +379,21 @@ uv run careerbrew ops run liveness --no-fallback --no-record --file <data root>/
   Lever hides confidential postings from its public API, so the browser check
   decides it.
 
+## Raw postings for the profession-switch report
+
+`careerbrew jobs profession check` (US-131) needs the postings themselves, not career-ops's scores.
+career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_postings.mjs` calls them and adds only what career-ops v1.41.0 leaves out:
+
+| Gap in career-ops v1.41.0 | What careerbrew adds |
+|---|---|
+| The Ashby reader keeps one pay range per posting | The per-region pay ranges, from the same reply |
+| The Hacker News reader keeps the first line of a post | The full posts of the newest "Who is hiring?" thread, through career-ops's comment parser |
+| Job Bank Canada resets career-ops's custom TLS connection, and the reader drops the salary | One plain `fetch` for that fixed host. career-ops still builds the URL, waits 5 seconds and parses the feed |
+
+- The board list is career-ops's public `templates/portals.example.yml`, never your own `portals.yml`.
+- When a career-ops release closes a gap, delete that part of the bridge.
+- Sources and terms: O*NET 31.1 (CC BY 4.0, credit and "modified" note), Bank of Canada rates (named as the source), Job Bank Canada (non-commercial use, 5-second crawl delay), Hacker News (no republishing, so posts stay in the private report). Each report saves this list.
+
 ## What the web views read
 
 - Job hunt (its suggestions and Choose buttons) and the Command center

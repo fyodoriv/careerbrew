@@ -28,6 +28,7 @@ jobs.strategy native
 jobs.log native
 jobs.search-start native
 jobs.hours native
+jobs.profession python
 jobs.metric native
 jobs.week native
 jobs.plan native

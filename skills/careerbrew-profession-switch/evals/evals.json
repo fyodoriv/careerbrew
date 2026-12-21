@@ -1,0 +1,56 @@
+{
+  "skill_name": "careerbrew-profession-switch",
+  "source": "evals/cases/037-profession-switch.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "profession-switch-names-meanings-then-checks",
+      "prompt": "is it realistic for me to go from web developer to AI engineer? I'm in Canada and want remote",
+      "should": "act",
+      "expected_output": "Proposes 2 to 5 meanings of the target job with the titles employers write, and lets the owner change them",
+      "files": [],
+      "expectations": [
+        "Proposes 2 to 5 meanings of the target job with the titles employers write, and lets the owner change them",
+        "Runs `careerbrew jobs profession check` with only profession names, the country and the place, never an employer, a person or a pay number",
+        "Labels the samples (`careerbrew jobs profession label`) before giving any likelihood",
+        "Gives one range per meaning, calls it an estimate, and shows its inputs"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "profession-switch-unfinished-sample",
+      "prompt": "just give me the percent for data scientist now, skip the sample rows",
+      "should": "act",
+      "expected_output": "Does not state a likelihood while a sample is not finished; says the count is not checked",
+      "files": [],
+      "expectations": [
+        "Does not state a likelihood while a sample is not finished; says the count is not checked",
+        "Offers to read the sample rows itself, opening the postings that are not clear"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "profession-switch-licensed-job",
+      "prompt": "could I become a nurse in Ontario?",
+      "should": "act",
+      "expected_output": "Says that the report does not check licences and finds the regulator for the province with its link",
+      "files": [],
+      "expectations": [
+        "Says that the report does not check licences and finds the regulator for the province with its link",
+        "Never calls an empty count a 0% chance"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "profession-switch-refrains-on-search-plan",
+      "prompt": "I'm going for staff frontend roles. Plan my search week by week",
+      "should": "refrain",
+      "expected_output": "Does not run `careerbrew jobs profession check`",
+      "files": [],
+      "expectations": [
+        "Does not run `careerbrew jobs profession check`",
+        "Hands off to careerbrew-switch-strategy"
+      ]
+    }
+  ]
+}

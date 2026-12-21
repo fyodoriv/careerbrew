@@ -1,0 +1,261 @@
+"""US-131: the profession-switch report, from the public reads to the saved verdict. All data is synthetic."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from careerbrew import actions, cli, connectors, machine, privacy, report, runs, store
+from careerbrew.jobs import profession, search, strategy
+
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
+CANARIES = ("CANARY-PERSON-7Q", "CANARY-EMPLOYER-3X", "PROJECTZEBRA")
+MEANING = "openings:ai-engineer"
+ASK = ["AI engineer=ai engineer@15-2051.00"]
+
+
+def job(n, company, title="AI Engineer", location="Toronto, Canada", workplace="remote", text="Python", salary=None):
+    return {
+        "source": "ashby",
+        "company": company,
+        "title": title,
+        "url": f"https://jobs.example.com/{n}",
+        "location": location,
+        "workplace": workplace,
+        "text": text,
+        "posted_ms": None,
+        "salary": salary,
+        "pay_tiers": [],
+    }
+
+
+REPLY = {
+    "boards": [{"name": "Example Boards", "provider": "ashby", "read": 6, "error": ""}, {"name": "Broken Board", "provider": "ashby", "read": 0, "error": "404"}],
+    "postings": [
+        job(1, "Sample One", text="Requirements:\n- Bachelor's degree\n- Python and Docker", salary={"min": 150000, "max": 190000, "currency": "CAD"}),
+        job(2, "Sample One Inc.", text="Python"),
+        job(3, "Sample Two", text="Master's or PhD in Computer Science", location="Remote - Canada", workplace="hybrid"),
+        job(4, "Sample Three", text="PhD in Physics required", salary={"min": 100000, "max": 120000, "currency": "USD"}),
+        job(5, "Sample Four", location="Remote - US"),
+    ],
+    "hn": [],
+    "hn_months": [],
+}
+
+
+@pytest.fixture
+def sources(home, monkeypatch):
+    """The public side from fixtures, with every outgoing request recorded."""
+    monkeypatch.setenv("CAREERBREW_HTTP_FIXTURES", str(FIXTURES / "http"))
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-21T10:00")
+    checkout = home.parent / "career-ops-checkout"
+    shutil.copytree(FIXTURES / "profession" / "career-ops", checkout)
+    monkeypatch.setenv("CAREERBREW_CAREER_OPS_DIR", str(checkout))
+    sent: list[str] = []
+    real = connectors.http_get
+    monkeypatch.setattr(connectors, "http_get", lambda url, headers=None: sent.append(json.dumps([url, headers])) or real(url, headers))
+    monkeypatch.setattr(profession, "_bridge", lambda _home, request: sent.append(json.dumps(request)) or json.loads(json.dumps(REPLY)))
+    return sent
+
+
+def check(**kw):
+    return profession.check("software developer", "AI engineer", "CA", "remote", kw.pop("given", ASK), **kw)
+
+
+def label_all(rep, wrong=()):
+    for rule, rows in rep["samples"].items():
+        rep = profession.label(rep["id"], rule, "".join("w" if (rule, i) in wrong else "r" for i in range(len(rows))))
+    return rep
+
+
+def verdict(rep):
+    return rep["result"]["verdicts"][0]
+
+
+def inputs(**values):
+    store.write_yaml(profession.paths.sub(*profession.INPUTS_FILE), values)
+
+
+def test_no_private_value_is_ever_sent(job_home, sources):
+    inputs(education="bachelor", current_base=123457, pay_floor=98765, hours_week=7)
+    store.write_yaml(profession.paths.sub(*search.PREFERENCES_FILE), {"current_pay_cad_year": 123457, "note": CANARIES[2]})
+    check(fresh=True)
+    assert len(sources) == 1 + 1 + len(profession.ONET_FILES), "O*NET files, the posting reader, and the rates"
+    everything = "\n".join(sources)
+    assert "ai engineer" in everything
+    for private in (*CANARIES, "123457", "98765", "bachelor", "typescript"):
+        assert private.casefold() not in everything.casefold()
+
+
+def test_a_profession_name_that_holds_a_sensitive_term_is_refused_before_any_request(job_home, sources):
+    with pytest.raises(privacy.PrivacyError):
+        profession.check("software developer", f"engineer at {CANARIES[1]}", "CA", "remote")
+    assert sources == []
+
+
+def test_the_posting_reader_gets_an_empty_data_root(home, monkeypatch):
+    monkeypatch.setenv("CAREER_OPS_ROOT", str(home / "career-ops"))
+    monkeypatch.setenv("SOME_TOKEN", CANARIES[0])
+    seen = {}
+
+    class Done:
+        returncode, stdout = 0, "{}"
+
+    monkeypatch.setattr(profession.subprocess, "run", lambda *a, **kw: seen.update(kw) or Done())
+    profession._bridge("/checkout", {})
+    assert set(seen["env"]) <= {"PATH", "HOME", "TMPDIR", "SYSTEMROOT", "CAREER_OPS_ROOT"}
+    assert seen["env"]["CAREER_OPS_ROOT"] == seen["cwd"] != str(home / "career-ops")
+
+
+def test_companies_are_counted_not_posts_and_only_the_asked_place(home, sources):
+    rep = check()
+    assert sorted(strategy.company_key(r["company"]) for r in rep["samples"][MEANING]) == ["sample one", "sample three"]
+
+
+def test_nothing_is_estimated_until_the_samples_are_labeled(home, sources):
+    inputs(education="bachelor", pay_floor=140000)
+    rep = check()
+    v = verdict(rep)
+    assert v["estimate"] is None
+    assert v["waiting"] == [MEANING, "education", "pay"]
+    assert "not checked" in v["text"]
+    assert "%" not in v["text"]
+    assert verdict(label_all(rep))["estimate"]["label"] == "estimate"
+
+
+def test_the_verdict_names_only_the_conditions_you_gave(home, sources):
+    text = verdict(label_all(check()))["text"]
+    assert "education" not in text
+    assert "floor" not in text
+    inputs(education="phd", pay_floor=100000)
+    text = verdict(label_all(check()))["text"]
+    assert "the education you have now" in text
+    assert "your floor" in text
+
+
+def test_wrong_labels_lower_the_count(home, sources):
+    rep = check()
+    assert verdict(label_all(rep))["openings"]["value"] == 2
+    assert verdict(label_all(rep, wrong={(MEANING, 0)}))["openings"]["value"] == 1
+
+
+def test_labels_survive_a_new_check_of_the_same_question(home, sources, monkeypatch):
+    rep = label_all(check())
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-12-28T10:00")
+    later = check(fresh=True)
+    assert later["id"] != rep["id"]
+    assert verdict(later)["estimate"] == verdict(rep)["estimate"]
+
+
+def test_labeling_reads_no_public_source(home, sources):
+    rep = check()
+    sources.clear()
+    label_all(rep)
+    assert sources == []
+
+
+def test_pay_is_one_currency_with_base_and_total_apart(home, sources):
+    inputs(current_base=100000)
+    pay = verdict(check())["pay"]
+    assert pay["currency"] == "CAD"
+    # 150,000 to 190,000 CAD, and 100,000 to 120,000 USD at 1.25: 125,000 to 150,000 CAD.
+    assert (pay["base"]["postings"], pay["base"]["low"], pay["base"]["high"]) == (2, 125000, 190000)
+    assert pay["base"]["change_pct"] is not None
+    assert pay["total"]["postings"] == 0
+
+
+def test_no_opening_found_is_never_a_zero_percent_chance(home, sources):
+    rep = profession.check("software developer", "registered nurse", "CA", "any")
+    v = verdict(rep)
+    assert v["name"] == "Registered Nurses"
+    assert v["estimate"] is None
+    assert "does not mean that there are no jobs" in v["text"]
+    assert "licence" in v["first_step"]
+
+
+def test_a_source_that_fails_is_named_and_does_not_stop_the_report(home, sources, monkeypatch):
+    def broken(url, headers=None):
+        raise OSError("no network")
+
+    monkeypatch.setattr(connectors, "http_get", broken)
+    rep = check()
+    unread = " ".join(rep["result"]["unread"])
+    for name in ("Broken Board", "O*NET 31.1", "Bank of Canada rates"):
+        assert name in unread
+    assert verdict(rep)["openings"]["found"] == 2
+
+
+def test_every_source_is_saved_with_its_terms(home, sources):
+    rep = profession.load(check()["id"])
+    assert all(s["url"].startswith("https://") and s["terms"] for s in rep["sources"])
+    assert "CC BY 4.0" in next(s["terms"] for s in rep["sources"] if s["name"].startswith("O*NET"))
+
+
+def test_the_saved_report_is_encrypted_and_the_page_summary_holds_no_posting_text(home, sources):
+    inputs(education="bachelor", current_base=123457)
+    rep = check()
+    raw = (home / "jobs" / "profession" / f"{rep['id']}.json").read_bytes()
+    assert b"Sample One" not in raw
+    page = runs.profession_switch(rep)
+    summary = json.dumps(report.summary(page))
+    for text in ("Sample One", "123457", "AI engineer", "software developer"):
+        assert text not in summary
+    assert "Sample One" in report.render(page)
+
+
+def test_past_results_replace_the_assumed_offer_rate(home, sources, monkeypatch):
+    assert "assumption" in verdict(check())["inputs"]["offer_rate_from"]
+    monkeypatch.setattr(search, "funnel", lambda *a, **kw: {"applied": 40, "screen": 8, "onsite": 3, "offer": 1})
+    got = verdict(check())["inputs"]
+    assert got["offer_rate_from"] == "your 40 past applications"
+    assert got["offer_rate_low"] < 1 / 40 < got["offer_rate_high"]
+
+
+@pytest.mark.parametrize(
+    ("args", "words"),
+    [
+        (["set", "--set", "pay_floor=abc"], "must be a number"),
+        (["set", "--set", "salary=1"], "use KEY=VALUE"),
+        (["check", "--from", "a", "--to", "b", "--country", "ZZ"], "country must be one of"),
+        (["show"], "no report yet"),
+    ],
+)
+def test_a_wrong_value_is_refused_in_plain_words(home, sources, capsys, args, words):
+    assert cli.main(["jobs", "profession", *args]) != 0
+    assert words in "".join(capsys.readouterr())
+
+
+def test_the_command_runs_the_whole_path(home, sources, capsys):
+    assert cli.main(["jobs", "profession", "set", "--set", "education=bachelor"]) == 0
+    assert cli.main(["jobs", "profession", "check", "--from", "software developer", "--to", "AI engineer", "--place", "remote", "--meaning", ASK[0]]) == 0
+    capsys.readouterr()
+    assert cli.main(["jobs", "profession", "label"]) == 0
+    assert f"--rule {MEANING}: 0 of 2 rows labeled" in capsys.readouterr().out
+    assert cli.main(["jobs", "profession", "label", "--rule", MEANING]) == 0
+    assert "https://jobs.example.com/" in capsys.readouterr().out
+    assert cli.main(["jobs", "profession", "label", "--rule", MEANING, "--labels", "r"]) != 0
+    assert cli.main(["jobs", "profession", "label", "--rule", MEANING, "--labels", "rr"]) == 0
+    capsys.readouterr()
+    assert cli.main(["jobs", "profession", "show", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["result"]["checks"][MEANING]["status"] == "checked"
+
+
+def test_a_corporate_machine_refuses_the_command(home, sources, capsys, monkeypatch):
+    monkeypatch.setattr(machine, "role", lambda: "corporate")
+    assert cli.main(["jobs", "profession", "check", "--from", "a", "--to", "b"]) != 0
+    assert "personal-only" in "".join(capsys.readouterr())
+    assert sources == []
+
+
+def test_catalog_adds_only_the_profession_report():
+    fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
+    old = json.loads((fixtures / "actions-reference-questions-v23.json").read_text())
+    new = json.loads((fixtures / "actions-reference-profession-switch-v24.json").read_text())
+    assert [a for a in new if a["name"] != "jobs.profession"] == old
+    assert len(new) == len(old) + 1
+    # Pin only this row: a later catalog successor may change other actions.
+    live = {a["name"]: a for a in json.loads(json.dumps(actions.catalog()))}
+    assert live["jobs.profession"] == next(a for a in new if a["name"] == "jobs.profession")

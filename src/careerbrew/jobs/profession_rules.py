@@ -30,14 +30,18 @@ def _phrase(phrase: str) -> str:
 
 
 def phrases_re(phrases: Iterable[str]) -> re.Pattern[str]:
-    return re.compile("|".join(re.escape(p) for p in phrases), re.I)
+    """Whole words only: "eval" never matches inside "Retrieval"."""
+    return re.compile("|".join(_phrase(p) for p in phrases if p.strip()) or r"(?!)", re.I)
 
 
 NOT_THE_ROLE = ("intern", "internship", "co-op", "recruiter", "sales", "account executive", "customer success", "marketing", "trainer", "annotator")
 
 
 def title_matches(title: str, phrases: Sequence[str]) -> bool:
-    return bool(phrases_re(phrases).search(title))
+    """The title names the job, and no word that makes it another job (a word the target itself uses is fine)."""
+    asked = " ".join(phrases).casefold()
+    other = [w for w in NOT_THE_ROLE if w not in asked]
+    return bool(phrases_re(phrases).search(title)) and not phrases_re(other).search(title)
 
 
 # ---------- place ----------
@@ -69,9 +73,16 @@ COUNTRIES: dict[str, tuple[str, str, str, str]] = {
 
 
 def workplace(row: dict[str, Any]) -> str:
-    if re.search(r"remote", str(row.get("location") or ""), re.I):
+    """remote, hybrid, onsite, or "" when the posting does not say. The board's own field decides when it is set."""
+    field = str(row.get("workplace") or "").lower()
+    if field in ("remote", "hybrid", "onsite"):
+        return field
+    blob = f"{row.get('location') or ''} | {row.get('title') or ''}"
+    if re.search(r"\bhybrid\b", blob, re.I):
+        return "hybrid"
+    if re.search(r"\bremote\b", blob, re.I) and not re.search(r"\b(?:no|not|non)[ -]remote\b|\bremote\W{0,3}no\b", blob, re.I):
         return "remote"
-    return str(row.get("workplace") or "")
+    return "onsite" if re.search(r"\bon-?site\b|\bin[- ]office\b", blob, re.I) else ""
 
 
 def in_country(location: str, country: str, remote: bool) -> bool:
@@ -96,10 +107,20 @@ _AUDIENCE = re.compile(r"\b(?:work(?:s|ing)?(?: closely)? with|alongside|support
 
 
 def hn_row(post: dict[str, Any], phrases: Sequence[str]) -> dict[str, Any] | None:
+    """One hiring post as a posting row, or None: a job seeker, no company name, or the words name a customer or a colleague."""
     text = html.unescape(str(post.get("text") or "")).strip()
-    if not phrases_re(phrases).search(text):
+    header = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+    company = str(post.get("company") or "") or (header.split("|")[0].strip() if "|" in header else "")
+    if not company or _SEEKER.search(text):
         return None
-    return {"source": "hackernews", "company": post.get("company") or "", "title": text[:120], "url": post.get("url") or "", "location": text, "workplace": "remote", "text": text}
+    hit = next((m for m in phrases_re(phrases).finditer(text) if not _AUDIENCE.search(text[max(0, m.start() - 60) : m.start()])), None)
+    if hit is None:
+        return None
+    line = text[text.rfind("\n", 0, hit.start()) + 1 : (text.find("\n", hit.end()) + 1 or len(text) + 1) - 1].strip()
+    title = next((p.strip() for p in line.split("|") if hit.group(0) in p), line)
+    if not title_matches(title[:120], phrases):
+        return None
+    return {"source": "hackernews", "company": company, "title": title[:120], "url": post.get("url") or "", "location": header, "workplace": "", "text": text, "month": post.get("month") or ""}
 
 
 # ---------- education ----------
@@ -129,8 +150,32 @@ def _around(clause: str, levels: Sequence[int]) -> str:
 
 
 def education(text: str) -> dict[str, Any]:
-    levels = [level for level, rx in _DEGREE.items() if rx.search(text)]
-    return {"level": max(levels, default=NONE), "quote": text[:240], "wished": False}
+    """The lowest education a posting requires, and the words that say so.
+
+    "Master's or PhD" is one requirement: a master's. A degree under a "nice to have" heading, or beside
+    "preferred", "highly recommended" or "or equivalent experience", is not required.
+    """
+    required: list[tuple[int, str]] = []
+    wished = ""
+    soft_part = False
+    for line in (ln.strip(" \t•*-–·") for ln in (text or "").splitlines()):
+        named = any(rx.search(line) for rx in (_ANY_DEGREE, *_DEGREE.values()))
+        if len(line) <= 70 and not named:
+            if _SOFT_HEAD.search(line):
+                soft_part = True
+            elif _HEAD.search(line):
+                soft_part = False
+            continue
+        for clause in _CLAUSE.split(line) if named else ():
+            levels = [level for level, rx in _DEGREE.items() if rx.search(clause)] or ([BACHELOR] if _ANY_DEGREE.search(clause) else [])
+            if not levels:
+                continue
+            if soft_part or _SOFT.search(clause):
+                wished = wished or _around(clause, levels)
+            else:
+                required.append((min(levels), _around(clause, levels)))
+    level, quote = min(required, key=lambda r: r[0]) if required else (NONE, wished)
+    return {"level": level, "quote": quote, "wished": bool(wished) and not required}
 
 
 # ---------- pay ----------
@@ -173,7 +218,17 @@ def _text_pay(text: str) -> list[dict[str, Any]]:
 
 
 def pay_ranges(row: dict[str, Any]) -> list[dict[str, Any]]:
-    return _text_pay(str(row.get("text") or ""))
+    """Every yearly pay range of a posting: the board's own pay field first, then the text. Each keeps its currency and region."""
+    fields = [(t.get("region") or "", t) for t in row.get("pay_tiers") or []]
+    if not fields and row.get("salary"):
+        fields = [("", row["salary"])]
+    out = []
+    for region, f in fields:
+        low, high = f.get("min") or f.get("max"), f.get("max") or f.get("min")
+        if low and high:
+            out.append({"currency": str(f.get("currency") or "").upper(), "low": round(low), "high": round(high), "region": region, "basis": "base", "from": "board", "quote": f"board pay field {region}".strip()})
+    seen = {(p["currency"], p["low"], p["high"]) for p in out}
+    return out + [p for p in _text_pay(str(row.get("text") or "")) if (p["currency"], p["low"], p["high"]) not in seen]
 
 
 def pay_here(ranges: Sequence[dict[str, Any]], country: str, basis: str = "base") -> dict[str, Any] | None:
@@ -193,11 +248,11 @@ def pay_here(ranges: Sequence[dict[str, Any]], country: str, basis: str = "base"
     return None
 
 
-def convert(amount: float, currency: str, to: str, per_eur: dict[str, float]) -> float | None:
-    """`per_eur` is the ECB table: units of each currency for one euro."""
+def convert(amount: float, currency: str, to: str, per_base: dict[str, float]) -> float | None:
+    """`per_base` is a rates table: units of each currency for one unit of the same base currency."""
     if currency == to:
         return amount
-    return amount / per_eur[currency] * per_eur[to] if currency in per_eur and to in per_eur else None
+    return amount / per_base[currency] * per_base[to] if currency in per_base and to in per_base else None
 
 
 # ---------- samples ----------
@@ -220,8 +275,15 @@ def wilson(k: float, n: int, z: float = 1.96) -> tuple[float, float]:
 
 
 def checked(found: int, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    labelled, right = sum(bool(r["label"]) for r in rows), sum(r["label"] == "right" for r in rows)
-    return {"found": found, "sampled": len(rows), "labelled": labelled, "right": right, "status": "checked", "value": found, "low": found, "high": found, "share_low": 1.0}
+    """A count with its check. Until every sampled row has a label, the status is "not checked" and there is no value."""
+    right, labelled = sum(r["label"] == "right" for r in rows), sum(r["label"] in ("right", "wrong") for r in rows)
+    base = {"found": found, "sampled": len(rows), "labelled": labelled, "right": right}
+    if labelled < len(rows) or found and not rows:
+        return {**base, "status": "not checked", "value": None, "low": None, "high": None, "share_low": None}
+    if len(rows) == found:  # every row was read: the count is exact
+        return {**base, "status": "checked", "value": right, "low": right, "high": right, "share_low": right / found if found else 1.0}
+    share, (low, high) = right / len(rows), wilson(right, len(rows))
+    return {**base, "status": "checked", "value": round(found * share), "low": math.floor(found * low), "high": math.ceil(found * high), "share_low": low}
 
 
 def count_text(c: dict[str, Any]) -> str:
@@ -265,8 +327,18 @@ def estimate(inputs: dict[str, Any]) -> dict[str, Any]:
 
 
 def verdict_text(name: str, est: dict[str, Any], inputs: dict[str, Any]) -> str:
+    """The verdict sentence, one clause for each condition that has an input and none for the rest."""
     where = COUNTRIES[inputs["country"]][0]
-    return f"Estimate: {est['low']:.0%} to {est['high']:.0%} chance of at least one offer as {name} ({where}, {inputs['place']}; within {inputs['weeks']:g} weeks; posted base pay at or above your floor)."
+    kind = {"any": "any workplace", "office": "in an office"}.get(inputs["place"], inputs["place"])
+    clauses = [f"{where}, {kind}", f"within {inputs['weeks']:g} weeks"]
+    if inputs.get("education"):
+        clauses.append("the education you have now is enough")
+    if inputs.get("pay_floor"):
+        clauses.append("posted base pay at or above your floor")
+    text = f"Estimate: {est['low']:.0%} to {est['high']:.0%} chance of at least one offer as {name} ({'; '.join(clauses)})."
+    if missing := unmodelled(text.replace(name, ""), inputs):
+        raise ValueError(f"the verdict states {', '.join(missing)} but no input models it")
+    return text
 
 
 def stop_line(screen_low: float, screen_high: float) -> int | None:

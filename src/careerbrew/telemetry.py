@@ -82,7 +82,7 @@ EVENT_NAMES = frozenset(
     changes.pivot checkup cli.error cli.run config.set connector.feed connector.reconnect connector.run data.encrypt data.set
     data.show day.cycle day.inbox day.inbox.accept day.inbox.answer day.inbox.expire day.inbox.group day.inbox.reopen
     day.inbox.suggest day.log day.plan day.pm.draft day.pm.learned day.pm.send day.source.error day.watch.reload
-    day.watch.start day.watch.stop draft.fit draft.replace exercise.submit exercise.sync goals.update jobs.application
+    day.watch.start day.watch.stop draft.fit draft.replace exercise.submit exercise.sync goals.update jobs.application jobs.profession
     jobs.choose jobs.scan.daily jobs.strategy learn.answer learn.concepts learn.replay
     learn.start learn.tour llm.call llm.unavailable machine.split_evidence mail.error mail.fetch metrics.weekly
     metrics.weekly.skip notify.act notify.error notify.remind notion.import plugin.add plugin.remove prep.check report.public

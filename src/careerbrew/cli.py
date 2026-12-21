@@ -206,6 +206,41 @@ def cmd_jobs_hours(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_jobs_profession(a: argparse.Namespace) -> int:
+    """Is this profession switch realistic? (US-131)"""
+    from . import report as run_report
+    from . import runs
+    from .jobs import profession
+
+    if a.action == "set":
+        for pair in a.set or []:
+            say(f"saved {profession.set_input(pair)}")
+        say("next: run the check again; your labels are kept")
+        return 0
+    if a.action == "check":
+        report = profession.check(a.source or "", a.target or "", a.country, a.place, a.meaning or [], a.fresh)
+    elif a.action == "label" and a.labels:
+        report = profession.label(a.report, a.rule or "", a.labels)
+    else:
+        report = profession.load(a.report)
+    if a.action == "label" and not a.labels:
+        rows = report["samples"].get(a.rule)
+        if rows is None:
+            for rule, c in report["result"]["checks"].items():
+                say(f"--rule {rule}: {c['labelled']} of {c['sampled']} rows labeled, {c['right']} right")
+            return 0
+        for n, r in enumerate(rows, 1):
+            say(f"{n}. {r['company']} | {r['title']} | {profession.claim(a.rule, r, report['question']['country'])} | {r['url']}")
+        return 0
+    if a.json:
+        print(json.dumps({k: report[k] for k in ("id", "at", "question", "result", "sources")}, sort_keys=True))
+        return 0
+    for v in report["result"]["verdicts"]:
+        say(v["text"])
+    run_report.finish(runs.profession_switch(report), say)
+    return 0
+
+
 def cmd_jobs_metric(a: argparse.Namespace) -> int:
     """One job-search number (US-116), content-free; the last line is the number alone."""
     from .jobs import search
@@ -4825,6 +4860,19 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("hours")
     sp.add_argument("--kind", default="other", choices=["apply", "referral", "research", "prep", "interview", "negotiate", "other"])
     sp.add_argument("--date", default=None, help="the day, YYYY-MM-DD (default today)")
+    sp = add(jobs, "profession", cmd_jobs_profession, "is a switch from one profession to another realistic? public postings and pay against your private data, with a hand-checked sample behind each count")
+    sp.add_argument("action", nargs="?", default="show", choices=["check", "label", "show", "set"])
+    sp.add_argument("--from", dest="source", metavar="JOB", help="the profession you have now")
+    sp.add_argument("--to", dest="target", metavar="JOB", help="the profession you want")
+    sp.add_argument("--country", default="CA", help="two-letter country code (default: CA)")
+    sp.add_argument("--place", default="any", choices=["remote", "hybrid", "office", "any"])
+    sp.add_argument("--meaning", action="append", metavar="NAME=TITLE,TITLE@SOC", help="one meaning of the target job, up to 5 times (default: from O*NET)")
+    sp.add_argument("--fresh", action="store_true", help="read the public sources again now")
+    sp.add_argument("--report", default="latest", help="a saved report id")
+    sp.add_argument("--rule", help="label: the keyword rule whose sample you read")
+    sp.add_argument("--labels", help="label: one letter per row, r right, w wrong, - not read (none: print the rows)")
+    sp.add_argument("--set", action="append", metavar="KEY=VALUE", help="set: education, current_base, current_total, pay_floor, currency, hours_week, hours_application, weeks")
+    sp.add_argument("--json", action="store_true")
     sp = add(jobs, "metric", cmd_jobs_metric, "print one job-search number against your last search; the last line is the number (for indie measure)")
     sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour", "funnel"])
     sp.add_argument("--json", action="store_true")
