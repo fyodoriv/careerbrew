@@ -589,29 +589,62 @@ pub fn fallback_line(line: &str) -> bool {
         })
 }
 
+/// `re.finditer(r"~/[^\s`\"'<>),;]+", text)`: each `~/` path with its trailing
+/// `.`, `:` and markdown emphasis (`*`, `_`) cut off, and whether its line
+/// names it as a fallback (`fallback_line`). A placeholder path names a family
+/// of paths, so it is left out (#933): one followed by `<` or `{`, one with `{`,
+/// `}` or `*` inside, or one that ends in a glob (`/*`). A trailing `*` after a
+/// name is emphasis, so `**~/x.md**` is still checked.
+pub fn home_paths(text: &str) -> Vec<(String, bool)> {
+    let chars: Vec<char> = text.chars().collect();
+    let stop = |c: char| crate::redaction::py_space(c) || "`\"'<>),;".contains(c);
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < chars.len() {
+        if chars[i] == '~' && chars[i + 1] == '/' {
+            let mut end = i + 2;
+            while end < chars.len() && !stop(chars[end]) {
+                end += 1;
+            }
+            if end > i + 2 {
+                let raw: String = chars[i..end].iter().collect();
+                let base = raw.trim_end_matches(['.', ':', '*', '_']);
+                let tail = &raw[base.len()..];
+                let placeholder = matches!(chars.get(end).copied(), Some('<' | '{'))
+                    || base.contains(['{', '}', '*'])
+                    || (tail.contains('*') && base.ends_with('/'));
+                if !placeholder {
+                    let from = chars[..i]
+                        .iter()
+                        .rposition(|&c| c == '\n')
+                        .map_or(0, |n| n + 1);
+                    let to = chars[end..]
+                        .iter()
+                        .position(|&c| c == '\n')
+                        .map_or(chars.len(), |n| end + n);
+                    let line: String = chars[from..to].iter().collect();
+                    out.push((base.to_owned(), fallback_line(&line)));
+                }
+                i = end;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
 /// The `~/` paths in `text` that do not exist, split into required and
-/// optional (named on a fallback line). A placeholder path (`<x>`, `{x}`,
-/// `*`) names a family of paths, so it is left out (#933).
+/// optional (named on a fallback line).
 fn missing_paths(text: &str, home: &Path) -> (Vec<String>, Vec<String>) {
     let mut required = Vec::new();
     let mut optional = Vec::new();
-    for line in text.lines() {
-        let fallback = fallback_line(line);
-        for token in line.split_whitespace() {
-            if let Some(start) = token.find("~/") {
-                if token.contains(['<', '>', '{', '}', '*']) {
-                    continue;
-                }
-                let raw = token[start..]
-                    .trim_end_matches(['.', ':', ',', ')', ';', '`', '"', '\''])
-                    .to_owned();
-                if !raw.is_empty() && !crate::expand_user(Path::new(&raw), home).exists() {
-                    if fallback {
-                        optional.push(raw);
-                    } else {
-                        required.push(raw);
-                    }
-                }
+    for (raw, fallback) in home_paths(text) {
+        if !crate::expand_user(Path::new(&raw), home).exists() {
+            if fallback {
+                optional.push(raw);
+            } else {
+                required.push(raw);
             }
         }
     }
@@ -730,8 +763,24 @@ mod tests {
             "Write ~/.cache/<plugin>/fixes-<day>.json first.",
             "Read ~/.cache/{plugin}/fixes.json first.",
             "Read ~/.cache/plugin-*/fixes.json first.",
+            "Read everything in ~/.cache/plugin/* first.",
         ] {
             assert_eq!(missing_paths(line, home), (vec![], vec![]), "{line}");
+        }
+    }
+
+    #[test]
+    fn emphasis_around_a_path_does_not_hide_a_missing_path() {
+        let home = Path::new("/nonexistent-home-933");
+        for line in [
+            "Follow **~/missing/file.md** now.",
+            "Follow __~/missing/file.md__ now.",
+            "Follow *~/missing/file.md*.",
+            "See <~/missing/file.md>",
+        ] {
+            let (required, optional) = missing_paths(line, home);
+            assert_eq!(required, vec!["~/missing/file.md".to_owned()], "{line}");
+            assert!(optional.is_empty(), "{line}");
         }
     }
 

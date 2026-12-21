@@ -887,43 +887,10 @@ fn strip_fences(text: &str) -> String {
         .join("\n")
 }
 
-/// `re.finditer(r"~/[^\s`\"'<>),;]+", text)`, as the path and whether its line
-/// names it as a fallback (`_FALLBACK`). A placeholder path (`<x>`, `{x}`, `*`)
-/// names a family of paths, so it is left out (#933).
+/// `workflow_check` path scan: `careerbrew_setup::preflight::home_paths`, so
+/// the native check and the setup preflight read paths one way (#933).
 fn home_paths(text: &str) -> Vec<(String, bool)> {
-    let chars: Vec<char> = text.chars().collect();
-    let stop = |c: char| py_space(c) || "`\"'<>),;".contains(c);
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 1 < chars.len() {
-        if chars[i] == '~' && chars[i + 1] == '/' {
-            let mut end = i + 2;
-            while end < chars.len() && !stop(chars[end]) {
-                end += 1;
-            }
-            if end > i + 2 {
-                let raw: String = chars[i..end].iter().collect();
-                let placeholder = matches!(chars.get(end).copied(), Some('<' | '{'))
-                    || raw.contains(['{', '}', '*']);
-                if !placeholder {
-                    let from = chars[..i]
-                        .iter()
-                        .rposition(|&c| c == '\n')
-                        .map_or(0, |n| n + 1);
-                    let to = chars[end..]
-                        .iter()
-                        .position(|&c| c == '\n')
-                        .map_or(chars.len(), |n| end + n);
-                    let line: String = chars[from..to].iter().collect();
-                    out.push((raw, careerbrew_setup::preflight::fallback_line(&line)));
-                }
-                i = end;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    out
+    careerbrew_setup::preflight::home_paths(text)
 }
 
 /// `Path(p.rstrip(".:")).expanduser().exists()` for a `~/` path.

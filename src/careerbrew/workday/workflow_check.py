@@ -120,15 +120,18 @@ def check(
     for text in texts:
         plain = re.sub(r"(?ms)^\s*(```|~~~).*?^\s*\1[^\n]*$", "", text)
         for found in _HOME_PATH.finditer(plain):
-            raw = found.group()
+            # Trailing `.`, `:` and markdown emphasis (`**~/x.md**`) are not part of the path.
+            base = found.group().rstrip(".:*_")
+            tail = found.group()[len(base) :]
             # A placeholder names a family of paths, not one file (#933): `~/.cache/<plugin>/x-<day>.json` stops at `<`.
-            if plain[found.end() : found.end() + 1] in ("<", "{") or any(mark in raw for mark in "{}*"):
+            # A `*` is a glob inside the path or right after a `/`; a trailing `*` after a name is emphasis.
+            if plain[found.end() : found.end() + 1] in ("<", "{") or any(mark in base for mark in "{}*") or ("*" in tail and base.endswith("/")):
                 continue
-            if Path(raw.rstrip(".:")).expanduser().exists():
+            if Path(base).expanduser().exists():
                 continue
             start = plain.rfind("\n", 0, found.start()) + 1
             end = plain.find("\n", found.end())
-            (optional_paths if _FALLBACK.search(plain[start : end if end >= 0 else len(plain)]) else missing_paths).append(raw)
+            (optional_paths if _FALLBACK.search(plain[start : end if end >= 0 else len(plain)]) else missing_paths).append(base)
     planned = {s["step"] for s in declared}
     lost = []
     for agentfile in agentfiles:
