@@ -44,12 +44,14 @@ def remote_with_clone(tmp_path: Path, name: str) -> tuple[Path, Path]:
     return bare, clone
 
 
-def push_new_commit(tmp_path: Path, bare: Path, n: int = 1) -> str:
-    """Another clone pushes `n` commits, so every other clone is behind. Returns the remote's new head."""
+def push_new_commit(tmp_path: Path, bare: Path, n: int = 1, touch: str | None = None) -> str:
+    """Another clone pushes `n` commits (each also edits the tracked file `touch`), so every other clone is behind. Returns the remote's new head."""
     other = tmp_path / f"other-{bare.stem}-{n}"
     subprocess.run(["git", "clone", "--quiet", str(bare), str(other)], check=True, capture_output=True)
     for i in range(n):
         (other / f"new-{i}.txt").write_text(f"{i}\n")
+        if touch:
+            (other / touch).write_text(f"upstream {i}\n")
         git(other, "add", ".")
         git(other, "commit", "--quiet", "-m", f"new {i}")
     git(other, "push", "--quiet", "origin", "main")
@@ -98,7 +100,7 @@ def test_a_behind_checkout_is_fast_forwarded_before_stage_1(tmp_path, capsys):
 
 def test_local_work_and_a_diverged_branch_are_reported_and_never_touched(tmp_path):
     bare, dirty = remote_with_clone(tmp_path, "dirty")
-    push_new_commit(tmp_path, bare)
+    push_new_commit(tmp_path, bare, touch="README.md")  # upstream edits the same file, so git refuses the merge
     (dirty / "README.md").write_text("my unsaved edit\n")
     before_dirty = git(dirty, "rev-parse", "HEAD")
     bare2, diverged = remote_with_clone(tmp_path, "diverged")

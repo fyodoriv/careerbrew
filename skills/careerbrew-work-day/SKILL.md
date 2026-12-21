@@ -115,4 +115,10 @@ and session-record rules. Keep career records local under the plugin privacy pol
 
 Append one dated line to `skills/careerbrew-work-day/LESSONS.md`: what worked, what failed, and why. If the behavior should change, update this skill and add a case in `evals/cases/`.
 
+On a pull-only checkout (`git remote get-url --push origin` prints `DISABLED` or no real remote, or the machine role is corporate), never append to the tracked `LESSONS.md`. An uncommitted line there blocks `careerbrew privacy scan`, drops `careerbrew machine ready`, and leaves the checkout dirty. Instead:
+
+1. Write the dated line to a `lessons.md` file in the company plugin's own repo (never in this checkout), then run `careerbrew plugin refresh`.
+2. Or, when company policy allows it, file the line as an issue on careerbrew after `careerbrew privacy scan --file <draft>` prints `0 finding(s)`.
+3. To carry an approved process rule to the personal machine, use `careerbrew peer export` and `careerbrew peer import`.
+
 For an empty GitHub Authorization variable, first check source ownership. If agentbrew owns the connector, route the change to its registered source and sync; never ask to edit generated settings. For an owner-managed Claude connector, save one question explaining that `day start --fix --yes` will change Claude connector settings to use the existing gh sign-in at connection time. Never infer approval from the failed check. After the owner approves, run that repair, reconnect only with a tool the host actually exposes, and rerun preflight. A configuration-only success is not a verified connection: require a read-only GitHub MCP call through that client. If reconnect is unavailable or the helper is ignored, keep the manual recovery question. Tokens never go in chat.
