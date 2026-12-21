@@ -6704,6 +6704,22 @@ are **component parity only** and switch nothing:
   the 0-unassigned result covers only the registered synthetic replay, not the
   task's full story hypothesis.
 
+### Gate story exec observation (#316, pre-registered 2026-12-21)
+
+- **Hypothesis**: The Linux story trace makes executable inventory gaps
+  visible. Every in-checkout target from the gate stories has an inventory
+  row, and the planted unlisted executable appears in the unassigned report.
+- **Measurement**: Run `scripts/e2e.sh` with and without descendant-following
+  Linux `strace` in the same synthetic checkout. Compare the traced targets
+  to the staged inventory. Run the same comparison on a planted exec.
+- **Success**: 0 unassigned targets in the observed stories and exactly 1 in
+  the planted control.
+- **Pivot**: If the traced story run takes more than 3 times the untraced
+  story run, trace only US-04, US-13 and US-25. Label that result partial.
+- **Anchor**: [Issue #316](https://github.com/fyodoriv/careerbrew/issues/316),
+  [strace(1)](https://man7.org/linux/man-pages/man1/strace.1.html),
+  Basili, Caldiera and Rombach (1994), Goal Question Metric.
+
 ### Owned-child resource accounting (pre-registered 2026-11-16)
 
 Registered before the code. Scope: one owned child, reaped with `wait4`.
