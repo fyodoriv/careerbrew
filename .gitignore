@@ -474,6 +474,7 @@ __pycache__/
 !/xtask/src/bin/release-tree.rs
 !/xtask/src/bin/release-tree/
 !/xtask/src/bin/release-tree/audit.rs
+!/xtask/src/bin/release-tree/identity.rs
 !/xtask/src/bin/release-tree/media.rs
 !/xtask/tests/release_tree.rs
 !/xtask/tests/fixtures/linux-observer/supervisor.py

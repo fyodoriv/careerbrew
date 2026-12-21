@@ -599,7 +599,11 @@ Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --a
 from a release checkout. Add `--tree <commit>` to check another commit.
 Omit `--released` for a source commit with files to exclude.
 
-The JSON maps each check to its status, count and note. S7 checks
+The JSON maps each check to its status, count and note. S3 checks the
+authorship and repository links in the commit against file names and
+text. It counts a file at most once. The optional `PUBLIC_READINESS_ACCOUNT`
+applies to this invocation only. The audit never reads the local login name.
+The hosted script still owns the release-mode checks. S7 checks
 binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
 against the selected blobs in a temporary folder. It scans a symlink's
 text without following the link. S13 counts files that mention project
@@ -1385,3 +1389,11 @@ with the caller settings and must create a marker.
 
 The pytest controller still protects the Python suite. When that suite
 retires, remove the controller probe with it. Keep the native checks.
+
+#### Release tree identity check (#303)
+
+- **Hypothesis**: The Rust audit can match the public S3 identity check on committed paths and text while reporting counts only.
+- **Measurement**: Compare public status, count, note, output bytes and exit code on synthetic commits with `heavy-run cargo test --locked -p careerbrew-xtask --test release_tree`. Include Unicode, binary files, exact path exceptions, short markers, malformed rules and the optional account setting.
+- **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
+- **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.
