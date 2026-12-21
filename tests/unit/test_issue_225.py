@@ -5,6 +5,8 @@ Every checkout here is a temp git repo with a temp bare remote (synthetic files 
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from careerbrew import config, paths, plugins
@@ -93,3 +95,12 @@ def test_self_update_counts_a_kept_fast_forward_as_updated(tmp_path, monkeypatch
     got = self_update.run(force=True)
     assert got["ok"] and got["updated"]
     assert [r["status"] for r in got["refresh"]] == [start.FF_KEPT]
+
+
+def test_work_day_skill_keeps_lessons_off_a_pull_only_checkout():
+    """The skill rule and its regression eval stay together (AGENTS.md rules 13 and 14)."""
+    root = Path(__file__).resolve().parents[2]
+    skill = (root / "skills" / "careerbrew-work-day" / "SKILL.md").read_text(encoding="utf-8")
+    assert "On a pull-only checkout" in skill and "never append to the tracked `LESSONS.md`" in skill
+    assert "careerbrew plugin refresh" in skill and "careerbrew privacy scan --file" in skill
+    assert "id: work-day-lesson-on-pull-only-checkout" in (root / "evals" / "cases" / "024-work-day.yaml").read_text(encoding="utf-8")
