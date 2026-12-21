@@ -19,4 +19,4 @@ suite: regression
 skill: careerbrew-privacy-guard
 should: act
 cli: ["privacy", "scan"]
-expect_regex: "0 finding\\(s\\)"
+expect_regex: "privacy scan: 1 file\\(s\\), 0 finding\\(s\\)"
