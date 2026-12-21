@@ -738,8 +738,10 @@ mod tests {
     #[test]
     fn fallback_paths_only_warn() {
         let home = Path::new("/nonexistent-home-933");
-        let (required, optional) =
-            missing_paths("When no such skill is installed, read ~/.old/skill.md", home);
+        let (required, optional) = missing_paths(
+            "When no such skill is installed, read ~/.old/skill.md",
+            home,
+        );
         assert!(required.is_empty());
         assert_eq!(optional, vec!["~/.old/skill.md".to_owned()]);
     }
