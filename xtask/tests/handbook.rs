@@ -17,6 +17,41 @@ fn native() -> Command {
     Command::new(env!("CARGO_BIN_EXE_handbook"))
 }
 
+// Only the generator attribution and repair instructions name the replacement command.
+fn reference_output(dir: &Path) -> Output {
+    let mut output = oracle::expected("handbook", dir);
+    output.stdout = String::from_utf8(output.stdout)
+        .unwrap()
+        .replace(
+            "scripts/gen-handbook-manifest.py",
+            "cargo xtask handbook generate",
+        )
+        .into_bytes();
+    output
+}
+
+#[test]
+fn generator_rejects_bad_arguments_offline() {
+    for (args, code) in [
+        (vec!["--help"], 0),
+        (vec!["--ref"], 2),
+        (vec!["--other"], 2),
+        (vec!["--ref", "bad", "--check"], 1),
+        (vec!["--ref=bad"], 1),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let out = native()
+            .env_clear()
+            .current_dir(temp.path())
+            .arg("generate")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(code), "{out:?}");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 0);
+    }
+}
+
 /// On a synthetic repo the native output must equal what the retired
 /// `scripts/check-handbook-coverage.py` printed (`fixtures/oracle`), directly
 /// and as the gate's `handbook` step; on this repo the check must pass.
@@ -27,7 +62,7 @@ fn compare(root: &Path, gaps: bool, ok: bool) {
         assert_eq!(out.status.success(), ok, "{out:?}");
         return;
     }
-    let reference = oracle::expected("handbook", root);
+    let reference = reference_output(root);
     assert_eq!(reference.status.success(), ok, "{reference:?}");
     if !gaps {
         repository_gate::compare(root, "handbook", false, &reference);
@@ -168,7 +203,7 @@ fn manifest_bytes_and_rejections() {
     let compare = |data: &Value, ok: bool| {
         // What the retired scripts/gen-handbook-manifest.py `render(build())`
         // printed for the same tree (fixtures/oracle).
-        let reference = oracle::expected("handbook", root());
+        let reference = reference_output(root());
         assert_eq!(reference.status.success(), ok, "{reference:?}");
         assert_eq!(run(native().arg("manifest"), data), reference);
     };

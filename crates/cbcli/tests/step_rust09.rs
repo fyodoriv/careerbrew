@@ -266,6 +266,13 @@ fn work_priority_set_matches_python() {
             ],
             "new globs keep the rank",
         ),
+        (
+            vec![
+                "work", "priority", "set", "tools", "--match", "a*", "b*", "--rank", "2",
+                "--match", "c*",
+            ],
+            "grouped and repeated globs in order",
+        ),
         (vec!["work", "priority", "set", "tools"], "new project last"),
         (
             vec!["work", "priority", "set", "notes", "--rank", "0"],

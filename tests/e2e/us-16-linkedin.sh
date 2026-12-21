@@ -8,6 +8,8 @@ seed_repo "$SCRATCH/svc"
 echo "sources: [{kind: git, path: '$SCRATCH/svc', authors: [me@example.com]}]" > "$CAREERBREW_HOME/work/sources.yaml"
 cb work collect >/dev/null
 cb work note "Led the $CANARY_EMPLOYER svc on-call rotation redesign" --tags leadership --impact "pages per week down 60%" >/dev/null
+cb work note "Led building a new search index" --tags leadership >/dev/null
+cb work note "Automated the help desk triage" --tags leadership >/dev/null
 out="$(cb work linkedin --role "Senior Software Engineer" --show)"
 expect "$out" "chars" "reports size against the limit"
 expect "$out" "never posts" "says careerbrew does not post"
@@ -17,6 +19,8 @@ refute "$out" "• " "no bullet reaches a piped stdout"
 block="$(cat "$CAREERBREW_HOME/out/linkedin.md")"
 expect "$block" "• " "has bullets"
 expect "$block" "60%" "keeps numbers by default"
+expect "$block" "Led building a new search index." "keeps building as a verb"
+expect "$block" "Automated the help desk triage." "keeps help desk as a noun"
 refute "$block" "$CANARY_EMPLOYER" "no sensitive term in public text"
 refute "$block" "svc" "no repo name in public text"
 refute "$block" "feat:" "no commit prefixes"

@@ -88,7 +88,7 @@ def _native_action(rest: list[str], routes: dict[str, str]) -> str | None:
 def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int | None:
     """Run a natively routed action in careerbrew-native and return its exit code; None means run it in Python.
 
-    Order: the kill switch `CAREERBREW_NATIVE=off`, then the action (root and group help use the catalog route), then
+    Order: the kill switch `CAREERBREW_NATIVE=off`, then the action (only startup flags imply `start`; root and group help use the catalog route), then
     `CAREERBREW_ROUTE_<ACTION>=native|python` (wins, for rollback) or the route file, then the binary
     (`CAREERBREW_NATIVE_BIN` or `target/release/careerbrew-native`). A missing binary logs `cli.native_fallback`;
     exit 64 (outside the pilot) logs `cli.native_unsupported`; both then run in Python. Reads env and one plaintext
@@ -101,6 +101,8 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     if os.environ.get("CAREERBREW_NATIVE", "").strip().lower() == "off":
         return None
     rest = list(argv)
+    if rest and all(word in ("--no-watch", "--no-web", "--no-refresh") for word in rest):
+        rest.insert(0, "start")  # Select the route only. The binary gets the original flags.
     if not rest:
         return None
     help_flags = ("-h", "--help", "--he", "--hel")

@@ -203,11 +203,6 @@ fn installed() -> tempfile::TempDir {
     ] {
         fs::copy(source.join(name), root.join(name)).unwrap();
     }
-    fs::write(
-        root.join("scripts/check-deployed-commands.py"),
-        "print('ok    synthetic deployment')\n",
-    )
-    .unwrap();
     let bin = root.join("bin");
     for name in [
         "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date",
@@ -257,6 +252,7 @@ fn installed() -> tempfile::TempDir {
 case "$*" in
   --version) echo 'cargo 1.100.1 (fixture)' ;;
   fetch) [ "$#" = 1 ] ;;
+  'build --release --locked --manifest-path crates/example/Cargo.toml') ;;
   'metadata --locked --offline --no-deps --format-version 1')
     [ "$#" = 6 ] && [ "$1" = metadata ] && [ "$2" = --locked ] &&
       [ "$3" = --offline ] && [ "$4" = --no-deps ] &&
@@ -437,6 +433,22 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
         }
         assert_eq!(calls.lines().collect::<Vec<_>>(), expected);
     }
+    fs::write(
+        root.join("scripts/rust-shipped-crates.txt"),
+        "# synthetic shipped crate\ncrates/example\n",
+    )
+    .unwrap();
+    let (_, default_calls) = run_script(root, "scripts/setup.sh", &[], 0);
+    let (output, skip_calls) =
+        run_script(root, "scripts/setup.sh", &[("SETUP_SKIP_RELEASE", "1")], 0);
+    assert!(skip_calls.contains("cargo fetch auto=0"));
+    assert!(output.contains("release CLI build skipped"));
+    assert_eq!(
+        default_calls,
+        format!(
+            "{skip_calls}cargo build --release --locked --manifest-path crates/example/Cargo.toml auto=0\n"
+        )
+    );
     stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
     assert!(run_script(root, "scripts/setup.sh", &[], 1).1.is_empty());
 }
@@ -536,7 +548,13 @@ fn doctor_checks_node_boundaries_and_only_reports_personal_ops_flags() {
                 let ok = installed && head_matches && node_ok;
                 let prefix = if ok { "ok    " } else { "note  " };
                 let reply = json!({"installed":installed,"head_matches":head_matches,"node_ok":node_ok,"home":"PRIVATE_CANARY"});
-                (reply.to_string(),i32::from(!ok),format!("{prefix}career-ops installed={installed} head_matches={head_matches} node_ok={node_ok}"))
+                (
+                    reply.to_string(),
+                    i32::from(!ok),
+                    format!(
+                        "{prefix}career-ops installed={installed} head_matches={head_matches} node_ok={node_ok}"
+                    ),
+                )
             }
             None => (
                 "unavailable".into(),

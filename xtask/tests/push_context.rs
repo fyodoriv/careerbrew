@@ -1,3 +1,5 @@
+#[path = "support/oracle.rs"]
+mod oracle;
 use std::{
     fs,
     io::{Seek, Write},
@@ -65,54 +67,39 @@ fn compare_output(
     secret: &str,
     expected: i32,
 ) -> (std::process::Output, String) {
-    let run = |native| {
-        fs::write(repo.join("calls"), "").unwrap();
-        let mut cmd = if native {
-            Command::new(env!("CARGO_BIN_EXE_verify-push-context"))
-        } else {
-            let mut c = Command::new("python3");
-            c.arg(
-                Path::new(env!("CARGO_MANIFEST_DIR"))
-                    .parent()
-                    .unwrap()
-                    .join("scripts/verify-push-context.py"),
-            );
-            c
-        };
-        // A malformed record may be larger than a pipe buffer.
-        let mut input = tempfile::tempfile().unwrap();
-        input.write_all(data).unwrap();
-        input.rewind().unwrap();
-        let mut child = cmd
-            .current_dir(repo)
-            .env_clear()
-            .env("HOME", repo)
-            .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
-            .env("CAREERBREW_PUBLIC_ROOT", base)
-            .env("PRIVACY", privacy)
-            .env("SECRET", secret)
-            .stdin(input)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        if child
-            .wait_timeout(Duration::from_secs(20))
-            .unwrap()
-            .is_none()
-        {
-            child.kill().unwrap();
-            child.wait().unwrap();
-            panic!("push verifier timed out");
-        }
-        let out = child.wait_with_output().unwrap();
-        assert_eq!(out.status.code(), Some(expected), "{out:?}");
-        assert!(!format!("{out:?}").contains("REMOTE_CANARY"));
-        (out, fs::read_to_string(repo.join("calls")).unwrap())
-    };
-    let old = run(false);
-    assert_eq!(run(true), old);
-    old
+    fs::write(repo.join("calls"), "").unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_verify-push-context"));
+    // A malformed record may be larger than a pipe buffer.
+    let mut input = tempfile::tempfile().unwrap();
+    input.write_all(data).unwrap();
+    input.rewind().unwrap();
+    let mut child = cmd
+        .current_dir(repo)
+        .env_clear()
+        .env("HOME", repo)
+        .env("PATH", format!("{}:/usr/bin:/bin", repo.display()))
+        .env("CAREERBREW_PUBLIC_ROOT", base)
+        .env("PRIVACY", privacy)
+        .env("SECRET", secret)
+        .stdin(input)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    if child
+        .wait_timeout(Duration::from_secs(20))
+        .unwrap()
+        .is_none()
+    {
+        child.kill().unwrap();
+        child.wait().unwrap();
+        panic!("push verifier timed out");
+    }
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(expected), "{out:?}");
+    assert!(!format!("{out:?}").contains("REMOTE_CANARY"));
+    assert_eq!(out, oracle::expected("push-context", repo));
+    (out, fs::read_to_string(repo.join("calls")).unwrap())
 }
 
 fn refused(repo: &Path, base: &str, data: &str) {
@@ -188,9 +175,12 @@ fn public_roots_and_all_commit_ranges() {
         "0".repeat(40)
     ));
     let log = compare(root, &base, data.as_bytes(), "0", "0", 0);
-    assert_eq!(log.lines().count(), 3);
-    assert!(log.contains(&format!("--log-opts=-m {base}..{tip}")));
-    assert!(log.contains(&format!("--log-opts=-m {tip} --not --remotes=origin")));
+    let scan = "gitleaks git --no-banner --redact -l warn --log-opts=-m";
+    let first_range = format!("scripts/leak-check.sh\n{scan} {base}..{tip}\n");
+    assert_eq!(
+        log,
+        format!("{first_range}{scan} {tip} --not --remotes=origin\n")
+    );
     refused(root, &tip, &data);
     refused(root, &"3".repeat(40), &data);
     let tree = git(root, &["rev-parse", "HEAD^{tree}"]);
@@ -217,32 +207,20 @@ fn public_roots_and_all_commit_ranges() {
         "scripts/leak-check.sh\n"
     );
     assert_eq!(
-        compare(root, &base, data.as_bytes(), "0", "1", 1)
-            .lines()
-            .count(),
-        2
+        compare(root, &base, data.as_bytes(), "0", "1", 1),
+        first_range
     );
 }
 
 #[test]
-fn both_verifiers_pin_the_public_first_commit() {
+fn verifier_pins_the_public_first_commit() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let first = "22e3e591b70dd8a5f8a1111355201b85c8f68ed5";
-    for (file, expected) in [
-        (
-            "scripts/verify-push-context.py",
-            format!("PUBLIC_ROOT = \"{first}\""),
-        ),
-        (
-            "xtask/src/push_context.rs",
-            format!("const ROOT: &str = \"{first}\";"),
-        ),
-    ] {
-        assert!(fs::read_to_string(root.join(file))
-            .unwrap()
-            .lines()
-            .any(|line| line == expected));
-    }
+    let expected = format!("const ROOT: &str = \"{first}\";");
+    assert!(fs::read_to_string(root.join("xtask/src/push_context.rs"))
+        .unwrap()
+        .lines()
+        .any(|line| line == expected));
     let roots = git(root, &["rev-list", "--max-parents=0", "HEAD"]);
     assert_eq!(roots.lines().count(), 1);
     if roots != first {

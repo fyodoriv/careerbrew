@@ -1,0 +1,355 @@
+//! rust-26 registry contracts. The live generator, parser and web API remain
+//! comparison points until their Python entry points retire.
+mod common;
+#[allow(dead_code)]
+mod catalog {
+    include!("../../../xtask/tests/fixtures/capture/catalog.rs");
+}
+
+use careerbrew_cli::{
+    registry::{Registry, REGISTRY},
+    render::json_listing,
+};
+use common::{base, prepare_setup, repo, routes, Home, Setup};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::fs;
+use std::process::{Command, Output};
+
+const KEPT: &str = include_str!("../../../tests/fixtures/frozen-native-routes.txt");
+const FIX: &str = "uv run python scripts/gen-registry.py";
+
+// Each probe gets a new process. All generator writes go to its test home.
+fn home() -> Home {
+    prepare_setup(&Setup {
+        id: "registry",
+        cli: &[],
+        files: &[],
+    })
+}
+
+fn probe(home: &Home, code: &str, args: &[&str]) -> Output {
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    base(&mut cmd, home);
+    cmd.env("COLUMNS", "200")
+        .env("CAREERBREW_EVENTS", "off")
+        .env("CAREERBREW_NATIVE", "off")
+        .args(["-I", "-c"])
+        .arg(format!(
+            r#"
+import argparse, contextlib, importlib.util, io, json, os, sys
+from pathlib import Path
+from careerbrew import actions
+spec = importlib.util.spec_from_file_location("gen_registry", "scripts/gen-registry.py")
+gen = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gen)
+root = Path.home()
+gen.ROOT = root
+gen.REGISTRY = root / "registry.json"
+gen.ROUTES = root / "native-routes.txt"
+{code}
+"#
+        ))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+fn observe(home: &Home, code: &str, args: &[&str]) -> Value {
+    let out = probe(home, code, args);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn committed() -> Value {
+    serde_json::from_str(REGISTRY).unwrap()
+}
+
+#[test]
+fn fresh_export_matches_every_byte_and_restores_the_terminal_width() {
+    let h = home();
+    fs::write(h.home.join("registry.json"), REGISTRY).unwrap();
+    fs::copy(
+        repo().join("config/native-routes.txt"),
+        h.home.join("native-routes.txt"),
+    )
+    .unwrap();
+    let result = observe(
+        &h,
+        r#"
+fresh = gen.export()
+print(json.dumps([gen.render(fresh), os.environ["COLUMNS"],
+    gen.stale(gen.REGISTRY.read_text(), gen.ROUTES.read_text()),
+    "%d.%d" % sys.version_info[:2]]))
+"#,
+        &[],
+    );
+    assert!(result[0].as_str() == Some(REGISTRY), "{FIX}");
+    assert_eq!(result[1], "200");
+    assert_eq!(result[2], json!([]), "{FIX}");
+    let meta = &committed()["meta"];
+    let pinned = include_str!("../../../.python-version")
+        .trim()
+        .split('.')
+        .take(2)
+        .collect::<Vec<_>>()
+        .join(".");
+    assert_eq!(meta["columns"], 80);
+    assert_eq!(meta["python"], pinned);
+    assert_eq!(meta["python"], result[3]);
+}
+
+#[test]
+fn live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair() {
+    let result = observe(
+        &home(),
+        r#"
+catalog = actions.catalog()
+walk = actions.registry_rows()
+actions.REGISTRY = gen.REGISTRY
+fallback = actions.catalog()
+print(json.dumps([catalog, walk, fallback, json.dumps(catalog, indent=1) + "\n", fallback == walk]))
+"#,
+        &[],
+    );
+    let registry = Registry::load().unwrap();
+    assert_eq!(
+        result[4], true,
+        "missing registry must return the parser rows directly"
+    );
+    let rows = json_listing(&registry.rows.iter().collect::<Vec<_>>());
+    assert!(rows == catalog::ACTIONS, "native catalog drift");
+    assert!(
+        result[3].as_str() == Some(catalog::ACTIONS),
+        "Python catalog drift"
+    );
+    let expected = committed();
+    assert_eq!(expected["meta"]["rows"], registry.rows.len());
+    for (i, label) in ["catalog", "parser", "missing registry"].iter().enumerate() {
+        let actual = result[i].as_array().unwrap();
+        assert_eq!(actual.len(), registry.rows.len(), "{label}");
+        for (row, seen) in expected["rows"].as_array().unwrap().iter().zip(actual) {
+            assert_eq!(seen, row, "{label} disagrees for {}. {FIX}", row["name"]);
+        }
+    }
+}
+
+#[test]
+fn every_command_has_help_a_route_and_the_live_policy_notes() {
+    let registry = Registry::load().unwrap();
+    let names: Vec<_> = registry
+        .rows
+        .iter()
+        .filter(|r| r.get("route").is_none())
+        .map(|r| r.get("name").unwrap().as_str().unwrap())
+        .collect();
+    let table = routes();
+    assert_eq!(
+        table.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(),
+        names
+    );
+    assert!(registry.help("").unwrap().starts_with("usage: careerbrew"));
+    for (name, route) in &table {
+        assert!(matches!(route.as_str(), "native" | "python"));
+        assert!(registry.help(&name.replace('.', " ")).is_some(), "{name}");
+    }
+    let result = observe(
+        &home(),
+        r#"
+print(json.dumps([list(gen.read_routes(Path("config/native-routes.txt").read_text()).items()),
+    {"terminal_only": actions.TERMINAL_ONLY, "confirm": actions.CONFIRM,
+     "yes_from_confirm": sorted(actions.YES_FROM_CONFIRM), "agent_notes": actions.AGENT_NOTES}]))
+"#,
+        &[],
+    );
+    assert_eq!(result[0], json!(table));
+    assert_eq!(result[1], committed()["notes"]);
+}
+
+fn retired<'a>(kept: &'a str, table: &[(String, String)]) -> BTreeSet<&'a str> {
+    let native: BTreeSet<_> = table
+        .iter()
+        .filter(|(_, route)| route == "native")
+        .map(|(name, _)| name.as_str())
+        .collect();
+    kept.lines().filter(|name| !native.contains(name)).collect()
+}
+
+#[test]
+fn adding_a_route_is_safe_but_retirement_requires_evidence() {
+    let lost = retired(KEPT, &routes());
+    assert!(
+        lost.is_empty(),
+        "native routes retired without evidence: {lost:?}"
+    );
+    let kept = "actions\ninit\n";
+    let mut rows = vec![
+        ("actions".into(), "native".into()),
+        ("init".into(), "native".into()),
+        ("new.port".into(), "native".into()),
+    ];
+    assert!(retired(kept, &rows).is_empty());
+    rows[1].1 = "python".into();
+    assert_eq!(retired(kept, &rows), BTreeSet::from(["init"]));
+    rows.remove(1);
+    assert_eq!(retired(kept, &rows), BTreeSet::from(["init"]));
+}
+
+#[test]
+fn stale_check_reports_the_row_page_route_file_and_repair() {
+    let h = home();
+    let mut registry = committed();
+    registry["rows"][0]["help"] = json!("changed by hand");
+    registry["help"]
+        .as_object_mut()
+        .unwrap()
+        .remove("config set")
+        .unwrap();
+    fs::write(h.home.join("registry.json"), registry.to_string()).unwrap();
+    fs::write(h.home.join("native-routes.txt"), "init native\n").unwrap();
+    let out = probe(&h, "sys.exit(gen.main(['--check']))", &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let err = String::from_utf8(out.stderr).unwrap();
+    let row = format!("rows.{}", registry["rows"][0]["name"].as_str().unwrap());
+    for needle in [row.as_str(), "help['config set']", "native-routes.txt", FIX] {
+        assert!(err.contains(needle), "missing {needle} in {err}");
+    }
+}
+
+#[test]
+fn regeneration_preserves_native_routes_and_defaults_new_ones_to_python() {
+    let h = home();
+    let path = h.home.join("native-routes.txt");
+    fs::write(&path, "actions native\ngone.away native\n").unwrap();
+    let out = probe(&h, "sys.exit(gen.main([]))", &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = fs::read_to_string(path).unwrap();
+    assert!(text.lines().any(|line| line == "actions native"));
+    assert!(text.lines().any(|line| line == "init python"));
+    assert!(!text.contains("gone.away"));
+    assert!(fs::read_to_string(h.home.join("registry.json")).unwrap() == REGISTRY);
+}
+
+#[test]
+fn web_only_declarations_cannot_replace_cli_actions() {
+    let error = observe(
+        &home(),
+        r#"
+actions.WEB_ACTIONS["actions"] = actions.WebAction(argparse.ArgumentParser(), lambda args: 0)
+try:
+    actions.registry_rows()
+except ValueError as exc:
+    print(json.dumps(str(exc)))
+"#,
+        &[],
+    );
+    assert!(error
+        .as_str()
+        .unwrap()
+        .contains("duplicate web action name: actions"));
+}
+
+#[test]
+fn web_only_action_is_discoverable_but_dispatches_only_on_a_valid_confirmation() {
+    let name = "jobs.synthetic-count";
+    let invalid = [
+        (json!({"values":{"count":"1"}}), "confirm"),
+        (json!({"values":{"count":"1"},"confirm":"false"}), "confirm"),
+        (json!({"confirm":true}), "required"),
+        (
+            json!({"values":{"other":2},"confirm":true}),
+            "unknown field",
+        ),
+        (
+            json!({"values":{"count":"many"},"confirm":true}),
+            "whole number",
+        ),
+        (
+            json!({"values":{"count":{}},"confirm":true}),
+            "scalar values",
+        ),
+    ];
+    let valid = json!({"values":{"count":0},"confirm":true});
+    let mut requests: Vec<_> = invalid.iter().map(|(body, _)| ("personal", body)).collect();
+    requests.extend([("personal", &valid), ("corporate", &valid)]);
+    let h = home();
+    let result = observe(
+        &h,
+        r#"
+from urllib.parse import urlsplit
+from careerbrew import cli, machine, server
+from unittest.mock import patch
+name, requests = sys.argv[1], json.loads(sys.argv[2])
+calls = []
+def handle(args):
+    calls.append(args.count)
+    print(f"count={args.count}")
+    return 0
+parser = argparse.ArgumentParser(description="Report a synthetic count")
+parser.add_argument("--count", type=int, required=True)
+actions.WEB_ACTIONS[name] = actions.WebAction(parser, handle, confirm="runs the synthetic handler")
+actions.REGISTRY = gen.REGISTRY
+with contextlib.redirect_stdout(io.StringIO()):
+    generated = gen.main([])
+with contextlib.redirect_stdout(io.StringIO()) as output:
+    status = cli.main(["actions", name, "--json"])
+rows = json.loads(output.getvalue())
+web = server.view(urlsplit("/api/actions"))["actions"]
+cli_names = [r["name"] for r in actions.catalog_from_parser()]
+responses = []
+with patch.object(cli, "build_parser", side_effect=RuntimeError("unexpected CLI parser")) as build:
+    for role, body in requests:
+        with patch.object(machine, "role", return_value=role):
+            try:
+                response = server.post(rows[0]["route"], body)
+            except server.ApiError as exc:
+                response = str(exc)
+            responses.append([response, list(calls)])
+print(json.dumps(dict(generated=generated, status=status, rows=rows, web=web,
+    names=cli_names, responses=responses, builds=build.call_count)))
+"#,
+        &[name, &json!(requests).to_string()],
+    );
+    assert_eq!(result["generated"], 0);
+    assert_eq!(result["status"], 0);
+    assert_eq!(result["builds"], 0);
+    let routes = fs::read_to_string(h.home.join("native-routes.txt")).unwrap();
+    assert!(!routes
+        .lines()
+        .any(|line| line.split_whitespace().next() == Some(name)));
+    let registry: Value =
+        serde_json::from_slice(&fs::read(h.home.join("registry.json")).unwrap()).unwrap();
+    assert!(registry["help"].get(name.replace('.', " ")).is_none());
+    assert!(!result["names"].as_array().unwrap().contains(&json!(name)));
+    let [row] = result["rows"].as_array().unwrap().as_slice() else {
+        panic!("expected one action")
+    };
+    assert!(result["web"].as_array().unwrap().contains(row));
+    let route = format!("/api/actions/{name}");
+    assert_eq!(row["route"], route);
+    assert_eq!(row["command"], format!("POST {route}"));
+    let field = &row["args"][0];
+    assert_eq!(field["name"], "count");
+    assert_eq!(field["required"], true);
+    assert_eq!(field["kind"], "int");
+    let responses = &result["responses"];
+    for (i, (_, error)) in invalid.iter().enumerate() {
+        assert!(responses[i][0].as_str().unwrap().contains(error));
+        assert_eq!(responses[i][1], json!([]));
+    }
+    assert_eq!(
+        responses[invalid.len()],
+        json!([{"action":name, "argv":["POST",route],"exit":0,"output":"count=0\n"},[0]])
+    );
+    let denied = &responses[invalid.len() + 1];
+    assert!(denied[0].as_str().unwrap().contains("personal-only"));
+    assert_eq!(denied[1], json!([0]));
+}

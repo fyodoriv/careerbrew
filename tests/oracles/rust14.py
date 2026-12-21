@@ -776,6 +776,8 @@ def _suggestion_kinds(base: Path) -> dict[str, Any]:
             "goals": goals.load(),
             "rules": feed.rules(),
         }
+        if kind == "task-done":
+            out[kind]["metrics_written"] = paths.sub("metrics.jsonl").exists()
     workspace = Workspace(base, "goal-existing")
     priorities.add("Existing work", 3, 3, 1.0, [])
     priorities.add("New valid work", 3, 3, 1.0, [])

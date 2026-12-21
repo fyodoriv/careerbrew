@@ -33,18 +33,12 @@ const ASKS_LIMIT: i64 = 1000;
 
 /// The GET routes this module answers (or forwards when the data needs Python).
 pub fn serves(path: &str) -> bool {
-    matches!(path, "/api/feed/asks" | "/api/indie")
-}
-
-/// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
-pub fn cached(path: &str) -> bool {
-    path == "/api/feed/asks"
+    path == "/api/indie"
 }
 
 /// The view of one served GET route; None forwards the request.
 pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
-        "/api/feed/asks" => feed_asks(ctx).map(Ok),
         "/api/indie" => indie(ctx).map(Ok),
         _ => None,
     }
@@ -153,7 +147,7 @@ fn emit(ctx: &Context, event: &str, fields: Vec<(&str, Canon)>) {
 
 /// `server.feed_asks(count)` for a feed with no events: no ask to list,
 /// nothing closed today, whatever the `limit` query asks for.
-fn feed_asks(ctx: &Context) -> Option<J> {
+pub(crate) fn feed_asks(ctx: &Context) -> Option<J> {
     if !clock_ok(ctx) {
         return None;
     }
