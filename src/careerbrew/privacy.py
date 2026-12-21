@@ -23,6 +23,7 @@ import struct
 import subprocess
 import unicodedata
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -222,6 +223,35 @@ COMMON_COMPOUNDS = {
     "follow-up",
     "user-facing",
     "customer-facing",
+    "event-driven",
+    "server-side",
+    "client-side",
+    "cross-functional",
+    "cross-platform",
+    "cross-cutting",
+    "cloud-native",
+    "test-driven",
+    "domain-driven",
+    "behavior-driven",
+    "model-driven",
+    "high-throughput",
+    "high-availability",
+    "high-volume",
+    "fault-tolerant",
+    "zero-downtime",
+    "multi-tenant",
+    "multi-cloud",
+    "multi-threaded",
+    "single-page",
+    "machine-learning",
+    "cost-effective",
+    "well-known",
+    "backward-compatible",
+    "first-class",
+    "long-running",
+    "time-series",
+    "state-of-the-art",
+    "time-to-market",
 }
 COMMON_CAMEL = {
     "JavaScript",
@@ -252,14 +282,47 @@ COMMON_CAMEL = {
     "WebSocket",
     "OAuth",
     "YouTube",
+    "gRPC",
+    "tRPC",
+    "iPhone",
+    "iPad",
+    "watchOS",
+    "tvOS",
+    "visionOS",
+    "WebAssembly",
+    "WebRTC",
+    "NumPy",
+    "RabbitMQ",
+    "ClickHouse",
+    "CockroachDB",
+    "OpenAPI",
+    "OpenSearch",
+    "OpenShift",
+    "GitOps",
+    "FinOps",
+    "DevSecOps",
+    "NodeJS",
+    "PhD",
+    "SonarQube",
+    "ArgoCD",
+    "TeamCity",
+    "CloudWatch",
+    "eBPF",
+    "mTLS",
+    "WebSockets",
 }
 
 
-def public_suspects(text: str) -> list[str]:
-    """Words that may be internal names no rule can detect; the user reviews them before posting."""
+def public_suspects(text: str, approved: Iterable[str] = ()) -> list[str]:
+    """Words that may be internal names no rule can detect; the user reviews them before posting.
+
+    `approved` holds words the user marked public (the `approved_words` list in profile.yaml), compared with no case."""
+    ok = {w.lower() for w in approved}
     out = set()
     for raw in text.split():
         t = raw.strip(".,;:!?()[]{}\"'")
+        if t.lower() in ok:
+            continue
         parts = t.split("-")
         if len(parts) > 1 and t.lower() not in COMMON_COMPOUNDS and all(p.isalpha() for p in parts) and any(len(p) >= 5 for p in parts):
             out.add(t)

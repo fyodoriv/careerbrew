@@ -346,3 +346,19 @@ The importer validates the drawing run and all picture paths, hashes
 and PNG signatures before writing. It refuses links at output paths.
 Review the pictures before committing them. The workflow stays on the
 existing script during migration.
+
+### API timing tool migration (#303)
+
+- **Hypothesis**: A Rust probe can check all 28 endpoints (19 fixed and nine focus blocks) and both watcher cycles without missing cache regressions or treating load-dependent latency as a pass criterion.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing` with planted misses and version changes. Compare `--json --check` from the old and new tools on separate synthetic seeds under `heavy-run --exclusive`. Check the table and count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all endpoint names and ordering, HTTP statuses, cache decisions and report fields. Both first-open passes must hit all 14 warm views. Reads and the idle watcher must cause zero version changes. Require zero missed negative controls, no surviving server and one fewer Python file (459 to 458 at `65e9a2def`).
+- **Pivot**: Keep the Python probe for one lost assertion, different cache result, changed version, exposed token or surviving server. Inspect timings without asserting exact times or response sizes.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare the US-64 probe at `65e9a2def` (2026).
+
+The Python entry point stays in use while the hosted US-64 story compares
+the two JSON reports from separate synthetic seeds. Run the Rust probe from
+the repository root with
+`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing -- --json --check`.
+Omit `--json` for the table. Each run owns its temporary home, server process
+group and loopback token. The probe still calls the existing seed and CLI.
+Retire the reference and the comparison together after hosted parity.
