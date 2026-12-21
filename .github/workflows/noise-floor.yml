@@ -6,6 +6,8 @@ name: noise floor
 # checkout, then `migration noise-floor` on each record, and prints the two
 # content-free proposals to the log and the job summary. Registering a floor
 # stays a reviewed edit of xtask/src/noise_floor.rs that names this run id.
+# Register a proposal only when both baselines of an OS agree within 3x and
+# `registrable` is true. The `runs` input sets the samples per baseline.
 #
 # Same safety rules as ci.yml (docs/ci.md): no secret, no artifact, a read-only
 # token, the standard runners. The baseline runs in fresh synthetic homes.

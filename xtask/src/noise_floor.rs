@@ -11,7 +11,6 @@ use std::path::Path;
 pub enum Floor {
     /// No floor yet: every case uses the 1.10 ratio.
     Unmeasured,
-    #[allow(dead_code)]
     Measured {
         cpu: ResourceLimit,
         rss: ResourceLimit,
@@ -27,8 +26,8 @@ pub struct Entry {
     pub floor: Floor,
 }
 
-/// rust-02, rust-03 and rust-04 wait for hosted baseline runs on each OS
-/// (task issues).
+/// rust-03 on Linux is measured; every other entry waits for hosted baseline
+/// runs on each OS (task issues).
 pub const REGISTRY: &[Entry] = &[
     Entry {
         step: "rust-02",
@@ -45,10 +44,26 @@ pub const REGISTRY: &[Entry] = &[
         os: "macos",
         floor: Floor::Unmeasured,
     },
+    // Measured on hosted ubuntu-24.04 (task rust-00-measure-noise-floors).
+    // rust-03 on macos-15 stays unmeasured: its CPU noise floors (1.0 s and
+    // 1.5 s) are above the oracle's own p95 (0.8 s to 1.0 s), so the ratio
+    // would never apply and the ceiling would let a candidate run 70% to 110%
+    // slower. A pair is registered at its larger floor.
     Entry {
         step: "rust-03",
         os: "linux",
-        floor: Floor::Unmeasured,
+        floor: Floor::Measured {
+            cpu: ResourceLimit {
+                floor: 160_450,
+                absolute: 176_495,
+            },
+            rss: ResourceLimit {
+                floor: 8_110_080,
+                absolute: 8_921_088,
+            },
+            method: "10 x bootstrap 95% interval width of the judged statistic (CPU p95, RSS maximum); 2000 resamples of 30 draws, fixed seed; 100-run baselines, larger floor of 2",
+            record: "noise-floor.yml run 50804386091, revision 925e91e31dfbe25282cbc8764fd8d37e4003a4d7",
+        },
     },
     Entry {
         step: "rust-04",

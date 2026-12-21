@@ -555,15 +555,19 @@ fn test_floor() -> Value {
 
 #[test]
 fn an_unmeasured_floor_falls_back_to_the_ratio() {
-    // rust-03 has no measured floor on either OS: every case uses 1.10 x B.
+    // rust-03 has no measured floor on macOS: every case uses 1.10 x B.
     // 1,500 us activates under the test floor below (ceiling 1,600 us), so
     // only the ratio fallback holds it here.
     let dir = tempfile::tempdir().unwrap();
-    let (output, record) = decide(dir.path(), &baseline(), &verify(), &measure(1500));
+    let mut base = baseline();
+    base["os"] = json!("macos");
+    let mut measured = measure(1500);
+    measured["os"] = json!("macos");
+    let (output, record) = decide(dir.path(), &base, &verify(), &measured);
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     let record = record.unwrap();
     assert_eq!(record["noise_floor"], "unmeasured");
-    assert_eq!(record["noise_floor_os"], "linux");
+    assert_eq!(record["noise_floor_os"], "macos");
     assert_eq!(record["test_noise_floor"], false);
     assert_eq!(record["reasons"], json!(["cpu-regressed"]));
     // The record names the limits it used and hashes its sources.
@@ -579,6 +583,37 @@ fn an_unmeasured_floor_falls_back_to_the_ratio() {
     assert_eq!(record["noise_floor_method"], Value::Null);
     assert_eq!(record["noise_floor_record"], Value::Null);
     assert_eq!(record["sources_sha256"].as_str().map(str::len), Some(64));
+}
+
+/// The registered rust-03 Linux floor: a 1,000 us oracle is far below the
+/// 160,450 us floor, so the 176,495 us ceiling applies, not the ratio.
+#[test]
+fn the_measured_linux_floor_names_its_limits_and_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let (output, record) = decide(dir.path(), &baseline(), &verify(), &measure(176_495));
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let record = record.unwrap();
+    assert_eq!(record["noise_floor"], "measured");
+    assert_eq!(record["noise_floor_os"], "linux");
+    assert_eq!(
+        record["noise_floor_limits"],
+        json!({
+            "cpu_floor_us": 160_450, "cpu_absolute_us": 176_495,
+            "rss_floor_bytes": 8_110_080, "rss_absolute_bytes": 8_921_088,
+        })
+    );
+    assert!(record["noise_floor_method"]
+        .as_str()
+        .unwrap()
+        .contains("bootstrap"));
+    assert!(record["noise_floor_record"]
+        .as_str()
+        .unwrap()
+        .contains("50804386091"));
+    let dir = tempfile::tempdir().unwrap();
+    let (output, record) = decide(dir.path(), &baseline(), &verify(), &measure(176_496));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(record.unwrap()["reasons"], json!(["cpu-regressed"]));
 }
 
 #[test]
