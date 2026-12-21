@@ -153,8 +153,9 @@ impl Batch {
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
+        // A hang guard, not a speed check: a run paused on a loaded Mac needs the room (#794).
         if child
-            .wait_timeout(Duration::from_secs(120))
+            .wait_timeout(Duration::from_secs(600))
             .unwrap()
             .is_none()
         {

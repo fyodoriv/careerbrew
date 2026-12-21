@@ -1476,7 +1476,7 @@ fn phase_observe(context: &TrialContext<'_>, case: &Value, spec: &Value) -> Resu
         )?;
     }
     let actual =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+        shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     let (observation, stdout, stderr, primary) = match actual {
         Ok(execution) => (
             Some(execution.observation),
@@ -4211,7 +4211,7 @@ fn runtime_bootstrap(
         .envs(&env);
     let record_paths = bootstrap_record_paths(root, &owned, &frozen)?;
     let actual =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+        shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     let (observed, stdout, stderr) = match actual {
         Ok(execution) => {
             let observed = owner_observation(&execution.observation);
@@ -4383,7 +4383,7 @@ fn execute_setup_output(
 ) -> Result<(shared::OwnerObservation, String), String> {
     let cwd = command.get_current_dir().map(Path::to_owned);
     let execution =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+        shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     match execution {
         Ok(value) => {
             let fixture = strict_json(FIXTURE.as_bytes())?;
