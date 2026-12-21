@@ -369,7 +369,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 The scan reads later inbox pages and names each account where the scan stopped early.
 
-**Setup (3/5)** — Personal role and authorized mailbox access.
+**Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
 - **Actions** — `mail.scan`
 - **Stories** — `US-21`
