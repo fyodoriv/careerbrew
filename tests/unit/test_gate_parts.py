@@ -274,11 +274,13 @@ def test_cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch
         assert save["with"]["path"] == restore["with"]["path"]
 
 
-def test_only_linux_workspace_parts_skip_the_release_build():
+def test_only_workspace_test_parts_skip_the_release_build():
     assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "native-cli"}
-    assert all(not p.get("skip_release") for p in _parts("macos"))
+    assert {p["name"] for p in _parts("macos") if p.get("skip_release")} == {"native-2"}
     job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["linux-rust"]
     assert job["with"]["skip_release"] == "${{ matrix.part.skip_release == true }}"
+    nightly = yaml.safe_load(NIGHTLY.read_text())["jobs"]["macos"]
+    assert nightly["with"]["skip_release"] == "${{ matrix.part.skip_release == true }}"
     workflow = yaml.safe_load((ROOT / job["uses"]).read_text())
     assert workflow[True]["workflow_call"]["inputs"]["skip_release"]["default"] is False
     setup = next(step for step in workflow["jobs"]["part"]["steps"] if step.get("name") == "Setup (scripts/setup.sh)")
