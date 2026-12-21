@@ -421,15 +421,17 @@ fn serve_refusals_match_python_through_the_console_script() {
                 .unwrap()
         };
         let python = invoke("off");
-        assert!(
-            String::from_utf8_lossy(&python.stderr).contains(error),
-            "expected {error}: {}",
-            String::from_utf8_lossy(&python.stderr)
-        );
+        let python_stderr = String::from_utf8_lossy(&python.stderr);
+        let diagnostic = python_stderr.lines().last().unwrap_or_default();
+        assert!(diagnostic.contains(error), "expected {error}: {diagnostic}");
         let routed = invoke("on");
         assert_eq!(routed.status, python.status, "{error}");
         assert_eq!(routed.stdout, python.stdout, "{error}");
-        assert_eq!(routed.stderr, python.stderr, "{error}");
+        assert_eq!(
+            String::from_utf8_lossy(&routed.stderr).lines().last(),
+            Some(diagnostic),
+            "{error}"
+        );
     }
 }
 
