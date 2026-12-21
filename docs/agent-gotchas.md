@@ -106,6 +106,7 @@ Run `cargo xtask migration inventory --check` before pushing. Use
 - PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. Main pushes, nightly and manual runs retain the Darwin resource tests in the full macOS matrix ([`ci.md`](ci.md)).
 
 - CI setup (#911) must expose the warm uv cache at the path returned by `uv --no-config cache dir` with a cleared environment. The offline bootstrap in `xtask/src/capture_data.rs` cannot read the runner’s `UV_CACHE_DIR`. Register new scripts and workflow commands in the [migration inventories](rust-migration.md).
+- A checkout alias in the Python import path can leave the module origin canonical while the function filename and search path retain the alias (#1135). The DATA driver resolves the function filename before source validation and bootstrap call counting. The DATA observer resolves absolute search paths before retention. The Rust checks still require the pinned source path and hash and refuse unknown paths.
 
 For exercise timing failures, check the sizes used by `_scale_sizes`. With two
 configured endpoints it adds their geometric midpoint, which has almost zero
