@@ -4866,6 +4866,27 @@ and event sequences with a separate Python reference process.
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
+#### Missing arguments on bare command paths (#302, 2026-12-19)
+
+With `COLUMNS=80`, the native dispatcher answers a command that has
+required arguments but received no values. For example, `learn next`
+reports the missing project before the learn handler runs. The diagnostic
+uses the stored usage block, with required flags and positional names
+in declaration order. It writes to stderr and exits 2 without an event.
+Other widths and partial lists of missing arguments still use Python.
+
+- **Hypothesis**: For a command with mandatory arguments and no supplied
+  values, Rust can report the same missing arguments as argparse at 80
+  columns without invoking the handler.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 141 commands return status 2 with identical stderr,
+  no stdout, no events and no files. Other widths and incomplete argument
+  lists still refuse. Tracked Python files stay at 491.
+- **Pivot**: Keep the fallback for a single mismatched diagnostic, extra
+  execution or write. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Repeatable command options (#302, 2026-12-19)
 
 - **Hypothesis**: Recording how each repeatable option consumes words lets

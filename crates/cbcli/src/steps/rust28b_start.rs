@@ -527,7 +527,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .iter()
         .map(|(name, root)| ((*name).to_owned(), root.display().to_string()))
         .collect();
-    let agentbrew = which("agentbrew");
+    let agentbrew = which("agentbrew").and_then(|path| std::path::absolute(path).ok());
 
     // `start.checkouts(declared)`: careerbrew's own checkout, then the
     // `/careerbrew` step's source.
