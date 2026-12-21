@@ -91,7 +91,7 @@ def test_self_update_counts_a_kept_fast_forward_as_updated(tmp_path, monkeypatch
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (True, ""))
     got = self_update.run(force=True)
     assert got["ok"] and got["updated"]
     assert [r["status"] for r in got["refresh"]] == [start.FF_KEPT]
