@@ -1,0 +1,347 @@
+{
+  "bounded_runtime_responses#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  claude CLI missing for configured agent -> fix: install claude and add it to PATH\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nFAIL  codex CLI installed; local auth: needs login -> fix: codex login\n"
+  },
+  "bounded_runtime_responses#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nFAIL  codex CLI installed; local auth: unknown -> fix: retry `codex login status` locally and repair the CLI before claiming agent readiness\n"
+  },
+  "bounded_runtime_responses#12": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nFAIL  codex CLI installed; local auth: unknown -> fix: retry `codex login status` locally and repair the CLI before claiming agent readiness\n"
+  },
+  "bounded_runtime_responses#13": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nFAIL  codex CLI installed; local auth: unknown -> fix: retry `codex login status` locally and repair the CLI before claiming agent readiness\n"
+  },
+  "bounded_runtime_responses#14": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "bounded_runtime_responses#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; local auth: signed in\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  claude CLI installed; local auth: needs login -> fix: claude auth login\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  claude CLI installed; local auth: unknown -> fix: retry `claude auth status --json` locally and repair the CLI before claiming agent readiness\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  claude CLI installed; local auth: unknown -> fix: retry `claude auth status --json` locally and repair the CLI before claiming agent readiness\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#6": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  claude CLI installed; local auth: unknown -> fix: retry `claude auth status --json` locally and repair the CLI before claiming agent readiness\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#7": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI not installed (optional; agent not configured)\n"
+  },
+  "bounded_runtime_responses#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nFAIL  codex CLI missing for configured agent -> fix: install codex and add it to PATH\n"
+  },
+  "bounded_runtime_responses#9": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI not installed (optional; agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "checkout_copies_and_checkup_fix#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (2 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "checkout_copies_and_checkup_fix#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy was edited by hand, so agentbrew sync skips it: ~/other/commands/example.md -> fix: agentbrew status --verbose\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "checkout_copies_and_checkup_fix#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy is out of date: ~/other/commands/example.md (older than its source) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "checkout_copies_and_checkup_fix#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy is out of date: ~/other/commands/example.md (missing) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "checkout_copies_and_checkup_fix#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy is out of date: ~/other/commands/example.md (missing) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "checkout_copies_and_checkup_fix#5": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "copies_and_bridge#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)\n"
+  },
+  "copies_and_bridge#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example native command bridge missing, edited or unsafe: ~/.codex/skills/agentbrew-command-example (preserve owner edits before source sync) -> fix: agentbrew sync\nok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy was edited by hand, so agentbrew sync skips it: ~/agent/commands/example.md -> fix: agentbrew status --verbose\n"
+  },
+  "copies_and_bridge#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy is out of date: ~/agent/commands/example.md (older than its source) -> fix: agentbrew sync\n"
+  },
+  "copies_and_bridge#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example deployed copy is out of date: ~/agent/commands/example.md (missing) -> fix: agentbrew sync\n"
+  },
+  "copies_and_bridge#5": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example native command bridge missing, edited or unsafe: ~/.codex/skills/agentbrew-command-example (preserve owner edits before source sync) -> fix: agentbrew sync\nok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#6": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example native command bridge missing, edited or unsafe: ~/.codex/skills/agentbrew-command-example (preserve owner edits before source sync) -> fix: agentbrew sync\nok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example native prompt missing, edited or stale: ~/.codex/prompts/example.md (preserve owner edits before source sync) -> fix: agentbrew sync\nok    /example deployed and current (1 copies)\n"
+  },
+  "copies_and_bridge#9": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required claude-code skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nFAIL  required Claude command /selected missing or stale; inspect agentbrew prerequisites and preserve owner edits -> fix: agentbrew sync\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required claude-code skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    /selected deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required codex skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#11": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#12": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#13": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#14": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#15": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required codex skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#16": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#2": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required claude-code skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    /selected deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#3": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /selected deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#4": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /alias deployed and current (1 copies)\nok    /selected deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#5": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /alias deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#6": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /alias deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required claude-code skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    /alias deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required codex skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nFAIL  /selected native command bridge missing, edited or unsafe: ~/configured/skills/agentbrew-command-selected (preserve owner edits before source sync) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "custom_sources_require_commands_skills_and_resources#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required codex skill example missing or stale; preserve owner edits and sync its source -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "excluded_client_and_outside_source_alias#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "excluded_client_and_outside_source_alias#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  declared workflow source is outside its owning checkout -> fix: agentbrew sync\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required agent command manifest missing or unreadable; agent workflows are not ready -> fix: agentbrew sync\nFAIL  required Careerbrew command source is not registered; sync from the Careerbrew checkout -> fix: agentbrew sync\nFAIL  /example native command bridge missing, edited or unsafe: ~/.codex/skills/agentbrew-command-example (preserve owner edits before source sync) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "invalid_metadata_and_unregistered_clients#11": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required Careerbrew command source is not registered; sync from the Careerbrew checkout -> fix: agentbrew sync\nFAIL  /example native command bridge missing, edited or unsafe: ~/.codex/skills/agentbrew-command-example (preserve owner edits before source sync) -> fix: agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; local auth: signed in\n"
+  },
+  "invalid_metadata_and_unregistered_clients#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#3": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    deployed commands not checked: no agentbrew manifest (agentbrew sync deploys them)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#4": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    careerbrew commands not deployed by agentbrew (optional: agentbrew sync in this repo)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#5": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    careerbrew commands not deployed by agentbrew (optional: agentbrew sync in this repo)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#6": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    careerbrew commands not deployed by agentbrew (optional: agentbrew sync in this repo)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#7": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    careerbrew commands not deployed by agentbrew (optional: agentbrew sync in this repo)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#8": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required agent command manifest missing or unreadable; agent workflows are not ready -> fix: agentbrew sync\nFAIL  required Careerbrew command source is not registered; sync from the Careerbrew checkout -> fix: agentbrew sync\nFAIL  required Claude command /example missing or stale; inspect agentbrew prerequisites and preserve owner edits -> fix: agentbrew sync\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "invalid_metadata_and_unregistered_clients#9": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  required Careerbrew command source is not registered; sync from the Careerbrew checkout -> fix: agentbrew sync\nFAIL  required Claude command /example missing or stale; inspect agentbrew prerequisites and preserve owner edits -> fix: agentbrew sync\nok    claude CLI installed; local auth: signed in\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#1": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    /example deployed and current (1 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#3": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /example source checkout ~/repo is behind origin/main -> fix: git -C ~/repo pull --ff-only && agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "FAIL  /added is on origin/main but not in the source checkout ~/repo -> fix: git -C ~/repo pull --ff-only && agentbrew sync\nFAIL  /example source checkout ~/repo is behind origin/main -> fix: git -C ~/repo pull --ff-only && agentbrew sync\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  },
+  "main_drift_and_linked_worktrees#5": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "ok    commands deploy from branch feat/demo in ~/repo\nok    /example deployed and current (1 copies)\nok    claude CLI installed; auth not checked (agent not configured)\nok    codex CLI installed; auth not checked (agent not configured)\n"
+  }
+}

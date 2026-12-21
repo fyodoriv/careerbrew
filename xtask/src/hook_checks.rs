@@ -2,7 +2,7 @@
 use crate::{check_docs_command, leak_check_command, push_context, repository_checks};
 use std::{
     ffi::OsString,
-    io::{self, IsTerminal},
+    io,
     process::{Command, ExitCode, Stdio},
 };
 
@@ -53,30 +53,13 @@ fn pre_commit() -> ExitCode {
 }
 
 fn pre_push() -> ExitCode {
-    // The reference validator buffers its summary until its child scans
-    // finish when Git pipes stdout. Preserve the order on both kinds of output.
-    let buffered = !io::stdout().is_terminal()
-        && std::env::var_os("PYTHONUNBUFFERED").is_none_or(|v| v.is_empty() || v == "0");
-    let mut summary = None;
-    let status = push_context::command(
-        |line| {
-            if buffered {
-                summary = Some(line);
-            } else {
-                println!("{line}");
-            }
-        },
-        || {
-            Ok(leak_check_command(&[
-                "--configured".into(),
-                "--repo".into(),
-                ".".into(),
-            ]))
-        },
-    );
-    if let Some(line) = summary {
-        println!("{line}");
-    }
+    let status = push_context::command(|| {
+        Ok(leak_check_command(&[
+            "--configured".into(),
+            "--repo".into(),
+            ".".into(),
+        ]))
+    });
     if status != ExitCode::SUCCESS {
         return status;
     }

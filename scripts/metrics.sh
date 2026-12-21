@@ -2,6 +2,7 @@
 # Report the repo's own speed from .metrics/*.jsonl (written by scripts/check.sh
 # and scripts/e2e.sh). Use it in the weekly review (RECURRING.md) to find the
 # slowest step and make it faster.
+# rust-tooling: runs the native proof collector and renderer from the workspace.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -10,9 +11,9 @@ cd "$(dirname "$0")/.."
 # so the e2e results are fresh. PROOF_EVENTS adds more events files (colon-separated).
 # PROOF_FIELD=1 also copies this machine's real-use totals (for your own copy; the committed file holds none).
 if [ "${1:-}" = proof ]; then
-  uv run --quiet python scripts/proof.py collect
-  uv run --quiet python scripts/proof.py render
-  exec uv run --quiet python scripts/proof.py check
+  cargo xtask proof collect
+  cargo xtask proof render
+  exec cargo xtask proof check
 fi
 
 # capability-coverage: run the e2e test named for each capability in docs/metrics.md

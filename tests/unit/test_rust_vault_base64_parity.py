@@ -18,7 +18,7 @@ from tests.unit.test_rust_vault_interop import python_vault as python_vault
 
 ROOT = Path(__file__).resolve().parents[2]
 KEY = base64.urlsafe_b64encode(bytes(range(32)))
-SOURCE_SHA = "ad3a2b1c726e8b4e88da815670d8e3bc36af363fffaa5b85f8a739e339b489a6"
+SOURCE_SHA = "102d19636c417a4e373131696c4c0474fa2a789c5b9b5dca0f501acaf7055085"
 
 
 def fail(case):

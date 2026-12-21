@@ -630,7 +630,7 @@ def test_hour_log_read_bounds_and_an_untimed_card_review():
 
 
 def test_catalog_successor_adds_only_the_funnel_choice():
-    # The live catalog is checked against the newest successor (test_action_registry.py).
+    # The live catalog is checked against the newest successor (step_registry.rs).
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
     old = json.loads((fixtures / "actions-reference-ops-install-v16.json").read_text())
     metric = next(action for action in old if action["name"] == "jobs.metric")

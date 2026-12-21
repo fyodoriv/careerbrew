@@ -1,2 +1,4 @@
-xtask/src/bin/release-checks.rs,keep-native,rust-00,Offline release gates and subject-only notes
+xtask/src/bin/release-checks.rs,keep-native,rust-00,Release policy and subject-only notes
 xtask/tests/release_checks.rs,keep-native,rust-00,Release policy differential controls
+xtask/src/bin/release-checks/driver.rs,keep-native,rust-00,Release gate and Git inputs
+xtask/tests/release_driver.rs,keep-native,rust-00,Release command tests with a local origin and synthetic API

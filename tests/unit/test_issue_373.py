@@ -31,6 +31,19 @@ UNSUPPORTED = (
 )
 
 
+def source_hashes():
+    """Snapshot public inputs in process. The unit fixture forbids spawning a tool."""
+    sources = (ROOT / "tests/safety/issue373-sources.txt").read_text().splitlines()
+    names = {name for name in sources if "node_modules" not in Path(name).parts and ".venv" not in Path(name).parts}
+    for base, suffixes in ((ROOT / "src/careerbrew", {".py"}), (ROOT / "web/src", {".ts", ".tsx", ".css"})):
+        for path in base.rglob("*"):
+            if path.is_file() and path.suffix in suffixes:
+                if path.is_symlink() or not path.resolve().is_relative_to(base):
+                    raise RuntimeError("public-source-path-escape")
+                names.add(str(path.relative_to(ROOT)))
+    return {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in sorted(names)}
+
+
 def snapshot(root: Path) -> dict[str, object]:
     return {
         str(p.relative_to(root)): {
@@ -153,7 +166,6 @@ class CutWorld:
 @pytest.fixture
 def cut_world(home, tmp_path, monkeypatch, request):
     from careerbrew import actions, connectors, secrets
-    from tests.safety.issue373_metadata import source_hashes
 
     denied = []
     source_before = source_hashes()
