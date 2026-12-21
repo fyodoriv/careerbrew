@@ -31,8 +31,8 @@ def repair(argv: list[str], cwd: Path) -> bool:
         env = os.environ.copy()
         venv = env.pop("VIRTUAL_ENV", None)
         if venv and "PATH" in env:
-            venv_bin = Path(venv) / "bin"
-            env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if Path(entry) != venv_bin)
+            venv_bin = os.path.realpath(Path(venv) / "bin")
+            env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if os.path.realpath(entry) != venv_bin)
     try:
         done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
     except (OSError, subprocess.TimeoutExpired):
@@ -135,7 +135,7 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
             out["ok"] = False
             out["repairs"].append({"check": "agent commands: install agentbrew", "ok": False})
             return out
-        commands.append(("agent commands", [agentbrew, "sync"]))
+        commands.append(("agent commands", [str(Path(agentbrew).absolute()), "sync"]))
     for name, argv in commands:
         ok = repair(argv, root)
         if ok and name == "launcher":

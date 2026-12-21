@@ -177,8 +177,16 @@ fn day_start_update_only_isolates_agentbrew_environment() {
     let venv = h._dir.path().join("test venv");
     let venv_bin = venv.join("bin");
     std::fs::create_dir_all(&venv_bin).unwrap();
+    std::fs::rename(
+        h._dir.path().join("fake-bin/agentbrew"),
+        venv_bin.join("agentbrew"),
+    )
+    .unwrap();
     let agent_path = h.path.clone();
-    h.path = format!("{bin}:{agent_path}:{bin}/", bin = venv_bin.display());
+    h.path = format!(
+        "test venv/bin:{agent_path}:{bin}/",
+        bin = venv_bin.display()
+    );
     let parent_path = h.path.clone();
     with_env(&mut h, "VIRTUAL_ENV", venv.to_str().unwrap());
     with_env(&mut h, "TEST_VENV", venv.to_str().unwrap());
@@ -191,9 +199,29 @@ fn day_start_update_only_isolates_agentbrew_environment() {
         ("native", Side::Native),
         ("console", Side::Console),
     ] {
-        let result = observe(&h, &args, &side);
-        assert_eq!(result.code, Some(0), "{name}: {}", result.stdout);
-        let rows: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+        restore(&h);
+        let mut cmd = match side {
+            Side::Python => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE", "off");
+                cmd
+            }
+            Side::Native => {
+                let mut cmd = std::process::Command::new(BIN);
+                base(&mut cmd, &h);
+                cmd.args(args);
+                cmd
+            }
+            Side::Console => {
+                let mut cmd = python(&h, &args);
+                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+                cmd
+            }
+        };
+        let result = cmd.current_dir(h._dir.path()).output().unwrap();
+        let stdout = String::from_utf8(result.stdout).unwrap();
+        assert_eq!(result.status.code(), Some(0), "{name}: {stdout}");
+        let rows: serde_json::Value = serde_json::from_str(&stdout).unwrap();
         assert_eq!(
             rows["repairs"][3],
             serde_json::json!({"check": "agent commands", "ok": true}),
