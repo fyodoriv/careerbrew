@@ -21,6 +21,7 @@ from __future__ import annotations
 import base64
 import binascii
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -108,8 +109,75 @@ def encode(path: Path, text: str) -> bytes:
     return seal_bytes(raw) if enabled() and sealable(path) else raw
 
 
-def decode(raw: bytes, *, create_key: bool = True) -> str:
-    return open_bytes(raw, create_key=create_key).decode("utf-8")
+def decode(raw: bytes, *, create_key: bool = True, path: Path | None = None) -> str:
+    if path is None:
+        return open_bytes(raw, create_key=create_key).decode("utf-8")
+    return open_file_bytes(path, raw, create_key=create_key).decode("utf-8")
+
+
+def open_file_bytes(path: Path, raw: bytes, *, create_key: bool = True) -> bytes:
+    """Open bytes from a file, including any terms appended after a sealed token."""
+    if _terms_file(path, raw):
+        return _terms_bytes(raw, create_key=create_key)
+    return open_bytes(raw, create_key=create_key)
+
+
+TERMS_FILE = "sensitive-terms.txt"
+_TOKEN = re.compile(rb"[A-Za-z0-9_-]*={0,2}")
+
+
+def _terms_file(path: Path, raw: bytes) -> bool:
+    """True for the data root's sealed `sensitive-terms.txt`.
+
+    careerbrew tells people to add a name to that file, which `init` writes sealed. The vault decoder drops
+    text after a padded token without an error, so an appended term would be ignored and could leak.
+    File reads and bulk decryption both use `_terms_bytes`. The Rust store's `open_terms` does the same.
+    """
+    return path.name == TERMS_FILE and is_sealed(raw) and path.parent.resolve() == paths.data_root().resolve()
+
+
+def _canonical(token: bytes) -> bool:
+    return len(token) % 4 == 0 and _TOKEN.fullmatch(token) is not None
+
+
+def _terms_bytes(raw: bytes, *, create_key: bool) -> bytes:
+    """The sealed text plus any plain text appended after the sealed part."""
+    body = raw[len(MAGIC) :]
+    if _canonical(body):
+        try:
+            return open_bytes(raw, create_key=create_key)
+        except VaultError:
+            found = _appended(body, create_key=create_key)
+            if found is None:
+                raise
+            return found
+    found = _appended(body, create_key=create_key)
+    return open_bytes(raw, create_key=create_key) if found is None else found
+
+
+def _appended(body: bytes, *, create_key: bool) -> bytes | None:
+    """The sealed text and the bytes appended after it, or None when no shorter sealed part opens.
+
+    A Fernet token holds 57 + 16k bytes, so only those lengths are tried, longest first; the token's
+    MAC proves which one is the sealed part.
+    """
+    lengths = []
+    k = 0
+    while (n := 4 * -(-(57 + 16 * k) // 3)) < len(body):
+        lengths.append(n)
+        k += 1
+    for n in reversed(lengths):
+        head = body[:n]
+        if not _canonical(head):
+            continue
+        try:
+            text = open_bytes(MAGIC + head, create_key=create_key)
+        except VaultError:
+            continue
+        tail = body[n:]
+        joined = not text or text.endswith(b"\n") or tail.startswith((b"\n", b"\r"))
+        return text + (b"" if joined else b"\n") + tail
+    return None
 
 
 def _files(*, include_replay: bool = False) -> list[Path]:
@@ -215,7 +283,7 @@ def decrypt_all() -> int:
     for p in _files(include_replay=True):
         raw = p.read_bytes()
         if is_sealed(raw):
-            _rewrite(p, open_bytes(raw))
+            _rewrite(p, open_file_bytes(p, raw))
             n += 1
     (paths.data_root() / MARKER).write_text("encryption at rest is off for this data root; `careerbrew data encrypt` turns it on\n", encoding="utf-8")
     return n

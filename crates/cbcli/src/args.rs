@@ -218,16 +218,32 @@ pub fn parse(reg: &Registry, name: &str, rest: &[String]) -> Option<Parsed> {
             }
             let value = value_of(spec, word)?;
             if spec.many {
-                // An extend option with nargs="+" consumes the next word
-                // too. The registry cannot distinguish it from append.
-                if rest.get(i).is_some_and(|next| !next.starts_with('-')) {
-                    return None;
-                }
-                let Value::Text(text) = value else {
+                let (Some(Value::List(items)), Value::Text(text)) =
+                    (values.get_mut(spec.name), value)
+                else {
                     return None;
                 };
-                match values.get_mut(spec.name) {
-                    Some(Value::List(items)) => items.push(text),
+                items.push(text);
+                // An append flag leaves the next word for a positional.
+                // An extend flag consumes up to the next option.
+                match reg.list_mode(name, spec.name)? {
+                    "append" => {}
+                    "extend" => {
+                        // argparse takes one word for an attached value, so
+                        // the next word is a positional there. Python parses it.
+                        if attached.is_some()
+                            && rest.get(i).is_some_and(|next| !next.starts_with('-'))
+                        {
+                            return None;
+                        }
+                        while let Some(next) = rest.get(i).filter(|word| !word.starts_with('-')) {
+                            let Value::Text(text) = value_of(spec, next)? else {
+                                return None;
+                            };
+                            items.push(text);
+                            i += 1;
+                        }
+                    }
                     _ => return None,
                 }
             } else {

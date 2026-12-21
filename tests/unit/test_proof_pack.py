@@ -79,6 +79,62 @@ def test_a_row_whose_text_is_mostly_internal_is_held_back_with_no_text(home):
     assert row["text"] == "" and row["tickets"] == 1
 
 
+def _notes(*titles):
+    store.append_jsonl(evidence.evidence_path(), [{"id": f"n{i}", "kind": "note", "title": t, "at": f"2026-09-0{i + 1}", "tags": [], "origin": "user"} for i, t in enumerate(titles)])
+
+
+COMMON_PUBLIC = [
+    "Migrated services to gRPC",
+    "Added server-side rendering",
+    "Built an event-driven pipeline",
+    "Shipped the iPhone app",
+]
+
+
+def test_common_public_tech_words_never_hold_a_row_back(home):
+    """#791: gRPC, iPhone, event-driven and server-side are public words, not suspected internal names."""
+    home.mkdir(parents=True, exist_ok=True)
+    _notes(*COMMON_PUBLIC)
+    pack = proofs.build()
+    assert pack["held"]["text"] == 0 and all(r["text"] and not r["why"] for r in pack["rows"])
+    assert privacy.public_suspects("gRPC iPhone event-driven server-side") == []
+
+
+def test_a_held_row_names_the_unusual_word_and_why(home):
+    home.mkdir(parents=True, exist_ok=True)
+    _notes("Rebuilt the BillingHub exporter", "Mentored four engineers to promotion")
+    pack = proofs.build()
+    held = [r for r in pack["rows"] if not r["text"]]
+    assert [r["why"] for r in held] == ["unusual word: BillingHub"]
+    assert proofs.leaks(pack) == []
+    page = runs.proof_pack(pack).tables[0].rows
+    assert any("held back: internal (unusual word: BillingHub)" in row[1] for row in page)
+    assert "BillingHub" not in " ".join(i.label + i.evidence + i.why for i in runs.proof_pack(pack).next) + runs.proof_pack(pack).headline
+
+
+def test_an_approved_word_keeps_its_row(home):
+    home.mkdir(parents=True, exist_ok=True)
+    _notes("Rebuilt the BillingHub exporter")
+    assert proofs.build()["held"]["text"] == 1
+    (home / "profile.yaml").write_text("approved_words: [billinghub]\n")
+    pack = proofs.build()
+    assert pack["held"]["text"] == 0 and pack["rows"][0]["text"] == "Rebuilt the BillingHub exporter."
+
+
+def test_an_approved_word_does_not_unblock_a_sensitive_term(home):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "profile.yaml").write_text(f"name: {CANARIES[0]}\nemployer: {CANARIES[1]}\napproved_words: [{CANARIES[1]}]\n")
+    _notes(f"Led the {CANARIES[1]} migration of the BillingHub exporter")
+    assert CANARIES[1] not in json.dumps(proofs.build())
+
+
+def test_a_row_held_for_a_ticket_says_so(home):
+    home.mkdir(parents=True, exist_ok=True)
+    _notes("PROJ-9 https://jira.example.com/browse/PROJ-9 fooBarService")
+    [row] = proofs.build()["rows"]
+    assert row["text"] == "" and row["why"]
+
+
 def test_a_suggestion_uses_only_kept_rows(home, tmp_path):
     _seed(home)
     _plugin(tmp_path, PLUGIN_ROWS)
@@ -121,6 +177,16 @@ def test_the_final_leak_check_blocks_the_page(home, tmp_path, monkeypatch, capsy
     assert "proof pack blocked" in got.err + got.out
     assert INTERNAL not in got.out + got.err
     assert list(home.glob("out/reports/proof-pack-*.html")) == [], "no page is written"
+
+
+def test_the_final_leak_check_covers_a_sensitive_calendar_day(home, capsys):
+    _notes("Reduced parser latency")
+    (home / "profile.yaml").write_text("sensitive: ['2026-09-01']\n")
+    assert main(["work", "linkedin", "--pack"]) == 2
+    got = capsys.readouterr()
+    assert "proof pack blocked" in got.err + got.out
+    assert "2026-09-01" not in got.err + got.out
+    assert list(home.glob("out/reports/proof-pack-*.html")) == []
 
 
 def proofs_page_or_raise():

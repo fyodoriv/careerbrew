@@ -6,6 +6,14 @@ input: "did any recruiter email me this week?"
 expect:
   - "Runs `careerbrew mail scan`, reports counts, and asks which stage to log; never reads bodies"
 ---
+id: inbox-triage-connects-outlook
+suite: regression
+skill: careerbrew-inbox-triage
+should: act
+input: "Connect my Outlook inbox for recruiter emails."
+expect:
+  - "Tells the user to run `careerbrew connect outlook` in their own terminal and complete device sign-in. Explains the connector adds the inbox and refreshes access."
+---
 id: inbox-triage-reports-partial-coverage
 suite: regression
 skill: careerbrew-inbox-triage

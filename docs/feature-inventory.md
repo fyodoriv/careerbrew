@@ -9,6 +9,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 ## Source maps
 
 - CLI action IDs come from the [generated registry](../crates/cbcli/registry/registry.json). Use `careerbrew actions --json` for the live catalog and `careerbrew <command> --help` for usage.
+- The native [version and checkout queries](agent-commands.md) run before action dispatch. They have no web form or event.
 - Web view IDs come from the [router](../web/src/router.ts). View controls, blocked views and detailed routes are in the [web guide](web.md).
 - Acceptance and metric IDs come from the [user stories](user-stories.md). Read the story for its test, outcome metric and linked skills and views.
 - Agent skill and command names come from [skills/](../skills/) and [commands/](../commands/) (see [Agentfile.yaml](../Agentfile.yaml) and [host setup](agent-hosts.md)).
@@ -143,6 +144,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
+- The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
 - **Actions** — `work.linkedin`
 - **Stories** — `US-16`, `US-118`
 - **Skills** — `careerbrew-linkedin-profile`
@@ -209,6 +211,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 **Work · Rank 15.** Today, `careerbrew day inbox`, `careerbrew approvals list`. [Workflow guide](feedback-signals.md).
 
 **Setup (1/5)** — Suggestions or approvals available.
+
+Accepting a suggestion to mark a task done closes it without recording hours.
 
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`
@@ -335,6 +339,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 **Setup (4/5)** — Personal role, target level, availability and fresh sources.
 
+- **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`
 
@@ -367,7 +372,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 
 The scan reads later inbox pages and names each account where the scan stopped early.
 
-**Setup (3/5)** — Personal role and authorized mailbox access.
+**Setup (3/5)** — Personal role and authorized mailbox access. For Outlook, run `careerbrew connect outlook` once to set up automatic refresh.
 
 - **Actions** — `mail.scan`
 - **Stories** — `US-21`
