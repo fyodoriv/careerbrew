@@ -486,7 +486,8 @@ fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
         .env("CAREERBREW_HOME", &ctx.root)
         // The front starts its own Python handler for forwarded routes.
         .env("CAREERBREW_NATIVE", "off")
-        .env_remove("CAREERBREW_NATIVE_HANDOFF");
+        .env_remove("CAREERBREW_NATIVE_HANDOFF")
+        .env_remove("CAREERBREW_NATIVE_EXEC");
     Some(front)
 }
 
