@@ -280,6 +280,15 @@ skips those names. Each group builds the binaries its integration tests
 call. The CLI part uses its own binary from Cargo's test build.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
+### macOS native timing (#450)
+
+- **Hypothesis** — Skipping the release CLI build in the macOS `native-2` setup saves at least 120 seconds at the median while running the same workspace tests.
+- **Measurement** — List completed nightly runs with `gh run list --workflow macos-nightly.yml --branch main --limit 30`. Read job and setup timestamps with `gh run view <run-id> --json jobs`. For each run, record the longer duration of `native` and `native-2` from job start to completion. Compare `native-2` setup time and Rust test counts with runs 50631292369, 50492287344, and 50310118840. Use green Rust jobs for duration and test counts. Check cancelled jobs' logs before counting them as timeouts.
+- **Success** — Save at least 120 seconds in median `native-2` setup with full coverage. Over 30 nightlies, record zero native timeouts and a median under 45 minutes for the slower Rust job.
+- **Pivot** — Restore the release build if a test needs it or median setup savings are under 120 seconds. If either Rust job exceeds 50 minutes after setup is shortened, inspect the slowest capture tests for separate scheduling.
+- **Anchor** — Forsgren, Humble, and Kim (2018), *Accelerate*, lead time for changes.
+
+
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
   and Playwright specs and helpers in `e2e/`, `visual/`, and `issue373/`.
 
