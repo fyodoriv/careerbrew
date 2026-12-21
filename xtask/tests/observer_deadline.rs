@@ -2,6 +2,11 @@
 mod controls;
 
 #[test]
+fn time_scale_widens_only_the_owner_cap() {
+    controls::time_scale_widens_only_the_owner_cap();
+}
+
+#[test]
 fn invalid_budget_never_spawns() {
     controls::invalid_budget_never_spawns();
 }

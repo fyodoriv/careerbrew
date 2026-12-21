@@ -6,6 +6,7 @@ crates/web/src/lib.rs,port,rust-25,Native web front module root
 crates/web/src/server.rs,port,rust-25,Guard sign-in cookie security headers per-route owner table and forwarding
 crates/web/src/token.rs,port,rust-25,Web token source expiry settings and clock
 crates/web/src/version.rs,port,rust-25,Change version feed with skip rules
+crates/web/src/response_cache.rs,port,rust-25,Server-instance response cache for native cached views and the open asks warmer
 crates/web/src/http.rs,port,rust-25,HTTP/1.0 request reading and response writing
 crates/web/src/json.rs,port,rust-25,Python-default JSON text for web answers
 crates/web/src/mime.rs,port,rust-25,Static file content types in Python mimetypes order

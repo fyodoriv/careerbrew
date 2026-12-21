@@ -11,5 +11,12 @@ Add new code inventory rows here, not in `../2026-11-01-rust-code-inventory.csv`
   staged `*.csv` here in sorted name order, and checks the combined rows.
 - A path listed twice, in any two files, is refused.
 
+If the gate reports `duplicate or untracked inventory assignment`, search
+for the path in the main CSV and these fragments. Two rows can survive a
+merge without a Git conflict, as they did for `web/src/indie.test.tsx`.
+Keep one row with the correct assignment. If there is only one row, use `git ls-files`
+to check whether its source is in the index. Stage any corrections and
+rerun `cargo xtask migration inventory --check`.
+
 Why: every step PR used to append to the one shared CSV, so each merge made the
 other open PRs conflict. Separate files do not conflict.

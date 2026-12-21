@@ -3,7 +3,7 @@
 from importlib import metadata as _metadata
 
 # pyproject.toml holds the one version; uv writes it into the installed package's metadata.
-# scripts/release.sh changes it (tests/unit/test_version.py).
+# scripts/release.sh changes it (crates/cbcli/tests/cli.rs).
 try:
     __version__ = _metadata.version("careerbrew")
 except _metadata.PackageNotFoundError:  # a copy of the source that was never installed

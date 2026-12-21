@@ -1,3 +1,5 @@
+#[path = "support/cli_sessions.rs"]
+mod cli_sessions;
 #[path = "support/synthetic_home.rs"]
 mod synthetic_home;
 use serde_json::{json, Value};
@@ -11,6 +13,21 @@ use synthetic_home::{fixtures, Home};
 
 fn recorded() -> Value {
     serde_json::from_str(include_str!("fixtures/oracle/synthetic-fixtures.json")).unwrap()
+}
+
+#[test]
+fn child_shell_disables_downloads_and_drops_gate_settings() {
+    let home = Home::new();
+    let output = home
+        .command("/bin/bash")
+        .args([
+            "-c",
+            r#"printf "%s %s %s %s" "${UV_PYTHON_DOWNLOADS-unset}" "${CHECK_EVALS-unset}" "${BASH_ENV-unset}" "${ENV-unset}""#,
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"never unset unset unset");
 }
 
 #[test]

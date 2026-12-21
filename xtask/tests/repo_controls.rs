@@ -194,6 +194,110 @@ fn install_prompt_and_steps() {
 }
 
 #[test]
+fn feedback_destination_matches_the_live_package_and_author() {
+    let readme = text("README.md");
+    let link = Regex::new(r"github\.com/([\w-]+/careerbrew)").unwrap();
+    let address = link.captures(&readme).expect("missing repository link");
+    let repo = &address[1];
+    let owner = repo.split_once('/').unwrap().0;
+    let project: toml::Table = toml::from_str(&text("pyproject.toml")).unwrap();
+    let author = project["project"]["authors"][0]["name"]
+        .as_str()
+        .unwrap()
+        .split_whitespace()
+        .next()
+        .unwrap();
+    contains_all(
+        &report_section(),
+        &[
+            &format!("{author}, the author of careerbrew, is glad to get every report"),
+            &format!("--repo {repo}"),
+        ],
+    );
+
+    // Read the package attributes used by callers while Python ships.
+    let home = tempfile::tempdir().unwrap();
+    let (status, stdout, _) = run(
+        Command::new(root().join(".venv/bin/python"))
+            .env_clear()
+            .current_dir(root())
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                "import careerbrew as c; print(c.REPO); print(c.CONTACT)",
+            ]),
+        30,
+    );
+    assert_eq!(status, Some(0));
+    assert_eq!(stdout, format!("{repo}\ngithub.com/{owner}\n"));
+}
+
+fn report_section() -> String {
+    text("CONTRIBUTING.md")
+        .split_once("## Report problems and ideas")
+        .unwrap()
+        .1
+        .split("\n## ")
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+#[test]
+fn feedback_requires_consent_at_the_command_and_in_the_guide() {
+    let guide = report_section();
+    let safe = |section: &str| {
+        [
+            "agentbrew report --title",
+            "never posts anything on its own",
+            "Only after your yes",
+            "second yes",
+            "agentbrew report --off",
+            "never includes anything from `private/`",
+        ]
+        .iter()
+        .all(|step| section.contains(step))
+    };
+    assert!(safe(&guide));
+    assert!(!safe(&guide.replace("Only after your yes", "")));
+
+    contains_all(
+        &text("commands/careerbrew.md"),
+        &["report-upstream", "post only after they say yes"],
+    );
+    assert!(text("AGENTS.md").contains("CONTRIBUTING.md#report-problems-and-ideas"));
+    assert!(text("Agentfile.yaml").contains("  - report-upstream"));
+    assert!(text(".gitignore").contains("!/CONTRIBUTING.md"));
+}
+
+#[test]
+fn setup_offers_plugin_reuse_first_and_explains_shell_traps() {
+    let guide = text("docs/corporate-machine.md");
+    let link = "#a-second-person-at-the-company";
+    let reuse_first = |doc: &str| {
+        let opening = doc.split("## Rules first").next().unwrap();
+        opening.contains(link) && opening.contains("already has a plugin")
+    };
+    assert!(reuse_first(&guide));
+    let late = format!("{}\n## Rules first\n{link}", guide.replace(link, ""));
+    assert!(!reuse_first(&late));
+    contains_all(
+        &text("skills/careerbrew-work-day/shell-traps.md"),
+        &[
+            "zsh `=word` expansion",
+            "echo '====='",
+            "whole line",
+            "`git fetch`",
+            "literal paths",
+        ],
+    );
+}
+
+#[test]
 fn checkup_filing_and_permissions() {
     let command = text("commands/careerbrew-checkup.md");
     assert!(command.len() <= 8000 && command.encode_utf16().count() <= 8000);
