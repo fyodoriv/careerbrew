@@ -25,8 +25,16 @@ def declared_steps() -> list[dict[str, Any]]:
 
 
 def repair(argv: list[str], cwd: Path) -> bool:
+    env = None
+    if argv[1:] == ["sync"] and Path(argv[0]).name == "agentbrew":
+        # Agentbrew's LaunchAgent checks expect a shell outside the active venv.
+        env = os.environ.copy()
+        venv = env.pop("VIRTUAL_ENV", None)
+        if venv and "PATH" in env:
+            venv_bin = Path(venv) / "bin"
+            env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if Path(entry) != venv_bin)
     try:
-        done = subprocess.run(argv, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
+        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0
