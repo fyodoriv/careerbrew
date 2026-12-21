@@ -364,17 +364,16 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                 if ident.is_empty() {
                     return Err(error("SessionError", "no live session for this project yet: pass --id <session id> (the agent tool's own id for the new session)"));
                 }
-                if let Some(owner) = state["sessions"]
+                if state["sessions"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .find(|session| {
+                    .any(|session| {
                         text(field(session, "id")) == ident
                             && text(field(session, "ended")).is_empty()
                     })
                 {
-                    let owner = text(field(owner, "project"));
-                    return Err(error("SessionError", format!("session id {ident} already belongs to an open session for project {owner}: each project gets its own session. To reuse it, run careerbrew work session open {owner}")));
+                    return Err(error("SessionError", format!("session id {ident} already belongs to another open session: each project gets its own session (careerbrew work session list shows it)")));
                 }
                 let live_count = state["sessions"]
                     .as_array()

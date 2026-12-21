@@ -268,9 +268,8 @@ def open_session(project: str, ident: str = "") -> dict[str, Any]:
         else:
             if not ident:
                 raise SessionError("no live session for this project yet: pass --id <session id> (the agent tool's own id for the new session)")
-            owner = next((s for s in st["sessions"] if s["id"] == ident and not s.get("ended")), None)
-            if owner:
-                raise SessionError(f"session id {ident} already belongs to an open session for project {owner['project']}: each project gets its own session. To reuse it, run careerbrew work session open {owner['project']}")
+            if any(s["id"] == ident and not s.get("ended") for s in st["sessions"]):
+                raise SessionError(f"session id {ident} already belongs to another open session: each project gets its own session (careerbrew work session list shows it)")
             n = sum(1 for s in st["sessions"] if state(s, today) == "live")
             if n >= cap:
                 events.emit("work.session", action="open", status="refused", error="cap", live=n)

@@ -29,9 +29,10 @@ def test_a_different_id_is_refused_and_names_the_owner(capsys):
     assert "already has a live session today, sample-session" in captured.out + captured.err
 
 
-def test_an_id_held_by_another_project_names_that_project():
+def test_an_id_held_by_another_project_is_refused_without_naming_it():
     projects.add("sample")
     projects.add("other")
     sessions.open_session("sample", "sample-session")
-    with pytest.raises(sessions.SessionError, match=r"belongs to an open session for project sample.*work session open sample"):
+    with pytest.raises(sessions.SessionError, match=r"belongs to another open session.*work session list") as refused:
         sessions.open_session("other", "sample-session")
+    assert "sample" not in str(refused.value).replace("sample-session", "")
