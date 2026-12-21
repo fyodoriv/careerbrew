@@ -80,3 +80,11 @@ The two-week real-use coverage check is still pending (`pm-sent-edits-and-dms`,
 a task issue). Use the content-free coverage audit for this observation;
 current signal summaries and data key names do not measure that coverage.
 An unchanged sent draft remains a no-op and creates no empty lesson.
+
+### Read-only PM coverage audit migration (#303)
+
+- **Hypothesis**: Rust can produce the same aggregate sent-edit coverage and detect the same defects without creating a key, opening business records before authorization or changing any audit inputs.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --bin pm-sent-coverage`. Compare JSON, exit status and empty or content-free diagnostics with the Python command at `65e9a2def` on isolated synthetic inputs before retirement. Snapshot files, modes and modification times before and after each run. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Cover all 14 Python tests, both retained-message routes and every defect bucket. Require 100% agreement on the supported audit cases, zero unintended writes, zero unauthorized record reads and zero leaked fixture values. Target 459 to 457 tracked Python files.
+- **Pivot**: Keep the affected Python path for one disagreement, missing refusal, unreported concurrent change, unintended write, unauthorized read or leaked value.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare with the [original coverage audit](https://github.com/fyodoriv/careerbrew/blob/65e9a2def/scripts/pm-sent-coverage.py) (2026).
