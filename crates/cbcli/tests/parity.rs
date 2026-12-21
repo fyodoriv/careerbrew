@@ -554,6 +554,34 @@ fn assert_usage_error(args: &[&str]) {
 }
 
 #[test]
+fn separator_before_action_values_matches_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "separator",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    for args in [
+        &["actions", "--", "day"][..],
+        &["actions", "--json", "--", "config.show"],
+        &["config", "set", "--", "work_end", "18:00"],
+        &["machine", "set", "--label", "desk-1", "--", "personal"],
+        &["work", "priority", "set", "--rank", "1", "--", "tools"],
+        &["exercises", "sync", "--", "two-sum", "valid-anagram"],
+    ] {
+        assert_same(&home, args, true, "positional separator");
+    }
+    for args in [
+        &["actions", "--", "--json"][..],
+        &["machine", "set", "--label", "--", "personal"],
+        &["work", "priority", "set", "--", "tools", "--rank", "1"],
+        &["ops", "run", "--", "scan", "--help"],
+    ] {
+        assert_refused(&home, args, "ambiguous separator");
+    }
+}
+
+#[test]
 fn ambiguous_lists_project_after_match() {
     assert_usage_error(&["work", "priority", "set", "--match", "x*", "acme"]);
 }

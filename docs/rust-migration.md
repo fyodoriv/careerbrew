@@ -4941,6 +4941,27 @@ stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
 
+#### Native positional arguments after the option separator (#302, 2026-12-17)
+
+The generated parser accepts a single `--` before all positional arguments.
+It parses the options first, so a missing option value cannot consume the
+first positional. It still checks types, choices and the number of words.
+An empty tail, words on both sides, dash-prefixed values and the script
+remainder of `ops run` still go to Python. The separate catalog parser
+accepts `actions -- day` and `actions --json -- day`.
+
+- **Hypothesis**: The native dispatcher can read the `--` separator that
+  `actions.argv_for` inserts before plain positional values without treating
+  a value as a switch.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-cli --lib --test parity`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 138 generated command comparisons agree with
+  separator-free arguments. At least six direct and console cases match
+  Python. Zero ambiguous controls run. Python files stay at 491.
+- **Pivot**: Keep the refusal for one mismatched command shape, new side
+  effect or consumed switch. Exclude script pass-through from this slice.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Explicit startup flags without a command (#302, 2026-12-19)
 
 - **Hypothesis**: When only startup flags are present, dispatching to the
