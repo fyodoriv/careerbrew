@@ -217,6 +217,7 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/parity.rs
+!/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
