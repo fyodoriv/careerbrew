@@ -1,0 +1,2 @@
+crates/day/src/bin/pm-sent-coverage.rs,keep-native,rust-00,Read-only aggregate PM audit with authorization and input stability checks
+crates/day/tests/pm_sent_coverage.rs,keep-native,rust-00,Exercise PM coverage counts and refusals in isolated encrypted vaults

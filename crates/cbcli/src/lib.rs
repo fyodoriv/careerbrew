@@ -215,8 +215,43 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     }
 }
 
+/// Resolve the launcher checkout, or a binary still in its Cargo target tree.
+/// A copied binary must never report the build machine's checkout or the cwd.
+fn checkout() -> Option<String> {
+    let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
+        Some(value) => {
+            let path = std::path::PathBuf::from(value);
+            if !path.is_absolute() {
+                return None;
+            }
+            path.canonicalize().ok()?
+        }
+        None => {
+            let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
+            let target = binary.parent()?.parent()?;
+            if target.file_name()? != "target" {
+                return None;
+            }
+            target.parent()?.to_owned()
+        }
+    };
+    if !root.join("src/careerbrew/console.py").is_file() || !root.join("pyproject.toml").is_file() {
+        return None;
+    }
+    root.into_os_string().into_string().ok()
+}
+
 /// One run: `args` are the arguments after the program name.
 pub fn run(args: &[String], env: &Env) -> Outcome {
+    // Like console.main, both exact queries bypass parsing and event emission.
+    if args == ["--version"] {
+        return done(format!("careerbrew {}\n", events::version()));
+    }
+    if args == ["where"] {
+        if let Some(root) = checkout() {
+            return done(format!("{root}\n"));
+        }
+    }
     let reg = match registry::Registry::load() {
         Ok(reg) => reg,
         Err(_) => {

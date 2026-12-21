@@ -2359,7 +2359,7 @@ fn inbox_decide(root: &Path, item_id: &str, action: &str, goal_ui: bool) -> Resu
                 }
                 "task-done" => {
                     let task_id = text(field(&data, "task"));
-                    careerbrew_projects::priorities::done_at_estimate(root, &task_id)?;
+                    careerbrew_projects::priorities::done_without_hours(root, &task_id)?;
                 }
                 "new-task" => {
                     proposal_task(

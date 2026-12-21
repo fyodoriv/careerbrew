@@ -50,6 +50,10 @@ class Report:
     def text(self, md_lines: list[str]) -> None:
         self.parts.append("<ul>" + "".join(f"<li>{esc(line)}</li>" for line in md_lines) + "</ul>")
 
+    def link(self, text: str, url: str) -> None:
+        """One static link; the caller passes an http(s) address from a validated setting. Nothing fetches it."""
+        self.parts.append(f'<p class="sub"><a href="{esc(url)}" rel="noopener noreferrer">{esc(text)}</a></p>')
+
     def heading(self, text: str) -> None:
         self.parts.append(f"<h2>{esc(text)}</h2>")
 

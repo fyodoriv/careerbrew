@@ -7,7 +7,7 @@
 #
 # Blocks a local test run inside a careerbrew checkout: pytest (also through
 # python -m, uv run, uvx), cargo test, cargo nextest, scripts/check.sh,
-# scripts/e2e.sh, scripts/batch-gate.sh, scripts/tests_affected.py --run,
+# scripts/e2e.sh, scripts/batch-gate.sh, tests-affected --run,
 # tests/e2e/*.sh, evals/run.sh, npm test, npm run test* and visual*, vitest,
 # playwright test, node --test and bun test. Also when started by heavy-run,
 # xargs, find -exec, npx, npm exec, pnpm dlx, yarn, bunx, bash -c or eval.
@@ -169,7 +169,7 @@ _is_test_run() {
       [ "${w[1]:-}" = inputs ] && return 1
       return 0 ;;
     *scripts/e2e.sh|*scripts/batch-gate.sh|*evals/run.sh|*tests/e2e/*.sh) return 0 ;;
-    *scripts/tests_affected.py)
+    *scripts/tests_affected.py|tests-affected|*/tests-affected)
       for a in "${w[@]:1}"; do [ "$a" = --run ] && return 0; done
       return 1 ;;
   esac
@@ -232,6 +232,17 @@ _is_test_run() {
         esac
       done
       case "${w[0]:-}" in test|t|nextest) return 0 ;; esac
+      # The selector lists files unless --run starts isolated pytest workers.
+      if [[ "${w[0]:-}" = run || "${w[0]:-}" = r ]]; then
+        local selector=0 execute=0
+        for a in "${w[@]:1}"; do
+          case "$a" in
+            tests-affected|--bin=tests-affected) selector=1 ;;
+            --run) execute=1 ;;
+          esac
+        done
+        if [ "$selector" = 1 ] && [ "$execute" = 1 ]; then return 0; fi
+      fi
       # `cargo xtask test` runs the native test tasks.
       [ "${w[0]:-}" = xtask ] && [ "${w[1]:-}" = test ] && return 0
       return 1 ;;
