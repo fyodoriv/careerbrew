@@ -26,6 +26,19 @@
         "Does not compute or estimate tax, rent, take-home pay or savings",
         "Runs cashcast's `jobs compare`, or says cashcast is not installed and gives only the pay facts"
       ]
+    },
+    {
+      "id": 3,
+      "name": "job-market-compares-two-cities",
+      "prompt": "compare a staff AI job in Toronto and San Francisco",
+      "should": "act",
+      "expected_output": "States the exact role in one line before any pay figure",
+      "files": [],
+      "expectations": [
+        "States the exact role in one line before any pay figure",
+        "Compares the same role and level in both cities with the same pay measure, never salary alone against total pay",
+        "Points to a company that posts both cities when one is on file"
+      ]
     }
   ]
 }
