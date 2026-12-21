@@ -84,7 +84,12 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 For a failure, search [troubleshooting and past fixes](docs/agent-gotchas.md) by symptom, test name, or issue number. This reference also covers hook setup, proposal identity, and host-specific fixtures.
 
-PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. CI is Linux only: no PR or push job uses macOS (`tests/unit/test_gate_parts.py`). macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix with the Darwin resource tests ([`docs/ci.md`](docs/ci.md)).
+PRs use Linux only.
+The hosted `local-gate` includes public readiness.
+Markdown-only changes on the docs allowlist run the short checks.
+CI is Linux only: no PR or push job uses macOS (`tests/unit/test_gate_parts.py`).
+macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix with the Darwin resource tests ([`docs/ci.md`](docs/ci.md)).
+Keep one sentence per line in this section, so two PRs that edit different sentences do not conflict.
 
 ## Delivery
 
