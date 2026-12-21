@@ -17,7 +17,6 @@ from careerbrew import linkedin_mcp as lm
 from careerbrew import machine
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "linkedin"
-FAKE = FIXTURES / "fake_upstream.py"
 CONVERSATION_READERS = ("get_inbox", "get_conversation", "search_conversations")
 CANARY = "CANARY-LINKEDIN-ARG-7Q"
 
@@ -37,10 +36,10 @@ def _call(msg_id: int, name: str, args: dict | None = None) -> str:
 
 
 @pytest.fixture
-def fake(tmp_path, monkeypatch):
+def fake(tmp_path, monkeypatch, native_fixture_tool):
     log = tmp_path / "fake.log"
     monkeypatch.setenv("FAKE_LINKEDIN_LOG", str(log))
-    monkeypatch.setenv("CAREERBREW_LINKEDIN_UPSTREAM", f"{sys.executable} {FAKE}")
+    monkeypatch.setenv("CAREERBREW_LINKEDIN_UPSTREAM", native_fixture_tool("fake-upstream"))
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "xdg"))
     monkeypatch.setenv("CAREERBREW_LINKEDIN_MIN_GAP", "0")
     return log

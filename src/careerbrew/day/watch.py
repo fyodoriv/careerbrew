@@ -244,12 +244,13 @@ def _src_mail(day, *, days: int = 1, errors: list[str] | None = None) -> list[di
 
     if not mail.accounts():
         return []
-    msgs, failed = mail.fetch(days=days)
+    scan = mail.fetch(days=days)
     if errors is not None:
-        errors.extend(failed)
+        errors.extend(scan.errors)
+        errors.extend(scan.cuts)
     if machine.role() == "corporate":
         return []
-    interviews = mail.classify(msgs)["interview"]
+    interviews = mail.classify(scan.messages)["interview"]
     if not interviews:
         return []
     seen = {row.get("id") for row in store.read_jsonl(paths.sub("jobs", "inbox.jsonl"))}
@@ -488,7 +489,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
         signal.signal(signal.SIGUSR2, lambda *_: (reload_req.update(flag=True), woke.update(flag=True)))
         signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
         stamp = code_stamp()
-        # The process's own start, reload, and pause times stay on the wall clock (tests/unit/test_clock_reads.py).
+        # The process's own start, reload, and pause times stay on the wall clock (xtask/tests/clock_reads.rs).
         write_state(pid=os.getpid(), code_stamp=stamp, **({} if reloaded else {"started_at": datetime.now().isoformat(timespec="seconds")}))
         events.emit("day.watch.start", status="reloaded" if reloaded else "ok")
         while not stop["flag"]:

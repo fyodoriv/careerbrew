@@ -1,0 +1,67 @@
+{
+  "public_and_local_proof_preserve_the_surrounding_document#0": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: README.md: no proof section markers\nproof: 1 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#1": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: README.md: the Proof section differs from `scripts/proof.py render`\nproof: 1 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#10": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: unit_tests: no command\nproof: README.md: the Proof section differs from `scripts/proof.py render`\nproof: 2 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#11": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "above\n<!-- proof:start -->\nHeadline rows are field data from careerbrew's own content-free event log. `careerbrew metrics field` builds one machine's totals; `scripts/metrics.sh proof` copies the totals, never the machine label, into `docs/proof/metrics.json` and rewrites this section.\n\nMachines so far: one. Source: the local aggregate, n=1 machine. More machines are `not measured yet`: sending totals to PostHog through one telemetry adapter comes in a later PR; today nothing is sent from a machine.\n\n| Claim | Theory | Metric | Result | Source |\n|---|---|---|---|---|\n| It saves you time (headline) | Time saved = your manual minutes minus your time in careerbrew, per action (Goal-Question-Metric, Basili, Caldiera & Rombach 1994). In the web app it is your own time from the open to Copy, Send, or Accept; a CLI run counts only its run time, an upper bound. An untimed baseline is an estimate. | `careerbrew metrics field` | 7 minutes | `docs/proof/metrics.json` (synthetic) |\n| It does the manual work for you | Each run of a manual-work action is work you did not do by hand. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Real runs work | Share of real CLI runs that ended ok. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Few errors in real use | Errors are counted by class only; a broken story is fixed first (AGENTS.md rule 8). | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Outcomes in real use (offers, promotion coverage, readiness) | Goal-Question-Metric (Basili, Caldiera & Rombach 1994) | `careerbrew review` over 4 weeks | not measured yet (task `proof-real-use-outcomes`) | — |\n\nMinutes saved per week (synthetic):\n\n```mermaid\nxychart-beta\n  title \"Minutes saved per week\"\n  x-axis [\"2026-01\", \"2026-02\"]\n  y-axis \"minutes\"\n  bar [1, 6]\n```\n\n**Engineering health** (tests, not proof of value; local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`, synthetic data):\n\n- E2E stories per use case: jobs 1/3, interviews 0/8, promotion 0/4, workday 0/7, standup 0/1, learning 0/3, privacy 0/3, platform 0/5.\n- All stories: 1/2 e2e story files pass. Capabilities: 2/3 capabilities with a passing e2e test.\n- Unit tests: 17 unit tests. Evals: 4/5 deterministic eval cases pass. Judge labels: 2/3 LLM-judged cases with an owner label.\n- Leak scan: 1 findings by the leak-check patterns in 8 tracked files. E2E step time: 2 s, mean green e2e step.\n- Gate steps passed: 66.7 % of gate steps passed (local runs, 2025-01-01 to 2025-01-02, Linux fixture).\n\n```mermaid\nxychart-beta\n  title \"Gate steps passed, days with runs (%)\"\n  x-axis [\"01-01\", \"01-02\"]\n  y-axis \"%\" 0 --> 100\n  bar [100.0, 50.0]\n```\n<!-- proof:end -->\nbelow\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#12": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: unit_tests: no command\nproof: 1 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#2": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "above\n<!-- proof:start -->\nHeadline rows are field data: each machine measures its own real use in its own content-free event log, and `careerbrew metrics field` shows that machine's totals.\n\nThis repository holds no machine's totals, so the Result column points you to your own. `PROOF_FIELD=1 scripts/metrics.sh proof` copies your totals, never a machine label, into your copy of `docs/proof/metrics.json`; nothing is sent from a machine.\n\n| Claim | Theory | Metric | Result | Source |\n|---|---|---|---|---|\n| It saves you time (headline) | Time saved = your manual minutes minus your time in careerbrew, per action (Goal-Question-Metric, Basili, Caldiera & Rombach 1994). In the web app it is your own time from the open to Copy, Send, or Accept; a CLI run counts only its run time, an upper bound. An untimed baseline is an estimate. | `careerbrew metrics field` | your own number: run `careerbrew metrics field` | — |\n| It does the manual work for you | Each run of a manual-work action is work you did not do by hand. | `careerbrew metrics field` | your own number: run `careerbrew metrics field` | — |\n| Real runs work | Share of real CLI runs that ended ok. | `careerbrew metrics field` | your own number: run `careerbrew metrics field` | — |\n| Few errors in real use | Errors are counted by class only; a broken story is fixed first (AGENTS.md rule 8). | `careerbrew metrics field` | your own number: run `careerbrew metrics field` | — |\n| Outcomes in real use (offers, promotion coverage, readiness) | Goal-Question-Metric (Basili, Caldiera & Rombach 1994) | `careerbrew review` over 4 weeks | not measured yet (task `proof-real-use-outcomes`) | — |\n\nMinutes saved per week: `careerbrew metrics time-saved` shows your own chart data.\n\n**Engineering health** (tests, not proof of value; local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`, synthetic data):\n\n- E2E stories per use case: jobs 1/3, interviews 0/8, promotion 0/4, workday 0/7, standup 0/1, learning 0/3, privacy 0/3, platform 0/5.\n- All stories: 1/2 e2e story files pass. Capabilities: 2/3 capabilities with a passing e2e test.\n- Unit tests: 17 unit tests. Evals: 4/5 deterministic eval cases pass. Judge labels: 2/3 LLM-judged cases with an owner label.\n- Leak scan: 1 findings by the leak-check patterns in 8 tracked files. E2E step time: 2 s, mean green e2e step.\n- Gate steps passed: 66.7 % of gate steps passed (local runs, 2025-01-01 to 2025-01-02, Linux fixture).\n\n```mermaid\nxychart-beta\n  title \"Gate steps passed, days with runs (%)\"\n  x-axis [\"01-01\", \"01-02\"]\n  y-axis \"%\" 0 --> 100\n  bar [100.0, 50.0]\n```\n<!-- proof:end -->\nbelow\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#3": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "proof: 0 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#4": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: README.md: the Proof section differs from `scripts/proof.py render`\nproof: 1 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#5": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "above\n<!-- proof:start -->\nHeadline rows are field data from careerbrew's own content-free event log. `careerbrew metrics field` builds one machine's totals; `scripts/metrics.sh proof` copies the totals, never the machine label, into `docs/proof/metrics.json` and rewrites this section.\n\nMachines so far: one. Source: the local aggregate, n=1 machine. More machines are `not measured yet`: sending totals to PostHog through one telemetry adapter comes in a later PR; today nothing is sent from a machine.\n\n| Claim | Theory | Metric | Result | Source |\n|---|---|---|---|---|\n| It saves you time (headline) | Time saved = your manual minutes minus your time in careerbrew, per action (Goal-Question-Metric, Basili, Caldiera & Rombach 1994). In the web app it is your own time from the open to Copy, Send, or Accept; a CLI run counts only its run time, an upper bound. An untimed baseline is an estimate. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| It does the manual work for you | Each run of a manual-work action is work you did not do by hand. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Real runs work | Share of real CLI runs that ended ok. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Few errors in real use | Errors are counted by class only; a broken story is fixed first (AGENTS.md rule 8). | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Outcomes in real use (offers, promotion coverage, readiness) | Goal-Question-Metric (Basili, Caldiera & Rombach 1994) | `careerbrew review` over 4 weeks | not measured yet (task `proof-real-use-outcomes`) | — |\n\nMinutes saved per week: no chart yet. Field recording is on since 2026-01-01; the chart appears after the first real week.\n\n**Engineering health** (tests, not proof of value; local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`, synthetic data):\n\n- E2E stories per use case: jobs 1/3, interviews 0/8, promotion 0/4, workday 0/7, standup 0/1, learning 0/3, privacy 0/3, platform 0/5.\n- All stories: 1/2 e2e story files pass. Capabilities: 2/3 capabilities with a passing e2e test.\n- Unit tests: 17 unit tests. Evals: 4/5 deterministic eval cases pass. Judge labels: 2/3 LLM-judged cases with an owner label.\n- Leak scan: 1 findings by the leak-check patterns in 8 tracked files. E2E step time: 2 s, mean green e2e step.\n- Gate steps passed: 66.7 % of gate steps passed (local runs, 2025-01-01 to 2025-01-02, Linux fixture).\n\n```mermaid\nxychart-beta\n  title \"Gate steps passed, days with runs (%)\"\n  x-axis [\"01-01\", \"01-02\"]\n  y-axis \"%\" 0 --> 100\n  bar [100.0, 50.0]\n```\n<!-- proof:end -->\nbelow\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#6": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "proof: 0 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#7": {
+    "code": 1,
+    "stderr": "",
+    "stdout": "proof: README.md: the Proof section differs from `scripts/proof.py render`\nproof: 1 problem(s)\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#8": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "above\n<!-- proof:start -->\nHeadline rows are field data from careerbrew's own content-free event log. `careerbrew metrics field` builds one machine's totals; `scripts/metrics.sh proof` copies the totals, never the machine label, into `docs/proof/metrics.json` and rewrites this section.\n\nMachines so far: one. Source: the local aggregate, n=1 machine. More machines are `not measured yet`: sending totals to PostHog through one telemetry adapter comes in a later PR; today nothing is sent from a machine.\n\n| Claim | Theory | Metric | Result | Source |\n|---|---|---|---|---|\n| It saves you time (headline) | Time saved = your manual minutes minus your time in careerbrew, per action (Goal-Question-Metric, Basili, Caldiera & Rombach 1994). In the web app it is your own time from the open to Copy, Send, or Accept; a CLI run counts only its run time, an upper bound. An untimed baseline is an estimate. | `careerbrew metrics field` | 7 minutes | `docs/proof/metrics.json` (synthetic) |\n| It does the manual work for you | Each run of a manual-work action is work you did not do by hand. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Real runs work | Share of real CLI runs that ended ok. | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Few errors in real use | Errors are counted by class only; a broken story is fixed first (AGENTS.md rule 8). | `careerbrew metrics field` | not measured yet (field recording on since 2026-01-01) | — |\n| Outcomes in real use (offers, promotion coverage, readiness) | Goal-Question-Metric (Basili, Caldiera & Rombach 1994) | `careerbrew review` over 4 weeks | not measured yet (task `proof-real-use-outcomes`) | — |\n\nMinutes saved per week (synthetic):\n\n```mermaid\nxychart-beta\n  title \"Minutes saved per week\"\n  x-axis [\"2026-01\", \"2026-02\"]\n  y-axis \"minutes\"\n  bar [1, 6]\n```\n\n**Engineering health** (tests, not proof of value; local run, 2024-01-01, Linux fixture, last `scripts/e2e.sh`, synthetic data):\n\n- E2E stories per use case: jobs 1/3, interviews 0/8, promotion 0/4, workday 0/7, standup 0/1, learning 0/3, privacy 0/3, platform 0/5.\n- All stories: 1/2 e2e story files pass. Capabilities: 2/3 capabilities with a passing e2e test.\n- Unit tests: 17 unit tests. Evals: 4/5 deterministic eval cases pass. Judge labels: 2/3 LLM-judged cases with an owner label.\n- Leak scan: 1 findings by the leak-check patterns in 8 tracked files. E2E step time: 2 s, mean green e2e step.\n- Gate steps passed: 66.7 % of gate steps passed (local runs, 2025-01-01 to 2025-01-02, Linux fixture).\n\n```mermaid\nxychart-beta\n  title \"Gate steps passed, days with runs (%)\"\n  x-axis [\"01-01\", \"01-02\"]\n  y-axis \"%\" 0 --> 100\n  bar [100.0, 50.0]\n```\n<!-- proof:end -->\nbelow\n"
+  },
+  "public_and_local_proof_preserve_the_surrounding_document#9": {
+    "code": 0,
+    "stderr": "",
+    "stdout": "proof: 0 problem(s)\n"
+  }
+}

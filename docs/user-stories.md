@@ -251,6 +251,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given Outlook (Graph), Fastmail (JMAP), and Proton (Bridge IMAP) accounts, when I run `mail scan`, then messages are classified as LinkedIn alerts, applications, interview emails, or other, from metadata only.
   - Repeated scans keep one row per interview message id and count it once in the follow-up rate.
   - Given an account that cannot connect, when I scan, then the error is reported and the other accounts still work.
+  - Given the legacy Outlook entry, a static-token 401 names the sign-in command. After device sign-in for the same mailbox, a scan reads it once.
+  - Given more messages than fit in one page, when I scan, then later pages are included up to the provider's limit. If mail remains, the summary marks the scan as partial and names the account and cutoff.
   - Given a corporate-role machine, when I scan, then personal accounts are skipped and job mail is not processed.
 - **Metric**: `interview_followup` in `careerbrew review` (interview emails followed by a logged stage within 2 days). **Target**: >= 90%.
 - **Skill**: `skills/careerbrew-inbox-triage`
@@ -258,7 +260,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| happy and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
+| happy, cutoff and error | `tests/e2e/us-21-mail.sh` | `mail.fetch`, `mail.error` |
+| Outlook sign-in and legacy entry | `tests/e2e/us-81-outlook-sign-in.sh` | `mail.fetch`, `mail.error` |
 
 # Job helper mode
 
@@ -368,6 +371,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given evidence, when I run `work linkedin --show` in my terminal or the web app (or a policy sets `agent_may_read_business: true`), then impact-first bullets under 2,000 characters appear, scrubbed of terms, ids, links, and paths, plus a list of suspect words to review; on an agent's pipe it prints counts only.
   - Given equal-score results, when I run it, then the newest results win; and my `--role` keeps its words (scrubbed, never put in past tense).
+  - Given results that describe building a feature or handling help desk triage, when I run it, then those phrases stay in the draft.
   - Given a policy with `public_metrics: false`, when I run it, then no digit or number word stays in the block or in the proof pack.
 - **Metric**: runs blocked by the final leak check. **Target**: 0.
 - **Skill**: `skills/careerbrew-linkedin-profile`
@@ -908,6 +912,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a watcher cycle that sees new work, when it ends, then today's log, proposals, and questions are rebuilt; every day's log is kept.
   - Given an overdue task, a task due by the next workday, and a stale project source, when the log builds, then they appear under Blockers, Risks, and Housekeeping; the PM update lists Blockers only (test: `test_issue_60.py`).
   - Given a proposal, when I accept it, then it applies; goal proposals apply only when I approve them in the web app.
+  - Given a suggestion to mark a task done, when I accept it, then the task closes without a time entry or a new estimate calibration sample (tests: `tests/e2e/us-52-daily-log.sh`, `test_untimed_inbox_accepts_leave_calibration_unchanged`).
   - Given a proposal, when I see it (Today's own "careerbrew suggests" section or `careerbrew day inbox`), then it says what it is, why careerbrew suggests it (the evidence), and exactly what Accept and Dismiss change (tests: `test_every_suggestion_says_what_why_and_what_accept_and_dismiss_change`, `web/e2e/app.spec.ts`).
   - Given a task an agent added (with `--why`), when the plan is built, then it is not planned until I accept it, and the log shows "added by agent: <why>".
   - Given a task an agent just added, when I open the inbox or Today, then its suggestion is there at once, with no watcher cycle and no connector call (test: `test_agent_task_shows_in_the_inbox_at_once`).
@@ -936,7 +941,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given any CLI command, when I open the web app's Actions view or run `careerbrew actions --json`, then it is listed with its arguments and runs from there; actions that need a terminal say why and give the command.
   - Given an action that changes or sends something hard to undo, when I run it from the web app, then it asks me to confirm first.
   - Given a list argument in an Actions form, when I type items separated by commas, then the field keeps my text as typed and splits it only on Run; when I choose `Add <argument>`, then I get one input per item (add and remove rows) and a comma inside one input stays in that item (#843; tests: `web/src/actions.test.tsx`, `web/e2e/inputs.spec.ts`).
-  - Given any CLI command, when the gate runs, then an e2e story runs it (`tests/unit/test_every_action_has_an_e2e.py`), so a new command cannot ship untested.
+  - Given any CLI command, when the gate runs, then an e2e story runs it (`xtask/tests/check_stories.rs`), so a new command cannot ship untested.
   - Given owner-supplied profile values, when I run `data.set` from Actions, then it updates the encrypted profile and hides the values in the result (#412).
   - Given `pm_slack` and a Slack connector with `chat:write`, when I press Send (or `day send --yes`), then the update is posted to that channel or person; without them, Send says exactly what to set. When a destination is set without a Slack connector, the web Send button is disabled and shows `careerbrew connect slack` (`web/e2e/inputs.spec.ts`). `pm_send_via email` opens a mail draft.
   - Given equivalent synthetic Claude and native feed replies, when the CLI ingests each, then facts deduplicate and no payload title prints.
@@ -1176,11 +1181,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a watcher cycle that finds nothing new (`careerbrew day watch once`, also with every throttled source due), when the page polls `/api/changes`, then the version does not move and every cached view still answers from memory; a cycle that adds a result or a notification still moves it (test: `test_an_idle_cycle_does_not_move_the_change_version`, `test_a_cycle_that_adds_a_result_still_moves_it`).
   - Given a view that counts minutes (Today's next step, how long an ask waited, and Week, the day log, and Tomorrow, which plan from the free time left today), when the minute changes, then it is rebuilt; the other cached views are rebuilt on a new day, and every one at most `web_cache_seconds` (default 300) after it was built, so calendar feeds read over the network show up; `0` turns the cache off.
   - Given `careerbrew config set web_cache_seconds 99999`, when I run it, then it is refused with the range 0 to 3600.
-  - Given `careerbrew serve` just started, or a watcher cycle, the CLI, or a plugin wrote new data, when I first open the day log, Today, open asks, Week, Work, or any Dashboard block, then the server already built it and answers from memory (issue #142; test: `test_the_warmer_warms_at_start_and_after_new_data`; on the seed: `scripts/api-timing.py --check`).
+  - Given `careerbrew serve` just started, or a watcher cycle, the CLI, or a plugin wrote new data, when I first open the day log, Today, open asks, Week, Work, or any Dashboard block, then the server already built it and answers from memory (issue #142; test: `test_the_warmer_warms_at_start_and_after_new_data`; on the seed: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing -- --check`).
   - Given a view I opened before in this tab, when I switch back to it or reload the page, then its last data shows at once with "Updated hh:mm · refreshing…" before the server answers, and the fresh data replaces it; when `/api/changes` moved, the note says new data is coming (test: `web/e2e/blocks.spec.ts` "a view switch after /api/changes moved", `web/src/blocks.test.tsx` "says new data is coming").
   - Given a form in a block that shows its last data (a goal in Goals, an answer in a Teach me step, the PM update), when I type and the fresh data or a live refresh replaces it, then what I typed stays, and a Goals save still keeps the goals added elsewhere in the meantime (tests: `web/e2e/inputs.spec.ts` "Goals: a title typed while the view shows its last answer…", `web/src/teach.test.tsx`, `web/src/daylog.test.tsx` "keeps unsaved typing in the PM box").
   - Given the tab's copy of that data, when the browser keeps it on disk, then it is unreadable without the running server's key (AES-GCM, `/api/tab-key`), names no endpoint, holds no token, and a restarted server drops it; `careerbrew config set web_tab_cache false` keeps it in memory only (test: `test_the_tab_key_is_per_server_and_off_with_the_setting`, `blocks.test.tsx`).
-- **Metric**: time to show a view again: the second `/api/daylog` request on the e2e seed (`uv run python scripts/api-timing.py`), and `ms` of `web.api` events with `cached: true` on your own machine; warm views answering their first open from memory, at start and after new data (`scripts/api-timing.py`). **Target**: under 100 ms; 14 of 14 warm views, both times.
+- **Metric**: time to show a view again: the second `/api/daylog` request on the e2e seed (`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --`), and `ms` of `web.api` events with `cached: true` on your own machine; warm views answering their first open from memory, at start and after new data (`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --`). **Target**: under 100 ms; 14 of 14 warm views, both times.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: Today
 
@@ -1334,7 +1339,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| happy and error | `tests/e2e/us-72-every-control.sh` | `web.api` |
+| happy and error | `tests/e2e/us-72-every-control.sh`, `tests/e2e/us-72-more-controls.sh` | `web.api` |
 
 ## US-73: Find the block I act on first at the top of every page, and page through long lists
 
@@ -1385,7 +1390,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a story with web views (its **Web views** line), when `cargo xtask check-stories` runs, then it fails unless `web/visual/us-NN-*.spec.ts` exists and each picture it names is approved at desktop (1280 × 800) and phone (390 × 844) width; given **Web views**: none on a story that names the web app or a view, then it fails unless the line says why, `none (...)` (tests: `tests/unit/test_check_stories.py`).
   - Given the visual tests, when the gate runs them (`tests/e2e/us-75-visual-stories.sh`), then every screen matches its picture pixel for pixel on the synthetic seed, with the server and the browser clock pinned at Monday 2026-10-19 09:00 in Etc/GMT+4, system fonts, no animations, and no caret; the three values that change on every run (a CPU measurement, a file's write time, the temporary data folder) are pinned in the page, so no part of a picture is masked.
   - Given a screen that differs from its picture, or a picture that is missing, when the visual tests run, then the run fails, names the picture, and writes nothing; given a screen changed on purpose, when I start the hosted drawing run (`gh workflow run visual-pictures.yml --ref <branch>`) and fetch its pictures (`scripts/visual-pictures.sh fetch <run-id>`), then the changed linux pictures are redrawn with no step on a Mac, and I open each one before I commit it (docs/web.md, "Linux pictures"); given a visual run on any OS but Linux, then it stops before it compares or writes a picture.
-  - Given the server's own answers, when one lists items from a set (a company's sources), then its order is the same on every start, so a picture never changes on its own (test: `test_a_company_page_lists_its_sources_in_one_order_every_start`); given a pinned clock, when Review, the Work view, a task's history, Teach me's today, cards and drills, approvals, goals history, the job cooldown, mistakes, prep runs, or any other stored stamp reads the time, then it reads the pinned one (tests: `tests/unit/test_pinned_clock.py`); given a new `datetime.now()` or `date.today()` in `src/careerbrew` outside the allow list of real elapsed-time reads (the watcher's throttles, the step timer, event and backup stamps, each with its reason), when the unit tests run, then they fail and name the file and line (test: `tests/unit/test_clock_reads.py`).
+  - Given the server's own answers, when one lists items from a set (a company's sources), then its order is the same on every start, so a picture never changes on its own (test: `test_a_company_page_lists_its_sources_in_one_order_every_start`); given a pinned clock, when Review, the Work view, a task's history, Teach me's today, cards and drills, approvals, goals history, the job cooldown, mistakes, prep runs, or any other stored stamp reads the time, then it reads the pinned one (tests: `tests/unit/test_pinned_clock.py`); given a new `datetime.now()` or `date.today()` in `src/careerbrew` outside the allow list of real elapsed-time reads (the watcher's throttles, the step timer, event and backup stamps, each with its reason), when the unit tests run, then they fail and name the file and line (test: `xtask/tests/clock_reads.rs`).
 - **Metric**: stories with web views whose pictures are missing or differ (`cargo xtask check-stories`, `us-75-visual-stories.sh`), and pictures that change between two runs with the same inputs. **Target**: 0 of 49, and 0.
 - **Skill**: `skills/careerbrew-start-session`
 - **Web views**: none (it checks the pictures of the other stories)
@@ -2214,7 +2219,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, with its numbers and proof links, and a suggested headline, about text and role bullets.
   - Given an internal project name in my or a plugin's sensitive terms, a ticket key, an internal URL, or a PR in a repo that is not in `public_repos`, when the pack is built, then none of them is on the page or in stdout; each dropped item shows as "held back: internal" with no text, and numbers and role titles stay.
+  - Given a row held back for an unusual word, when I read the page, then the row says "held back: internal (unusual word: <word>)", common public tech words (gRPC, iPhone, event-driven, server-side) never hold a row back, and a word I list under `approved_words` in profile.yaml keeps its row; an approved word never lets a sensitive term, ticket key or link through (issue #791).
   - Given a plugin proof row that is not a mapping with a title, when the pack is built, then it is skipped and counted as a blocker.
+  - Given a date or timestamp in a proof row, the Day cell shows its calendar day. Given a missing or invalid date, the cell is blank.
   - Given the page, when an agent reads stdout or `careerbrew report latest --json`, then it sees counts only.
 - **Metric**: planted internal names that reach the page or stdout. **Target**: 0.
 - **Skill**: `skills/careerbrew-linkedin-profile`
@@ -2222,7 +2229,8 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 
 | Case | Test | Log event |
 |---|---|---|
-| plugin rows and evidence, public-facts filter with a planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
+| one named report per run, printed report path, latest report copy, LinkedIn draft, plugin rows and evidence, valid days kept, invalid day withheld, planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
+| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `tests/unit/test_proof_pack.py` | `report.write` |
 
 ## US-119: See every personal project at once, with what needs me first
 
@@ -2311,6 +2319,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given the strategy, when I ask for a study plan, then it covers system design, behavioral and a technical deep dive. Each study week pairs two different round types inside my weekly hours. Each learning rule cites its source.
   - Skill gaps come from `profile.yaml` and the shortlist loops (`careerbrew interview <company>`); `careerbrew jobs interview-gaps` only picks companies that still need sourced-loop research, and every `careerbrew` command the skill names (such as `careerbrew cards next`) parses.
+  - The study plan uses supported metric names from `careerbrew jobs metric --help`. External mock scores and design doc completion are weekly done checks.
   - Each resource shows the date its link was checked. Failed checks appear under Open questions.
   - Given a request to apply or message a company, when the skill runs, then it refuses and only plans.
 - **Metric**: sourced shortlist companies matching the owner's criteria (US-121). **Target**: 12; the pivot line is 8.
@@ -2384,6 +2393,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands, daily scan | `tests/e2e/us-126-career-ops.sh` | `cli.run`, `jobs.scan.daily` |
+| Actions form runs scan with no arguments or multiple script flags (#752) | `tests/e2e/us-72-every-control.sh` (`web/e2e/inputs.spec.ts`) | `cli.run` |
 
 ## US-127: Move a multi-repo plan with one agent worker per host
 

@@ -92,3 +92,18 @@ def test_a_command_careerbrew_cannot_parse_is_named_without_its_text():
     assert got["plan_problems"] == [f"measures[{i}]: {w}" for i, w in enumerate(want)]
     assert "not-a-metric" not in json.dumps(got["plan_problems"])
     assert len(got["measures"]) == len(commands), "each measure still shows, next to its problem"
+
+
+def test_invented_study_metrics_are_flagged_but_a_real_metric_with_json_passes():
+    measure = CLEAN["measures"][0]
+    commands = [
+        "careerbrew jobs metric mock-score",
+        "careerbrew jobs metric design-docs --json",
+        "careerbrew jobs metric drill-score --json",
+    ]
+    got = _check({**CLEAN, "measures": [{**measure, "command": command} for command in commands]})
+    assert got["plan_problems"] == [
+        "measures[0]: careerbrew does not know this command or one of its arguments",
+        "measures[1]: careerbrew does not know this command or one of its arguments",
+    ]
+    assert [row["command"] for row in got["measures"]] == commands

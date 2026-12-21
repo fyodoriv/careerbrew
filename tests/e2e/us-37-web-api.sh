@@ -14,7 +14,8 @@ else
   echo "skip: lsof or ps missing, so open cannot find the server on its port (scripts/doctor.sh says so)"
 fi
 cd "$ROOT/web"
-out="$(npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group" 2>&1)" || { echo "$out"; fail "browser-side token and corporate sidebar checks"; }
+# The seed saves its backend in settings. The later CLI check owns a separate home.
+out="$(CAREERBREW_HOME="$SCRATCH/browser/data" npx playwright test --reporter=line -g "refuses requests without the token|corporate machine: the Job search group" 2>&1)" || { echo "$out"; fail "browser-side token and corporate sidebar checks"; }
 expect "$out" "2 passed" "no token, no data; no blocked group on a corporate machine"
 [ -s "$CAREERBREW_E2E_OUT/corporate-sidebar.png" ] || fail "screenshot of the corporate sidebar"
 # careerbrew open: starts the app on its port and hands the signed-in link to the browser, never to stdout
