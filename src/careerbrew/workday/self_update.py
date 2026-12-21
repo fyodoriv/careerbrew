@@ -108,12 +108,12 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
     for checkout in found:
         result = start.refresh_one(checkout["top"])
         refresh.append({**result, "for": checkout["for"]})
-        if result["status"] == "fast-forwarded":
+        if start.moved(result["status"]):
             rc, names = start._git(checkout["top"], "diff", "--name-only", result["before"], result["after"])
             if rc == 0:
                 changed.extend(start.shown(Path(checkout["top"]) / name) for name in names.splitlines() if name.endswith(".md"))
     refused = any(r["status"] in start.NOT_TOUCHED for r in refresh)
-    out: dict[str, Any] = {"ok": not refused, "updated": any(r["status"] == "fast-forwarded" for r in refresh), "changed_files": changed, "refresh": refresh, "repairs": []}
+    out: dict[str, Any] = {"ok": not refused, "updated": any(start.moved(r["status"]) for r in refresh), "changed_files": changed, "refresh": refresh, "repairs": []}
     if refused:
         return out
     commands = [

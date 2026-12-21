@@ -16,7 +16,8 @@ g "$SCRATCH/dirty" pull origin main
 g "$SCRATCH/dirty" branch --set-upstream-to=origin/main
 git clone --quiet "$SCRATCH/app.git" "$SCRATCH/pusher" 2>/dev/null
 echo two >"$SCRATCH/pusher/new.txt"
-g "$SCRATCH/pusher" add new.txt
+echo upstream >"$SCRATCH/pusher/README.md"  # the same file the dirty checkout edits, so git refuses its merge
+g "$SCRATCH/pusher" add new.txt README.md
 g "$SCRATCH/pusher" commit -m second
 g "$SCRATCH/pusher" push origin main
 remote_head="$(git -C "$SCRATCH/pusher" rev-parse --short=12 HEAD)"
