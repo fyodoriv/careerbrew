@@ -37,6 +37,13 @@ def _public_repos() -> set[str]:
     return {r.strip().lower() for r in repos if isinstance(r, str) and r.strip()} if isinstance(repos, list) else set()
 
 
+def _approved_words() -> set[str]:
+    """Words the owner marked public in profile.yaml (`approved_words`): they never hold a row back as a suspect."""
+    profile = store.read_yaml(paths.data_root() / "profile.yaml", {}) or {}
+    words = profile.get("approved_words") if isinstance(profile, dict) else None
+    return {w.strip() for w in words if isinstance(w, str) and w.strip()} if isinstance(words, list) else set()
+
+
 def _plugin_rows() -> tuple[list[dict[str, Any]], int]:
     """Rows from each plugin's proofs files; a file that is not `proofs: [...]` counts as skipped."""
     rows: list[dict[str, Any]] = []
@@ -149,11 +156,21 @@ def _safe(text: str, terms: list[str]) -> bool:
     return bool(text) and not privacy.find_leaks(text, terms) and not linkedin._TICKET.search(text) and not any(p.search(text) for p in privacy.PUBLIC_PATTERNS[:4])
 
 
+def _why(gutted: bool, suspects: list[str], safe: bool) -> str:
+    """Why a row's text was held back, in careerbrew's words; a suspect word is quoted so the owner can approve or rephrase it."""
+    if suspects:
+        return "unusual word: " + ", ".join(suspects)
+    if gutted:
+        return "mostly internal names or ids"
+    return "has a sensitive term, ticket key, link or personal detail" if not safe else "too short after the filter"
+
+
 def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) -> dict[str, Any]:
     """The filtered pack. Every text in it passed the public-facts filter; dropped items are counted, never kept."""
     terms = privacy.sensitive_terms()
     metrics = linkedin.public_metrics()
     public_repos = _public_repos()
+    approved = _approved_words()
     items = [e for e in evidence.load() if e.get("kind") not in ("slack", "zoom") and not e.get("personal")]
     extra, skipped = _plugin_rows()
     items += extra
@@ -168,8 +185,9 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
             base = f"{base}: {it['impact']}"
         text = linkedin._clean(base, repos, terms, metrics)
         gutted = len(text) < 12 or len(text) < 0.5 * len(linkedin._said(base, metrics))
-        suspects = privacy.public_suspects(text)
-        keep_text = not gutted and not suspects and _safe(text, terms)
+        suspects = [w for w in privacy.public_suspects(text, approved) if not privacy.find_leaks(w, terms)]
+        safe = _safe(text, terms)
+        keep_text = not gutted and not suspects and safe
         if not keep_text:
             held["text"] += 1
         links = [(url, _public_link(url, marked, public_repos, terms)) for url, marked in _links(it)]
@@ -179,6 +197,7 @@ def build(role: str = "", max_rows: int = MAX_ROWS, since: str | None = None) ->
         rows.append(
             {
                 "text": text if keep_text else "",
+                "why": "" if keep_text else _why(gutted, suspects, safe),
                 "links": [url for url, ok in links if ok],
                 "held_links": sum(1 for _, ok in links if not ok),
                 "tickets": tickets,
@@ -217,5 +236,7 @@ def leaks(pack: dict[str, Any], terms: list[str] | None = None) -> list[str]:
     texts = [pack["role"], s["headline"], s["about"], *s["bullets"]]
     for r in pack["rows"]:
         texts += [r["text"], r["metric"], *r["links"], *r["tags"]]
+        if r.get("why", "").startswith("unusual word: "):  # the page shows the suspect words, so they get the leak check too
+            texts += r["why"].removeprefix("unusual word: ").split(", ")
     blob = "\n".join(texts)
     return privacy.find_leaks(blob, terms) + (["ticket-key"] if linkedin._TICKET.search(re.sub(r"https://\S+", "", blob)) else [])
