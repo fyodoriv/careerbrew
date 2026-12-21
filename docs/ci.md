@@ -1377,3 +1377,11 @@ with the caller settings and must create a marker.
 
 The pytest controller still protects the Python suite. When that suite
 retires, remove the controller probe with it. Keep the native checks.
+
+#### Release tree identity check (#303)
+
+- **Hypothesis**: The Rust audit can match the public S3 identity check on committed paths and text while reporting counts only.
+- **Measurement**: Compare public status, count, note, output bytes and exit code on synthetic commits with `heavy-run cargo test --locked -p careerbrew-xtask --test release_tree`. Include Unicode, binary files, exact path exceptions, short markers, malformed rules and the optional account setting.
+- **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
+- **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.
