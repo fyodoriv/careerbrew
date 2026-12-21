@@ -308,17 +308,20 @@ def measured_on(day: date) -> list[dict[str, Any]]:
 
 
 def done(task_id: str, actual_h: float | None) -> dict[str, Any]:
-    """An inbox completion uses the estimate from the same locked task."""
+    """Close a task. Record a calibration sample only when actual hours are known."""
     if actual_h is not None:
         actual_h = hours(actual_h)
     with _edit_task(task_id) as t:
         if t.get("status") == "done":
             raise ValueError(f"task {task_id} is already done")
-        if actual_h is None:
-            actual_h = hours(estimate(t))
         t["status"] = "done"
-        t["actual_h"] = actual_h
         t["done_at"] = _clock().isoformat(timespec="seconds")
+        if actual_h is None:
+            t.pop("actual_h", None)
+        else:
+            t["actual_h"] = actual_h
+    if actual_h is None:
+        return t
     ratio = min(MAX_RATIO, actual_h / max(0.25, estimate(t)))
     # task and source let calibration learn per project and per source (issue #185)
     store.append_jsonl(paths.sub("metrics.jsonl"), [{"metric": "estimate_ratio", "value": round(ratio, 3), "at": t["done_at"], "task": task_id, "source": str(t.get("source") or "user")}])

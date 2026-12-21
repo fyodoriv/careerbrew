@@ -909,6 +909,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a watcher cycle that sees new work, when it ends, then today's log, proposals, and questions are rebuilt; every day's log is kept.
   - Given an overdue task, a task due by the next workday, and a stale project source, when the log builds, then they appear under Blockers, Risks, and Housekeeping; the PM update lists Blockers only (test: `test_issue_60.py`).
   - Given a proposal, when I accept it, then it applies; goal proposals apply only when I approve them in the web app.
+  - Given a suggestion to mark a task done, when I accept it, then the task closes without a time entry or a new estimate calibration sample (tests: `tests/e2e/us-52-daily-log.sh`, `test_untimed_inbox_accepts_leave_calibration_unchanged`).
   - Given a proposal, when I see it (Today's own "careerbrew suggests" section or `careerbrew day inbox`), then it says what it is, why careerbrew suggests it (the evidence), and exactly what Accept and Dismiss change (tests: `test_every_suggestion_says_what_why_and_what_accept_and_dismiss_change`, `web/e2e/app.spec.ts`).
   - Given a task an agent added (with `--why`), when the plan is built, then it is not planned until I accept it, and the log shows "added by agent: <why>".
   - Given a task an agent just added, when I open the inbox or Today, then its suggestion is there at once, with no watcher cycle and no connector call (test: `test_agent_task_shows_in_the_inbox_at_once`).
