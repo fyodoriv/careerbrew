@@ -8,6 +8,14 @@ const CONTROLS = [
   { text: "fixed gradient fail", verdict: "fail", min: 1, max: 1.01 },
   { text: "fixed group opacity pass", verdict: "pass", min: 5, max: 6 },
   { text: "fixed group opacity fail", verdict: "fail", min: 3.8, max: 4.1 },
+  { text: "fixed parent fixed inherited child", verdict: "pass", min: 20.9, max: 21.1 },
+  { text: "fixed inherited child", verdict: "pass", min: 20.9, max: 21.1 },
+] as const;
+
+const UNSUPPORTED = [
+  { text: "fixed gradient glyph", reason: "gradient-text-unsupported" },
+  { text: "fixed filtered text", reason: "paint-filter-unsupported" },
+  { text: "fixed transparent text", reason: "transparent-foreground" },
 ] as const;
 
 async function calibrate(page: Parameters<typeof measurePaint>[0]) {
@@ -19,12 +27,16 @@ async function calibrate(page: Parameters<typeof measurePaint>[0]) {
       <div style="width:max-content;padding:0 2px;background:linear-gradient(90deg,#fff 0%,#767676 calc(100% - 4px));color:#000">fixed gradient pass</div>
       <div style="width:max-content;padding:0 2px;background:linear-gradient(90deg,#fff 0%,#000 calc(100% - 4px));color:#000">fixed gradient fail</div>
       <div style="background:#000"><div style="opacity:.5;background:#000;color:#fff">fixed group opacity pass</div></div>
-      <div style="background:#fff"><div style="opacity:.5;background:#fff;color:#000">fixed group opacity fail</div></div>`;
+      <div style="background:#fff"><div style="opacity:.5;background:#fff;color:#000">fixed group opacity fail</div></div>
+      <div style="background:#fff;color:#000">fixed parent <span>fixed inherited child</span></div>
+      <div style="background:linear-gradient(#000,#333);background-clip:text;color:transparent">fixed gradient glyph</div>
+      <div style="filter:brightness(0);background:#000;color:#fff">fixed filtered text</div>
+      <div style="background:#fff;color:transparent">fixed transparent text</div>`;
     main.append(fixture);
   });
   try {
     const measured = await measurePaint(page, "[data-paint-controls]");
-    expect(measured).toHaveLength(CONTROLS.length);
+    expect(measured).toHaveLength(CONTROLS.length + UNSUPPORTED.length);
     for (const control of CONTROLS) {
       const actual = measured.find((item) => item.text === control.text);
       expect(actual, control.text).toBeDefined();
@@ -32,6 +44,11 @@ async function calibrate(page: Parameters<typeof measurePaint>[0]) {
       expect(actual?.samples ?? 0, JSON.stringify(actual)).toBeGreaterThan(0);
       expect(actual?.ratio ?? 0, JSON.stringify(actual)).toBeGreaterThanOrEqual(control.min);
       expect(actual?.ratio ?? Infinity, JSON.stringify(actual)).toBeLessThanOrEqual(control.max);
+    }
+    for (const control of UNSUPPORTED) {
+      expect(measured.find((item) => item.text === control.text), control.text).toMatchObject({
+        verdict: "unknown", ratio: null, samples: 0, reason: control.reason,
+      });
     }
     return measured;
   } finally {
@@ -46,11 +63,19 @@ for (const mode of MODES) {
     proof.measured = true;
     for (const phase of ["complete", "unknown"]) {
       if (phase === "unknown") await page.getByLabel("PM update", { exact: true }).fill("an unlabelled nonblank paragraph");
+      const send = page.getByRole("button", { name: /^Send to Slack/ });
+      await expect(send).toBeDisabled();
+      const sendText = (await send.innerText()).trim();
       const controls = await calibrate(page);
       const measured = await measurePaint(page);
       record(info, `${phase}-paint.json`, { controls, measured });
       expect(measured.length).toBeGreaterThan(20);
-      expect(measured.some((item) => item.text.startsWith("Send to Slack")), "disabled Send is in the denominator").toBe(true);
+      const disabledSend = measured.filter((item) => item.disabledButton && item.text === sendText);
+      expect(disabledSend, "the native disabled Send button is in the denominator").toHaveLength(1);
+      if (mode.id.startsWith("desktop")) {
+        const gradientText = measured.filter((item) => item.gradientAncestor && !item.disabledButton);
+        expect(gradientText.length, "desktop gradient text remains in the denominator").toBeGreaterThanOrEqual(7);
+      }
       expect(measured.filter((item) => item.verdict === "unknown"), "no unsupported composition becomes a pass").toEqual([]);
       expect(measured.filter((item) => item.verdict === "fail"), "every measured text composition meets 4.5:1").toEqual([]);
       expect(state("crowded"), "read-only paint measurement changed synthetic state").toEqual(before);

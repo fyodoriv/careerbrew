@@ -25,8 +25,16 @@ def declared_steps() -> list[dict[str, Any]]:
 
 
 def repair(argv: list[str], cwd: Path) -> bool:
+    env = None
+    if argv[1:] == ["sync"] and Path(argv[0]).name == "agentbrew":
+        # Agentbrew's LaunchAgent checks expect a shell outside the active venv.
+        env = os.environ.copy()
+        venv = env.pop("VIRTUAL_ENV", None)
+        if venv and "PATH" in env:
+            venv_bin = os.path.realpath(Path(venv) / "bin")
+            env["PATH"] = os.pathsep.join(entry for entry in env["PATH"].split(os.pathsep) if os.path.realpath(entry) != venv_bin)
     try:
-        done = subprocess.run(argv, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
+        done = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=300, check=False)  # noqa: S603
     except (OSError, subprocess.TimeoutExpired):
         return False
     return done.returncode == 0
@@ -127,7 +135,7 @@ def _run(stamp: Path, force: bool) -> dict[str, Any]:
             out["ok"] = False
             out["repairs"].append({"check": "agent commands: install agentbrew", "ok": False})
             return out
-        commands.append(("agent commands", [agentbrew, "sync"]))
+        commands.append(("agent commands", [str(Path(agentbrew).absolute()), "sync"]))
     for name, argv in commands:
         ok = repair(argv, root)
         if ok and name == "launcher":
