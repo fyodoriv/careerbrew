@@ -147,6 +147,14 @@ def _artifact_url(v: str) -> str:
     return v
 
 
+def _pro_data_url(v: str) -> str:
+    """One plain http(s) link for the Pro data waitlist page (issue #306); the Rust parser in `purevec` repeats this."""
+    rest = v.removeprefix("https://") if v.startswith("https://") else v.removeprefix("http://") if v.startswith("http://") else ""
+    if v and not (rest and all("!" <= c <= "~" and c not in "\"'<>" for c in rest)):
+        raise ValueError("use one http(s) link without spaces or quotes, for example https://example.com/pro-data, or empty")
+    return v
+
+
 def _tool_sources(v: str) -> list[str]:
     """`glob=source, ...`: which MCP tool's replies in an agent transcript go to which feed source (issue #234)."""
     out: list[str] = []
@@ -247,6 +255,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "metrics_share": (False, _bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     "telemetry_consent": ("unset", _choice("unset", "yes", "no"), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
     "checkup_artifact_url": ("", _artifact_url, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    "pro_data_url": ("", _pro_data_url, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     "pm_send_via": ("slack", lambda v: v if v in ("slack", "email") else (_ for _ in ()).throw(ValueError("use slack or email")), "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     "pm_slack": ("", _text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     "pm_email": ("", _email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
