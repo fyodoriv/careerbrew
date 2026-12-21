@@ -303,6 +303,12 @@ duplicate raw chunk payloads. No owner data, host mounts, network route, new
 process owner or larger shared stream limit is added. Snapshot files have
 invocation scope and remain local with the run evidence until explicit cleanup.
 
+The separate gate-story exec capture runs in a disposable Linux checkout with
+synthetic data and no owner mounts or credentials. The trace records exec
+pathnames, process IDs and exit status. It omits the contents of arguments and
+environment variables. Keep raw traces with that checkout. Share only the
+counts and reviewed inventory gaps.
+
 ## Sent PM coverage audit
 
 The local audit requires a foreground owner terminal or the business-read

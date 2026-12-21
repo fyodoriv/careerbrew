@@ -6720,6 +6720,72 @@ are **component parity only** and switch nothing:
   [strace(1)](https://man7.org/linux/man-pages/man1/strace.1.html),
   Basili, Caldiera and Rombach (1994), Goal Question Metric.
 
+Run this after release of the observer run, in a disposable Linux checkout
+prepared with the gate's dependencies. Use synthetic data and an isolated
+home. Keep owner data, credentials, host mounts and network access out of the
+run. Work from the checkout root and record the revision and `strace -V`.
+Keep trace files and logs in the disposable checkout.
+
+```bash
+set -euo pipefail
+unset E2E_SHARD E2E_COLD
+root=$(pwd -P)
+mkdir -p "$root/.metrics"
+out=$(mktemp -d "$root/.metrics/story-exec.XXXXXXXX")
+trace_exec() {
+  strace -f --seccomp-bpf -xx -s 4096 -e trace=execve,execveat \
+    -e signal=none -e verbose=none -o "$1" "${@:2}"
+}
+time bash "$root/scripts/e2e.sh"
+time trace_exec "$out/full.trace" bash "$root/scripts/e2e.sh"
+```
+
+Both story runs must pass. Measure wall time with the same dependency state
+and job count. Use
+`heavy-run --exclusive` for the timing session if the shared queue manages
+the runner. If the ratio exceeds 3, replace the full trace in the comparison
+with a new capture of this fixed sample:
+
+```bash
+trace_exec "$out/sample.trace" bash -ec '
+  for story in us-04-strategy us-13-privacy us-25-day-plan; do
+    bash "$1/tests/e2e/$story.sh"
+  done
+' _ "$root"
+```
+
+Set `trace` to `"$out/sample.trace"` if you used the fixed sample. Then run
+the comparison:
+
+```bash
+trace=${trace:-"$out/full.trace"}
+cargo xtask migration inventory --story-exec-check "$trace" --root "$root"
+```
+
+Expect a count for assigned, external and unassigned targets. A gap exits
+1 and names each unassigned target. A malformed, incomplete or empty trace
+exits 2. A relative pathname or an execution by file descriptor without a
+pathname stays unassigned. The check compares syscall pathnames. It does not
+follow symlinks or infer the interpreter a script's shebang starts inside
+the kernel.
+
+Run a negative control in the same checkout:
+
+```bash
+printf '#!/bin/sh\nexit 0\n' > "$out/planted.sh"
+chmod +x "$out/planted.sh"
+trace_exec "$out/control.trace" "$out/planted.sh"
+status=0
+cargo xtask migration inventory --story-exec-check "$out/control.trace" \
+  --root "$root" || status=$?
+test "$status" -eq 1
+```
+
+Confirm the control prints exactly 1 unassigned target and that it names the
+planted script. Record the baseline and traced times, the ratio, the observed
+scope and the three comparison counts. A partial observation covers only the
+three named stories.
+
 ### Owned-child resource accounting (pre-registered 2026-11-16)
 
 Registered before the code. Scope: one owned child, reaped with `wait4`.
