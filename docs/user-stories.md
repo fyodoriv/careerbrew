@@ -2386,6 +2386,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | coverage, install, run, mode, onboarding with no `portals.yml`, refusals, drift, levels.fyi pay bands, daily scan | `tests/e2e/us-126-career-ops.sh` | `cli.run`, `jobs.scan.daily` |
+| Actions form runs scan with no arguments or multiple script flags (#752) | `tests/e2e/us-72-every-control.sh` (`web/e2e/inputs.spec.ts`) | `cli.run` |
 
 ## US-127: Move a multi-repo plan with one agent worker per host
 
