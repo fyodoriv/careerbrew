@@ -130,7 +130,10 @@ fn plugin_add_redacts_overlapping_terms_longest_first() {
                 (".plaintext", ""),
                 ("settings.yaml", "timezone: Etc/UTC\n"),
                 ("sensitive-terms.txt", "zyxquo\n"),
-                ("profile.yaml", "name: Synthetic Person\nsensitive:\n- zyx\n"),
+                (
+                    "profile.yaml",
+                    "name: Synthetic Person\nsensitive:\n- zyx\n",
+                ),
             ][..],
         ),
     ] {
