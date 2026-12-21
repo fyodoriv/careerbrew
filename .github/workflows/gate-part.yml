@@ -33,6 +33,18 @@ on:
         description: skip dependency caches, to re-measure its gain (docs/ci.md, "Dependency caches")
         type: boolean
         default: false
+      unit_jobs:
+        description: pytest worker count
+        type: number
+        default: 2
+      skip_release:
+        description: skip the release CLI build in parts that build their own Rust test binaries
+        type: boolean
+        default: false
+      rust_cache:
+        description: reuse compiled Rust dependencies
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,7 +55,7 @@ env:
   CAREERBREW_POSTHOG_KEY: ""
   # The Linux part compares the pictures drawn on its own image, the only approved set (docs/ci.md).
   CAREERBREW_VISUAL_PICTURES: hosted
-  UNIT_JOBS: "2"
+  UNIT_JOBS: ${{ inputs.unit_jobs }}
   E2E_JOBS: "2"
   GITLEAKS_VERSION: "8.30.1"
   # A Linux runner has `gh` in /usr/bin, so one readiness test cannot hide it; the test asks for this switch.
@@ -87,9 +99,10 @@ jobs:
           node-version: 24
           # No npm cache: it cost more than it saved (docs/ci.md, "Dependency caches").
 
-      - name: Cache locked Cargo downloads
+      - name: Restore locked Cargo downloads
         if: ${{ !inputs.cold }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cargo/registry/cache
           key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
@@ -103,6 +116,17 @@ jobs:
           # RUSTUP_TOOLCHAIN, and the supervisor tests refuse that override.
           dirname "$(rustup which --toolchain "$pin" rustc)" >> "$GITHUB_PATH"
           rustc --version
+
+      - name: Cache compiled Rust dependencies
+        if: ${{ inputs.rust_cache && !inputs.cold }}
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: careerbrew-1040
+          key: ${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}
+          env-vars: ImageOS ImageVersion
+          cache-bin: false
+          cache-workspace-crates: false
+          save-if: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
 
       - name: Cache gitleaks release tarball
         if: ${{ !inputs.cold }}
@@ -133,9 +157,24 @@ jobs:
           mv "$RUNNER_TEMP/gitleaks/gitleaks" "$RUNNER_TEMP/bin/gitleaks"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Cache Playwright browsers
+      - name: Install nextest (pinned release, checked SHA-256)
+        if: inputs.rust_group == 'cli-nextest'
+        env:
+          VERSION: "0.9.154"
+          SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          file="cargo-nextest-${VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          tarball="$RUNNER_TEMP/$file"
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$tarball" "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-${VERSION}/$file"
+          echo "${SHA256}  $tarball" | shasum -a 256 -c -
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
+          cargo nextest --version
+
+      - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: playwright-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cache/ms-playwright
@@ -143,6 +182,8 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
       - name: Setup (scripts/setup.sh)
+        env:
+          SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
         # Keep the launcher out of the runner's real bin folder. The doctor
         # needs `careerbrew` on PATH.
         run: |
@@ -159,8 +200,8 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Wait for apt to release its package-list lock
-        if: runner.os == 'Linux' && steps.browser.outcome != 'success'
-        run: sudo timeout 120s python3 -I scripts/wait-for-apt.py
+        if: runner.os == 'Linux' && steps.browser.outcome != 'success' && inputs.steps == 'e2e'
+        run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt
 
       - name: Playwright browser (Chromium), second try
         if: steps.browser.outcome != 'success' && inputs.steps == 'e2e'
@@ -177,6 +218,26 @@ jobs:
           # web/e2e/blocks.spec.ts appends its click-to-label timings here (docs/web.md).
           CAREERBREW_US58_RECORD: ${{ runner.temp }}/us-58-timings.txt
         run: scripts/check.sh
+
+      - name: Save locked Cargo downloads
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.cargo-cache.outputs.cache-primary-key != '' && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/registry/cache
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
+
+      - name: Save Playwright browsers
+        if: >-
+          github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+          steps.playwright-cache.outputs.cache-primary-key != '' && steps.playwright-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/Library/Caches/ms-playwright
+          key: ${{ steps.playwright-cache.outputs.cache-primary-key }}
 
       # A visual test that fails leaves its pictures under web/test-results. No artifact
       # (docs/ci.md): print them in the log, like visual-pictures.yml does.

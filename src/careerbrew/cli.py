@@ -844,11 +844,15 @@ def _assessment(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def cmd_work_promo(a: argparse.Namespace) -> int:
+    from . import runs
+
     asm = _assessment(a)
     path = promo.write_doc(asm)
     rep = Report(f"Promotion case: {asm['level']}", f"Ladder {asm['ladder']} · coverage of the bar per competency")
     rep.kpis([("overall coverage", f"{asm['overall']:.0%}"), ("gaps", str(len(promo.gaps(asm))))])
     rep.bars("Coverage by competency", [(r["name"], r["coverage"]) for r in asm["competencies"]])
+    if pro_url := runs.pro_data_link():
+        rep.link("Maintained ladders and interview loops: join the Pro data waitlist", pro_url)
     html_path = paths.sub("out", f"promo-{asm['ladder']}-{asm['level']}.html")
     html_path.write_text(rep.html(), encoding="utf-8")
     say(f"overall coverage {asm['overall']:.0%} for {asm['level']} on {asm['ladder']}")
@@ -2444,10 +2448,12 @@ def cmd_sync_import(a: argparse.Namespace) -> int:
 
 # ---------- interview / prep ----------
 def cmd_interview(a: argparse.Namespace) -> int:
-    from . import interview
+    from . import interview, runs
 
     info = interview.loop_for(a.company, a.level)
     text = interview.render(info, with_sources=not a.no_sources)
+    if pro_url := runs.pro_data_link():
+        text += f"\nMaintained interview loops and ladders: join the Pro data waitlist at {pro_url}\n"
     out = paths.sub("out", f"interview-{''.join(c if c.isalnum() else '-' for c in a.company.casefold())}.md")
     out.write_text(text, encoding="utf-8")
     say(text if a.show else f"{info['company']}: {len(info['loop'])} step(s) ({interview.loop_kind(info)}); full guide with tips and sources: {out}")

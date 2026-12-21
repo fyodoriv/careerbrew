@@ -6,7 +6,7 @@ ranked tasks and graded the promotion case by the wall clock too, while the Dash
 two disagreed and the pictures would change as days pass. Each default now is `calendar.now()`.
 
 The sweep (task pinned-clock-sweep) moved the rest: Teach me's today, cards and drills, approvals, goals history,
-the job cooldown, mistakes, prep runs, and every other stored stamp. `test_clock_reads.py` keeps it that way.
+the job cooldown, mistakes, prep runs, and every other stored stamp. `xtask/tests/clock_reads.rs` keeps it that way.
 """
 
 from __future__ import annotations

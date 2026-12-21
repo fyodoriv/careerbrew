@@ -9,18 +9,18 @@ const DOCS: &str = "apps/website/contents/";
 const BLOG: &str = "apps/website/blog/";
 
 #[derive(Deserialize)]
-struct Snapshot {
-    revision: String,
-    tree: Vec<Node>,
-    truncated: bool,
-    sidebar: String,
-    pages: BTreeMap<String, String>,
+pub(super) struct Snapshot {
+    pub(super) revision: String,
+    pub(super) tree: Vec<Node>,
+    pub(super) truncated: bool,
+    pub(super) sidebar: String,
+    pub(super) pages: BTreeMap<String, String>,
 }
 #[derive(Deserialize)]
-struct Node {
-    path: String,
+pub(super) struct Node {
+    pub(super) path: String,
     sha: String,
-    r#type: String,
+    pub(super) r#type: String,
 }
 #[derive(Serialize)]
 struct Manifest {
@@ -43,7 +43,7 @@ struct Page {
     in_sidebar: bool,
 }
 
-fn kind(path: &str) -> &'static str {
+pub(super) fn kind(path: &str) -> &'static str {
     if let Some(rel) = path.strip_prefix(DOCS) {
         if rel.split('/').any(|part| part.starts_with('_')) {
             "partial"
@@ -108,6 +108,10 @@ fn routes(header: &str, stem: &str, sidebar: &str, date: &Regex) -> (Option<Stri
 pub(super) fn render() -> Result<String, String> {
     let input: Snapshot = serde_json::from_reader(std::io::stdin().lock())
         .map_err(|_| "invalid handbook snapshot")?;
+    build(input).map(|(text, _)| text)
+}
+
+pub(super) fn build(input: Snapshot) -> Result<(String, usize), String> {
     let rev = input.revision;
     if !super::revision(&rev) {
         return Err("gen-handbook-manifest: --ref must be a full 40-character commit id".into());
@@ -162,14 +166,16 @@ pub(super) fn render() -> Result<String, String> {
         });
     }
     items.sort_by(|a, b| a.path.cmp(&b.path));
+    let count = items.len();
     serde_json::to_string_pretty(&Manifest {
         source: SOURCE,
         revision: rev,
         license: "MIT (repository LICENSE at this revision)",
         scope: "every .md and .mdx file in the repository tree at the revision",
-        generated_by: "scripts/gen-handbook-manifest.py",
-        count: items.len(),
+        generated_by: "cargo xtask handbook generate",
+        count,
         items,
     })
+    .map(|text| (text, count))
     .map_err(|e| e.to_string())
 }

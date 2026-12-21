@@ -10,4 +10,5 @@ done
 expect "$(cat "$ROOT/skills/careerbrew-company-shortlist/SKILL.md")" "Unverified" "unsourced facts go to Unverified"
 expect "$(cat "$ROOT/skills/careerbrew-switch-strategy/SKILL.md")" "Never apply or message anyone" "strategy never applies or messages"
 expect "$(cat "$ROOT/skills/careerbrew-study-plan/SKILL.md")" "Never claim a skill is ready" "study plan needs graded proof"
+expect "$(cat "$ROOT/skills/careerbrew-study-plan/SKILL.md")" "careerbrew jobs metric --help" "study plan looks up supported metrics"
 echo "ok US-121"

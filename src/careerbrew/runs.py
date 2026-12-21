@@ -24,6 +24,19 @@ from .workday.timing import shown
 MAX_NEXT = 12
 
 
+def pro_data_link() -> str:
+    """The one static Pro data waitlist link the promotion and interview pages show (issue #306).
+
+    Empty until the owner sets `pro_data_url`. Nothing fetches it: the page only prints it.
+    """
+    from . import config
+
+    try:
+        return str(config.get("pro_data_url") or "")
+    except (OSError, ValueError, RuntimeError):  # an unreadable settings file must not break the run itself
+        return ""
+
+
 def command_in(text: str) -> str:
     """The first `backticked` command in a sentence, or the text after "fix:", or ""."""
     m = re.search(r"`([^`]+)`", text)
@@ -740,7 +753,8 @@ def proof_pack(pack: dict[str, Any]) -> Run:
     """The private proof pack (US-118): each accomplishment with its proofs, and a suggested LinkedIn profile.
 
     Only text that passed the public-facts filter (`work.proofs`) reaches the page's tables; a dropped item
-    shows as "held back: internal" with no text. Labels, counts and the headline are careerbrew's own words."""
+    shows as "held back: internal" with no text, plus the reason; for an unusual word the reason quotes that word
+    (cleaned text only, leak-checked, on the private page's table only). Labels, counts and the headline are careerbrew's own words."""
     from .work.proofs import HELD
 
     r = Run("proof-pack", "Proof pack: your accomplishments, their proofs, and a LinkedIn draft")
@@ -752,7 +766,8 @@ def proof_pack(pack: dict[str, Any]) -> Run:
     for n, row in enumerate(rows, 1):
         proofs: list[Any] = [(f"proof {i}", url) for i, url in enumerate(row["links"], 1)]
         proofs += [HELD] * (row["held_links"] + row["tickets"])
-        table.append([str(n), row["text"] or HELD, row["metric"] or "-", proofs[0] if proofs else "-", row["source"], row["at"] or "-"])
+        reason = row.get("why", "")
+        table.append([str(n), row["text"] or (f"{HELD} ({reason})" if reason else HELD), row["metric"] or "-", proofs[0] if proofs else "-", row["source"], row["at"] or "-"])
         table.extend(["", "", "", extra, "", ""] for extra in proofs[1:])
     foot = [f"{len(rows)} row(s)", f"{kept} kept, {held['text']} held back", f"{sum(1 for row in rows if row['metric'])} with numbers", f"{links_kept} link(s) kept, {held['links'] + held['tickets']} held back", "", ""]
     r.tables.append(
@@ -768,6 +783,8 @@ def proof_pack(pack: dict[str, Any]) -> Run:
         r.blockers.append(Item(f"{pack['skipped']} plugin proof row(s) skipped", id="skipped", why="a proofs file holds `proofs:` with a list of rows, each with a title", command="careerbrew plugin list"))
     if not rows:
         r.next.append(Item("Collect your work results first", id="collect", command="careerbrew work collect"))
+    if any(str(row.get("why", "")).startswith("unusual word: ") for row in rows):
+        r.next.append(Item("A held word is public? Add it to approved_words in profile.yaml, or rephrase the note", id="approve-words", command="careerbrew data edit profile.yaml"))
     if held["links"]:
         r.next.append(Item("List your public repos in profile.yaml (public_repos) to keep their PR links", id="public-repos", command="careerbrew data edit profile.yaml"))
     r.next.append(Item("Paste the suggested profile into LinkedIn yourself (careerbrew never posts)", id="paste", command="careerbrew open --report latest"))

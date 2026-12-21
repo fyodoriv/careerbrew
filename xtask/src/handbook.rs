@@ -1,4 +1,5 @@
-//! Offline handbook audit. Only public source files can provide evidence.
+//! Offline handbook audit and opt-in manifest generator. Only public source files can provide evidence.
+mod generate;
 mod manifest;
 use regex::RegexBuilder;
 use serde_json::Value;
@@ -147,7 +148,11 @@ fn audit(cov: &Value, man: &Value, fail: &mut Vec<String>) {
     let entries = rows(&man["items"]);
     let by_id: BTreeMap<_, _> = entries.iter().map(|m| (string(&m["id"]), m)).collect();
     if man["count"] != by_id.len() || entries.len() != by_id.len() {
-        fail.push(format!("{MANIFEST}: count {} but {} unique items (fix: rerun scripts/gen-handbook-manifest.py)",man["count"],by_id.len()))
+        fail.push(format!(
+            "{MANIFEST}: count {} but {} unique items (fix: rerun cargo xtask handbook generate)",
+            man["count"],
+            by_id.len()
+        ))
     }
     let mut seen = BTreeMap::new();
     let mut order = vec![];
@@ -232,7 +237,7 @@ fn check(gaps: bool) -> Result<bool, String> {
     let mut fail = vec![];
     for (name, fix) in [
         (COVERAGE, "write it"),
-        (MANIFEST, "run scripts/gen-handbook-manifest.py"),
+        (MANIFEST, "run cargo xtask handbook generate"),
     ] {
         if !Path::new(name).is_file() {
             fail.push(format!("{name}: missing (fix: {fix})"))
@@ -274,11 +279,12 @@ pub fn command(args: &[String]) -> ExitCode {
     let result = match args {
         [] => check(false),
         [g] if g == "--gaps" => check(true),
+        [cmd, rest @ ..] if cmd == "generate" => return generate::command(rest),
         [m] if m == "manifest" => manifest::render().map(|text| {
             println!("{text}");
             true
         }),
-        _ => Err("usage: handbook [--gaps | manifest]".into()),
+        _ => Err("usage: handbook [--gaps | manifest | generate [--ref SHA] [--check]]".into()),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
