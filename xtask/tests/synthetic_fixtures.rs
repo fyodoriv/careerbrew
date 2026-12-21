@@ -16,6 +16,21 @@ fn recorded() -> Value {
 }
 
 #[test]
+fn child_shell_disables_downloads_and_drops_gate_settings() {
+    let home = Home::new();
+    let output = home
+        .command("/bin/bash")
+        .args([
+            "-c",
+            r#"printf "%s %s %s %s" "${UV_PYTHON_DOWNLOADS-unset}" "${CHECK_EVALS-unset}" "${BASH_ENV-unset}" "${ENV-unset}""#,
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"never unset unset unset");
+}
+
+#[test]
 fn isolated_home_profiles_and_deployment() {
     let home = Home::new();
     let root = home.path();

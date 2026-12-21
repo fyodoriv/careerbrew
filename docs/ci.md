@@ -1350,3 +1350,14 @@ deletions take the count from 539 to 537.
 - **Success**: Both harnesses accept absent and unchanged configurations, flag both mutations with recovery guidance, disable downloads and pass zero caller settings to the child. The marker stays absent in isolated runs and appears in the positive control. Retire two Python tests (457 to 455 at `fc95957f9`).
 - **Pivot**: Keep the affected Python test on one missed mutation, startup, download restriction or incorrect exit status.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The original session guard and #651 tests at `fc95957f9` (2026) supply the cases.
+
+The native fixture tests check the recovery message and the environment
+of a real child shell. The controller test uses a fresh miniature checkout
+per case. It copies the session hooks and the existing moved-installation
+doctor test, whose two Bash calls expose the environment under pytest.
+Only the temporary copy of the doctor script records those four settings
+and changes the synthetic configuration. A separate control starts Bash
+with the caller settings and must create a marker.
+
+The pytest controller still protects the Python suite. When that suite
+retires, remove the controller probe with it. Keep the native checks.
