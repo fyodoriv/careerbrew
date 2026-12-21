@@ -1,0 +1,224 @@
+"""US-131: the rules that read a posting. Each of the seven mistakes below was made by a one-off script (issue #1215).
+
+Every posting here is synthetic.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from careerbrew.jobs import profession_rules as rules
+
+AI = ["ai engineer", "machine learning engineer"]
+
+
+def job(**kw):
+    return {"id": "x", "source": "ashby", "company": "Example Co", "title": "AI Engineer", "location": "Toronto, Canada", "workplace": "", "text": "", "salary": None, "pay_tiers": [], **kw}
+
+
+# ---------- mistake 1: the board said remote on a hybrid job ----------
+
+
+def test_the_workplace_field_decides_before_the_word_remote():
+    row = job(workplace="hybrid", location="Remote - Canada")
+    assert rules.workplace(row) == "hybrid"
+    assert rules.place_ok(row, "CA", "remote") == (False, "hybrid")
+    assert rules.place_ok(row, "CA", "hybrid")[0]
+
+
+def test_an_unstated_workplace_is_never_counted_as_remote():
+    assert rules.workplace(job()) == ""
+    assert not rules.place_ok(job(), "CA", "remote")[0]
+    assert rules.place_ok(job(), "CA", "any")[0]
+
+
+@pytest.mark.parametrize(
+    ("location", "ok"),
+    [("Remote - Canada", True), ("Remote, North America", True), ("Remote - US & Canada", True), ("Remote - US", False), ("Remote, EMEA", False), ("Remote", False)],
+)
+def test_a_remote_job_must_name_the_country_or_a_region_that_holds_it(location, ok):
+    assert rules.place_ok(job(location=location, workplace="remote"), "CA", "remote")[0] is ok
+
+
+# ---------- mistake 2: pay was read only from the text ----------
+
+
+def test_pay_reads_the_board_field_and_the_text_and_keeps_currency_and_region():
+    row = job(
+        pay_tiers=[{"region": "Canada", "currency": "CAD", "min": 150000, "max": 190000}, {"region": "San Francisco", "currency": "USD", "min": 210000, "max": 260000}],
+        text="In the UK the range is £90,000 - £120,000.",
+    )
+    ranges = rules.pay_ranges(row)
+    assert {(r["currency"], r["low"], r["high"], r["from"]) for r in ranges} == {("CAD", 150000, 190000, "board"), ("USD", 210000, 260000, "board"), ("GBP", 90000, 120000, "text")}
+    here = rules.pay_here(ranges, "CA")
+    assert here and (here["currency"], here["low"]) == ("CAD", 150000)
+
+
+def test_pay_for_another_region_is_never_used():
+    row = job(pay_tiers=[{"region": "San Francisco, US", "currency": "USD", "min": 210000, "max": 260000}])
+    assert rules.pay_here(rules.pay_ranges(row), "CA") is None
+
+
+def test_a_bare_dollar_sign_names_no_currency_and_total_pay_stays_apart_from_base():
+    assert rules.pay_ranges(job(text="Pay: $150,000 - $190,000"))[0]["currency"] == ""
+    total = rules.pay_ranges(job(text="On-target earnings: CA$200,000 - CA$240,000 OTE"))
+    assert total[0]["basis"] == "total"
+    assert rules.pay_here(total, "CA", "base") is None
+
+
+def test_numbers_that_are_not_pay_are_not_read_as_pay():
+    assert rules.pay_ranges(job(text="We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.")) == []
+
+
+def test_pay_converts_through_the_euro_table():
+    assert rules.convert(150, "CAD", "USD", {"CAD": 1.5, "USD": 1.2, "EUR": 1.0}) == pytest.approx(120)
+    assert rules.convert(150, "CAD", "XXX", {"CAD": 1.5}) is None
+
+
+# ---------- mistake 3: "Master's or PhD" was read as a PhD ----------
+
+
+@pytest.mark.parametrize(
+    ("text", "level"),
+    [
+        ("Master's or PhD in Computer Science", 3),
+        ("PhD / master in AI", 3),
+        ("Bachelor's, Master's or PhD in a quantitative field", 2),
+        ("PhD in Computer Science required", 4),
+        ("A PhD is highly recommended", 0),
+        ("Bachelor's degree or equivalent experience", 0),
+        ("Nice to have:\n- PhD in Machine Learning", 0),
+        ("Nice to have:\n- Rust\nRequirements:\n- Master's degree in Statistics", 3),
+        ("Bachelor's degree required, PhD preferred", 2),
+        ("You will master our data plan and work with the scrum master", 0),
+    ],
+)
+def test_education_is_the_lowest_level_that_is_really_required(text, level):
+    assert rules.LEVELS[rules.education(text)["level"]] == rules.LEVELS[level]
+
+
+def test_the_education_quote_holds_the_degree_in_a_one_line_posting():
+    assert "PhD" in rules.education("word " * 400 + "PhD in Physics required")["quote"]
+
+
+# ---------- mistake 4: Hacker News matches were counted as openings ----------
+
+
+def post(text, company="Example Co", month="2026-12"):
+    return {"month": month, "url": "https://example.com/1", "company": company, "title": "", "text": text}
+
+
+def test_a_hiring_post_is_read_with_its_place():
+    row = rules.hn_row(post("Example Co | AI Engineer | Remote (Canada) | Full-time\nWe build tools."), AI)
+    assert row and rules.place_ok(row, "CA", "remote")[0]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SEEKING WORK | Remote\nI am an AI engineer.\nWilling to relocate: no\nResume: https://example.com",
+        "Example Co | Account Executive | Remote (Canada)\nYou sell our platform to AI engineers.",
+        "Example Co | Product Designer | Remote (Canada)\nYou work closely with our AI engineers.",
+    ],
+    ids=["job-seeker", "customers", "colleagues"],
+)
+def test_a_post_that_only_mentions_the_profession_is_not_an_opening(text):
+    assert rules.hn_row(post(text), AI) is None
+
+
+@pytest.mark.parametrize("place", ["San Francisco | ONSITE", "Remote (US only)", "Berlin | REMOTE (EU)"])
+def test_a_post_for_another_place_is_not_an_opening_here(place):
+    row = rules.hn_row(post(f"Example Co | AI Engineer | {place} | Full-time"), AI)
+    assert row and not rules.place_ok(row, "CA", "remote")[0]
+
+
+# ---------- mistake 5: "eval" matched inside "Retrieval" ----------
+
+
+def test_a_keyword_never_matches_inside_another_word():
+    assert not rules.phrases_re(["eval"]).search("Retrieval Engineer")
+    assert rules.phrases_re(["eval"]).search("LLM evals engineer")
+    assert not rules.title_matches("Email Engineer", ["ai", "ml engineer"])
+
+
+@pytest.mark.parametrize("title", ["AI Engineer Intern", "Recruiter, AI Engineers", "AI Engineer Sales Lead"])
+def test_a_title_for_another_job_does_not_match(title):
+    assert not rules.title_matches(title, AI)
+
+
+# ---------- mistake 6: the likelihood named a condition that no input modelled ----------
+
+INPUTS = {
+    "country": "CA",
+    "place": "remote",
+    "hours_week": 6,
+    "weeks": 26,
+    "hours_application": 2,
+    "jobs_low": 10,
+    "jobs_high": 40,
+    "offer_rate_low": 0.01,
+    "offer_rate_high": 0.04,
+    "switch_low": 0.5,
+    "switch_high": 1.0,
+}
+
+
+def test_the_verdict_names_a_condition_only_when_an_input_models_it():
+    bare = rules.verdict_text("AI engineer", rules.estimate(INPUTS), INPUTS)
+    assert bare.startswith("Estimate: ")
+    assert "pay" not in bare
+    assert "education" not in bare
+    full = {**INPUTS, "pay_floor": 1, "education": "bachelor"}
+    assert "floor" in rules.verdict_text("AI engineer", rules.estimate(full), full)
+    assert rules.unmodelled("a remote job that pays above the floor", INPUTS) == ["pay"]
+
+
+def test_the_range_is_arithmetic_and_falls_when_there_are_fewer_jobs_than_applications():
+    est = rules.estimate(INPUTS)
+    assert (est["planned"], est["n_low"], est["n_high"], est["limited_by_jobs"]) == (78, 10, 40, True)
+    assert est["low"] == pytest.approx(1 - (1 - 0.005) ** 10, abs=0.001)
+    assert est["high"] == pytest.approx(1 - (1 - 0.04) ** 40, abs=0.001)
+    assert rules.estimate({**INPUTS, "jobs_low": 500, "jobs_high": 900})["low"] > est["low"]
+
+
+def test_the_stop_line_is_the_number_of_silent_applications():
+    assert rules.stop_line(0.05, 0.15) == 22
+    assert rules.stop_line(0, 0) is None
+
+
+# ---------- mistake 7: a count was shown with no saved check ----------
+
+
+def rows(n):
+    return [{"id": f"r{i:03}"} for i in range(n)]
+
+
+def test_a_sample_is_seeded_and_has_at_most_30_rows():
+    a = rules.sample(rows(200), "openings", "seed")
+    assert len(a) == rules.SAMPLE_SIZE == 30
+    assert a == rules.sample(list(reversed(rows(200))), "openings", "seed")
+    assert a != rules.sample(rows(200), "openings", "other")
+
+
+def test_a_count_with_an_unfinished_sample_is_not_checked_and_has_no_value():
+    picked = rules.sample(rows(200), "openings", "seed")
+    for r in picked[:29]:
+        r["label"] = "right"
+    c = rules.checked(200, picked)
+    assert (c["status"], c["value"]) == ("not checked", None)
+    assert rules.count_text(c).startswith("not checked")
+
+
+def test_a_finished_sample_corrects_the_count():
+    picked = rules.sample(rows(200), "openings", "seed")
+    for i, r in enumerate(picked):
+        r["label"] = "wrong" if i < 3 else "right"
+    c = rules.checked(200, picked)
+    assert (c["status"], c["value"]) == ("checked", 180)
+    assert c["low"] < 180 < c["high"] <= 200
+
+
+def test_a_small_set_that_was_fully_read_gives_an_exact_count():
+    picked = [{**r, "label": "right" if i else "wrong"} for i, r in enumerate(rules.sample(rows(5), "openings", "s"))]
+    c = rules.checked(5, picked)
+    assert (c["value"], c["low"], c["high"]) == (4, 4, 4)

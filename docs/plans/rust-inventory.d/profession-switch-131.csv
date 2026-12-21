@@ -1,0 +1,2 @@
+src/careerbrew/jobs/profession_rules.py,port,rust-19,Rules that read a posting and the likelihood arithmetic (US-131); runtime capability
+tests/unit/test_profession_rules.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
