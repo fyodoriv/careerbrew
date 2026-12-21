@@ -346,6 +346,93 @@ impl Rng {
 /// Property: for any value, the writer's output is ASCII, parses back to
 /// the same value (order and number text kept), and is stable.
 #[test]
+fn bare_commands_report_every_required_argument_like_argparse() {
+    use careerbrew_cli::registry::Registry;
+    let reg = Registry::load().unwrap();
+    let names: Vec<_> = reg
+        .rows
+        .iter()
+        .filter(|row| {
+            row.get("route").is_none()
+                && row
+                    .get("args")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|arg| arg.get("required") == Some(&Json::Bool(true)))
+        })
+        .map(|row| row.get("name").unwrap().as_str().unwrap())
+        .collect();
+    assert!(names.len() >= 141);
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let home = tempfile::tempdir().unwrap();
+    let env = |cmd: &mut Command| {
+        cmd.current_dir(&root)
+            .env_clear()
+            .env("PATH", "/usr/bin:/bin")
+            .env("HOME", home.path())
+            .env("CAREERBREW_HOME", home.path())
+            .env("CAREERBREW_EVENTS", "on")
+            .env("DO_NOT_TRACK", "1")
+            .env("COLUMNS", "80")
+            .env("LINES", "24");
+    };
+
+    // Parse in one reference process. Never call the selected handlers.
+    let mut oracle = Command::new(root.join(".venv/bin/python"));
+    env(&mut oracle);
+    let out = oracle
+        .args([
+            "-I",
+            "-B",
+            "-c",
+            r#"
+import contextlib, io, json, sys
+from careerbrew.cli import build_parser
+parser = build_parser()
+for name in sys.argv[1:]:
+    with contextlib.redirect_stderr(io.StringIO()) as error:
+        try:
+            parser.parse_args(name.split("."))
+        except SystemExit as exc:
+            print(json.dumps([exc.code, error.getvalue()]))
+"#,
+        ])
+        .args(&names)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(out.stderr.is_empty());
+    let expected: Vec<(i32, String)> = text(&out.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(expected.len(), names.len());
+    for (name, (code, stderr)) in names.into_iter().zip(expected) {
+        let mut cmd = Command::new(BIN);
+        env(&mut cmd);
+        let got = cmd.args(name.split('.')).output().unwrap();
+        assert_eq!(code, 2, "{name}");
+        assert_eq!(got.status.code(), Some(code), "{name}");
+        assert_eq!(text(&got.stderr), stderr, "{name}");
+        assert!(got.stdout.is_empty(), "{name}");
+    }
+    for (args, columns) in [
+        (&["config", "set"][..], "120"),
+        (&["config", "set", "work_start"], "80"),
+        (&["config set"], "80"),
+    ] {
+        let mut cmd = Command::new(BIN);
+        env(&mut cmd);
+        let got = cmd.env("COLUMNS", columns).args(args).output().unwrap();
+        assert_eq!(got.status.code(), Some(64), "{args:?}");
+        assert!(got.stdout.is_empty());
+    }
+    assert!(files(home.path()).is_empty());
+}
+
+#[test]
 fn the_json_writer_round_trips_random_values() {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for _ in 0..2000 {
