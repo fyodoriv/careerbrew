@@ -241,7 +241,7 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
-- **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+- **Measure**: `uv run python scripts/api-timing.py` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
@@ -354,3 +354,11 @@ existing script during migration.
 - **Success**: Preserve all endpoint names and ordering, HTTP statuses, cache decisions and report fields. Both first-open passes must hit all 14 warm views. Reads and the idle watcher must cause zero version changes. Require zero missed negative controls, no surviving server and one fewer Python file (459 to 458 at `65e9a2def`).
 - **Pivot**: Keep the Python probe for one lost assertion, different cache result, changed version, exposed token or surviving server. Inspect timings without asserting exact times or response sizes.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare the US-64 probe at `65e9a2def` (2026).
+
+The Python entry point stays in use while the hosted US-64 story compares
+the two JSON reports from separate synthetic seeds. Run the Rust probe from
+the repository root with
+`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing -- --json --check`.
+Omit `--json` for the table. Each run owns its temporary home, server process
+group and loopback token. The probe still calls the existing seed and CLI.
+Retire the reference and the comparison together after hosted parity.

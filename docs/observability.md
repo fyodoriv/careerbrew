@@ -186,8 +186,8 @@ missing qualifier can change the number several times over.
 | Watcher CPU per cycle (p95) | < 500 ms | > 2000 ms | `grep '"day.cycle"' private/logs/events.jsonl` (field `cpu_ms`) |
 | Watcher peak memory | < 120 MB | > 300 MB | same events, field `rss_mb` |
 | Notifications acted on (opened, accepted, or dismissed) per pop-up | >= 0.5 | < 0.5 after 2 weeks: pop up pages only, keep the rest in the web app | `grep -c '"notify.act"' private/logs/events.jsonl` against the sum of `sent` in `"notify.check"` events |
-| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
-| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
+| Web view shown again (a cached repeat, US-64) | < 100 ms | > 1000 ms | `uv run python scripts/api-timing.py` (seed); `grep '"web.api"' private/logs/events.jsonl` (fields `cached`, `ms`) |
+| Warm views answering their first open from memory, at start and after new data (US-64, issue #142) | 14/14 | < 12/14 | `uv run python scripts/api-timing.py` (seed); `grep '"web.warm"' private/logs/events.jsonl` (fields `rebuilt`, `ms`) |
 | Gate time (`scripts/check.sh`) | under the gate budget | 2x the budget | `scripts/metrics.sh` |
 | Cost per run (tokens or money) | $0 (local route or fallback) | any paid call without an ADR | `grep '"route": "paid"' private/logs/events.jsonl \| wc -l` |
 | LLM judge agreement with the owner's labels (US-66) | >= 85% on >= 20 labels | < 70%: switch to code graders per criterion | `evals/run.sh agreement` |
