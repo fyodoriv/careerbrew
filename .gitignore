@@ -443,6 +443,7 @@ __pycache__/
 !/xtask/tests/support/cli_sessions.rs
 !/xtask/tests/support/repository_gate.rs
 !/xtask/tests/support/gate_primary.rs
+!/xtask/tests/support/process_identity.rs
 !/xtask/tests/support/cache_cases.rs
 !/xtask/tests/support/http_controls.rs
 !/xtask/tests/support/owner_controls.rs

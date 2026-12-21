@@ -1,6 +1,6 @@
 //! G01–G03. Each case retains its own synthetic checkout, tool journal and
 //! evidence under a unique temporary directory. Commands own separate sessions.
-use super::stub;
+use super::{process_identity, stub};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -358,9 +358,13 @@ exit 0"#,
         }
         let mut child = cmd.spawn().unwrap();
         let pid = child.id() as libc::pid_t;
-        // SAFETY: read the session and group while the child handle owns the PID.
-        let (pgid, sid) = unsafe { (libc::getpgid(pid), libc::getsid(pid)) };
-        let owned = pgid == pid && sid == pid;
+        // The pre-exec `setsid` succeeded, or spawn would have failed. A command
+        // that already exited is accepted only with a verified exit (#1115).
+        let (identity, pgid, sid) =
+            process_identity::classify(pid, process_identity::os_lookup(pid), || {
+                matches!(child.try_wait(), Ok(Some(_)))
+            });
+        let owned = identity.owned();
         let wait = child.wait_timeout(Duration::from_secs(600));
         let timeout = matches!(wait, Ok(None));
         let mut errors = Vec::new();
@@ -401,7 +405,7 @@ exit 0"#,
             }
         }
         let entry = json!({"command":label,"started_ns":started,"ended_ns":now(),"pid":pid,"queried_pgid":pgid,"queried_sid":sid,
-            "requested_new_session":true,"exit":status.code(),"signal":status.signal(),"timeout":timeout,"term":term,"kill":kill,
+            "identity":identity.label(),"requested_new_session":true,"exit":status.code(),"signal":status.signal(),"timeout":timeout,"term":term,"kill":kill,
             "leader_reaped":true,"group_absent":absent,"errors":errors});
         record(&prefix.with_extension("json"), &entry);
         self.commands.push(entry);

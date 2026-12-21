@@ -15,6 +15,8 @@ use wait_timeout::ChildExt;
 mod cache_cases;
 #[path = "support/gate_primary.rs"]
 mod gate_primary;
+#[path = "support/process_identity.rs"]
+mod process_identity;
 
 struct Repo {
     dir: tempfile::TempDir,
