@@ -275,7 +275,13 @@ fn regressed_cpu_keeps_python() {
 
 fn keeps_with(base: Value, verify: Value, measure: Value, reason: &str) {
     let dir = tempfile::tempdir().unwrap();
-    let (output, record) = decide(dir.path(), &base, &verify, &measure);
+    // A zero floor keeps the 1.10 ratio, so the registered rust-03 Linux
+    // floor cannot change what these keep-reason controls prove.
+    let ratio = json!({
+        "cpu_floor_us": 0, "cpu_absolute_us": 0,
+        "rss_floor_bytes": 0, "rss_absolute_bytes": 0,
+    });
+    let (output, record) = decide_with(dir.path(), &base, &verify, &measure, Some(&ratio));
     assert_eq!(output.status.code(), Some(1), "{reason}: {output:?}");
     let record = record.unwrap();
     assert_eq!(record["decision"], "keep-python", "{reason}");
@@ -585,12 +591,18 @@ fn an_unmeasured_floor_falls_back_to_the_ratio() {
     assert_eq!(record["sources_sha256"].as_str().map(str::len), Some(64));
 }
 
-/// The registered rust-03 Linux floor: a 1,000 us oracle is far below the
-/// 160,450 us floor, so the 176,495 us ceiling applies, not the ratio.
+/// The registered rust-03 Linux floor covers the warm regime only: a 1,000 us
+/// warm oracle is far below the 160,450 us floor, so the 176,495 us ceiling
+/// applies, not the ratio.
 #[test]
 fn the_measured_linux_floor_names_its_limits_and_source() {
+    let warm_candidate = |cpu: u64| {
+        let mut record = measure(1000);
+        record["regimes"][1]["candidate_cpu_us"] = json!(vec![cpu; 30]);
+        record
+    };
     let dir = tempfile::tempdir().unwrap();
-    let (output, record) = decide(dir.path(), &baseline(), &verify(), &measure(176_495));
+    let (output, record) = decide(dir.path(), &baseline(), &verify(), &warm_candidate(176_495));
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     let record = record.unwrap();
     assert_eq!(record["noise_floor"], "measured");
@@ -611,7 +623,7 @@ fn the_measured_linux_floor_names_its_limits_and_source() {
         .unwrap()
         .contains("50804386091"));
     let dir = tempfile::tempdir().unwrap();
-    let (output, record) = decide(dir.path(), &baseline(), &verify(), &measure(176_496));
+    let (output, record) = decide(dir.path(), &baseline(), &verify(), &warm_candidate(176_496));
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert_eq!(record.unwrap()["reasons"], json!(["cpu-regressed"]));
 }
