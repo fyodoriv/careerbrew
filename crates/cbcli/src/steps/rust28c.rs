@@ -1686,6 +1686,7 @@ fn quote(text: &str) -> String {
 pub(super) enum F<'a> {
     S(&'a str),
     I(i64),
+    Float(f64),
 }
 
 /// Appends one row as `events.emit` writes it: `ts`, `v`, `event` and the
@@ -1713,6 +1714,7 @@ pub(super) fn emit(ctx: &Ctx, event: &str, fields: &[(&str, F)]) {
             match value {
                 F::S(text) => quote(text),
                 F::I(n) => n.to_string(),
+                F::Float(n) => careerbrew_career::py::float_repr(*n),
             },
         ));
     }

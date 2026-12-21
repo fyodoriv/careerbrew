@@ -4371,11 +4371,41 @@ rows come first, before company and page rows, as in `changes.check`.
 The private log holds the text. The `changes.pivot` event carries only
 the count.
 
-A ladder change with a case Python can assess still returns to Python
-before any write. Python then writes the promotion document and rebuilds
-the plan. Settings that are not text, a saved team that is not text and
-names outside printable ASCII also return to Python. To roll back this
-case, restore the `same_section` check for `ladders` in `changes`.
+Settings that are not text, a saved team that is not text and names outside
+printable ASCII return to Python. Assessable cases follow the rules below.
+To roll back the attention case, restore the `same_section` check for
+`ladders` in `changes`.
+
+#### Offline promotion replanning after ladder changes (#1079)
+
+- **Hypothesis**: At `8d142e8f2`, the native `changes` route serves 0 of 3
+  assessable ladder change kinds. Reusing the native promotion renderer and
+  empty day planner will serve all 3 when the model is off and no scheduling
+  inputs are present.
+- **Measurement**: `heavy-run cargo test --locked -p careerbrew-cli --test step_rust25 changes_ladder_replan`
+  compares Python, direct native and routed runs on synthetic data. Compare
+  file bytes and events, repeat the check, and test the refusal controls.
+- **Success**: 3/3 kinds served with 100% agreement, one metrics row per
+  pivot, and zero writes on repeat or refusal.
+- **Pivot**: Keep the case on Python after 1 mismatch or extra write.
+- **Anchor**: [Python pivot](../src/careerbrew/changes.py) and
+  [day planner](../src/careerbrew/day/planner.py) at `8d142e8f2`.
+  Munafò et al. 2017, doi:10.1038/s41562-016-0021.
+
+With `CAREERBREW_LLM=off`, the native `changes` command can rebuild the
+promotion document and today's plan after a ladder change. It uses the
+selected built-in or user ladder and existing evidence. It saves the document
+and one `promo_coverage` row per ladder change. It emits `work.promo` and
+`day.plan` in the same order as Python. It writes the plan only when the plan
+bytes change. A repeat with no ladder changes writes no plan or metrics.
+
+This route covers plaintext homes without tasks, calendar feeds, goals,
+redaction inputs or estimate calibration. Other inputs, including sealed
+homes, model routes and installed plugins, return to Python before the
+snapshot is written.
+The rust-24 component resource batch measures its registered reports and
+metrics workload separately. To roll back this capability, return `None`
+from the assessable arm in `ladder_pivot`.
 
 #### Project activation and deactivation (#302)
 
