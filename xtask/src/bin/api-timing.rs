@@ -625,6 +625,39 @@ mod tests {
     }
 
     #[test]
+    fn json_preserves_the_reference_order_and_distinguishes_cache_phases() {
+        let mut report = fixture();
+        report.first = vec![("/api/daylog".into(), "hit".into())];
+        report.updated = vec![("/api/today".into(), "miss".into())];
+        report.idle = vec![("/api/work".into(), "hit".into())];
+        report.idle_moved = true;
+        let paths = "
+            daylog week?days=7 today work focus focus/now focus/today focus/week
+            focus/month focus/quarter focus/year focus/company focus/tomorrow focus/stale
+            inbox feed/asks notifications jobs interviews cards library goals mistakes
+            exercises review overview config actions";
+        let rows: Vec<_> = paths
+            .split_whitespace()
+            .map(|path| {
+                json!({
+                    "endpoint":format!("/api/{path}"), "status":200,
+                    "first_ms":1100.2, "second_ms":4000.0, "bytes":84, "cache":"hit/hit"
+                })
+            })
+            .collect();
+        assert_eq!(
+            report.json(),
+            json!({
+                "rows":rows, "start_warm_ms":1200, "update_warm_ms":42,
+                "first_open_cache":{"/api/daylog":"hit"},
+                "after_update_cache":{"/api/today":"miss"},
+                "idle_cycle_cache":{"/api/work":"hit"},
+                "changes_version_moved":false, "idle_cycle_moved_version":true
+            })
+        );
+    }
+
+    #[test]
     fn timings_are_reported_but_never_gate_success() {
         let r = fixture();
         assert!(r.problems().is_empty());
