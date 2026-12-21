@@ -4920,7 +4920,6 @@ stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
 
-<<<<<<< HEAD
 #### Native positional arguments after the option separator (#302, 2026-12-17)
 
 The generated parser accepts a single `--` before all positional arguments.
@@ -4942,8 +4941,6 @@ accepts `actions -- day` and `actions --json -- day`.
   effect or consumed switch. Exclude script pass-through from this slice.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-||||||| 00a3c0297
-=======
 #### Explicit startup flags without a command (#302, 2026-12-19)
 
 - **Hypothesis**: When only startup flags are present, dispatching to the
@@ -4964,7 +4961,6 @@ a command uses the existing `start` handler. The console reads the
 so every flag reaches the handler. Mixed commands and unsupported root
 flags still use Python. An empty invocation stays on the existing launcher.
 
->>>>>>> origin/main
 #### Native route before the CLI import (#302)
 
 - **Hypothesis**: When the console script (or `python -m careerbrew`) hands
