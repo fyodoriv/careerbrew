@@ -96,7 +96,7 @@ def test_preserved_foreign_launcher_is_not_reported_repaired(monkeypatch, tmp_pa
     monkeypatch.setattr(self_update, "launcher_ready", lambda: False)
     got = self_update.run()
     assert not got["ok"]
-    assert got["repairs"][-1] == {"check": "launcher", "ok": False}
+    assert got["repairs"][-1] == {"check": "launcher", "ok": False, "detail": "exit code 0\nlauncher not ready"}
 
 
 def test_fast_forward_reports_changed_instructions_and_plan_reads_new_step(monkeypatch, tmp_path):
