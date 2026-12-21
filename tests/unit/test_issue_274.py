@@ -49,7 +49,7 @@ def test_a_project_gets_one_session_reused_all_day(monkeypatch):
     assert (again["id"], again["reused"]) == ("sess-a1", True), "the same project later the same day gets its live session back"
     with pytest.raises(sessions.SessionError, match="already has a live session today, sess-a1"):
         sessions.open_session("billing", "sess-other")
-    with pytest.raises(sessions.SessionError, match="belongs to another open session"):
+    with pytest.raises(sessions.SessionError, match="belongs to an open session for project billing"):
         sessions.open_session("ledger", "sess-a1")
     with pytest.raises(sessions.SessionError, match="unknown project"):
         sessions.open_session("no-such-project", "sess-x")
