@@ -15,7 +15,8 @@ reports="$CAREERBREW_HOME/out/reports"
 set -- "$reports"/proof-pack-*.html
 [ "$#" -eq 1 ] && [ -f "$1" ] || fail "the empty run writes one named report"
 empty_page="$1"
-expect "$out" "page: $empty_page" "stdout names the empty pack's report"
+printed_path="$(sed -n 's/^page: //p' <<<"$out")"
+[ "$printed_path" -ef "$empty_page" ] || fail "stdout names the empty pack's report"
 
 # 2. Evidence: a public PR, a private PR with a ticket key, and a note naming the internal project.
 printf '%s\n' \
@@ -50,7 +51,8 @@ set -- "$reports"/proof-pack-*.html
 [ "$#" -eq 2 ] || fail "the populated run writes one additional named report"
 page_path="$1"
 if [ "$page_path" = "$empty_page" ]; then page_path="$2"; fi
-expect "$out" "page: $page_path" "stdout names the populated pack's report"
+printed_path="$(sed -n 's/^page: //p' <<<"$out")"
+[ "$printed_path" -ef "$page_path" ] || fail "stdout names the populated pack's report"
 cmp -s "$page_path" "$reports/latest.html" || fail "latest.html is the populated proof pack"
 page="$(cat "$page_path")"
 summary="$(cb report latest --json)"
