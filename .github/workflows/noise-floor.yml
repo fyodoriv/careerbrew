@@ -78,4 +78,10 @@ jobs:
             echo '```json'
             cat "$out/floor-1.json" "$out/floor-2.json"
             echo '```'
+            echo "Raw sample columns (numbers only), one line per baseline:"
+            echo '```json'
+            for n in 1 2; do
+              jq -c '{cpu_us: [.samples[].tree_cpu_us], rss_bytes: [.samples[].tree_max_rss_bytes], summary: .summary}' "$out/baseline-$n.json"
+            done
+            echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
