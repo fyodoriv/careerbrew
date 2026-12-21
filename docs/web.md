@@ -241,7 +241,7 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
-- **Measure**: `uv run python scripts/api-timing.py` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+- **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
@@ -346,3 +346,27 @@ The importer validates the drawing run and all picture paths, hashes
 and PNG signatures before writing. It refuses links at output paths.
 Review the pictures before committing them. The workflow stays on the
 existing script during migration.
+
+### API timing tool migration (#303)
+
+- **Hypothesis**: A Rust probe can check all 28 endpoints (19 fixed and nine focus blocks) and both watcher cycles without missing cache regressions or treating load-dependent latency as a pass criterion.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing` with planted misses and version changes. Compare `--json --check` from the old and new tools on separate synthetic seeds under `heavy-run --exclusive`. Check the table and count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all endpoint names and ordering, HTTP statuses, cache decisions and report fields. Both first-open passes must hit all 14 warm views. Reads and the idle watcher must cause zero version changes. Require zero missed negative controls, no surviving server and one fewer Python file (459 to 458 at `65e9a2def`).
+- **Pivot**: Keep the Python probe for one lost assertion, different cache result, changed version, exposed token or surviving server. Inspect timings without asserting exact times or response sizes.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). Compare the US-64 probe at `65e9a2def` (2026).
+
+The hosted US-64 comparison in #1178 matched the stable fields of both
+reports on independent synthetic seeds. The story now runs the Rust table.
+For JSON, run the probe from the repository root with
+`heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing -- --json --check`.
+Omit `--json` for the table. Each run owns its temporary home, server process
+group and loopback token. The probe still calls the existing seed and CLI.
+The native tests check the JSON fields and endpoint order.
+
+#### Retire the reference probe (#303)
+
+- **Hypothesis**: US-64 can use the Rust table alone and preserve the JSON contract in a deterministic test.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin api-timing`, hosted US-64 and `git ls-files '*.py' | wc -l`.
+- **Success**: Keep 28 ordered endpoints, all eight report fields, all six fields per row, both 14-view warm checks and every negative control. Reduce the Python count from 457 to 456 at `12c8879e8`.
+- **Pivot**: Keep the reference if one field, endpoint or cache assertion loses coverage or the story fails.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). US-64 compared independent synthetic servers in #1178 (2026).

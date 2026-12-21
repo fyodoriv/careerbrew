@@ -162,7 +162,6 @@ knowledge/exercises/148-missing-number.yaml,port,rust-22,"Port executable canoni
 knowledge/exercises/149-sum-of-two-integers.yaml,port,rust-22,"Port executable canonical reference, verification and scaling generator fields; retain prose and optional language-specific teaching data"
 knowledge/exercises/150-reverse-integer.yaml,port,rust-22,"Port executable canonical reference, verification and scaling generator fields; retain prose and optional language-specific teaching data"
 rust-toolchain.toml,keep-native,rust-00,Native migration workspace source or build configuration
-scripts/api-timing.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/batch-gate.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check-docs.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 scripts/check.sh,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

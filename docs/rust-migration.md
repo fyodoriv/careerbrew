@@ -107,7 +107,7 @@ support contract.
 | The UI is React and TypeScript, with browser tests | `web/package.json`, `web/src/`, `web/e2e/`, `web/visual/` | fact; the built UI calls the local HTTP server |
 | File transactions use advisory locks and encrypted storage | `src/careerbrew/store.py`, `src/careerbrew/vault.py` | fact; the key is kept apart from the data root |
 | Voice calls `whisper-cli` and `ffmpeg` | `src/careerbrew/tutor/voice.py` | fact; bounded external processes |
-| The API timing tool reports timings, with no hard latency limits | `scripts/api-timing.py` | fact; cold and warm API calls, and the change-version probe |
+| The API timing tool reports timings, with no hard latency limits | `xtask/src/bin/api-timing.rs` | fact; cold and warm API calls, and the change-version probe |
 | Exercise checks run Python solutions and scale generators | `src/careerbrew/tutor/exercises.py` (`validate`, `run`, `_child`); `knowledge/exercises/*.yaml` | fact; the normal `exercises` gate step |
 | Card-code checks parse examples with Ruff's Python parser and Oxc | `crates/depvec/src/bin/check-card-code.rs` | fact; the normal card-code gate step; the Python script is deleted (rust-27b, #452) |
 | `cargo xtask migration measure --pairs` runs paired cold and warm trials | [Current state](#current-state) | built; `rust-02` has the first registered candidate, with four vector sets (clock, hash, paths, settings) |
@@ -512,7 +512,7 @@ Every step below shares these rules. They are not repeated in each step.
   - Define the noise floors and the allowed normalization of volatile fields
     for each contract.
   - Land this preparation before measuring any port.
-- **Inputs:** `scripts/api-timing.py`, `scripts/check.sh`, `docs/proof/`, the
+- **Inputs:** `xtask/src/bin/api-timing.rs`, `scripts/check.sh`, `docs/proof/`, the
   current Python code, the [code inventory](plans/2026-11-01-rust-code-inventory.csv).
 - **Outputs:** `Cargo.toml`, `xtask/`, the four migration commands, the contract
   captures, the noise floors, the activation manifest, the complete inventory.
