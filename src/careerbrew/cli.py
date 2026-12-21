@@ -1039,7 +1039,7 @@ def cmd_work_session(a: argparse.Namespace) -> int:
         return 0
     for r in rows:
         say(_session_line(r, show))
-    n = sum(1 for r in rows if r["state"] == "live")
+    n = sum(1 for r in rows if r["state"] == "live" and not r["has_handoff"])
     say(f"sessions: {n} of {config.get('work_session_cap')} live" + (f", {sum(1 for r in rows if r['state'] == 'stale')} left from an earlier day" if any(r["state"] == "stale" for r in rows) else ""))
     if not show:
         say("projects and handoffs hidden: stdout is not a terminal and no plugin policy allows agents to read business data")
@@ -3647,6 +3647,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
             say(f"  needs you: {q['text']}")
     elif sign["status"] == "no probe":
         say(f"  sign-in: no probe set for {', '.join(sign['steps'])} (careerbrew config set work_signin_probe '<command>')")
+    swept = got.get("sessions") or {}
+    if swept:  # issue #47
+        say(f"  sessions: {len(swept['ended'])} from an earlier day archived with their handoff; {len(swept['stale'])} still open from an earlier day (listed as stale, not counted against work_session_cap)")
     h = got.get("handoff") or {}
     if h.get("from"):  # issue #265: each item of the last handoff with its recheck result
         n = {st: sum(1 for i in h["items"] if i["state"] == st) for st in ("open", "closed", "agent", "unknown")}

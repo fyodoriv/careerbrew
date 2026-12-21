@@ -175,6 +175,12 @@ pub fn session_state(session: &Value, day: chrono::NaiveDate) -> &'static str {
     }
 }
 
+/// Python's `counts`: a session counts against `work_session_cap` while it is
+/// live and has no fresh handoff.
+pub fn counts(session: &Value, day: chrono::NaiveDate) -> bool {
+    session_state(session, day) == "live" && !fresh_handoff(session)
+}
+
 pub fn find<'a>(state: &'a Value, target: &str, open_only: bool) -> Option<&'a Value> {
     let rows = state["sessions"]
         .as_array()
@@ -379,7 +385,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .filter(|session| session_state(session, day) == "live")
+                    .filter(|session| counts(session, day))
                     .count() as i64;
                 if live_count >= cap {
                     return Err(error("SessionError", format!("{live_count} of {cap} sessions are live (work_session_cap): end one first (careerbrew work session handoff <id> \"<text>\", then careerbrew work session end <id>), or raise the cap: careerbrew config set work_session_cap <n>")));

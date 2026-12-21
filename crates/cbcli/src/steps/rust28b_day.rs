@@ -1605,6 +1605,20 @@ fn question_j(q: &Value) -> Option<J> {
     Some(J::M(pairs))
 }
 
+/// Whether an open session record is left from an earlier day; None when the
+/// store cannot be read (Python then reports it).
+fn earlier_day_session(root: &Path) -> Option<bool> {
+    let state = careerbrew_sessions::sessions::load(root).ok()?;
+    let day = careerbrew_workday::today();
+    Some(
+        state["sessions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|session| careerbrew_sessions::sessions::session_state(session, day) == "stale"),
+    )
+}
+
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_workday::questions;
@@ -1613,6 +1627,10 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let json = args.flag("json");
     let root = ctx.root.as_path();
+    // Python's `work.sessions.sweep` archives or lists an earlier-day session record (issue #47).
+    if earlier_day_session(root) != Some(false) {
+        return None;
+    }
     let plan = plan_with(
         ctx,
         Opts {

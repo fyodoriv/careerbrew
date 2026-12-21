@@ -161,6 +161,11 @@ def state(s: dict[str, Any], today: str | None = None) -> str:
     return "live" if s.get("day") == (today or _today()) else "stale"
 
 
+def counts(s: dict[str, Any], today: str | None = None) -> bool:
+    """A session counts against `work_session_cap` while it is live and has no fresh handoff: a handed-off record is finished work, not a seat."""
+    return state(s, today) == "live" and not _fresh_handoff(s)
+
+
 def _valid(c: dict[str, Any], now: datetime) -> bool:
     """A claim still holds: its `until` is later than now, compared as times (stamps may carry different UTC offsets)."""
     try:
@@ -270,7 +275,7 @@ def open_session(project: str, ident: str = "") -> dict[str, Any]:
                 raise SessionError("no live session for this project yet: pass --id <session id> (the agent tool's own id for the new session)")
             if any(s["id"] == ident and not s.get("ended") for s in st["sessions"]):
                 raise SessionError(f"session id {ident} already belongs to another open session: each project gets its own session")
-            n = sum(1 for s in st["sessions"] if state(s, today) == "live")
+            n = sum(1 for s in st["sessions"] if counts(s, today))
             if n >= cap:
                 events.emit("work.session", action="open", status="refused", error="cap", live=n)
                 raise SessionError(
@@ -529,6 +534,36 @@ def end(target: str = "", every: bool = False) -> dict[str, Any]:
             ended.append(dict(s))
     events.emit("work.session", action="end", status="ok" if not missing else "missing_handoff", ended=len(ended), missing=len(missing))
     return {"ended": ended, "missing": missing}
+
+
+def sweep() -> dict[str, list[str]]:
+    """The start of a day (issue #47): archive each earlier-day session that wrote its handoff, and name the other
+    earlier-day ones as stale. Neither kind counts against `work_session_cap`; today's sessions are never touched."""
+    from ..workday import watch
+
+    ended: list[str] = []
+    stale: list[str] = []
+    if not path().exists():
+        return {"ended": ended, "stale": stale}
+    with _changing() as st:
+        today = _today()
+        for s in st["sessions"]:
+            if state(s, today) != "stale":
+                continue
+            if not _fresh_handoff(s):
+                stale.append(s["id"])
+                continue
+            if s.get("record_id"):
+                try:
+                    watch.stop(s["id"], session_record=s["record_id"], missing_ok=True)
+                except watch.WatchError:
+                    stale.append(s["id"])  # its loop record cannot be verified: leave it open, as `end` does
+                    continue
+            _end(st, s)
+            ended.append(s["id"])
+    if ended or stale:
+        events.emit("work.session", action="sweep", status="ok", ended=len(ended), stale=len(stale))
+    return {"ended": ended, "stale": stale}
 
 
 def questions_of(ident: str, open_rows: list[dict[str, Any]]) -> int:
