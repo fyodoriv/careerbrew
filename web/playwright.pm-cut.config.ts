@@ -18,7 +18,7 @@ export default defineConfig({
   use: { ...normal.use, serviceWorkers: "block" },
   webServer: {
     ...appServer,
-    command: `bash ../tests/e2e/pm-cut-seed-and-serve.sh ${port}`,
+    command: `cd .. && exec cargo run --quiet --offline --locked -p careerbrew-day --bin pm-cut-seed -- ${port}`,
     env: { ...appServer.env, CAREERBREW_PM_CUT_WORLD: world },
   },
 });
