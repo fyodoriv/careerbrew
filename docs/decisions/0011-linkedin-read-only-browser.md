@@ -26,4 +26,4 @@ The January job search needs LinkedIn: most remote roles and most hiring manager
 - LinkedIn's terms do not allow automated access. The owner accepts that risk for their own account. The pivot line: an account warning or a sign-in challenge loop on 2 of 5 sessions means careerbrew goes back to career-ops's LinkedIn import and job-alert emails.
 - A new upstream release can add tools. They stay hidden until a careerbrew PR adds them to the allowlist after reading their source. Moving the pin needs a new recorded tool list (`tools-list-<version>.json`), or the allowlist test fails.
 - 2026-12-12 (issue #679): agents cannot read LinkedIn conversations. If the owner needs them, the pivot is `get_conversation` with a `thread_id` only, after checking that opening a thread page does not mark it read.
-- Tests: `tests/unit/test_linkedin_mcp.py` and `tests/e2e/us-128-linkedin-read-only.sh` run a fake upstream (`tests/fixtures/linkedin/fake_upstream.py`), never real LinkedIn.
+- Tests: `tests/unit/test_linkedin_mcp.py` and `tests/e2e/us-128-linkedin-read-only.sh` run a fake upstream (the `fake-upstream` link to `xtask/src/bin/synthetic-fixture.rs`), never real LinkedIn.

@@ -7,14 +7,18 @@ they are green. Nobody waits for a full gate on their own machine.
 
 PRs use Linux only. The required check is called `local-gate` for compatibility
 with branch protection. GitHub Actions runs it. It requires public readiness
-and the six Linux parts. A failed readiness check stops the matrix.
+and the selected Linux parts. A failed readiness check stops both matrices.
 
 For a PR that only changes Markdown under `docs/` or the root README,
 CONTRIBUTING, RECURRING or INSTALL Markdown files, readiness also runs the
 documentation, source, story, leak, secret, task and merge checks. Only then
 can the matrix be skipped. The filter reads the entire NUL-separated diff
 from the event base to the tested merge, including both sides of a rename.
-An empty diff runs everything. A missing decision fails the gate.
+A PR whose changed paths are all under `web/` runs `checks`, `e2e-1`,
+and `e2e-2`. It skips `native`, `native-cli`, and `xtask`. A mixed or
+empty diff runs all six parts. Pushes to `main`, scheduled CI, manual
+dispatches, and macOS nightly retain full coverage. A missing decision
+fails the required check.
 
 **CI is Linux only; macOS coverage is the local gate and the nightly job.**
 No job on a `pull_request`, `push` or `merge_group` trigger uses a macOS
@@ -97,6 +101,22 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
+### Load-sensitive tests on a shared Mac (#794)
+
+A full local gate on a loaded Mac once stopped on six tests that no change had touched.
+Each had a wall-clock limit that a paused run exceeds. The rules now are:
+
+- **Hang guards, not speed checks.** A test limit only fires on a hang. Every wait ends as soon as its condition holds, so a wide limit costs nothing on a fast run.
+  The guards are 600 s in `batch_gate.rs` and `test_gate_parts.py`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
+- **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
+  `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
+  Tests use `owner_cap()`, never the literal 30.
+- **Stall report.** `data_contract_control_groups` runs under a progress guard. If no phase changes for 30 minutes, it fails and names the phase.
+  It also lists each child process with its state; `T` means stopped, so a run paused by `heavy-run` no longer looks like a hang.
+- **Vitest worker timeout.** vitest fixes its worker-to-main RPC limit at 60 s and has no setting for it.
+  `web-unit` in `scripts/check.sh` runs once more only when the output holds `[vitest-worker]: Timeout calling`. A real test failure fails the second run too.
+  The opt-in native gate (`xtask/src/check_steps.rs`) has no retry yet.
+
 ### Isolated native test fixtures (#303)
 
 Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
@@ -112,8 +132,20 @@ a notifier or the recorded MCP peer through links inside that home.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/conftest.py` and `tests/fixtures/`. The cutover below connects two of these tools to their callers.
 Resource measurements wait for the hosted migration batch.
+
+#### Native ticket and MCP test commands (#303)
+
+- **Hypothesis**: Both test harnesses can use the Rust ticket source and MCP peer without changing recorded commands, replies or failure behavior.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures`. Compare ticket bytes, status codes, JSON replies and logs after replacing process IDs. Check child cleanup and count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement, 0 missed crashes, 0 surviving peers and 491 to 489 Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python program for 1 difference, missed failure or surviving peer.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The plugin and proxy tests launch the Rust binary through temporary links. Each pytest worker builds `synthetic-fixture` once per session. Each test owns its command links and logs. US-12, US-13 and US-128 build the same binary through `xtask_tool` and put the links on their own scratch paths.
+
+The ticket source prints a single synthetic record. The MCP peer replays the pinned tool list and one unrecognized write tool. Its tests compare JSON replies and normalized event logs with recorded Python results. They also verify that a crash leaves the last call unanswered and that the harness reaps a peer that ignores termination.
 
 ## What runs
 
@@ -240,20 +272,28 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
+Linux `native` and `native-cli` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
+the locked Rust dependencies, and both parts build their test binaries.
+Normal setup, the Linux `checks`, `xtask` and browser parts, and nightly
+macOS all build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
 | `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
-| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-rest`. |
+| `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
-| `xtask` and `new-user` (Linux only) | `rust-test` | One group per job |
+| `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
+| `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Both systems run the same three Rust groups. The `xtask` group runs the
-`careerbrew-xtask` package, including Darwin resource tests on macOS.
-The other two exclude that package. The `new-user` group selects tests whose
-names contain `new_user`. The `workspace-rest` group skips that same string.
-Each group builds the companion binaries its integration tests call.
+Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
+select one package and `workspace-libs` selects every other package. The CLI
+part runs its tests with pinned nextest and runs doctests with Cargo.
+macOS runs
+`careerbrew-xtask`, including Darwin resource tests. For the other packages,
+`new-user` selects tests whose names contain `new_user` and `workspace-rest`
+skips those names. Each group builds the binaries its integration tests
+call. The CLI part uses its own binary from Cargo's test build.
 Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 
 - `web-types` runs `npm run typecheck` in `web/`. It checks the app, Vite config,
@@ -264,8 +304,8 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
 - `E2E_SHARD=i/n` runs one share of the story files. A story's line
   `# e2e: weight: <seconds>` gives its usual time on a hosted runner (no line
   means 10). The heaviest story goes first, each to the share with the least
-  weight so far. US-72 (the whole browser suite, about 12 minutes) is the
-  longest part, so it has a share almost to itself.
+  weight so far. The two US-72 stories have the largest weights, so each
+  hosted e2e job gets one share of the functional browser suite.
 - For a US-72 sign-in timeout, inspect the e2e job log for the failed
   attempt. The final Today visit starts in a new tab and refuses session
   restore before the first navigation. Its 15 s assertion reports the last
@@ -446,22 +486,30 @@ Resource measurements wait for the hosted migration batch.
 
 ## Automatic releases
 
+CI keeps one running push to `main` and at most one pending push (#1164).
+A newer push replaces the pending run. The running gate can finish. A PR
+still cancels superseded CI runs for that PR. `public-readiness` still runs
+on each push to `main`. An older completed CI run cannot release an older
+commit because the release gate checks for green push CI on the current tip.
+
 [`.github/workflows/release-on-need.yml`](../.github/workflows/release-on-need.yml)
 releases careerbrew when a green push to `main` needs one (issue #870). It runs
 on `workflow_run` (`completed`) of `CI` and `public-readiness` on `main`, and on
 manual `workflow_dispatch`. One concurrency group (`release-on-need-<repo>`, no
 cancel-in-progress) serializes runs so two releases never race.
 
-Two gates run before anything is tagged; either one not passing exits 0 with a
-notice:
+The workflow builds `release-checks` with the pinned toolchain before
+running either gate. Each command opens its output file for one invocation.
+The safe gate owns its polling deadline. Both gates must pass before
+tagging. A refusal prints a notice and exits successfully.
 
-1. **Safe gate** (`scripts/release-on-need.py gate`): the `CI` push run on the
+1. **Safe gate** (`release-checks gate`): the `CI` push run on the
    head SHA succeeded, that SHA is still `origin/main`, and every required check
    from branch protection (read live, defaulting to `local-gate` and
    `public-readiness`; no macOS check, since no push runs one) plus every other check run on that
    SHA completed with no failure or cancellation. A still-running check is polled
    for up to 3 minutes, so a late `public-readiness` run still releases.
-2. **Need gate** (`scripts/release-on-need.py plan`): since the highest reachable
+2. **Need gate** (`release-checks plan`): since the highest reachable
    `vX.Y.Z` tag, at least one commit is `feat`, `fix`, `perf`, or breaking (`!`
    or a `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer). Breaking bumps minor
    while `0.x` and major from `1.0.0`; `feat` bumps minor; `fix` and `perf` bump
@@ -509,7 +557,7 @@ Keep every rule when you change a workflow.
 - Upload no artifact. A log or a trace would be a public download. One
   exception: `migration-measure.yml` uploads the four content-free migration
   records of each step, and nothing else (see "Batched migration measurement";
-  `tests/unit/test_migration_records.py` fails when another workflow uploads one).
+  `xtask/tests/migration_records.rs` fails when another workflow uploads one).
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
@@ -636,8 +684,9 @@ them for many steps at once.
   `macos-15` job per step).
 - **What a job does**: one job per step and OS. It builds xtask and every bin
   of the package that holds the step's candidate (some verifies need a helper
-  next to it, such as rust-22's `exercise-fixture-runner`), with the profile
-  the candidate's registry path names, then runs
+  next to it, such as rust-22's `exercise-fixture-runner`). For rust-25 it
+  also builds `careerbrew-native` for the Actions cases. The job uses the
+  profile named in the candidate's registry path, then runs
   `scripts/migration-records.sh run`: `baseline`, `verify`, `measure --pairs N`
   and `decide`, each into a new file under the runner's temp folder, in fresh
   synthetic homes. A failed verify, a missing record, or a baseline or measure that exits
@@ -656,8 +705,23 @@ them for many steps at once.
   `rust-14 verify=pass decide=keep-python reasons=...`.
 - **The step list** comes from the registry at run time
   (`scripts/migration-records.sh steps`), so a new step joins with no workflow
-  edit. `tests/unit/test_migration_records.py` checks that the list equals the
+  edit. `xtask/tests/migration_records.rs` checks that the list equals the
   steps with a candidate in `xtask/src/baseline.rs`.
+
+### rust-25 action measurement (#1073)
+
+- **Hypothesis:** Building the native CLI next to the web component lets the
+  four native Actions cases run on a clean migration runner. Both record
+  runners should request the same build before verification.
+- **Measurement:** Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records`
+  and the hosted rust-25 batch with 30 pairs.
+- **Success:** 242/242 HTTP cases agree, the shell and Rust runners request
+  one CLI build for rust-25 and zero for other steps, and CPU-time p95 and
+  peak RSS stay at most 1.10 times the baseline.
+- **Pivot:** Check the build and fixture boundary for one differing case,
+  one unrelated CLI build or either resource ratio above 1.10.
+- **Anchor:** The branch and unchanged-main batches both reported 238/242
+  matching cases. The component parity test builds both executables.
 
 ### Native migration records (#303)
 
@@ -671,7 +735,7 @@ Use `fetch <run-id>` for a manual measurement run from this repository or `fetch
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and `tests/unit/test_migration_records.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/migration-records.sh` and its Python tests at that revision. The Rust tests exercise both runners. Workflow dispatch stays unchanged.
 Resource measurements wait for the hosted migration batch.
 
 ## Read a failed run
@@ -725,6 +789,20 @@ Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/ci-minutes.py` 
 Resource measurements wait for the hosted migration batch.
 
 ## Dependency caches
+
+The compiled Rust, Cargo registry and Playwright browser caches restore on
+pull requests and save only from the repository's default branch (#1164).
+An exact Cargo or Playwright cache hit skips the save. A cold run skips both
+restore and save in `gate-part.yml`.
+
+After the first green `main` push with this policy, compare a pull request
+that restores the Rust cache with a pre-change pull request. Use the same
+Linux gate part and compare `Setup (scripts/setup.sh)` seconds and the number
+of `Compiling` lines in that step. Use `gh run view <run-id> --json jobs` for
+step times and `gh run view <run-id> --job <job-id> --log` for restore and
+build logs. Track cache size with `gh api repos/{owner}/{repo}/actions/cache/usage`
+and count waiting runs on the plan dashboard or with `gh run list --workflow
+ci.yml --event push --branch main`.
 
 For #911, cache locked Cargo crate downloads and uv dependencies. Run
 Chromium setup only for e2e shards. Link the restored uv cache to its default
@@ -969,25 +1047,27 @@ What was tried in the first hosted run (49805143794) and removed:
 
 `E2E_JOBS` stays 2: the browser stories assert load times.
 
-Result (run 49825431445, with its `checks` part from the second attempt):
+Result from five consecutive green Linux PR runs after #1042. All six parts
+completed in each run. The table shows job minutes. Compute the median for
+each column from the unrounded seconds.
 
-| Part | Minutes before | Minutes after | Change |
-|---|---:|---:|---:|
-| `native` | 52.2 | 24.7 | -53% |
-| `xtask` | 33.5 | 25.7 | -23% |
-| `new-user` | 15.6 | 8.0 | -49% |
-| `e2e-1` | 15.5 | 14.6 | -6% |
-| `checks` | 14.5 | 17.3 | +20% |
-| `e2e-2` | 13.2 | 13.0 | -1% |
-| **Total** | **144.4** | **103.3** | **-28%** |
+| Run | `checks` | `native` | `new-user` | `xtask` | `e2e-1` | `e2e-2` | Total | Longest |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 49997002023 | 15.4 | 30.6 | 8.2 | 33.7 | 15.5 | 13.6 | 117.0 | 33.7 |
+| 49994946106 | 14.0 | 21.2 | 6.7 | 31.9 | 15.0 | 17.3 | 106.0 | 31.9 |
+| 49988895668 | 12.7 | 22.3 | 10.2 | 36.4 | 16.0 | 17.1 | 114.8 | 36.4 |
+| 49988375465 | 15.4 | 31.4 | 7.1 | 24.1 | 19.6 | 16.1 | 113.7 | 31.4 |
+| 49985816806 | 12.3 | 24.7 | 10.4 | 35.6 | 16.5 | 16.0 | 115.5 | 35.6 |
+| **Median** | **14.0** | **24.7** | **8.2** | **33.7** | **16.0** | **16.1** | **114.8** | **33.7** |
 
-- The longest part fell from 52.2 to 25.7 minutes (51% less).
-- The three scan binaries took 38 s, 45 s and 27 s, with the same pass counts
-  (8, 6 and 10). All Rust test binaries fell from 80.1 to 35.8 minutes (55% less).
-- `checks` became slower. Its unit tests build single crates in the dev
-  profile, so they compile the registry crates with the new profile. Runner
-  speed is a part of it too: on other pull requests that day this part took
-  14.8 to 19.3 minutes. Issue #1040 holds the measurement.
+- The median total fell from 144.4 to 114.8 minutes (21% less). The median
+  longest part fell from 52.2 to 33.7 minutes (35% less).
+- In run 49825431445 the three scan binaries took 38 s, 45 s and 27 s,
+  with the same pass counts (8, 6 and 10). All Rust test binaries fell
+  from 80.1 to 35.8 minutes (55% less).
+- The `checks` part ranged from 12.3 to 15.4 minutes in the five-run sample.
+  The `unit` step builds single crates in the dev profile and still uses
+  two workers. Issue #1040 tracks a controlled worker comparison.
 
 Pre-registered before the first hosted run of this change:
 
@@ -999,6 +1079,141 @@ Pre-registered before the first hosted run of this change:
 
 The issue's target (60 minutes, longest part 20) needs more than this change.
 The next steps, with their measured sizes, are in issue #1040.
+
+### Follow-up experiment (#1040)
+
+- **Hypothesis**: Reusing compiled registry crates gives faster PR feedback with the same tests. The six Linux jobs spend at least 10% less time on setup plus gate execution after counting cache restore and save.
+- **Measurement**: Run five Linux samples per arm after priming the cache. Read every job and step from `gh run view <run-id> --json jobs`. Sum the six part durations and record the longest per run. For cache economics, add the setup, gate, restore and save steps, and record exact cache hits from the logs.
+- **Success**: The warm median for those steps is at least 10% below the control median, with a gap larger than one pooled standard deviation and the same tests passing. The campaign targets a median total of 60 minutes or less and a median longest part of 20 minutes or less.
+- **Pivot**: If savings are below 10% or within one pooled standard deviation, drop the cache and measure eliminating an unused release build. If the median total is above 100 minutes after setup, xtask and Rust group changes, evaluate the affected-only Rust gate from #1040.
+- **Anchor**: Issue #1040, the November 16 trial in [Dependency caches](#dependency-caches), and baseline run 49778617987.
+
+The Linux workflow uses the cache by default. Set `-f rust_cache=false` on
+a manual dispatch for a control with the other dependency caches enabled.
+`cold=true` disables all dependency caches. The
+[pinned Rust cache action](https://github.com/Swatinem/rust-cache/tree/d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+keys compiled dependencies by the Rust environment and Cargo manifests.
+Each part also keys the runner image and its own workload. The cache action
+disables incremental compilation. The gate rebuilds workspace crates and
+runs all tests in both arms.
+
+| Arm | Run IDs | Median runner minutes | Median longest part | Median setup + gate + cache |
+|---|---|---:|---:|---:|
+| Control | 50005797310, 50013943119, 50015645487, 50015654575, 50015663962 | 109.67 | 30.08 | 106.33 |
+| Warm | 50013937783, 50015640935, 50015650236, 50015659113, 50015667857 | 93.82 | 25.23 | 90.63 |
+
+All runs used the same revision. Priming run 50005792295 populated six
+cache entries (2.46 GB) and is excluded. The warm median saved 15.70 minutes
+(14.8%) in the measured steps. The pooled standard deviation was 3.99 minutes.
+Run 50015640935 uses its successful browser shard rerun. The first attempt
+failed on the source-health version assertion at
+`web/e2e/live-source-health.spec.ts:38`. The same focused test passed on the
+unchanged base. The table measures one successful pass per gate part.
+
+### Release build experiment (#1040)
+
+- **Hypothesis**: The native and new-user parts finish sooner when setup skips their release CLI build. Their Rust test runners build the binaries they exercise. The checks and browser parts still build the release CLI.
+- **Measurement**: Compare the sum of the native and new-user setup durations in `gh run view <run-id> --json jobs` with the cache-disabled control at run 50005797310. Compare Rust passed, ignored and filtered counts from the job logs. Check the other four parts for the release build receipt.
+- **Success**: The two setup steps save at least 240 seconds in total. The native and new-user parts still pass all 1,022 selected Rust tests and all other jobs pass.
+- **Pivot**: A saving below 120 seconds, a changed test outcome, or any dependency on the release executable calls for restoring the build in the affected part.
+- **Anchor**: Issue #1040 and cache-disabled control run 50005797310.
+
+Run 50019019836
+reduced the two setup steps from 396 to 29 seconds (367 seconds saved).
+The native part passed 1,014 tests and the new-user part passed 8, matching
+the control's selections. The other four parts kept their release build.
+
+### Parallel xtask experiment (#1040)
+
+- **Hypothesis** — Running xtask tests across binaries uses more of the Linux runner and shortens the longest part. Keep the same tests and run doctests separately.
+- **Measurement** — Compare the xtask job, setup step and gate step in `gh run view <run-id> --json jobs`. Compare passed and ignored counts with a cache-disabled Cargo run on the same source. Read any failing assertions in the job log.
+- **Success** — The xtask job takes at most 20 minutes at the median, with the same 809 passed tests and one ignored test as control run 50005797310.
+- **Pivot** — Drop parallel execution if a test depends on binary-level ordering, an assertion becomes unreliable, or the median job saves less than four minutes.
+- **Anchor** — Issue #1040 and the [nextest runner reference](https://www.nexte.st/docs/running/).
+
+Run 50029134182
+passed 809 tests across 98 binaries. It skipped the same ignored test and
+ran Cargo doctests separately. The job took 26m 44s, down 2m 58s from
+run 50019019836. Some tests took longer while running in parallel.
+The rust22 candidate test took 250 seconds versus a recent 103-second
+median for its Cargo test binary. The trial fell below the four-minute
+saving line, so xtask uses Cargo.
+
+### Workspace split experiment (#1040)
+
+- **Hypothesis** — Selecting the CLI package in its own part keeps its tests together with the new-user tests and avoids building the whole workspace test suite twice. The remaining workspace part runs the existing Rust checks.
+- **Measurement** — Compare the combined job minutes and the longest job of the two Linux workspace parts with the native and new-user jobs from cache-disabled run 50019019836. Sum Rust test result counts and confirm that nightly still runs all its original groups.
+- **Success** — Both workspace parts take 20 minutes or less, their combined time falls by at least two minutes, and they pass the same 1,022 Rust tests.
+- **Pivot** — If one workspace part still takes over 20 minutes or the combined time rises by two minutes, inspect the per-binary timings before changing the split again.
+- **Anchor** — Issue #1040 and release-skip control run 50019019836.
+
+In cache-disabled run 50036998565, the library part took 9m 24s and the
+CLI part took 16m 20s. Together they passed 290 and 732 tests with no name
+filters. Both parts met the 20-minute line. Their combined time rose by
+67 seconds from the release-skip control.
+
+### CLI test runner experiment (#1040)
+
+- **Hypothesis** — The CLI suite can run tests from multiple binaries at once. Its integration tests use the CLI binary Cargo builds, so the CLI job can also skip building xtask's companion binaries.
+- **Measurement** — Compare the cache-disabled CLI part with run 50036998565. Read the gate step, nextest totals and Cargo doctest receipt. Track slow test timings from the job log.
+- **Success** — The CLI job takes 12 minutes or less and runs all 732 tests, with the same doctest outcome.
+- **Pivot** — Restore Cargo execution if the job saves less than two minutes, test coverage changes, or parallel execution introduces failures.
+- **Anchor** — Issue #1040. In run 50036998565, `references` took 111 seconds in the library part. The CLI binaries `step_rust28l`, `step_rust28c` and `step_rust20` took 49, 48 and 44 seconds.
+
+Run 50040652903
+passed all 732 CLI tests across 60 binaries and ran the Cargo doctest step.
+The CLI job took 12m 44s, saving 3m 36s against run 50036998565. The saving
+cleared the two-minute pivot line. The same run's second browser job
+failed on the source-health version assertion at
+`web/e2e/live-source-health.spec.ts:38`.
+
+### Browser suite split experiment (#1040)
+
+- **Hypothesis** — Putting half of the functional browser suite in each e2e job reduces the longer job without dropping a spec. Keep an isolated seeded server for each story and run the route-owner error probe once.
+- **Measurement** — Compare the two e2e jobs and the US-72 story durations in the hosted logs. Use Playwright discovery identities to compare both shards with the unfiltered suite. The cache-disabled baseline run 50036998565 took 15m 21s and 12m 57s.
+- **Success** — Every discovered identity runs once in the two US-72 stories, with 0 skips or retries. The longer e2e job takes at most 15 minutes and the two jobs add at most one minute to their combined time.
+- **Pivot** — A missing or duplicate test blocks the split. If a test depends on another spec's seed writes, isolate its fixture before using it in a separate shard.
+- **Anchor** — Issue #1040 and [Playwright file-level sharding](https://playwright.dev/docs/test-sharding#balancing-shards).
+
+Run 50048436689
+passed both e2e jobs. The US-72 stories took 593 and 183 seconds. The jobs
+took 15m 28s and 11m 59s, saving 51 seconds together. The longer job missed
+the 15-minute line. The story weights now reflect these measured durations.
+
+### Python unit workers experiment (#1040)
+
+- **Hypothesis** — Four pytest workers shorten the checks job on Linux. Building shared dev binaries once may also save time otherwise spent on Cargo calls inside tests.
+- **Measurement** — Run each of three arms on five fresh Linux runners using the full checks part. Use two workers, four workers, and two workers after a shared dev build. Collect the pytest time and test counts from the logs and the job and step durations from `gh run view <run-id> --json jobs`. Charge the prebuild step to its arm. Keep compiled-dependency caching off for every arm.
+- **Success** — The chosen arm saves at least 10% at the median for pytest plus any shared dev build. The full checks time holds or falls and the same tests pass in every sample.
+- **Pivot** — Keep two workers if neither arm clears the improvement line or either introduces new failures.
+- **Anchor** — Issue #1040. The five earlier cache-disabled controls used two workers with a median pytest time of 540 seconds.
+
+Run 50066243643
+passed all 15 checks jobs. Each sample ran 4,819 passing and 3 skipped
+pytest cases. Times below are medians in seconds.
+
+| Arm | Samples | Pytest | Pytest plus prebuild | Gate plus prebuild | Checks job |
+|---|---:|---:|---:|---:|---:|
+| Two workers | 5 | 531.47 | 531.47 | 616 | 835 |
+| Four workers | 5 | 422.30 | 422.30 | 504 | 728 |
+| Two workers plus dev prebuild | 5 | 461.50 | 593.50 | 670 | 901 |
+
+Four workers saved 20.5% in pytest and 107 seconds for the whole job.
+Linux `checks` uses four workers. macOS keeps two. The median dev build
+cost 132 seconds and raised the median combined time by 62.03 seconds.
+
+### Web-only pull request routing experiment (#1040)
+
+- **Hypothesis** — A change wholly under `web/` needs the checks and browser jobs. Skipping the three dedicated Rust parts saves runner time while changes outside `web/` retain full coverage.
+- **Measurement** — Run `uv run pytest tests/unit/test_gate_parts.py`. Exercise the real diff classifier and required check on synthetic Git trees and job results. Compare scheduled parts with the full Linux path.
+- **Success** — Schedule 3 fewer Linux parts for web-only pull requests, with 0 dropped parts for mixed changes, pushes to `main`, scheduled CI, and macOS nightly.
+- **Pivot** — Keep the full PR gate if a failed diff or an outside path can skip a Rust part, or if skipped required jobs can produce a green summary on a full run.
+- **Anchor** — Issue #1040, step 6.
+
+The workflow tests exercise the diff classifier and required-check shell
+code on synthetic Git histories and job outcomes. The web-only route
+keeps three Linux parts. Unknown paths, cross-directory renames and mixed
+changes retain all six, and a failed classification stops the required check.
 
 ## PR runner time experiment (#911)
 
@@ -1024,6 +1239,19 @@ The two workflow medians need not sum to the median per push. On a full
 ready PR without cancellations the count drops from 10 to 8. The six
 Linux parts remain. The old macOS smoke and its summary no longer run.
 
+### Native browser checks (#303)
+
+- **Hypothesis**: Rust can handle the browser retry lock and verify every US-72 test identity without losing a refusal or changing a receipt.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test browser_test_receipts --test install_checks --test native_dispatch` before and after removing the Python helpers. Compare status, output, exact receipt bytes, and blocking under a synthetic POSIX writer. Count with `git ls-files '*.py' | wc -l`.
+- **Success**: 0 mismatches, 0 lost refusals, both workflows keep a 120-second lock timeout, and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep the affected helper for 1 different result, receipt byte, lost refusal or missed lock wait.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The lock checks agreed. The receipt checks confirmed a difference at a
+nesting depth of 901. Rust stops at 900 while the Python reference
+accepts 901. Keep the receipt fallback and its controls. Retire only
+the apt helper, taking the tracked Python count from 491 to 490.
+
 ### Native install and doctor checks (#303)
 
 - **Hypothesis**: Rust can preserve apt lock waiting and the optional artifact tool checks without a Python runtime. The metric is agreement with the current scripts.
@@ -1032,15 +1260,18 @@ Linux parts remain. The old macOS smoke and its summary no longer run.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. This component leaves dispatch unchanged.
-Resource measurements wait for the hosted migration batch.
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/wait-for-apt.py` and `scripts/check-artifact-preflight.py`. Resource measurements wait for the hosted migration batch.
 
 Run `cargo run --locked -p careerbrew-xtask --bin check-artifact-preflight`
 at the repo root to check the optional isolated parser installation.
 The check reads manifests and probes tool versions without importing packages.
 `cargo run --locked -p careerbrew-xtask --bin wait-for-apt` waits on the
-Linux apt lists lock. Bound the binary with the existing 120-second timeout
-when integrating it. The hosted workflows still use `scripts/wait-for-apt.py`.
+Linux apt lists lock. Before a Chromium retry, both the gate part and
+visual pictures workflows build the binary as the runner user. They run
+only the lock wait under `sudo timeout 120s`. The gate part uses the same
+e2e condition as the retry. A skipped install needs no lock or build.
+Each process holds the shared POSIX lock until its file closes. A missing
+lock file means there is nothing to wait for.
 Since issue #452, `CAREERBREW_CHECK_ARTIFACT_PREFLIGHT=1 scripts/doctor.sh`
 runs the native checker, and `scripts/check-artifact-preflight.py`,
 `scripts/ci-minutes.py` and `scripts/watch-upstream.py` are deleted. Their
@@ -1111,3 +1342,38 @@ deletions take the count from 539 to 537.
 - **Pivot**. Reject a fix that masks a single incorrect age or changes
   how the checker reads the clock.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Native release gate and plan (#303)
+
+- **Hypothesis**: Using the existing Rust policy for live inputs can retire the release driver and its Python tests while preserving every refusal and the exact release notes.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver` with synthetic histories and GitHub responses. Compare decisions and notes with the reference before removing it. Count with `git ls-files '*.py' | wc -l`.
+- **Success**: 0 mismatches, 0 lost negative controls and 491 to 489 tracked Python files from `00a3c0297`.
+- **Pivot**: Keep Python dispatch for 1 different decision, note or missing refusal.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The reference is `scripts/release-on-need.py` at `00a3c0297` (2026).
+
+### Migration workflow controls (#303)
+
+- **Hypothesis**: Rust can detect the same bad job arguments, unsafe uploads, missing records and hidden failures as the Python tests.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records` against the workflow and temporary Cargo and artifact fixtures. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Preserve all 10 Python test functions including both package builds, all 10 invalid argument cases, the four-file upload rule and the failure through `tee`. Retire one Python test (461 to 460 at `823d511f4`).
+- **Pivot**: Keep the Python suite for 1 lost refusal, wrong status, missing summary or upload rule mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Shared test environment guards (#303)
+
+- **Hypothesis**: Rust can catch a changed or removed interpreter configuration, accidental downloads and inherited gate or startup variables in both test harnesses.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures --test unit_isolation` with synthetic configuration files, a recording child shell and a startup marker. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Both harnesses accept absent and unchanged configurations, flag both mutations with recovery guidance, disable downloads and pass zero caller settings to the child. The marker stays absent in isolated runs and appears in the positive control. Retire two Python tests (457 to 455 at `fc95957f9`).
+- **Pivot**: Keep the affected Python test on one missed mutation, startup, download restriction or incorrect exit status.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The original session guard and #651 tests at `fc95957f9` (2026) supply the cases.
+
+The native fixture tests check the recovery message and the environment
+of a real child shell. The controller test uses a fresh miniature checkout
+per case. It copies the session hooks and the existing moved-installation
+doctor test, whose two Bash calls expose the environment under pytest.
+Only the temporary copy of the doctor script records those four settings
+and changes the synthetic configuration. A separate control starts Bash
+with the caller settings and must create a marker.
+
+The pytest controller still protects the Python suite. When that suite
+retires, remove the controller probe with it. Keep the native checks.

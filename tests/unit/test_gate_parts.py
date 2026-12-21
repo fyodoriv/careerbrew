@@ -18,6 +18,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 CHECK = ROOT / "scripts/check.sh"
+# A hang guard, not a speed check: a run paused on a loaded Mac needs the room (#794).
+HANG_GUARD_SECONDS = 600
 
 
 def _gate_steps() -> list[str]:
@@ -31,14 +33,15 @@ def _gate_steps() -> list[str]:
 
 NIGHTLY = ROOT / ".github/workflows/macos-nightly.yml"
 # The part matrix of each OS: Linux in the pull-request workflow, macOS in the nightly one.
-PART_JOBS = {"linux": (WORKFLOW, "linux"), "macos": (NIGHTLY, "macos")}
+PART_JOBS = {"linux": (WORKFLOW, ("linux", "linux-rust")), "macos": (NIGHTLY, ("macos",))}
 # A run on one of these events must never wait for a macOS runner (issue #880).
 PR_PATH = {"pull_request", "push", "merge_group"}
 
 
 def _parts(os_name: str) -> list[dict]:
-    path, job = PART_JOBS[os_name]
-    return yaml.safe_load(path.read_text())["jobs"][job]["strategy"]["matrix"]["part"]
+    path, names = PART_JOBS[os_name]
+    jobs = yaml.safe_load(path.read_text())["jobs"]
+    return [part for name in names for part in jobs[name]["strategy"]["matrix"]["part"]]
 
 
 def _strings(value) -> list[str]:
@@ -196,6 +199,13 @@ def test_a_release_run_queues_and_is_never_cancelled_halfway():
     assert release["concurrency"]["cancel-in-progress"] is False
 
 
+def test_push_ci_replaces_pending_runs_and_lets_running_runs_finish():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    concurrency = workflow["concurrency"]
+    assert concurrency["group"] == ("ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref || github.event.pull_request.number || github.run_id }}")
+    assert concurrency["cancel-in-progress"] == "${{ github.event_name != 'push' }}"
+
+
 def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
     for path in WORKFLOW.parent.glob("*.y*ml"):
         workflow = yaml.safe_load(path.read_text())
@@ -204,7 +214,8 @@ def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
             continue
         assert triggers["pull_request"] == {"branches": ["main"]}
         assert triggers["push"]["branches"] == ["main"]
-        assert workflow["concurrency"]["cancel-in-progress"] is True
+        if path != WORKFLOW:
+            assert workflow["concurrency"]["cancel-in-progress"] is True
         assert "github.event.pull_request.number" in workflow["concurrency"]["group"]
         for job in workflow["jobs"].values():
             runner = job.get("runs-on")
@@ -222,9 +233,56 @@ def test_pr_jobs_use_linux_only_and_cancel_superseded_runs():
 
 
 def test_both_oses_run_their_parts_through_the_one_part_workflow():
-    jobs = {os: yaml.safe_load(path.read_text())["jobs"][job] for os, (path, job) in PART_JOBS.items()}
-    assert [jobs[os]["with"]["os"] for os in ("linux", "macos")] == ["ubuntu-24.04", "macos-15"]
-    assert {jobs[os]["uses"] for os in ("linux", "macos")} == {"./.github/workflows/gate-part.yml"}
+    for os_name, (path, names) in PART_JOBS.items():
+        jobs = yaml.safe_load(path.read_text())["jobs"]
+        for name in names:
+            assert jobs[name]["with"]["os"] == {"linux": "ubuntu-24.04", "macos": "macos-15"}[os_name]
+            assert jobs[name]["uses"] == "./.github/workflows/gate-part.yml"
+
+
+def test_linux_reuses_compiled_dependencies_with_a_manual_control():
+    workflow = yaml.safe_load(WORKFLOW.read_text())
+    assert workflow[True]["workflow_dispatch"]["inputs"]["rust_cache"]["default"] is True
+    linux = workflow["jobs"]["linux"]
+    assert linux["with"]["rust_cache"] == workflow["jobs"]["linux-rust"]["with"]["rust_cache"]
+    assert linux["with"]["rust_cache"] == "${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}"
+    part = yaml.safe_load((ROOT / linux["uses"]).read_text())
+    assert part[True]["workflow_call"]["inputs"]["rust_cache"]["default"] is False
+    cache = next(step for step in part["jobs"]["part"]["steps"] if step.get("name") == "Cache compiled Rust dependencies")
+    assert cache["if"] == "${{ inputs.rust_cache && !inputs.cold }}"
+    assert cache["with"]["cache-workspace-crates"] is False
+    assert cache["with"]["env-vars"] == "ImageOS ImageVersion"
+    assert cache["with"]["key"] == "${{ inputs.steps }}-${{ inputs.rust_group }}-${{ inputs.shard }}"
+    assert cache["with"]["save-if"] == "${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}"
+
+
+def test_cargo_and_playwright_restore_on_prs_but_save_only_on_the_default_branch():
+    for workflow_name, job, cache_id in (
+        ("gate-part.yml", "part", "cargo-cache"),
+        ("gate-part.yml", "part", "playwright-cache"),
+        ("public-readiness.yml", "public-readiness", "cargo-cache"),
+    ):
+        workflow = yaml.safe_load((WORKFLOW.parent / workflow_name).read_text())
+        steps = workflow["jobs"][job]["steps"]
+        restore = next(step for step in steps if step.get("id") == cache_id)
+        save = next(step for step in steps if step.get("uses", "").startswith("actions/cache/save@") and step["with"]["key"] == f"${{{{ steps.{cache_id}.outputs.cache-primary-key }}}}")
+        assert restore["uses"].startswith("actions/cache/restore@")
+        assert "github.ref" not in restore.get("if", "")
+        assert "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)" in save["if"]
+        assert f"steps.{cache_id}.outputs.cache-primary-key != ''" in save["if"]
+        assert f"steps.{cache_id}.outputs.cache-hit != 'true'" in save["if"]
+        assert save["with"]["path"] == restore["with"]["path"]
+
+
+def test_only_linux_workspace_parts_skip_the_release_build():
+    assert {p["name"] for p in _parts("linux") if p.get("skip_release")} == {"native", "native-cli"}
+    assert all(not p.get("skip_release") for p in _parts("macos"))
+    job = yaml.safe_load(WORKFLOW.read_text())["jobs"]["linux-rust"]
+    assert job["with"]["skip_release"] == "${{ matrix.part.skip_release == true }}"
+    workflow = yaml.safe_load((ROOT / job["uses"]).read_text())
+    assert workflow[True]["workflow_call"]["inputs"]["skip_release"]["default"] is False
+    setup = next(step for step in workflow["jobs"]["part"]["steps"] if step.get("name") == "Setup (scripts/setup.sh)")
+    assert setup["env"]["SETUP_SKIP_RELEASE"] == "${{ inputs.skip_release && '1' || '0' }}"
 
 
 @pytest.mark.parametrize("os_name", ["linux", "macos"])
@@ -257,37 +315,109 @@ def test_the_e2e_parts_name_every_shard_once(os_name):
     assert sorted(shards) == [f"{i}/{n}" for i in range(1, n + 1)]
 
 
-def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts(tmp_path):
+def test_each_os_has_one_required_check_name_that_waits_for_all_its_parts():
     jobs = yaml.safe_load(WORKFLOW.read_text())["jobs"]
     linux, macos = jobs["gate-linux"], yaml.safe_load(NIGHTLY.read_text())["jobs"]["nightly-macos"]
-    assert linux["name"] == "local-gate" and linux["needs"] == ["readiness", "linux"]
-    assert "needs.readiness.outputs.docs_only == 'false'" in jobs["linux"]["if"]
-    # The nightly summary is never a required check: its name differs from every required one.
+    assert linux["name"] == "local-gate" and linux["needs"] == ["readiness", "linux", "linux-rust"]
     assert macos["name"] == "nightly (macos-15)" and macos["needs"] == "macos"
     for job in (linux, macos):
         assert "!cancelled()" in job["if"]
         assert "= success ]" in job["steps"][-1]["run"]
-    readiness = yaml.safe_load((ROOT / jobs["readiness"]["uses"]).read_text())["jobs"]["public-readiness"]
-    paths = next(step["run"] for step in readiness["steps"] if step.get("id") == "paths")
+    for name in ("linux", "linux-rust"):
+        condition = jobs[name]["if"]
+        assert "github.event_name != 'pull_request'" in condition
+        assert "needs.readiness.result == 'success'" in condition
+        assert "needs.readiness.outputs.docs_only == 'false'" in condition
+        assert ("needs.readiness.outputs.web_only == 'false'" in condition) == (name == "linux-rust")
+    assert {part["name"] for part in jobs["linux"]["strategy"]["matrix"]["part"]} == {"checks", "e2e-1", "e2e-2"}
+    assert {part["name"] for part in jobs["linux-rust"]["strategy"]["matrix"]["part"]} == {"native", "native-cli", "xtask"}
+
+
+def test_only_linux_checks_uses_four_pytest_workers():
+    assert {p["name"]: p["unit_jobs"] for p in _parts("linux") if "unit_jobs" in p} == {"checks": 4}
+    linux = yaml.safe_load(WORKFLOW.read_text())["jobs"]["linux"]
+    assert linux["with"]["unit_jobs"] == "${{ matrix.part.unit_jobs || 2 }}"
+    nightly = yaml.safe_load(NIGHTLY.read_text())["jobs"]["macos"]
+    assert "unit_jobs" not in nightly["with"]
+    part = yaml.safe_load((ROOT / linux["uses"]).read_text())
+    assert part[True]["workflow_call"]["inputs"]["unit_jobs"]["default"] == 2
+    assert part["env"]["UNIT_JOBS"] == "${{ inputs.unit_jobs }}"
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        ([], [], ["false", "false"]),
+        ([], ["README.md", "docs/nested/guide.md"], ["true", "false"]),
+        ([], ["code\nREADME.md"], ["false", "false"]),
+        ([], ["web/src/app.ts", "web/code\nsrc/cli.rs"], ["false", "true"]),
+        ([], ["src/code\nweb/app.ts"], ["false", "false"]),
+        ([], ["README.md", "web/src/app.ts"], ["false", "false"]),
+        ([], ["src/cli.rs", "web/src/app.ts"], ["false", "false"]),
+        (["outside.ts"], ["web/app.ts"], ["false", "false"]),
+        (["web/app.ts"], ["outside.ts"], ["false", "false"]),
+        (["web/app.ts"], [], ["false", "true"]),
+    ],
+)
+def test_pr_diff_classifies_both_sides_of_every_path(tmp_path, before, after, expected):
+    readiness = yaml.safe_load((WORKFLOW.parent / "public-readiness.yml").read_text())
+    job = readiness["jobs"]["public-readiness"]
+    assert readiness[True]["workflow_call"]["outputs"]["web_only"]["value"] == "${{ jobs.public-readiness.outputs.web_only }}"
+    assert job["outputs"]["web_only"] == "${{ steps.paths.outputs.web_only }}"
+    paths = next(step["run"] for step in job["steps"] if step.get("id") == "paths")
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
-    base = subprocess.check_output(["git", "mktree"], cwd=tmp_path, input=b"").decode().strip()
+
+    def commit(files):
+        for name in files:
+            file = tmp_path / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("test data")
+        subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-qm", "fixture"],
+            cwd=tmp_path,
+            check=True,
+        )
+
+    commit(before)
+    base = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp_path, text=True).strip()
+    for name in before:
+        (tmp_path / name).unlink()
+    commit(after)
     output = tmp_path / "output"
     env = dict(os.environ, BASE=base, GITHUB_OUTPUT=str(output), RUNNER_TEMP=str(tmp_path))
-    for filename, expected in [("README.md", "true"), ("docs/nested/guide.md", "true"), ("code\nREADME.md", "false")]:
-        file = tmp_path / filename
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.touch()
-        subprocess.run(["git", "add", filename], cwd=tmp_path, check=True)
-        subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture"], cwd=tmp_path, check=True)
-        subprocess.run(["bash", "-ec", paths], cwd=tmp_path, env=env, check=True)
-        assert output.read_text().splitlines()[-1] == f"docs_only={expected}"
-    script = linux["steps"][-1]["run"]
-    for ready in ("success", "failure", "skipped"):
-        for docs in ("true", "false", ""):
-            for result in ("success", "skipped", "failure", "cancelled"):
-                env = dict(os.environ, EVENT="pull_request", READY=ready, DOCS=docs, RESULT=result)
-                passed = subprocess.run(["bash", "-ec", script], env=env).returncode == 0
-                assert passed == (ready == "success" and (docs, result) in {("true", "skipped"), ("false", "success")})
+    subprocess.run(["bash", "-ec", paths], cwd=tmp_path, env=env, check=True)
+    assert output.read_text().splitlines() == [f"docs_only={expected[0]}", f"web_only={expected[1]}"]
+    output.unlink()
+    missing = subprocess.run(["bash", "-ec", paths], cwd=tmp_path, env={**env, "BASE": "missing-tree"}, capture_output=True)
+    assert missing.returncode != 0 and not output.exists()
+
+
+@pytest.mark.parametrize(
+    ("event", "ready", "docs", "web", "checks", "rust", "expected"),
+    [
+        ("pull_request", "success", "true", "false", "skipped", "skipped", True),
+        ("pull_request", "success", "false", "true", "success", "skipped", True),
+        ("pull_request", "success", "false", "false", "success", "success", True),
+        ("pull_request", "failure", "true", "false", "skipped", "skipped", False),
+        ("pull_request", "skipped", "false", "false", "success", "success", False),
+        ("pull_request", "success", "", "", "skipped", "skipped", False),
+        ("pull_request", "success", "false", "", "success", "skipped", False),
+        ("pull_request", "success", "true", "true", "skipped", "skipped", False),
+        ("pull_request", "success", "false", "false", "success", "skipped", False),
+        ("pull_request", "success", "false", "false", "success", "failure", False),
+        ("pull_request", "success", "false", "true", "failure", "skipped", False),
+        ("pull_request", "success", "false", "true", "cancelled", "skipped", False),
+        ("push", "skipped", "", "", "success", "success", True),
+        ("push", "skipped", "", "", "success", "skipped", False),
+        ("schedule", "skipped", "", "", "success", "success", True),
+        ("workflow_dispatch", "skipped", "", "", "success", "success", True),
+    ],
+)
+def test_required_linux_summary_checks_the_selected_parts(event, ready, docs, web, checks, rust, expected):
+    script = yaml.safe_load(WORKFLOW.read_text())["jobs"]["gate-linux"]["steps"][-1]["run"]
+    env = dict(os.environ, EVENT=event, READY=ready, DOCS=docs, WEB=web, RESULT=checks, RUST_RESULT=rust)
+    assert (subprocess.run(["bash", "-ec", script], env=env).returncode == 0) == expected
 
 
 # ---- CHECK_STEPS in a tiny repo with stub step scripts ----
@@ -305,33 +435,41 @@ def _check_repo(tmp_path: Path) -> Path:
     return root
 
 
-def _check(root: Path, steps: str, *args: str) -> subprocess.CompletedProcess[str]:
+def _check(root: Path, steps: str, *args: str, path: str = "/usr/bin:/bin") -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CHECK_EVALS"}
-    env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": "/usr/bin:/bin"})
-    return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+    env.update({"CHECK_STEPS": steps, "NO_CACHE": "1", "CHECK_OFFLINE": "1", "PATH": path})
+    return subprocess.run(["bash", "scripts/check.sh", *args], cwd=root, env=env, capture_output=True, text=True, timeout=HANG_GUARD_SECONDS, check=False)
 
 
 @pytest.mark.parametrize("os_name", ["linux", "macos"])
 def test_parallel_rust_parts_run_each_cargo_selection_once(tmp_path, os_name):
-    path, job = PART_JOBS[os_name]
-    inputs = yaml.safe_load(path.read_text())["jobs"][job]["with"]
-    assert inputs["rust_group"] == "${{ matrix.part.rust_group || '' }}"
+    path, names = PART_JOBS[os_name]
+    inputs = yaml.safe_load(path.read_text())["jobs"][names[-1]]["with"]
+    assert inputs["rust_group"] == ("${{ matrix.part.rust_group }}" if os_name == "linux" else "${{ matrix.part.rust_group || '' }}")
     root = _check_repo(tmp_path)
     (root / "Cargo.toml").touch()
     cargo = root / "cargo"
-    cargo.write_text('#!/bin/sh\n[ "$1" != test ] || echo "$*" >> ran\n')
+    cargo.write_text('#!/bin/sh\ncase "$1" in test|nextest) echo "$*" >> ran ;; esac\n')
     cargo.chmod(0o755)
     env = dict(os.environ, PATH=f"{root}:/usr/bin:/bin", CHECK_STEPS="rust-test", CHECK_EVALS="0")
     parts = [part for part in _parts(os_name) if "rust-test" in part["steps"].split()]
     assert len(parts) == (3 if os_name == "linux" else 2)
     for part in parts:
         env["RUST_TEST_GROUP"] = part["rust_group"]
-        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=60)
-    assert sorted((root / "ran").read_text().splitlines()) == [
-        "test --workspace --exclude careerbrew-xtask -- --skip new_user",
-        "test --workspace --exclude careerbrew-xtask -- new_user",
-        "test -p careerbrew-xtask",
-    ]
+        subprocess.run(["bash", "scripts/check.sh"], cwd=root, env=env, check=True, timeout=HANG_GUARD_SECONDS)
+    expected = ["test -p careerbrew-xtask"]
+    if os_name == "linux":
+        expected += [
+            "nextest run -p careerbrew-cli --no-fail-fast",
+            "test --doc -p careerbrew-cli",
+            "test --workspace --exclude careerbrew-xtask --exclude careerbrew-cli",
+        ]
+    else:
+        expected += [
+            "test --workspace --exclude careerbrew-xtask -- --skip new_user",
+            "test --workspace --exclude careerbrew-xtask -- new_user",
+        ]
+    assert sorted((root / "ran").read_text().splitlines()) == sorted(expected)
 
 
 def test_check_steps_runs_only_the_named_steps(tmp_path):
@@ -360,6 +498,56 @@ def test_a_step_does_not_pass_the_filter_on_to_its_children(tmp_path):
     assert (root / "ran").read_text().split() == ["unset"]
 
 
+# ---- web-unit retries a vitest worker RPC timeout once (#794) ----
+
+
+def _web_unit_repo(tmp_path: Path, outcomes: list[tuple[int, str]]) -> Path:
+    """A repo whose stub `npm` answers each call with the next (exit code, output) pair."""
+    root = _check_repo(tmp_path)
+    (root / "web/node_modules").mkdir(parents=True)
+    (root / "web/package.json").write_text("{}\n")
+    (root / "bin").mkdir()
+    for number, (code, output) in enumerate(outcomes, start=1):
+        (root / f"npm-{number}").write_text(f"{output}\n{code}\n")
+    stub = root / "bin/npm"
+    stub.write_text(f'#!/bin/sh\necho run >> "{root}/npm-calls"\nn=$(wc -l < "{root}/npm-calls" | tr -d " ")\nout=$(head -n 1 "{root}/npm-$n"); code=$(tail -n 1 "{root}/npm-$n")\necho "$out"\nexit "$code"\n')
+    stub.chmod(0o755)
+    return root
+
+
+def _web_unit(root: Path) -> tuple[subprocess.CompletedProcess[str], int]:
+    result = _check(root, "web-unit", path=f"{root}/bin:/usr/bin:/bin")
+    return result, len((root / "npm-calls").read_text().splitlines())
+
+
+RPC_TIMEOUT = '[vitest-worker]: Timeout calling "fetch" with "test-setup.ts"'
+
+
+def test_web_unit_runs_once_more_after_a_vitest_worker_rpc_timeout(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, RPC_TIMEOUT), (0, "all tests passed")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls == 2
+    assert "running web-unit once more" in result.stderr
+    assert "check.sh: steps web-unit passed" in result.stdout
+
+
+def test_web_unit_never_retries_a_failure_that_is_not_an_rpc_timeout(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, "FAIL src/live.test.tsx"), (0, "unused")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 1
+    assert calls == 1
+    assert "once more" not in result.stderr
+
+
+def test_web_unit_fails_when_the_second_run_fails_too(tmp_path):
+    root = _web_unit_repo(tmp_path, [(1, RPC_TIMEOUT), (1, "FAIL src/live.test.tsx")])
+    result, calls = _web_unit(root)
+    assert result.returncode == 1
+    assert calls == 2
+    assert "step 'web-unit' failed" in result.stderr
+
+
 # ---- E2E_SHARD in a tiny repo with stub stories ----
 
 
@@ -375,7 +563,7 @@ def _e2e_repo(tmp_path: Path, stories: dict[str, str]) -> Path:
 
 def _e2e(root: Path, shard: str) -> subprocess.CompletedProcess[str]:
     env = {**os.environ, "E2E_JOBS": "2", "E2E_SHARD": shard, "RAN": str(root / f"ran-{shard.replace('/', '-')}")}
-    return subprocess.run(["bash", "scripts/e2e.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=60, check=False)
+    return subprocess.run(["bash", "scripts/e2e.sh"], cwd=root, env=env, capture_output=True, text=True, timeout=HANG_GUARD_SECONDS, check=False)
 
 
 STORIES = {

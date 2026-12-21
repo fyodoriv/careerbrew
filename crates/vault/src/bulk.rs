@@ -242,7 +242,7 @@ fn rewrite_targets(
             continue;
         }
         let changed = if decrypt {
-            open_bytes(store, &raw, true)?
+            store.open_sealed_bytes(path, &key(store, true)?, &raw)?
         } else {
             seal_bytes(store, &raw)?
         };

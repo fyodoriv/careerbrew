@@ -1,0 +1,2 @@
+xtask/src/bin/live-health-fixture.rs,keep-native,rust-00,Seed real-clock health incidents and own the application server lifetime
+xtask/tests/live_health_fixture.rs,keep-native,rust-00,Verify isolated health setup and signal cleanup

@@ -35,6 +35,7 @@ enum P {
     Stt,
     Quiet,
     ArtifactUrl,
+    HttpUrl,
     ToolSources,
     Choice(&'static [&'static str]),
     Same,
@@ -72,6 +73,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("metrics_share", D::Bool(false), P::Bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     ("telemetry_consent", D::Str("unset"), P::Choice(&["unset", "yes", "no"]), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
     ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     ("pm_slack", D::Str(""), P::Text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     ("pm_email", D::Str(""), P::Email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
@@ -1133,6 +1135,22 @@ fn artifact_url(v: &str) -> Result<Value, String> {
     Ok(s(v))
 }
 
+fn http_url(v: &str) -> Result<Value, String> {
+    let rest = v
+        .strip_prefix("https://")
+        .or_else(|| v.strip_prefix("http://"));
+    let ok = rest.is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_graphic() && !"\"'<>".contains(c))
+    });
+    if !v.is_empty() && !ok {
+        return Err("use one http(s) link without spaces or quotes, for example https://example.com/pro-data, or empty".into());
+    }
+    Ok(s(v))
+}
+
 fn head40(v: &str) -> String {
     v.chars().take(40).collect()
 }
@@ -1195,6 +1213,7 @@ fn parse(parser: &P, v: &str) -> Result<Value, String> {
         }
         P::Quiet => quiet(v),
         P::ArtifactUrl => artifact_url(v),
+        P::HttpUrl => http_url(v),
         P::ToolSources => tool_sources(v),
         P::Choice(options) => {
             if !options.contains(&v) {

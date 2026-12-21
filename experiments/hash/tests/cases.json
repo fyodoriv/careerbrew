@@ -1,0 +1,205 @@
+{
+  "source_sha256": "071e32e5521aa54b67504138da57a75651f284ba98975c23760f3de088109b9f",
+  "cases": [
+    {
+      "input": "null",
+      "serialized": "null",
+      "digest": "74234e98afe7498f"
+    },
+    {
+      "input": "false",
+      "serialized": "false",
+      "digest": "fcbcf165908dd18a"
+    },
+    {
+      "input": "true",
+      "serialized": "true",
+      "digest": "b5bea41b6c623f7c"
+    },
+    {
+      "input": "0",
+      "serialized": "0",
+      "digest": "5feceb66ffc86f38"
+    },
+    {
+      "input": "-1",
+      "serialized": "-1",
+      "digest": "1bad6b8cf97131fc"
+    },
+    {
+      "input": "9007199254740991",
+      "serialized": "9007199254740991",
+      "digest": "f40b423c2dd95ff2"
+    },
+    {
+      "input": "-9007199254740991",
+      "serialized": "-9007199254740991",
+      "digest": "4c933a456bb8f2e9"
+    },
+    {
+      "input": "\"\"",
+      "serialized": "\"\"",
+      "digest": "12ae32cb1ec02d01"
+    },
+    {
+      "input": "\"a\\\"\\\\\\n\"",
+      "serialized": "\"a\\\"\\\\\\n\"",
+      "digest": "cb546e65da333ebc"
+    },
+    {
+      "input": "\"\\u00e9\\ud83d\\ude00\"",
+      "serialized": "\"\\u00e9\\ud83d\\ude00\"",
+      "digest": "03b28a2dafc32cfb"
+    },
+    {
+      "input": "[null]",
+      "serialized": "[null]",
+      "digest": "1d8fc6ceb1f94c63"
+    },
+    {
+      "input": "[false]",
+      "serialized": "[false]",
+      "digest": "456e2e3fa05ee1e2"
+    },
+    {
+      "input": "[true]",
+      "serialized": "[true]",
+      "digest": "1c28f2eb0958c3d1"
+    },
+    {
+      "input": "[0]",
+      "serialized": "[0]",
+      "digest": "d0bca111f8628137"
+    },
+    {
+      "input": "[-1]",
+      "serialized": "[-1]",
+      "digest": "d124b23c696a8517"
+    },
+    {
+      "input": "[9007199254740991]",
+      "serialized": "[9007199254740991]",
+      "digest": "cf0c058a3667326a"
+    },
+    {
+      "input": "[-9007199254740991]",
+      "serialized": "[-9007199254740991]",
+      "digest": "b08c9788abf248d9"
+    },
+    {
+      "input": "[\"\"]",
+      "serialized": "[\"\"]",
+      "digest": "055539df4a0b804c"
+    },
+    {
+      "input": "[\"a\\\"\\\\\\n\"]",
+      "serialized": "[\"a\\\"\\\\\\n\"]",
+      "digest": "a0d82796a328b827"
+    },
+    {
+      "input": "[\"\\u00e9\\ud83d\\ude00\"]",
+      "serialized": "[\"\\u00e9\\ud83d\\ude00\"]",
+      "digest": "25f3d825a620347c"
+    },
+    {
+      "input": "{\"z\": null, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": null}",
+      "digest": "fa4fc288893fbce4"
+    },
+    {
+      "input": "{\"z\": false, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": false}",
+      "digest": "eceeb85d9a8f34e7"
+    },
+    {
+      "input": "{\"z\": true, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": true}",
+      "digest": "0807eea801d32035"
+    },
+    {
+      "input": "{\"z\": 0, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": 0}",
+      "digest": "666e0af10f0c6082"
+    },
+    {
+      "input": "{\"z\": -1, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": -1}",
+      "digest": "ba68c8e3ddfeaadf"
+    },
+    {
+      "input": "{\"z\": 9007199254740991, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": 9007199254740991}",
+      "digest": "a6ae29f28d02dc0f"
+    },
+    {
+      "input": "{\"z\": -9007199254740991, \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": -9007199254740991}",
+      "digest": "c8e947c62b30ecdc"
+    },
+    {
+      "input": "{\"z\": \"\", \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": \"\"}",
+      "digest": "560bee51b7e327f4"
+    },
+    {
+      "input": "{\"z\": \"a\\\"\\\\\\n\", \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": \"a\\\"\\\\\\n\"}",
+      "digest": "1581a5f378cb01d8"
+    },
+    {
+      "input": "{\"z\": \"\\u00e9\\ud83d\\ude00\", \"a\": 1}",
+      "serialized": "{\"a\": 1, \"z\": \"\\u00e9\\ud83d\\ude00\"}",
+      "digest": "a09ca4deb1b73489"
+    },
+    {
+      "input": "{\"\\u00e9\": null, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": null}",
+      "digest": "bb23860056452b9f"
+    },
+    {
+      "input": "{\"\\u00e9\": false, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": false}",
+      "digest": "533615dbc073beb8"
+    },
+    {
+      "input": "{\"\\u00e9\": true, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": true}",
+      "digest": "0daf95e171c68a59"
+    },
+    {
+      "input": "{\"\\u00e9\": 0, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": 0}",
+      "digest": "7fd868f84291b657"
+    },
+    {
+      "input": "{\"\\u00e9\": -1, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": -1}",
+      "digest": "57b3549a468a2fa1"
+    },
+    {
+      "input": "{\"\\u00e9\": 9007199254740991, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": 9007199254740991}",
+      "digest": "e0189473019485b7"
+    },
+    {
+      "input": "{\"\\u00e9\": -9007199254740991, \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": -9007199254740991}",
+      "digest": "a39cf91092e6cb1e"
+    },
+    {
+      "input": "{\"\\u00e9\": \"\", \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": \"\"}",
+      "digest": "da5f1b374f81f3e7"
+    },
+    {
+      "input": "{\"\\u00e9\": \"a\\\"\\\\\\n\", \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": \"a\\\"\\\\\\n\"}",
+      "digest": "fe18b800b8f97599"
+    },
+    {
+      "input": "{\"\\u00e9\": \"\\u00e9\\ud83d\\ude00\", \"a\": [null]}",
+      "serialized": "{\"a\": [null], \"\\u00e9\": \"\\u00e9\\ud83d\\ude00\"}",
+      "digest": "8cb77e7d6dadd508"
+    }
+  ]
+}
