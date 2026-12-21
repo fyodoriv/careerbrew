@@ -2215,6 +2215,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **Acceptance criteria**:
   - Given evidence and an installed plugin whose manifest has `provides: {proofs: proofs.yaml}`, when I run `careerbrew work linkedin --pack`, then one run page lists every accomplishment from both, with its numbers and proof links, and a suggested headline, about text and role bullets.
   - Given an internal project name in my or a plugin's sensitive terms, a ticket key, an internal URL, or a PR in a repo that is not in `public_repos`, when the pack is built, then none of them is on the page or in stdout; each dropped item shows as "held back: internal" with no text, and numbers and role titles stay.
+  - Given a row held back for an unusual word, when I read the page, then the row says "held back: internal (unusual word: <word>)", common public tech words (gRPC, iPhone, event-driven, server-side) never hold a row back, and a word I list under `approved_words` in profile.yaml keeps its row; an approved word never lets a sensitive term, ticket key or link through (issue #791).
   - Given a plugin proof row that is not a mapping with a title, when the pack is built, then it is skipped and counted as a blocker.
   - Given the page, when an agent reads stdout or `careerbrew report latest --json`, then it sees counts only.
 - **Metric**: planted internal names that reach the page or stdout. **Target**: 0.
@@ -2224,6 +2225,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | plugin rows and evidence, public-facts filter with a planted internal name, held-back marks, skipped rows, counts-only stdout | `tests/e2e/us-118-proof-pack.sh` | `report.write` |
+| common public tech words kept, the unusual word named on a held row, an approved word keeps its row, an approved sensitive term still held | `tests/unit/test_proof_pack.py` | `report.write` |
 
 ## US-119: See every personal project at once, with what needs me first
 
