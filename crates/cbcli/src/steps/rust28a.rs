@@ -439,13 +439,17 @@ pub(crate) fn checkout_python() -> Option<PathBuf> {
 fn handoff(name: &str, args: &Parsed) -> Option<Outcome> {
     use std::os::unix::process::CommandExt;
     let argv = handoff_argv(name, args)?;
-    let python = python()?;
-    let _failed = Command::new(python)
-        .arg("-m")
-        .arg("careerbrew")
-        .args(argv)
+    let _failed = python_handoff()?.args(argv).exec();
+    None
+}
+
+/// Builds the Python continuation for both a step hand-over and a refusal
+/// after the console script has already replaced itself with this binary.
+pub fn python_handoff() -> Option<Command> {
+    let mut cmd = Command::new(python()?);
+    cmd.args(["-m", "careerbrew"])
         .env("CAREERBREW_NATIVE", "off")
         .env_remove("CAREERBREW_NATIVE_HANDOFF")
-        .exec();
-    None
+        .env_remove("CAREERBREW_NATIVE_EXEC");
+    Some(cmd)
 }

@@ -5960,14 +5960,15 @@ grandchild (console script, native binary, then Python), the tracked pid and
 the listener differed, and US-37, US-71 and US-72 failed on hosted CI
 ("untracked server on the port"). Now the console script `exec`s the binary
 in place for `serve` (`console.NATIVE_EXEC`), and the binary `exec`s Python in
-turn, so one pid runs the whole chain and listens. There is no way back
-after `exec`, so the console script hands over only `serve` and
-`serve --port <digits>`; any other argv (`--port=N`, help, extra flags) runs
-in Python. Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
+turn, so one pid runs the whole chain and listens. The console script
+hands over only `serve` and `serve --port <digits>`. Other forms
+(`--port=N`, help, extra flags) run in Python. If Rust refuses after the
+console script replaces itself, Rust runs Python in the same process with
+the original arguments and data-root setting. Python then serves or prints
+its own error (#736). Tests: `serve_hands_over_in_place_and_keeps_the_pid` in
 `step_rust28a.rs` (the binary's pid equals the pid the fake Python prints),
-and `test_serve_execs_the_binary_in_place_so_the_started_pid_is_the_one_that_listens`
-in `crates/cbcli/tests/console_routes.rs` (the console script's pid survives both
-`exec`s). US-37, US-71 and US-72 run the real chain on hosted CI.
+and the PID and refusal tests in `crates/cbcli/tests/console_routes.rs`.
+US-37, US-71 and US-72 run the real chain on hosted CI.
 
 **rust-28i, serve GET views (2026-12-02, #452):** `serve` still hands over
 to Python. The native web front (`crates/web`, opt-in with

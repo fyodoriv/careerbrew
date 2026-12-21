@@ -131,10 +131,11 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     if name in NATIVE_HANDOFF or confirm_promise:
         child_env |= {"CAREERBREW_NATIVE_HANDOFF": "1", "CAREERBREW_NATIVE_PYTHON": sys.executable}
         if name in NATIVE_EXEC:
-            # No way back after exec, so only the argv the binary always hands over: `serve [--port N]`.
+            # Keep unusual forms in Python. After exec, the binary owns the fallback.
             if not (rest == ["serve"] or (len(rest) == 3 and rest[1] == "--port" and rest[2].isdigit())):
                 return None
             sys.stderr.flush()
+            child_env["CAREERBREW_NATIVE_EXEC"] = "1"
             try:
                 os.execve(str(binary), [str(binary), *argv], child_env)  # noqa: S606 -- same pid: the binary execs Python in turn
             except OSError:

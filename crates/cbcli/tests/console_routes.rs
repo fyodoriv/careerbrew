@@ -2,7 +2,7 @@
 //! Each case owns its home, route file, event log and child process records.
 mod common;
 use careerbrew_cli::{command_name, registry::Registry};
-use common::{base, prepare_setup, repo, routes, Home, Setup};
+use common::{base, prepare_setup, repo, routes, Home, Setup, BIN};
 use serde_json::Value;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -364,7 +364,7 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
     let case = Case::new("serve native");
     fs::write(
         case.0.home.join("native"),
-        "#!/bin/sh\necho \"$$\" \"$CAREERBREW_NATIVE_HANDOFF\" \"$@\"\n",
+        "#!/bin/sh\necho \"$$\" \"$CAREERBREW_NATIVE_HANDOFF\" \"$CAREERBREW_NATIVE_EXEC\" \"$@\"\n",
     )
     .unwrap();
     let code = format!("print(os.getpid(), flush=True)\n{ROUTE}");
@@ -379,5 +379,77 @@ fn only_a_supported_server_argv_replaces_the_original_process() {
     let out = run(&mut case.probe(&code, &["serve", "--port", "8999"]), 0);
     let text = String::from_utf8(out.stdout).unwrap();
     let (pid, child) = text.split_once('\n').unwrap();
-    assert_eq!(child, format!("{pid} 1 serve --port 8999\n"));
+    assert_eq!(child, format!("{pid} 1 1 serve --port 8999\n"));
+}
+
+#[test]
+fn serve_refusals_match_python_through_the_console_script() {
+    // Hold a port open so Python reaches the socket and reports a bind
+    // error for the Unicode port case. No server can leak from this test.
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    let unicode_port: String = port
+        .chars()
+        .map(|digit| char::from_u32(digit as u32 - '0' as u32 + '０' as u32).unwrap())
+        .collect();
+    let case = Case::new("");
+    let file = case.0.home.join("file");
+    fs::write(&file, "").unwrap();
+    let blocked_root = file.join("data");
+    for (home, port, error) in [
+        (
+            case.0.data.as_path(),
+            unicode_port.as_str(),
+            "Address already in use",
+        ),
+        (
+            std::path::Path::new("~careerbrew-test-no-such-user/data"),
+            port.as_str(),
+            "Could not determine home directory",
+        ),
+        (blocked_root.as_path(), port.as_str(), "NotADirectoryError"),
+    ] {
+        let invoke = |native| {
+            let mut cmd = Command::new(repo().join(".venv/bin/careerbrew"));
+            base(&mut cmd, &case.0);
+            cmd.env("CAREERBREW_HOME", home)
+                .env("CAREERBREW_NATIVE", native)
+                .env("CAREERBREW_NATIVE_BIN", BIN)
+                .env("CAREERBREW_ROUTE_SERVE", "native")
+                .args(["serve", "--port", port])
+                .output()
+                .unwrap()
+        };
+        let python = invoke("off");
+        assert!(
+            String::from_utf8_lossy(&python.stderr).contains(error),
+            "expected {error}: {}",
+            String::from_utf8_lossy(&python.stderr)
+        );
+        let routed = invoke("on");
+        assert_eq!(routed.status, python.status, "{error}");
+        assert_eq!(routed.stdout, python.stdout, "{error}");
+        assert_eq!(routed.stderr, python.stderr, "{error}");
+    }
+}
+
+#[test]
+fn serve_exec_refusal_reports_an_unavailable_python_interpreter() {
+    let case = Case::new("");
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &case.0);
+    let out = run(
+        cmd.env("CAREERBREW_NATIVE_EXEC", "1")
+            .env("CAREERBREW_NATIVE_HANDOFF", "1")
+            .env(
+                "CAREERBREW_NATIVE_PYTHON",
+                case.0.home.join("missing-python"),
+            )
+            .arg("serve"),
+        1,
+    );
+    assert_eq!(
+        out.stderr,
+        b"careerbrew serve: could not find the Python interpreter\n"
+    );
 }
