@@ -687,8 +687,9 @@ fn a_malformed_floor_or_an_unknown_os_is_refused() {
     assert!(record.is_none());
 }
 
-/// `migration noise-floor`: spread = nearest-rank p95 - p5 of the samples;
-/// floor = 10 x spread; ceiling below the floor = floor x 1.10.
+/// `migration noise-floor`: floor = 10 x the width of the bootstrap 95%
+/// interval of the judged statistic (CPU p95, RSS maximum); ceiling = floor x
+/// 1.10. The seed is fixed, so one record always gives one proposal.
 #[test]
 fn noise_floor_measures_a_baseline_record() {
     let dir = tempfile::tempdir().unwrap();
@@ -698,19 +699,52 @@ fn noise_floor_measures_a_baseline_record() {
         .collect::<Vec<_>>());
     let path = dir.path().join("baseline.json");
     std::fs::write(&path, serde_json::to_vec(&base).unwrap()).unwrap();
-    let output = std::process::Command::new(XTASK)
-        .args(["migration", "noise-floor", "--baseline"])
-        .arg(&path)
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
-    let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let propose = |path: &std::path::Path| {
+        let output = std::process::Command::new(XTASK)
+            .args(["migration", "noise-floor", "--baseline"])
+            .arg(path)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()
+    };
+    let value = propose(&path);
     assert_eq!(value["step"], "rust-03");
     assert_eq!(value["os"], "linux");
-    assert_eq!(value["cpu_floor_us"], 270);
-    assert_eq!(value["cpu_absolute_us"], 297);
-    assert_eq!(value["rss_floor_bytes"], 2700);
-    assert_eq!(value["rss_absolute_bytes"], 2970);
+    assert_eq!(propose(&path), value, "a fixed seed gives one proposal");
+    // The interval of a p95 or maximum over 1,000..1,029 us cannot exceed the
+    // sample range (29), so the floor is at most 290; the ceiling is 1.10 x.
+    let cpu_floor = value["cpu_floor_us"].as_u64().unwrap();
+    assert!((1..=290).contains(&cpu_floor), "{value}");
+    assert_eq!(value["cpu_absolute_us"], cpu_floor * 11 / 10);
+    let rss_floor = value["rss_floor_bytes"].as_u64().unwrap();
+    assert!((1..=2900).contains(&rss_floor), "{value}");
+    assert_eq!(value["rss_absolute_bytes"], rss_floor * 11 / 10);
+    // The oracle's own statistic: nearest-rank p95 (29th of 30) and maximum.
+    assert_eq!(value["oracle_cpu_p95_us"], 1028);
+    assert_eq!(value["oracle_rss_max_bytes"], 50_290);
+    assert_eq!(value["registrable"], true);
+    // Flat samples have no noise: the floor is 0 and still registrable.
+    let mut flat = baseline();
+    flat["samples"] = json!((0..30u64)
+        .map(|i| json!({"run": i + 1, "tree_cpu_us": 1000, "tree_max_rss_bytes": 50_000}))
+        .collect::<Vec<_>>());
+    std::fs::write(&path, serde_json::to_vec(&flat).unwrap()).unwrap();
+    let value = propose(&path);
+    assert_eq!(value["cpu_floor_us"], 0);
+    assert_eq!(value["rss_absolute_bytes"], 0);
+    assert_eq!(value["registrable"], true);
+    // A p95 that flips between 1 us and 1,000 us from one resample to the
+    // next (28 samples at 1 us, 2 at 1,000 us) gives a floor above the
+    // oracle's p95: not registrable (the ratio would never apply).
+    let mut wild = baseline();
+    wild["samples"] = json!((0..30u64)
+        .map(|i| json!({"run": i + 1, "tree_cpu_us": if i < 28 { 1 } else { 1000 }, "tree_max_rss_bytes": 50_000}))
+        .collect::<Vec<_>>());
+    std::fs::write(&path, serde_json::to_vec(&wild).unwrap()).unwrap();
+    let value = propose(&path);
+    assert_eq!(value["registrable"], false, "{value}");
+    std::fs::write(&path, serde_json::to_vec(&base).unwrap()).unwrap();
     // A record below the protocol minimum, or a relative path, is refused.
     base["meets_protocol_minimum"] = json!(false);
     std::fs::write(&path, serde_json::to_vec(&base).unwrap()).unwrap();
