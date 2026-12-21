@@ -10,3 +10,4 @@ crates/sources/src/synthetic.rs,port,rust-08,Synthetic HTTP calendar mail source
 crates/sources/src/bin/sources-component.rs,port,rust-08,Synthetic-only native source candidate and connect entry point
 xtask/src/rust08.rs,keep-native,rust-00,Custom rust-08 semantic privacy and write verification runner
 xtask/tests/rust08.rs,keep-native,rust-00,rust-08 registration evidence identity and planted write controls
+crates/sources/tests/jira.rs,keep-native,rust-00,Jira connector rejected-token and paging controls retired from test_jira_connector.py

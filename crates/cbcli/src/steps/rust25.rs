@@ -22,7 +22,7 @@
 //!   float. Every other form writes and refuses.
 //! - `peer.experiment`: the trial list, and the errors `--start` and
 //!   `--close` raise before they measure or write.
-//! - `web.rotate-token`: the confirm line without `--yes` (exit 1).
+//! - `web.rotate-token`: confirmation and token rotation under the web lock.
 //! - `changes`: the offline check (`changes.check`) hashes
 //!   the ladders and company files as Python does, writes the baseline
 //!   snapshot on a first run (sealed with the key, which it creates on
@@ -36,14 +36,21 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, on a corporate role for `indie`, and on a redaction input. A
+//! crash on, on a corporate role for `indie`, and on a plugin lock. A
 //! refusal always comes before a write.
+//!
+//! Every text line goes through Python's `say`, which redacts it. The
+//! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
+//! text as Python does. The `--json` text of an `indie` command is printed
+//! with `print` and stays as it is; the JSON of `peer experiment` is a
+//! `say` text. The two lists (`indie bets`, `peer experiment`) do not show
+//! where one `say` text ends, so they use the guarded form.
 //!
 //! Left in Python, with the reason:
 //! - `start`: the whole start-up (watcher, web server, refresh, run page).
 //! - `indie.run`, `indie.review`, `peer.status`: git subprocesses (every
 //!   form) and run pages.
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -86,11 +93,31 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    // `may_show_business()` and the knowledge files read a plugin lock.
+    if ctx.plugins_present() {
         return None;
     }
+    // Read before any write: this refusal must come first.
+    let terms = ctx.say_terms()?;
+    let out = handle(name, args, ctx)?;
+    let json = args.flag("json");
+    let how = match name {
+        // The `error:` line of `cmd_indie` and `cmd_peer`.
+        _ if out.code == 2 => Said::One,
+        // `_indie` prints its JSON with `print`: nothing is redacted.
+        _ if json && name.starts_with("indie.") => return Some(out),
+        // One `say` per row over stored text, and no write: the guarded form.
+        "indie.bets" => Said::Unknown,
+        "peer.experiment" if !json => Said::Unknown,
+        // One `say` text: one line, or the JSON text of `peer experiment`.
+        _ => Said::One,
+    };
+    super::said(out, &terms, how)
+}
+
+fn handle(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "web.rotate-token" {
-        return rotate_token(args);
+        return rotate_token(args, ctx);
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
@@ -140,14 +167,63 @@ fn peer_error(message: &str) -> Option<Outcome> {
 
 // ---------- web ----------
 
-fn rotate_token(args: &Parsed) -> Option<Outcome> {
-    if args.flag("yes") {
-        // A new token is random and written to the store: Python does it.
+fn rotate_token(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use careerbrew_web::{server, token};
+    use std::fs::OpenOptions;
+
+    if !args.flag("yes") {
+        return ok(
+            "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n".to_owned(),
+            1,
+        );
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    if vault.root != ctx.root {
         return None;
     }
+    if std::env::var("CAREERBREW_NOW")
+        .is_ok_and(|now| !now.is_empty() && token::parse_iso(&now).is_none())
+    {
+        return None;
+    }
+
+    let day = vault.root.join("day");
+    std::fs::create_dir_all(&day).ok()?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(day.join("web.lock"))
+        .ok()?;
+    // Let Python wait if another process holds the lock. No token has changed.
+    lock.try_lock().ok()?;
+    let settings = token::settings(&vault)?;
+    let days = match get(&settings, "web_token_max_days") {
+        None => token::DEFAULT_TOKEN_DAYS,
+        Some(Canon::Int(days)) => i64::try_from(days).ok()?.max(1),
+        Some(_) => return None,
+    };
+    let created = token::local_now(&vault)
+        .format("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string();
+    let record = Canon::Map(vec![
+        (
+            Canon::Str("token".into()),
+            Canon::Str(server::token_urlsafe()),
+        ),
+        (Canon::Str("created".into()), Canon::Str(created)),
+    ]);
+    vault
+        .store()
+        .write_json(&token::web_token_path(&vault.root), &record)
+        .ok()?;
+    server::emit(
+        &vault.root,
+        "web.token",
+        vec![("status", Canon::Str("request".into()))],
+    );
     ok(
-        "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n".to_owned(),
-        1,
+        format!("web token rotated: open tabs and bookmarks are signed out; run `careerbrew open` for a signed-in tab (the new token lasts {days} days)\n"),
+        0,
     )
 }
 

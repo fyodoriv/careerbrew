@@ -1,8 +1,18 @@
 //! Native rust-20 FSRS, identity, and privacy controls.
 
-use careerbrew_tutor::{fsrs, notion, public};
-use chrono::{TimeZone, Utc};
-use serde_json::json;
+use careerbrew_tutor::{cards, fsrs, notion, public};
+use chrono::{DateTime, Duration, FixedOffset, TimeZone, Utc};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
+
+/// Tests that set the process environment or the fuzz source hold this lock.
+static ENV: Mutex<()> = Mutex::new(());
+
+fn lock() -> MutexGuard<'static, ()> {
+    ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 #[test]
 fn all_registered_depvec_fsrs_vectors_are_present() {
@@ -224,6 +234,7 @@ fn public_company_check_matches_the_python_rule() {
 
 #[test]
 fn review_fuzz_matches_py_fsrs_fuzzed_intervals() {
+    let _env = lock();
     // py-fsrs 6.3 `Scheduler()._get_fuzzed_interval` with `random()` fixed at 0, 0.5 and ~1.
     for (days, expected) in [
         (2, [2, 2, 2]),
@@ -265,4 +276,215 @@ fn review_fuzz_matches_py_fsrs_fuzzed_intervals() {
         let days = (fsrs::fuzz(review.clone(), at).unwrap().due - at).num_days();
         assert!((low..=high + 1).contains(&days), "{days}");
     }
+}
+
+/// A sealed synthetic data root and an empty public deck folder.
+struct Deck {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    public: PathBuf,
+}
+
+fn deck_home() -> Deck {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("data");
+    let public = dir.path().join("public-cards");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::fs::create_dir_all(&public).unwrap();
+    std::env::set_var("HOME", dir.path().join("home"));
+    std::env::set_var("CAREERBREW_HOME", &root);
+    std::env::set_var("CAREERBREW_KEY_FILE", dir.path().join("key/backup.key"));
+    std::env::set_var("CAREERBREW_EVENTS", "off");
+    std::env::set_var("CAREERBREW_ENCRYPT", "on");
+    std::env::set_var("TZ", "UTC");
+    Deck {
+        _dir: dir,
+        root,
+        public,
+    }
+}
+
+fn t0() -> DateTime<FixedOffset> {
+    Utc.with_ymd_and_hms(2026, 10, 19, 9, 0, 0)
+        .unwrap()
+        .fixed_offset()
+}
+
+/// `_deck` of tests/unit/test_cards.py: `n` cards per topic.
+fn synthetic_deck(n: usize, topics: &[&str]) -> Vec<Value> {
+    let mut out = Vec::new();
+    for topic in topics {
+        for i in 0..n {
+            out.push(json!({"id": format!("{}-{i}", &topic[..3]), "question": format!("{topic} q{i}"), "answer": format!("{topic} a{i}"), "topic": topic, "tags": [topic]}));
+        }
+    }
+    out
+}
+
+const TOPICS: [&str; 3] = ["coding", "behavioral", "system design"];
+
+fn queue(d: &Deck, at: DateTime<FixedOffset>, cap: Option<i64>) -> Vec<Value> {
+    cards::queue(&d.root, &d.public, at, cap, 50, &[]).unwrap()
+}
+
+fn ids(rows: &[Value]) -> BTreeSet<String> {
+    rows.iter()
+        .map(|row| row["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+fn review(d: &Deck, id: &str, rating: &str, at: DateTime<FixedOffset>) -> Value {
+    cards::review(&d.root, &d.public, id, rating, at, None).unwrap()
+}
+
+#[test]
+fn add_and_list_a_card() {
+    let _env = lock();
+    let d = deck_home();
+    let tags = ["Computer Science".to_owned()];
+    let card = cards::add(
+        &d.root,
+        "What is a heap?",
+        "A tree with the heap property.",
+        &tags,
+        "mine",
+    )
+    .unwrap();
+    assert_eq!(card["topic"], "computer science");
+    let id = card["id"].as_str().unwrap();
+    assert!(cards::all_cards(&d.root, &d.public)
+        .unwrap()
+        .contains_key(id));
+}
+
+#[test]
+fn a_card_needs_a_question_and_an_answer() {
+    let _env = lock();
+    let d = deck_home();
+    let no_question = cards::add(&d.root, "  ", "x", &[], "mine").unwrap_err();
+    assert_eq!(no_question.class, "ValueError");
+    assert!(no_question.message.contains("question"));
+    let no_answer = cards::add(&d.root, "q", "", &[], "mine").unwrap_err();
+    assert_eq!(no_answer.class, "ValueError");
+    assert!(no_answer.message.contains("answer"));
+}
+
+#[test]
+fn new_cards_are_interleaved_by_topic_and_capped_per_day() {
+    let _env = lock();
+    let d = deck_home();
+    cards::write_deck(&d.root, "test", &synthetic_deck(3, &TOPICS)).unwrap();
+    let rows = queue(&d, t0(), Some(5));
+    assert_eq!(rows.len(), 5, "daily new-card cap");
+    let topics = rows
+        .iter()
+        .map(|row| row["topic"].clone())
+        .collect::<Vec<_>>();
+    assert!(
+        topics[0] != topics[1] && topics[1] != topics[2],
+        "consecutive cards come from different topics"
+    );
+}
+
+#[test]
+fn reviewed_cards_come_back_when_due_and_the_new_cap_counts_today() {
+    let _env = lock();
+    let d = deck_home();
+    cards::write_deck(&d.root, "test", &synthetic_deck(1, &TOPICS)).unwrap();
+    let first = queue(&d, t0(), Some(2));
+    for card in &first {
+        review(&d, card["id"].as_str().unwrap(), "good", t0());
+    }
+    let soon = queue(&d, t0() + Duration::minutes(1), Some(2));
+    assert!(soon.is_empty(), "both new slots used today");
+    let later = queue(&d, t0() + Duration::days(30), Some(2));
+    assert!(ids(&first).is_subset(&ids(&later)), "due cards return");
+    assert!(later
+        .iter()
+        .all(|card| card["mode"] == "review" || card["mode"] == "new"));
+}
+
+#[test]
+fn grades_change_the_interval() {
+    let _env = lock();
+    let d = deck_home();
+    let mut deck = synthetic_deck(1, &["coding"]);
+    deck.push(json!({"id": "x2", "question": "q", "answer": "a", "topic": "coding"}));
+    cards::write_deck(&d.root, "test", &deck).unwrap();
+    let easy = review(&d, "cod-0", "easy", t0());
+    let again = review(&d, "x2", "again", t0());
+    assert!(easy["due"].as_str().unwrap() > again["due"].as_str().unwrap());
+}
+
+#[test]
+fn an_unknown_rating_or_card_is_refused() {
+    let _env = lock();
+    let d = deck_home();
+    cards::write_deck(&d.root, "test", &synthetic_deck(1, &["coding"])).unwrap();
+    let rating = cards::review(&d.root, &d.public, "cod-0", "meh", t0(), None).unwrap_err();
+    assert_eq!(rating.class, "ValueError");
+    assert!(rating.message.contains("rating"));
+    let unknown = cards::review(&d.root, &d.public, "nope", "good", t0(), None).unwrap_err();
+    assert_eq!(unknown.class, "KeyError");
+}
+
+#[test]
+fn a_leech_is_suspended_after_repeated_lapses() {
+    let _env = lock();
+    let d = deck_home();
+    cards::write_deck(&d.root, "test", &synthetic_deck(1, &["coding"])).unwrap();
+    let (mut at, mut row) = (t0(), Value::Null);
+    // Learn it, then forget it, again and again.
+    for _ in 0..cards::LEECH_LAPSES {
+        review(&d, "cod-0", "good", at);
+        at += Duration::days(30);
+        review(&d, "cod-0", "good", at);
+        at += Duration::days(60);
+        row = review(&d, "cod-0", "again", at);
+        at += Duration::days(1);
+    }
+    assert_eq!(row["leech"], true);
+    let later = at + Duration::days(30);
+    assert!(!ids(&queue(&d, later, None)).contains("cod-0"));
+    cards::unsuspend(&d.root, &d.public, "cod-0").unwrap();
+    assert!(ids(&queue(&d, later, None)).contains("cod-0"));
+}
+
+#[test]
+fn stats_report_due_retention_and_topics() {
+    let _env = lock();
+    let d = deck_home();
+    cards::write_deck(
+        &d.root,
+        "test",
+        &synthetic_deck(2, &["coding", "behavioral"]),
+    )
+    .unwrap();
+    review(&d, "cod-0", "good", t0());
+    review(&d, "cod-1", "again", t0());
+    let stats = cards::stats(&d.root, &d.public, t0()).unwrap();
+    assert_eq!(stats["total"].as_u64(), Some(4));
+    assert_eq!(stats["new"].as_u64(), Some(2));
+    assert_eq!(stats["reviewed_today"].as_u64(), Some(2));
+    assert_eq!(stats["retention_30d"].as_f64(), Some(0.5));
+    assert_eq!(stats["by_topic"]["coding"]["total"].as_u64(), Some(2));
+}
+
+#[test]
+fn rewriting_a_deck_keeps_review_history() {
+    let _env = lock();
+    let d = deck_home();
+    let deck = synthetic_deck(1, &["coding"]);
+    cards::write_deck(&d.root, "notion", &deck).unwrap();
+    review(&d, "cod-0", "good", t0());
+    cards::write_deck(&d.root, "notion", &deck).unwrap();
+    let stats = cards::stats(&d.root, &d.public, t0()).unwrap();
+    assert_eq!(stats["reviewed_today"].as_u64(), Some(1));
+    let soon = queue(&d, t0() + Duration::minutes(1), None);
+    assert!(
+        !ids(&soon).contains("cod-0"),
+        "scheduling state survives a re-import"
+    );
 }

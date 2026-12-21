@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from careerbrew import backup, notion_import, store, vault
+from careerbrew import backup, notion_import, privacy, store, vault
 from careerbrew.cli import main
 
 from .conftest import CANARIES, FIXTURES
@@ -55,6 +55,23 @@ def test_a_wrong_key_is_a_clear_error_not_garbage(home, tmp_path, monkeypatch):
     monkeypatch.setenv("CAREERBREW_KEY_FILE", str(tmp_path / "other.key"))
     with pytest.raises(vault.VaultError, match="key"):
         store.read_json(home / "jobs" / "a.json")
+
+
+@pytest.mark.parametrize(
+    ("original", "separator"),
+    [("synthetic-term\n", ""), ("synthetic-term".ljust(32), "\n")],
+    ids=["padded-token", "unpadded-token"],
+)
+def test_decrypt_preserves_appended_terms(home, original, separator):
+    terms = home / "sensitive-terms.txt"
+    store.write_text(terms, original)
+    with terms.open("ab") as stream:
+        stream.write(f"{CANARIES[2]}\n".encode())
+
+    assert vault.decrypt_all() == 1
+    assert terms.read_bytes() == f"{original}{separator}{CANARIES[2]}\n".encode()
+    assert CANARIES[2] in privacy.sensitive_terms()
+    assert not vault.enabled()
 
 
 def test_notion_bundle_and_library_are_sealed_after_import(home):

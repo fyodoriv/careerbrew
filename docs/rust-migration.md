@@ -9,7 +9,7 @@ activation instructions below are live again.
 
 A port PR switches its action's line in `config/native-routes.txt` to `native`
 and adds the name to `tests/fixtures/frozen-native-routes.txt`. The registry
-gate's companion unit test (`tests/unit/test_action_registry.py`) accepts a new
+gate's companion integration test (`crates/cbcli/tests/step_registry.rs`) accepts a new
 native route. It still fails when a name in the fixture leaves the native set.
 Remove a name from the fixture only in the PR that provides retirement
 evidence.
@@ -107,7 +107,7 @@ support contract.
 | The UI is React and TypeScript, with browser tests | `web/package.json`, `web/src/`, `web/e2e/`, `web/visual/` | fact; the built UI calls the local HTTP server |
 | File transactions use advisory locks and encrypted storage | `src/careerbrew/store.py`, `src/careerbrew/vault.py` | fact; the key is kept apart from the data root |
 | Voice calls `whisper-cli` and `ffmpeg` | `src/careerbrew/tutor/voice.py` | fact; bounded external processes |
-| The API timing tool reports timings, with no hard latency limits | `scripts/api-timing.py` | fact; cold and warm API calls, and the change-version probe |
+| The API timing tool reports timings, with no hard latency limits | `xtask/src/bin/api-timing.rs` | fact; cold and warm API calls, and the change-version probe |
 | Exercise checks run Python solutions and scale generators | `src/careerbrew/tutor/exercises.py` (`validate`, `run`, `_child`); `knowledge/exercises/*.yaml` | fact; the normal `exercises` gate step |
 | Card-code checks parse examples with Ruff's Python parser and Oxc | `crates/depvec/src/bin/check-card-code.rs` | fact; the normal card-code gate step; the Python script is deleted (rust-27b, #452) |
 | `cargo xtask migration measure --pairs` runs paired cold and warm trials | [Current state](#current-state) | built; `rust-02` has the first registered candidate, with four vector sets (clock, hash, paths, settings) |
@@ -512,7 +512,7 @@ Every step below shares these rules. They are not repeated in each step.
   - Define the noise floors and the allowed normalization of volatile fields
     for each contract.
   - Land this preparation before measuring any port.
-- **Inputs:** `scripts/api-timing.py`, `scripts/check.sh`, `docs/proof/`, the
+- **Inputs:** `xtask/src/bin/api-timing.rs`, `scripts/check.sh`, `docs/proof/`, the
   current Python code, the [code inventory](plans/2026-11-01-rust-code-inventory.csv).
 - **Outputs:** `Cargo.toml`, `xtask/`, the four migration commands, the contract
   captures, the noise floors, the activation manifest, the complete inventory.
@@ -888,9 +888,9 @@ hand-written matchers that follow Python's `re` on `str` (`\d` is any
 Unicode decimal digit, `\s` is `str.isspace()`) and Python's `int()`
 (Unicode digits, underscores, whitespace). It also ports the
 `tests/e2e/us-64-fast-views.sh` settings checks (a bad `web_cache_seconds`
-names the range, a bad `web_tab_cache` names the values); the other three
-owner test files (`test_contributing.py`, `test_eval_case_loading.py`,
-`test_issue_335_337.py`) hold no settings or validator assertion. The oracle
+names the range, a bad `web_tab_cache` names the values); the other
+owner tests hold no settings or validator assertion. The agent guide
+checks now run in `xtask/tests/repo_controls.rs`. The oracle
 replaces config's file read, write and event with in-memory stand-ins, so no
 vector touches a home. Known gaps:
 - `work_steps`, `work_checkouts` and `work_signin_probe` call workday
@@ -962,8 +962,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - `scripts/gen-registry.py` combines CLI leaves and web-only declarations
     and writes one committed file,
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
-    width, row count), `notes` (the terminal-only, confirm, yes-from-confirm and
-    agent-note maps), `rows` (the exact `careerbrew actions --json` rows) and
+    width, row count, repeatable option modes), `notes` (the terminal-only,
+    confirm, yes-from-confirm and agent-note maps), `rows` (the exact
+    `careerbrew actions --json` rows) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
     `<action> <python|native>` line per CLI action; a
@@ -975,8 +976,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - Python `--help` still comes from argparse: that is the one second path, and
     the parity test binds it to the stored help text. `rust-26` flips the
     direction, so the registry generates the parser.
-  - Parity: `tests/unit/test_action_registry.py` (committed files equal a fresh
-    export; 240 of 240 rows equal the parser walk; the rows print byte-equal to
+  - Parity: `crates/cbcli/tests/step_registry.rs` (committed files equal a fresh
+    export; all rows equal the parser walk; the rows print byte-equal to
     the actions reference `capture_actions.rs` points at; every action has its
     help text and a route line; the Python minor version matches
     `.python-version`). The gate step `registry` runs
@@ -1001,8 +1002,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
   - The route prelude exists, default Python. `cli.main()` with no argv (the
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
-    keeps Python (the kill switch); a bare run or any leading flag keeps
-    Python; `-h/--help` routes only with `COLUMNS=80`; the action is the
+    keeps Python. A bare run stays on Python. Startup flags alone use
+    the `start` route. Help routes only with `COLUMNS=80`. The action is the
     two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
@@ -2060,7 +2061,8 @@ installs. Python still verifies signatures and installs signed releases.
   cases are `project-lifecycle`, `readiness-gates`, `priorities-tickets`,
   `promise-lifecycle`, `lock-and-team` and `cli-handlers`. They cover the four
   assigned CLI handlers and the assertions of `test_issue_230.py` and
-  `test_issue_429.py`. The clock is fixed at `2026-11-02T09:00:00+00:00`.
+  `test_issue_429.py` (retired; see "Small test twins" under rust-27). The
+  clock is fixed at `2026-11-02T09:00:00+00:00`.
   Reports use typed JSON; random incarnation IDs are compared only by shape
   and stability. Differential writes use semantic YAML values, invocation-owned
   paths and sealed-record markers, not ciphertext bytes. Baseline B is 30 fresh
@@ -4408,6 +4410,32 @@ with redaction inputs or unsupported YAML.
 - **Gate:** 100% of HTTP and action contracts and all existing browser stories
   pass; 0 auth or origin bypasses, burst resets or idle refetch churn; 0
   intended visual changes.
+- **Work projects route follow-up (#1073)**:
+  - **Hypothesis**: The native front can show active and inactive projects
+    from standard saved records using the shared project status rules.
+  - **Measurement**: Compare Rust and Python responses and file receipts in
+    `uv run pytest -q tests/unit/test_rust25_component.py`. Run the
+    rust-25 hosted migration batch with 30 pairs.
+  - **Success**: All contracts pass with zero missing or extra project
+    rows, file writes or access bypasses. CPU p95 and peak RSS are each at
+    most 1.10 times the paired Python baseline.
+  - **Pivot**: One mismatch, write, access bypass or ratio above 1.10 keeps
+    the affected records on Python.
+  - **Anchor**: US-107 and Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
+- **Cache and warmer follow-up (#1073)**:
+  - **Hypothesis**: Open asks reuses a response until its clock, expiry,
+    data or an accepted POST invalidates it. An idle warmer does not rebuild.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on Linux. Run the rust-25
+    hosted migration batch with 30 pairs.
+  - **Success**: All cache, HTTP and action contracts pass, with zero idle
+    rebuilds or access bypasses. CPU p95 and peak RSS are each at most 1.10
+    times the paired Python baseline.
+  - **Pivot**: One stale answer, access violation, idle rebuild or ratio
+    above 1.10 keeps the previous handler in place.
+  - **Anchor**: Kalibera and Jones (2013),
+    https://doi.org/10.1145/2464157.2464160.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
@@ -4493,17 +4521,38 @@ with redaction inputs or unsupported YAML.
   control), `actions/*`, `drill/voice`, `teach/complete`, `goals` (replan),
   `promises/*`, `notifications/*`, `cards/<id>/review`,
   `explanations/<id>/flag` and `jobs/choose|unchoose`.
+- **Confirmed token rotation (rust-25, #1073):** pre-registered before
+  implementation.
+  - **Hypothesis:** Native `web rotate-token --yes` can replace the encrypted
+    token under the existing web lock. It should match the Python command's
+    output, stored timestamp, and content-free event without a handoff.
+  - **Measurement:** Run `cargo test --locked -p careerbrew-cli --test
+    step_rust25 web_rotate_token` in synthetic homes. Compare confirmation,
+    confirmed rotation, sealed storage, and a locked home. Check the
+    existing US-71 sign-in story and the hosted rust-25 migration batch.
+  - **Success:** All four lifecycle cases pass, with zero token disclosures,
+    duplicate writes, or HTTP contract differences from this change. CPU-time
+    p95 and peak RSS stay at most 1.10 times baseline in the batch.
+  - **Pivot:** Keep the Python fallback for any mismatched behavior, one
+    unexpected write or disclosure, or a ratio above 1.10.
+  - **Anchor:** [US-71](user-stories.md#us-71-stay-signed-in-to-the-web-app-across-restarts)
+    and [decision 0009](decisions/0009-web-token-lasts-across-restarts.md).
+  - The native command confirms the request through the existing CLI, holds
+    `day/web.lock` until it has saved the new encrypted token, and emits one
+    `web.token` request event. The console falls back to Python when the lock
+    is busy or the server settings need Python's parser.
+
 - **Actions runs and rare shapes (rust-29m, 2026-12-03, issue #452):**
   `crates/web/src/actions_run.rs` answers `POST /api/actions/<name>`. It
   makes every refusal `actions.run` and `server.post` make: an unknown
   action, a terminal-only one, a missing confirm, `values` that is not an
   object, and each `argv_for` check (unknown fields, a required value, one
   value, a choice, a whole number or number, a flag, a leading `-`). Each
-  check has a case on a live action: `test_rust29m_actions.py` fails when a
+  check has a case on a live action. The Rust `actions_run` tests fail when a
   case names an action the registry no longer has, which would only repeat
   the unknown-action answer (issue #676). It runs
-  `config.show`, `config.set`, `config.unset` and `approvals.list` in the
-  native CLI (`careerbrew-native` next to the front, or
+  `config.show`, `config.set`, `config.unset`, `approvals.list` and the six
+  argument-free readers listed under rust-26 in the native CLI (`careerbrew-native` next to the front, or
   `CAREERBREW_NATIVE_BIN`), with `--yes` from the confirm, the first and last
   10,000 characters and a count of any omitted characters for long output, and `CAREERBREW_NATIVE_VIA=ui` so the
   child's `cli.run` row says via `ui`. Every other action forwards after its
@@ -4517,6 +4566,30 @@ with redaction inputs or unsupported YAML.
   date `date.fromisoformat` refuses, and `str()` of an int, bool or null
   text field. The output joins stdout then stderr; the native steps run
   here print on one stream only.
+- **Browser stories on the native front (rust-25, #1073):**
+  pre-registered before implementation.
+  - **Hypothesis:** The browser seed can use `web_server native` with the same
+    data and built UI. A ready line from the owned front and a successful
+    forwarded ping should prevent tests from starting against the wrong
+    server or before its handler starts.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_playwright_server.py`.
+    Then run the US-35 browser story with and without the native test setting.
+    Use the rust-25 hosted batch for the HTTP and resource comparison.
+  - **Success:** Both launch modes pass the same US-35 tests, with zero
+    unexpected screenshots, wrong-port readiness signals or new HTTP parity
+    differences. CPU-time p95 and peak RSS stay at most 1.10 times baseline.
+  - **Pivot:** Revisit the test launch for one readiness mismatch, one
+    browser failure caused by the native path, or either ratio above 1.10.
+  - **Anchor:** [US-35](user-stories.md#us-35-use-careerbrew-as-a-web-app-with-several-views)
+    and the browser gate's own-server readiness check.
+  - Build both `web-component` and `careerbrew-native` in the checkout. Run
+    `CAREERBREW_E2E_WEB_SERVER=native heavy-run bash tests/e2e/us-35-web-app.sh`
+    to drive the built UI with the native front. The seeded launcher still
+    defaults to Python.
+    The US-37 browser check owns a separate seed within the story's
+    scratch folder. Its backend selection stays separate from the CLI
+    compatibility check that follows.
+
 - **Request line and sign-in body (rust-25, 2026-12-15, issue #301):**
   pre-registered before the code. The front reads the request line as
   Python's `BaseHTTPRequestHandler.parse_request` does (Python 3.12): words
@@ -4592,6 +4665,25 @@ with redaction inputs or unsupported YAML.
     lines, line ends included), sent before its `headers`. A forwarded
     request carries only the headers Python would read; a folded value is
     sent folded again.
+- **Web event version (rust-25, #1073):** pre-registered before the fix.
+  - **Hypothesis:** Reading the version from the package manifest at build
+    time will make native web event versions agree with Python when the
+    launcher's environment is missing a version or supplies an old one.
+  - **Measurement:** Run `uv run pytest -q tests/unit/test_rust25_component.py`.
+    Compare the raw event versions for the synthetic native cases with the
+    Python package version. Run with the override absent and with a conflicting
+    value. Use the hosted rust-25 batch to check resource ratios.
+  - **Success:** Both environment conditions have at least one event and zero
+    wrong versions. Maintain zero new HTTP or event parity differences and
+    CPU-time p95 and peak RSS at most 1.10 times the baseline in the batch.
+  - **Pivot:** Revisit the version source for one wrong version, one new
+    contract difference, or either resource ratio above 1.10.
+  - **Anchor:** The Python event version uses installed package metadata from
+    `pyproject.toml`. The native CLI already reads the same manifest.
+  - Native web and CLI events now share the manifest reader in
+    `crates/vault/src/events.rs`. The Python launcher no longer supplies
+    `CAREERBREW_VERSION` to the web front.
+
 - **POST body framing (rust-25, 2026-12-16, #1015):** pre-registered on
   `4a8efac57e679b5c95eb39dbde0bed0923caf484`. The front drops the reply
   when `read_exact` reaches EOF early. Python parses the bytes it has.
@@ -4620,6 +4712,27 @@ with redaction inputs or unsupported YAML.
   - Python remains the default. To roll back, set `web_server` to `python`
     and restart. Issue #1073 tracks the remaining capabilities, including
     cleanup of the Python handler after SIGKILL.
+
+#### Native action dispatch checks (#302, 2026-12-17)
+
+- **Hypothesis**: Rust can own the web action dispatch checks and exercise
+  the full terminal-only and confirmation lists without losing the Python
+  comparison for native requests.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-web --lib actions_run`,
+  `heavy-run cargo test -p careerbrew-xtask --test rust25 action_dispatch`
+  and `git ls-files '*.py' | wc -l`. Baseline at 00a3c0297.
+- **Success**: All 20 terminal-only and 33 other confirmation refusals match.
+  All 18 native action cases answer without a Python handler. All 61 selected
+  response and event lines match Python. Tracked Python files fall 491 → 490.
+- **Pivot**: Keep the Python test for one missing guard, event or case, or a
+  single response difference.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The web crate checks the native run list against the live console and
+the registry. It submits missing confirmations and terminal-only requests
+directly to the native dispatch function. The rust25 integration test runs
+the web binary without a Python handler and compares normalized responses
+and event sequences with a separate Python reference process.
 
 ### rust-26: Complete native CLI coverage and default entry point
 
@@ -4753,6 +4866,28 @@ with redaction inputs or unsupported YAML.
     a dashboard with any project or goal file and `--json`, a judge round
     (model calls), a valid gain write, and any non-ASCII value.
 
+#### Repeatable command options (#302, 2026-12-19)
+
+- **Hypothesis**: Recording how each repeatable option consumes words lets
+  Rust accept grouped project links and priority patterns, and a single
+  option value followed by a positional argument, in the same order as Python.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test parity --test step_rust09 --test step_rust24`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Match all 17 options across 12 commands. Match stdout, exit
+  status, files and events for grouped matches and invalid links. Refuse
+  incomplete inputs without writes. Keep the public rows byte-identical
+  and the tracked Python count at 491.
+- **Pivot**: Retain fallback for one wrong value, order, side effect or
+  change to the public catalog.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The public `many` field tells forms to accept lists. The generated
+`meta.list_options` map tells the native parser how to read each occurrence.
+For example, `learn start --repo first --repo next project` leaves the
+project name for the positional argument. In `work priority set tools
+--match "a*" "b*"`, one option takes both patterns. A missing project name
+still falls back before dispatch. Handler limits remain in place.
+
 #### Feed review, session PR state and day activity (#302)
 
 - **Hypothesis**: Native feed review, session PR state and work day activity preserve all four CLI contracts on synthetic homes.
@@ -4784,6 +4919,26 @@ non-ASCII text; a match with a command, sign-in or review recheck; a
 stamp link with a bracket, a control character or non-ASCII text; and a
 `checkedAt` in any form other than the one careerbrew writes. The default
 entry point stays unchanged.
+
+#### Explicit startup flags without a command (#302, 2026-12-19)
+
+- **Hypothesis**: When only startup flags are present, dispatching to the
+  existing native start handler gives the same result as Python.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h --test step_rust28j --test step_rust29f`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All seven nonempty flag combinations match Python on output,
+  exit, files and events in synthetic homes. The console selects the start
+  route once per invocation and zero times for rollback, unknown flags or
+  an empty command line. Tracked Python files stay at 491.
+- **Pivot**: Keep the old path for any mismatch, unexpected launch or
+  duplicate write. Do not change the default launcher.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A nonempty set of `--no-watch`, `--no-web` and `--no-refresh` without
+a command uses the existing `start` handler. The console reads the
+`start` route and its rollback setting. Rust consumes zero command words
+so every flag reaches the handler. Mixed commands and unsupported root
+flags still use Python. An empty invocation stays on the existing launcher.
 
 #### Native route before the CLI import (#302)
 
@@ -4830,6 +4985,25 @@ Observed on a 15-run warm median (stub binary, `careerbrew actions`):
 | Median time, run 1 | 139 ms | 66 ms | -53% |
 | Median time, run 2 (paired: `-m careerbrew.cli` vs `-m careerbrew`) | 174 ms | 114 ms | -34% |
 
+#### Action registry controls in Rust (#302, 2026-12-19)
+
+- **Hypothesis**: Rust can check the compiled catalog against the live
+  parser and preserve all 13 registry cases, including the web-only route.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_registry`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: All 281 current CLI rows and the frozen catalog bytes agree.
+  Catch a changed row, missing help, stale routes, both forms of route
+  retirement and a duplicate action. Only one confirmed synthetic request
+  runs. Tracked Python files fall from 491 to 490.
+- **Pivot**: Keep the Python tests for any lost assertion, missed defect,
+  unexpected handler call or catalog discrepancy.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The Rust tests use a fresh home for each generator probe. They compare
+the compiled rows, the live catalog, the parser walk and the latest frozen
+catalog. The web-only case checks the live Python API until its handler
+moves. No launcher or production route changes here.
+
 #### Catalog successor checks in Rust (#302)
 
 - **Hypothesis**: The 24 `tests/unit/test_*_reference_successor.py` files read
@@ -4859,8 +5033,8 @@ this count with the header that Python recorded in each pinned HTTP fixture.
 
 One assertion needed no port: `test_the_live_catalog_equals_the_latest_successor`
 compared the live Python catalog with the newest frozen pair as JSON values.
-`test_the_rows_print_byte_equal_to_the_frozen_actions_reference` in
-`tests/unit/test_action_registry.py` compares the same two byte for byte, so
+`live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair` in
+`crates/cbcli/tests/step_registry.rs` compares the same two byte for byte, so
 the weaker check left with its module when the catalog successor tool moved
 to Rust.
 
@@ -4872,6 +5046,33 @@ Observed: 28 of 28 tests pass. The planted change fails
 | Tracked Python files | 614 | 590 | -3.9% |
 | Successor test files in Python | 24 | 0 | -100% |
 | **Total Python files removed** | | **24** | |
+
+#### Read-only web actions through the native CLI (#302, 2026-12-19)
+
+- **Hypothesis**: The web dispatcher can use the six read-only CLI handlers
+  in `routed.rs` for requests with no arguments. This increases the native
+  web run list from four to ten without changing the answer or the event.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test parity web_read_actions`
+  and `heavy-run cargo test --locked -p careerbrew-web --lib actions_run`.
+  Compare with Python at 00a3c0297 and count `git ls-files '*.py' | wc -l`.
+- **Success**: All six actions run natively. At least 16 synthetic comparisons
+  match on the complete response, files and events minus clock fields.
+  Two unsupported backup cases forward without output or events.
+  Tracked Python files stay at 491.
+- **Pivot**: Keep a request on Python for one mismatch, extra write, lost
+  redaction or unexpected dispatch. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The opt-in web front can now run `machine.show`, `plugin.list`,
+`plugin.verify`, `connectors.list`, `data.status` and `backup.verify`
+without arguments. An explicit backup file stays on Python. If no backup
+exists, the CLI refuses before it emits an event and the front forwards
+the request. The native trial leaves the default web server unchanged.
+
+The CLI parity test posts each request through the web dispatcher with
+the real native binary in an isolated process. It checks 26 responses
+against Python across five synthetic homes. The web unit test checks
+argument construction for 118 empty forms without running their handlers.
 
 #### Workspace layout, step merge and launcher checks in Rust (#302, 2026-12-16)
 
@@ -4906,6 +5107,71 @@ and `tests/unit/test_launcher.py`.
 - **Anchor**: DeMillo, Lipton and Sayward (1978),
   [Hints on Test Data Selection: Help for the Practicing Programmer](https://doi.org/10.1109/C-M.1978.218136).
 
+#### Native console queries (#302, 2026-12-17)
+
+`careerbrew-native --version` prints the version compiled from the project
+metadata. `careerbrew-native where` resolves the launcher's absolute
+`CAREERBREW_NATIVE_REPO` or the checkout above the running binary's
+`target/<profile>` directory. Both the console module and project metadata
+must exist there. A missing or invalid checkout returns 64. Neither command
+needs the action registry or writes an event.
+
+`crates/cbcli/tests/cli.rs` owns the console and package version checks.
+It probes the Python shim while the shim owns the default launch path.
+The two queries remain outside the action catalog. No launcher changes here.
+
+- **Hypothesis**: The direct binary can answer exact `--version` and `where`
+  queries before registry parsing, with the same bytes and exit code as
+  the console and no event or data writes.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 9f097aef9. Compare both
+  streams and status in a synthetic home with events enabled.
+- **Success**: Both queries agree, zero files appear, all console and version
+  controls pass and tracked Python files fall from 490 to 488.
+- **Pivot**: Keep the affected Python test for one missed control, output
+  disagreement, unexpected write or wrong checkout.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Native CLI repository checks (#302, 2026-12-17)
+
+The original owner map counts two of these modules. Two later additions
+live in the inventory fragments. The Rust integration tests now cover all four.
+
+- `check_stories` matches whole CLI commands and exact browser POST routes.
+  The registry gate still compares these rows with the live action catalog.
+- `repo_controls` checks the Agentfile and runs the task guard with and without
+  a second task source.
+- `handbook` checks pinned metadata and renders synthetic page routes offline.
+- `proof_report` checks the README, incomplete metrics and opt-in defaults.
+  The Python collection script and the network manifest generator remain.
+
+- **Hypothesis**: Rust can check story coverage for every registered action,
+  the issue backend, the handbook manifest and README proof without four
+  Python test modules. The live registry comparison stays in the gate.
+- **Measurement**: Run `heavy-run cargo test -p careerbrew-xtask --test check_stories --test repo_controls --test handbook --test proof_report`
+  and `git ls-files '*.py' | wc -l` against the baseline at 6ae8daef2.
+- **Success**: 100% of cases pass, no missing actions and 499 → 495 Python files.
+- **Pivot**: Keep any module with one uncovered assertion or missed rejection.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Agent command and setup instructions in Rust (#302, 2026-12-19)
+
+The Rust repository checks read the report destination from the README
+and compare it with the package attributes. They check report consent
+and opt-out instructions through the agent command and Agentfile.
+They also check the existing plugin path and the two shell warnings.
+
+- **Hypothesis**: Rust can verify that the agent command, Agentfile and
+  installation guides agree on report consent, the destination and safe
+  setup instructions. Two Python test modules can retire.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test repo_controls`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Keep all nine cases. Reject both a missing consent step
+  and a misplaced setup link. Tracked Python files fall 491 → 489.
+- **Pivot**: Retain a module if one assertion is lost, a changed guide
+  passes either negative control or a package address differs.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
@@ -4925,7 +5191,7 @@ and `tests/unit/test_launcher.py`.
 
   | Sub-step | Files | Waits for | Change | Gate |
   | --- | --- | --- | --- | --- |
-  | `rust-27a` shared test harness | 274 | `rust-00`; its last part waits for `rust-26` | Port `conftest.py`, the synthetic fakes, fixture servers, and the claim audit oracle to native test support. Retire the Python observer and capture drivers with the Python oracle. Port the 48 unit and safety files that no domain step owns. | 0 lost negative controls; every remaining unit assertion runs natively |
+  | `rust-27a` shared test harness | 256 | `rust-00`; its last part waits for `rust-26` | Port `conftest.py`, the synthetic fakes, fixture servers, and the claim audit oracle to native test support. Retire the Python observer and capture drivers with the Python oracle. Port the 48 unit and safety files that no domain step owns. | 0 lost negative controls; every remaining unit assertion runs natively |
   | `rust-27b` developer scripts, hooks and installers | 38 | `rust-00`; installers wait for `rust-26` | Move setup, doctor, the gate, checkup, batch gate, metrics and proof, leak checks and release packaging to `xtask`. Port the embedded Node and esbuild backend checker in `check-card-code.py`; the kept UI TypeScript is not an exception for this maintenance code. Check the syntax of Python teaching examples with a maintained native parser, checked against the current `compile()` oracle, with the invalid-code controls; never skip them silently. | clean install, doctor, fast and full gates pass without Python |
   | `rust-27c` e2e stories | 114 | the story's domain step; `lib.sh` and the 11 stories no domain step owns wait for `rust-26` | Port the story runner (`lib.sh`, `browser_story`, the seed helpers) to native test support. Each domain step ports its own stories on that runner. | every story id still has a native e2e test per case |
   | `rust-27d` evals | 39 | `rust-23` (judge adapters) | Port `evals/run.py` and `run.sh` orchestration. Keep the cases, the rubric and the owner labels as data. | eval agreement and owner-label checks match the Python run |
@@ -4974,12 +5240,52 @@ Python test modules. The receipt tests compare both commands on nested
 reports and write failures. Keep the Python command for the documented
 depth difference above 900 JSON levels.
 
+#### Batch and cache tests (#303, 2026-12-19)
+
+- `xtask/tests/batch_gate.rs` runs the batch script with a local Git
+  origin and a fake hosting command. Each case owns the branches,
+  scratch worktree and command log. The simulated checks record the
+  tested tree and can fail on one branch or a combination.
+- `xtask/tests/gate_cache_runtime.rs` includes the cache and merge
+  cases from the Python suite. G01 to G03 record the actual argument
+  lists and session cleanup. Each case retains a unique temporary
+  directory with its synthetic repository and evidence. A successful
+  Python step must never hide a failed Rust step.
+
+See [the prediction and commands](observability.md#native-gate-regression-checks-303).
+
 #### Story runner tests (#303, 2026-12-16)
 
 The [scheduling and result controls](ci.md#story-scheduling-and-result-tests-303-2026-12-16)
 in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
 `test_e2e_results.py` from the original rust-27a list. Keep the actual
 story scripts and the capability report as comparison targets.
+
+#### Repository checkup tests (#303, 2026-12-17)
+
+- `xtask/tests/open_work.rs` checks five cases from `test_open_work.py`.
+  Both implementations read the same temporary Git history. Only the
+  fixture owns the local and remote-tracking refs.
+- `xtask/tests/hosted_status.rs` and `xtask/tests/repo_monitor.rs` cover
+  the 12 `test_hosted_gate.py` cases. The shell and native commands read
+  fake workflow results. Checkup still uses the Python report renderer.
+  Only the shell offers the local gate option. The test uses a marker
+  script in its place.
+- `repo_monitor` also covers both `test_checkup_html.py` cases. It checks
+  the verdict, blockers, next steps, escaping and output location.
+  Each run owns a fresh temporary report store.
+
+See [the prediction and commands](agent-hosts.md#repository-checkup-tests-303-2026-12-17).
+
+#### Python source checks (#303, 2026-12-19)
+
+The [affected-test selector](agent-commands.md#python-source-checks-in-rust-303-2026-12-19)
+and `xtask/tests/clock_reads.rs` use the same Ruff parser and public
+file reader. They replace `scripts/tests_affected.py`,
+`test_tests_affected.py` and `test_clock_reads.py`. The selector tests
+exercise seven Git histories, including invalid inputs and cancellation.
+The clock check counts the direct reads by function and reports any
+new read with its line number. The selected tests still run in Python.
 
 #### Installer and doctor tests (#303, 2026-12-16)
 
@@ -4994,6 +5300,25 @@ Each test owns a temporary checkout with a separate tool directory and
 call log. The tests exercise the real shell entrypoints. The doctor
 still uses Python to read metadata and check the Node version.
 See [the prediction and commands](agent-hosts.md#install-and-doctor-regression-tests-303-2026-12-16).
+
+#### Small test twins (#452, 2026-12-16)
+
+Nine `tests/unit` files retired. Their checks run in Rust against the
+component crates, in synthetic data folders:
+
+- `test_issue_228.py`, `test_issue_316.py`, `test_issue_374_legacy_feed.py`:
+  `crates/feed/tests/component.rs` (open asks closed by a PR or ticket link,
+  calendar reply ids, a malformed legacy ask).
+- `test_issue_311.py`: `crates/workday/tests/component.rs` (the `about` line
+  of a work step).
+- `test_issue_357_session_claim.py`, `test_issue_401.py`, `test_issue_429.py`:
+  `crates/sessions/tests/component.rs` (PR claim identity, the local scope of
+  a saved draft, approval notes hidden from the watch list).
+  `sessions::cli::draft_replace_with` takes the draft store, so a test can
+  pass one that fails to clear or to read back.
+- `test_jira_connector.py`: `crates/sources/tests/jira.rs`.
+- `test_issue_366.py`: the `data-show-*` rows of the `rust05` entry in
+  `xtask/tests/component_parity.rs` already check every case.
 
 #### Push hook tests (#303, 2026-12-16)
 
@@ -5113,6 +5438,76 @@ then names the form of its `say` calls for `steps::said`.
 
 After this change `Ctx::redact_inputs_present` has 49 calls in 28 step files
 (51 in 30 before, −3.9% and −6.7%).
+
+#### Native redaction in the day, promise and session steps (#302, 2026-12-16)
+
+- **Hypothesis**: 44 commands print the same bytes as Python in a home with a profile or a terms file: the 21 of `rust16.rs` (day wrap, loops, history, handoff, plan, promise writers), the 12 of `rust17.rs` (results, promise lists, learn answers) and 11 of the 13 of `rust15.rs` (session handoff and ask, day check, day update, day questions). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust15 --test step_rust16 --test step_rust17`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Source 2ca495b63.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 13 exact texts for `rust15.rs`, 15 for `rust16.rs`, 7 for `rust17.rs`, and 6 `--json` texts with no redaction. A home with terms serves as many cases as the same home without them. 0 of the 44 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the part above.
+
+- A `--json` text is printed with `print` and stays as it is (`day wrap`,
+  `day loop status`, `day handoff show`, `day history`, `day check`,
+  `day question recheck`, `work promise list`).
+- A note after a write and an `error:` line are one `say` text. They are
+  redacted as one text, so they never refuse after the write.
+- `day loop end`, `learn start`, `day check`, `day update` and
+  `day question recheck` print more than one text after a write or an event
+  row. Each one redacts its texts inside the handler (`steps::say_text`).
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`day loop status`, `day history`, `day suggestions`,
+  `day question list`, `day handoff show`, `day results`,
+  `work promise list`, `work promise outcomes`). It refuses when a term
+  matches across two texts.
+- `day render` and `day end` keep their refusal on a redaction input: the
+  run report cuts each text to a length after it redacts it
+  (`report._clip`).
+- The home checks of the history, the planner and the work day plan now
+  allow `profile.yaml` and `sensitive-terms.txt`. Python reads these two
+  files only to redact what it prints.
+- A plugin lock still goes to Python: `plan.build` and
+  `may_show_business()` read it.
+
+After this change `Ctx::redact_inputs_present` has 35 calls in 28 step files
+(49 in 28 before, −28.6% and 0.0%).
+
+#### Native redaction in the feed, live, notify and indie steps (#302, 2026-12-16)
+
+- **Hypothesis**: 40 commands print the same bytes as Python in a home with a profile or a terms file: the 19 of `rust13.rs` (work feed, team, inbox, task, promo), the 10 of `rust14.rs` (live feed, notifications, session list) and the 11 of `rust25.rs` (indie bets, peer experiment, changes). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust13 --test step_rust14 --test step_rust25`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Sources 4baf064c7, 23969008b and ae20c8d04.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 15 exact texts for `rust13.rs`, 12 for `rust14.rs`, 11 for `rust25.rs`, and 6 `--json` texts with no redaction. A home with terms serves as many cases as the same home without them. 0 of the 40 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the parts above.
+
+- The `--json` text of an `indie` command, of `work session list` and of
+  `work live status` is printed with `print` and stays as it is.
+- The JSON of `work team list`, `work feed cycle` and `peer experiment` is
+  printed with `say`. It is redacted as one text, so a term can hide a key
+  or a value.
+- A note after a write and an `error:` line are one `say` text. They are
+  redacted as one text, so they never refuse after the write.
+- `day inbox` writes the inbox and prints more than one text. It redacts
+  each text inside the handler (`steps::say_text`).
+- `work live start` prints one text per line after its write. With terms it
+  refuses before the write when a source text or a cursor text holds a line
+  break: a term could then match across two printed lines.
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`notify list`, `notify status`, `work session list`,
+  `work live status`, `indie bets`, `peer experiment`). It refuses when a
+  term matches across two texts.
+- A plugin lock still goes to Python: `may_show_business()` and the live
+  sources read it.
+- `rust14::inputs_ok` keeps its refusal on a redaction input. The collect
+  and work-day steps and the recorded review ask still use it; they do not
+  redact yet.
+
+After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
+(35 in 28 before, −5.7% and −7.1%).
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
@@ -5349,6 +5744,29 @@ a folder in `out/reports`. Parity cases:
 `crates/cbcli/tests/step_rust28b_newuser.rs`.
 The sealed import case checks the encryption marker and compares the
 decrypted project records after masking each generated identity.
+
+**rust-29n source add (2026-12-16, #452, `rust28absorb::source`, routed by
+`crates/cbcli/src/steps/rust24.rs`):** `work project source <name> <kind>
+<ref>` with a known kind now adds the source in Rust, in a plaintext or a
+sealed folder. It saves the ref in its canonical form
+(`projects._source_ref`: a tracker link becomes its key, a GitHub path its
+`owner/repo`, `#C0123` the channel id `C0123`, a Google Docs link its id),
+saves a `repo` link under `/pages/` as a `url`, and compares the next add
+with the canonical ref. It prints Python's lines for a duplicate, an
+unknown project, and an item link added as another kind ("source link has
+kind url, not repo"), with the same stored record and `work.project` rows.
+`projects::add_promise` saves a tracker link as its key and keeps it a
+reference. An unknown kind keeps its native error line. Still Python
+(exit 64): saved sources that `normalize_sources` would rewrite,
+`--remove`, `--undo-remove`, a missing kind or ref, and text that is not
+printable ASCII or has spaces around the ref. The
+test_issue_309 cases now run natively or as Rust library tests: the source
+add, the item-link refusal and the absorb channel id in
+`crates/cbcli/tests/step_rust28absorb.rs`; the sync repair, the malformed
+link and both promise cases in `crates/memory/tests/component.rs`. The
+`[refresh]` case still needs Python: the refresh reads the repaired sources
+with `research.read`, which has no Rust port yet, so
+`tests/unit/test_issue_309.py` stays.
 
 `rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
@@ -6146,8 +6564,8 @@ The tool has no `--help`. A wrong argument prints the usage and exits 2.
 | `cargo xtask migration observer-probe --image <immutable-id> [--out <new-directory> [--freeze-only\|--fault-controls-only]]` | the fixed Linux process-observer probe in an owned, network-disabled container |
 
 | `cargo xtask migration baseline --step <id> --python <absolute-path> --out <absolute-new-file> [--runs <n>]` | runs the step's registered Python oracle N times (default 30) through the process-tree collector. Each run gets a fresh synthetic home. The oracle starts in the repo root. It writes a content-free JSON record: step, command, OS, arch, Rust and Python versions, source revision, `source_tree_dirty` (from `git status --porcelain`), a hash of the relevant sources (the capture sources plus `baseline.rs` and `resources.rs`), the same value as the shared `evidence_sources_sha256`, `fixtures_sha256` (`tests/fixtures/http` plus the step's registered `Step::fixtures` files), `cache_state` (`warm-imports-fresh-synthetic-home`: imports and OS caches are warm, only the data folder is fresh), `meets_protocol_minimum`, raw samples (tree CPU user and system time, tree peak RSS, wall time, `parent_max_rss_bytes`, `rss_may_include_parent`) and p50 and p95. It refuses an unknown step, fewer than 30 runs (the test-only flag `--test-allow-few-runs` allows them and records `meets_protocol_minimum: false`), a relative `--python` or `--out`, an oracle run that does not exit 0, a set but empty `CAREERBREW_HOME`, an existing output, and a source or fixture change during the runs. Registered steps: `rust-02` (`xtask/tests/fixtures/purevec/driver.py --all`, a vector step; its source hash also covers the driver and its Python inputs) and `rust-03` (`careerbrew actions --json`; its source hash also covers the `crates/cbcli` sources, the registry, `scripts/gen-registry.py` and `config/native-routes.txt`). A step's extra environment (`Step::env`; `rust-03`: `COLUMNS=80`, `LINES=24`) is set on every baseline and measure run and on verify's CLI and registry projection runs (not its HTTP, DATA or role runs), on both sides, and is bound into the source hash as `step-env` (a step with none keeps its hash inputs). |
-| `cargo xtask migration decide --step <id> --baseline <absolute-file> --verify <absolute-file> --measure <absolute-file> --out <absolute-new-file>` | reads one step's baseline record (`careerbrew-migration-baseline-v1`), a verify record (`careerbrew-migration-verify-v1`: `step`, a nonempty `checks` list of `{id, passed}`, and a `violations` map with the counts `contract`, `privacy`, `authorization`, `role`, `side_effect`, `missing_writes`, `duplicate_writes`, an `unobserved_violations` list of those names, and a `missing_contracts` list of contracts verify did not check) and a measure record (`careerbrew-migration-measure-v1`: `step`, a `regimes` list of `{cache_state, pair_ids, cached, candidate_cpu_us, candidate_tree_max_rss_bytes}`, cache state cold or warm; both regimes must be present). The three input paths must be absolute. Their full `source_revision`, shared `evidence_sources_sha256` and `fixtures_sha256` must be present, lowercase hexadecimal and equal; verify and measure must also carry the same `candidate_sha256`. A missing, malformed or mixed identity is refused with no verdict. The baseline's `meets_protocol_minimum` must agree with its sample count (30 or more), and its `cache_state` must be the baseline regime; otherwise the record is refused. It writes a content-free `careerbrew-migration-decide-v1` record: `activate`, or `keep-python` with fixed reason ids (`baseline-below-protocol-minimum`, `baseline-dirty-tree`, `regime-missing`, `verify-check-failed`, `verify-violation`, `verify-violation-unobserved` (a violation kind verify could not observe), `verify-contract-missing` (a contract verify did not check that the step does not scope out), `verify-contract-scope-mismatch` (the record leaves out of `missing_contracts` a contract the step scopes out: it was made under another scope; `missing_contracts` must equal the step's declared scope (a vector step such as `rust-02` declares none), `rust-03`: `http`, `data`, `role`), `verify-test-scope` (the record was made under a test-only `--test-scope`), `verify-python-not-denied` (a `no_python` step's record lacks `python_denied: "env"`), `too-few-unique-pairs`, `cached-sample`, `cpu-regressed`, `rss-regressed`). CPU compares the candidate p95 with the paired oracle p95 in the measure record, and memory compares the candidate maximum with the paired oracle maximum (the baseline `cpu_us_p95` is only echoed as `baseline_cpu_us_p95`); exactly 110% passes (activates). The baseline's `os` (`macos` or `linux`; another is refused) picks the step's entry in the noise floor registry (`xtask/src/noise_floor.rs`): below a measured floor the candidate must be at or under its ceiling, at or above it the ratio applies; an `unmeasured` entry (`rust-02` and `rust-03` on both OSes today) uses the ratio for every case. The measure record's `os` must equal the baseline's (a missing or other OS is refused). The record adds `noise_floor` (`measured`, `unmeasured` or `test-override`), `noise_floor_os`, `test_noise_floor`, `noise_floor_limits` (the four limits it used; all 0 for `unmeasured`), `noise_floor_method` and `noise_floor_record` (the registry entry's method and source record; null unless `measured`), and `sources_sha256` (`decide.rs`, `noise_floor.rs`, `baseline_verdict.rs` and the step registry `baseline.rs` as built into the binary). Test-only: `--test-noise-floor <absolute-file>` (`{cpu_floor_us, cpu_absolute_us, rss_floor_bytes, rss_absolute_bytes}`; a missing field is refused). Exit 0 activates, 1 keeps Python, 2 refuses a malformed record, a wrong schema, a step mismatch, an unknown step, a relative input path or an existing `--out` and writes nothing. The verify shape is what `migration verify` writes; the measure shape is minimal. |
-| `cargo xtask migration noise-floor --baseline <absolute-file>` | proposes a noise floor from one baseline record (30 or more samples, `runs` equal to the sample count, clean tree, the baseline `cache_state`, OS `macos` or `linux`) and prints content-free JSON: step, OS, sample count, method, `cpu_floor_us`, `cpu_absolute_us`, `rss_floor_bytes`, `rss_absolute_bytes`. Floor = 10 x (nearest-rank p95 - p5) of `tree_cpu_us` or `tree_max_rss_bytes`; ceiling = floor x 1.10. It writes nothing; registering a floor is a reviewed edit of `xtask/src/noise_floor.rs`. Exit 2 refuses a relative path, a wrong schema, an unknown step or OS, a record below the protocol minimum, from a dirty tree, with another cache state or with a run count that differs from its samples. |
+| `cargo xtask migration decide --step <id> --baseline <absolute-file> --verify <absolute-file> --measure <absolute-file> --out <absolute-new-file>` | reads one step's baseline record (`careerbrew-migration-baseline-v1`), a verify record (`careerbrew-migration-verify-v1`: `step`, a nonempty `checks` list of `{id, passed}`, and a `violations` map with the counts `contract`, `privacy`, `authorization`, `role`, `side_effect`, `missing_writes`, `duplicate_writes`, an `unobserved_violations` list of those names, and a `missing_contracts` list of contracts verify did not check) and a measure record (`careerbrew-migration-measure-v1`: `step`, a `regimes` list of `{cache_state, pair_ids, cached, candidate_cpu_us, candidate_tree_max_rss_bytes}`, cache state cold or warm; both regimes must be present). The three input paths must be absolute. Their full `source_revision`, shared `evidence_sources_sha256` and `fixtures_sha256` must be present, lowercase hexadecimal and equal; verify and measure must also carry the same `candidate_sha256`. A missing, malformed or mixed identity is refused with no verdict. The baseline's `meets_protocol_minimum` must agree with its sample count (30 or more), and its `cache_state` must be the baseline regime; otherwise the record is refused. It writes a content-free `careerbrew-migration-decide-v1` record: `activate`, or `keep-python` with fixed reason ids (`baseline-below-protocol-minimum`, `baseline-dirty-tree`, `regime-missing`, `verify-check-failed`, `verify-violation`, `verify-violation-unobserved` (a violation kind verify could not observe), `verify-contract-missing` (a contract verify did not check that the step does not scope out), `verify-contract-scope-mismatch` (the record leaves out of `missing_contracts` a contract the step scopes out: it was made under another scope; `missing_contracts` must equal the step's declared scope (a vector step such as `rust-02` declares none), `rust-03`: `http`, `data`, `role`), `verify-test-scope` (the record was made under a test-only `--test-scope`), `verify-python-not-denied` (a `no_python` step's record lacks `python_denied: "env"`), `too-few-unique-pairs`, `cached-sample`, `cpu-regressed`, `rss-regressed`). CPU compares the candidate p95 with the paired oracle p95 in the measure record, and memory compares the candidate maximum with the paired oracle maximum (the baseline `cpu_us_p95` is only echoed as `baseline_cpu_us_p95`); exactly 110% passes (activates). The baseline's `os` (`macos` or `linux`; another is refused) picks the step's entry in the noise floor registry (`xtask/src/noise_floor.rs`): below a measured floor the candidate must be at or under its ceiling, at or above it the ratio applies; an `unmeasured` entry (every step and OS except `rust-03` on Linux today) uses the ratio for every case. The measure record's `os` must equal the baseline's (a missing or other OS is refused). The record adds `noise_floor` (`measured`, `unmeasured` or `test-override`), `noise_floor_os`, `test_noise_floor`, `noise_floor_limits` (the four limits it used; all 0 for `unmeasured`), `noise_floor_method` and `noise_floor_record` (the registry entry's method and source record; null unless `measured`), and `sources_sha256` (`decide.rs`, `noise_floor.rs`, `baseline_verdict.rs` and the step registry `baseline.rs` as built into the binary). Test-only: `--test-noise-floor <absolute-file>` (`{cpu_floor_us, cpu_absolute_us, rss_floor_bytes, rss_absolute_bytes}`; a missing field is refused). Exit 0 activates, 1 keeps Python, 2 refuses a malformed record, a wrong schema, a step mismatch, an unknown step, a relative input path or an existing `--out` and writes nothing. The verify shape is what `migration verify` writes; the measure shape is minimal. |
+| `cargo xtask migration noise-floor --baseline <absolute-file>` | proposes a noise floor from one baseline record (30 or more samples, `runs` equal to the sample count, clean tree, the baseline `cache_state`, OS `macos` or `linux`) and prints content-free JSON: step, OS, sample count, method, `cpu_floor_us`, `cpu_absolute_us`, `rss_floor_bytes`, `rss_absolute_bytes`. Floor = 10 x the width of the bootstrap 95% interval (2.5th to 97.5th percentile of 2,000 resamples of 30 draws, fixed seed) of the statistic `decide` judges: the nearest-rank p95 of `tree_cpu_us`, the maximum of `tree_max_rss_bytes`; ceiling = floor x 1.10. It also prints `oracle_cpu_p95_us`, `oracle_rss_max_bytes` and `registrable` (true when both floors are at or under those values). It writes nothing; registering a floor is a reviewed edit of `xtask/src/noise_floor.rs`. Exit 2 refuses a relative path, a wrong schema, an unknown step or OS, a record below the protocol minimum, from a dirty tree, with another cache state or with a run count that differs from its samples. |
 
 | `cargo xtask migration measure --step <id> --python <absolute-path> --out <absolute-new-file> [--pairs <n>]` | step 4 of the protocol (`xtask/src/measure.rs`). For each cache regime, cold then warm, it runs N pairs (default 30) of the step's Python oracle and its Rust candidate through the process-tree collector (`resources::measure_in`). The trial planner fixes which side runs first: at 30 pairs or more `measure` calls `trial_plan::plan` (with its own 30-pair refusal and one shared `MIN_PAIRS`); a test-flag run below 30 uses the same `trial_plan::order` rule. Cold odd pairs and warm even pairs start with the oracle. Each side of each pair gets a fresh synthetic home and starts in the repo root. **Cold:** no warm-up run, and each oracle run gets its own empty `PYTHONPYCACHEPREFIX`, so Python compiles every module from source. Cold changes only the Python side: for the Rust candidate, cold differs from warm only by the missing warm-up run, and the OS page cache is still warm from earlier runs, so a candidate's cold sample is not a cold start. **Warm:** one discarded warm-up run per side first; the oracle warm-up (without `-B`) fills one regime-owned `PYTHONPYCACHEPREFIX`, and the samples read it with `-B`. The two regimes never share a bytecode folder. Every sample is a real execution, so `cached` is 0. The record (`careerbrew-migration-measure-v1`) holds step, `oracle_command`, `candidate_command`, `candidate_sha256`, `candidate_profile` (`release` or `debug` from the registered path's `target/<profile>/` folder; `test-override` for a test candidate), `test_override`, OS, arch, Rust and Python versions, source revision, `source_tree_dirty`, `sources_sha256` (also covers `measure.rs` and `trial_plan.rs`), the shared `evidence_sources_sha256`, `fixtures_sha256`, `meets_protocol_minimum`, `pairs`, and a `regimes` list of `{cache_state, pair_ids, cached, first, orders, oracle_cpu_us, oracle_tree_max_rss_bytes, oracle_wall_us, candidate_cpu_us, candidate_tree_max_rss_bytes, candidate_wall_us, summary}` (one value per pair; `orders` logs the side order each pair actually ran in, and `first` is its first entry; `summary` has p50 and p95 per side). `decide` reads it without a schema change and judges each regime's candidate samples against that regime's oracle samples. It refuses a step with no Rust candidate (`step rust-NN has no Rust candidate yet`; `rust-02` has one, a debug binary with four vector sets: clock, hash, paths, settings, `rust-03` has the release `careerbrew-native` with `actions --json`, and `rust-04` has the release `policy-vectors --all <vectors-file>`, where measure writes the file once with the step's generator before the runs, appends it to the oracle's `--all` too, and records it as `<vectors-file>` in both commands), an unknown step, 0 pairs, fewer than 30 pairs without `--test-allow-few-pairs`, a relative `--python` or `--out`, a run that does not exit 0, a set but empty `CAREERBREW_HOME`, an existing output, and a source, fixture or candidate executable change during the runs (only the executable file is hashed). The interim `--runs` mode is gone: `--runs` exits 2 with `--runs is replaced by --pairs`. Test-only: `--test-candidate <absolute-path>` measures that executable (no arguments) instead of the registry; it is refused without `--test-allow-few-pairs`, and its record always has `meets_protocol_minimum: false`. |
 | `cargo xtask migration verify --step <id> --python <absolute-path> --out <absolute-new-file>` | runs each of the step's registered cases on the Python oracle (`<python> -B -m careerbrew <args>`) and on the step's Rust candidate (`<candidate> <args>`). Each side of each case gets a fresh synthetic home and starts in the repo root. It compares up to six contracts; a step's flags (`http_contract`, `data_contract`, `role_contract`, `registry_projection` in `xtask/src/baseline.rs`) choose which run, and the ones it scopes out are listed in `missing_contracts`. CLI: stdout and the exit code, byte for byte, after the case's registered normalization rules (`xtask/src/normalize.rs`; the record lists them per case as `normalization`, and the stdout hashes are of the normalized text). One rule today: `synthetic-home` (the side's `CAREERBREW_HOME`, raw and canonical, reads `<home>`). A stdout that still holds a local path after the rules (the repo root, the side's scratch folder, and the caller's `HOME` when it is set; with `HOME` unset only the first two are checked) refuses verify with no record and exit 1 (`case <id> prints a local path with no registered normalization rule; verify refused`). Side-effect entries are keyed by their path inside each side's own synthetic home, so they need no path rule; the HTTP comparison uses the `capture-http` header normalization. Side effects: the entries each side adds, changes or removes in its synthetic home against a setup snapshot taken before it runs (path, mode, content hash), counted as extra, missing or changed. This compares final state, not a write trace: a rewrite with the same bytes, or a write that is later removed, is not seen (`side_effects_observed: "final-state"` for the CLI and HTTP cases; the DATA cases trace writes per phase, below). HTTP (steps marked `http_contract`; none today): the 21 `capture-http` fixture cases sent over a real socket to the oracle (`http_driver.py`) and to the candidate started as `<candidate> --careerbrew-http-contract` (it reads the capture control file, publishes `ready.json` with its pid, host `127.0.0.1` and port, and stops on the `stop` file); status, normalized headers and body must match, and the live oracle must still match the frozen `capture-http` reference or verify refuses. The HTTP side effects are one more case, `http:side-effects`, so a difference there names a failed case. A candidate server that exits stops the requests at once and leaves the rest unanswered. Registry projection (steps marked `registry_projection`; `rust-03` is): the candidate's `actions --json` stdout, wrapped as `{"actions": ...}`, must equal the body of the frozen capture-http cases 0 (`actions`) and 4 (`localhost`), both `GET /api/actions`; no server starts. The live Python oracle must match the same bodies or verify refuses. One case, `registry-projection` (`kind` `registry-projection`, with `candidate_ran`, `exit_zero`, `body_matches`, `http_cases` and both body hashes); a failure is a `contract` count. DATA (steps marked `data_contract`): the `capture-data` corpus (10 cases, 19 phases, `docs/plans/2026-11-05-rust-data-fixture-v1.json`) runs in order in one fresh synthetic home per side (the cases build on each other). The oracle is the Python data driver (`<python> -B -S data_driver.py <trial> <case> <role>`); it runs twice, in two fresh homes, and verify refuses when the two runs differ or a phase fails. The candidate runs as `<candidate> --careerbrew-data-contract <trial> <case> <role>` with the same environment (`CAREERBREW_DATA_FIXTURE`, `CAREERBREW_DATA_OWNED`, `CAREERBREW_DATA_REPORT`, `CAREERBREW_CAPTURE_ROOT`) and writes the same phase report. Each phase's API calls (function, purpose, target, argument hash, returned value) must match. A write trace snapshots the home after each phase (mode, inode, mtime; `protocol/` left out): a path the candidate writes in more phases than the oracle is a `duplicate_writes` count (`writes_traced: "per-phase"`; two writes inside one phase count as one; a write the candidate makes in another phase than the oracle, in the same number of phases, is not counted, and with the same bytes no other check sees it). File contents are left out of the DATA side effects (rule `data-ciphertext`: each home has its own key); the reader phases prove the content. One case per corpus case, `data:<id>`. Role (steps marked `role_contract`): the Python oracle makes a fresh home a corporate machine (`machine set corporate`), then each side runs `jobs strategy`; the oracle must refuse it (nonzero exit) or verify refuses. A candidate with another exit code, stdout or writes fails `role:jobs-strategy`. `rust-03` scopes out HTTP, DATA and role (`missing_contracts: ["http", "data", "role"]`): its pilot binary serves none of them. No Python: a step marked `no_python` (`rust-03` is) runs every candidate side with Python denied. The synthetic environment has no `PATH`, and `PYTHONHOME` points at a missing folder, so a CPython started by absolute path cannot load its standard library and exits nonzero (`python_denied: "env"`; null when not denied). This is an environment denial, not a process-level proof: a candidate that clears its environment or starts Python with `-E` or `-I` is not caught. The planted control is a candidate that execs the Python CLI by absolute path: it fails under the denial and passes with `--test-scope allow-python`. It writes a content-free JSON record: step, source revision, `source_tree_dirty`, `sources_sha256` (the capture sources plus `baseline.rs`, `verify.rs`, `normalize.rs`, `capture_http.rs`, the HTTP fixtures, driver and reference, and the DATA driver `data_driver.py` and fixture `2026-11-05-rust-data-fixture-v1.json`), `test_candidate` (true when `--test-candidate` chose the candidate), `test_oracle` (true when `--test-oracle` replaced the CLI oracle) and `candidate_sha256` (hashed before and after the runs; a change refuses the record), `test_scope` (the test-only scope, or null), `python_denied`, `contracts` (the contracts it ran), `case_count`, `passed_count`, `failed_cases`, and per case its id, `kind` (`cli`, `http`, `http-side-effect`, `registry-projection`, `data` or `role`) and pass or fail: a CLI case adds `candidate_ran`, `exit_matches`, `stdout_matches`, `normalization`, both stdout hashes, `writes_match` and the `extra_writes`, `missing_writes` and `changed_writes` counts with both write-set hashes; an HTTP case adds `candidate_answered`, `status_matches`, `headers_match`, `body_matches` and both body hashes; a data case adds `phases`, `candidate_phases_ran`, `calls_match`, `normalization`, both call hashes, the write counts with `duplicate_writes`, `canary_leaked` and both write-set hashes; the role case adds `candidate_ran`, `oracle_refused`, `exit_matches`, `stdout_matches` and the write counts. It is also `decide`'s verify input: `checks` (one `{id, passed}` per case), `violations` (`contract`: failed CLI or HTTP cases and data cases whose calls differ; `privacy`: channels that hold the synthetic HTTP canary, and data cases in which a file starts to hold the corpus canary (a leak counts once, in the case that made it); `authorization`: a 401 or 403 case answered with another status, another body, or no answer; `role`: a failed role case; `side_effect`: extra or changed entries; `missing_writes`: missing entries; `duplicate_writes`: extra per-phase writes of a data path) and `unobserved_violations` (empty now) and `missing_contracts` (the step's scoped-out contracts) (each kind has its planted-defect control in `xtask/tests/verify.rs`). A candidate that cannot start, times out, or prints output that is not UTF-8 or is too large fails its case (`candidate_ran: false`). Exit 0 only when every case matches and every count is 0; a differing case writes the record, names the case and exits 1. It refuses an unknown step, a step with no Rust candidate yet (`step rust-NN has no Rust candidate yet; verify refused`), a CLI oracle case that exits other than 0 or 2 (2 is an argparse usage error, which the candidate must then match; the role oracle must exit nonzero instead), a relative `--python` or `--out`, a set but empty `CAREERBREW_HOME`, an existing output, and a source change during the run. The test-only flag `--test-candidate <absolute-path>` points at a candidate before a port registers one; the test-only flag `--test-oracle <absolute-path>` runs a script in place of the Python oracle for the CLI cases (the HTTP, registry projection, DATA and role oracles stay Python); the test-only flag `--test-scope full` runs HTTP, DATA and role whatever the step scopes, with Python allowed and no registry projection (the harness controls use it), and `--test-scope allow-python` keeps the step's scope but lifts the Python denial; both are recorded as `test_scope`, and `full` on `rust-03` makes `missing_contracts` empty, which `decide` holds as a scope mismatch. Registered cases: `rust-03` has 14 CLI cases (see the rust-03 step) and `registry-projection` (15 cases; 47 under `--test-scope full`); its candidate is `target/release/careerbrew-native`, refused with `the candidate binary does not exist` until it is built. Not yet covered: the native tests, the step's user stories, a process-level Python denial, writes inside one phase, and a same-count write moved to another phase. A vector step (`rust-01`, `rust-02`) skips all of this and compares vectors instead (see the rust-01 and rust-02 vector framework sections); `--test-wrong-vector <set>` and `--test-plant-home-write <file-name>` apply only there. |
@@ -6200,9 +6618,35 @@ Noise-floor runs (2026-11-20): the manual workflow
 noise-floor.yml -f step=rust-03`) runs the step's baseline twice on a clean
 checkout on `ubuntu-24.04` and `macos-15`, then `migration noise-floor` on each
 record, and prints the two proposals per OS with the run id and commit in the
-job summary. No floor is registered yet: every entry stays `unmeasured` until
-a run's two proposals agree within 3x, and a local Mac run is not a source,
-because `decide` judges hosted baselines.
+job summary. A local Mac run is not a source, because `decide` judges hosted
+baselines. A proposal is registered only when the two baselines of an OS agree
+within 3x and each floor is at or under the oracle's own statistic
+(`registrable`); the larger floor of the pair is registered.
+
+Results for `rust-03` (task `rust-00-measure-noise-floors`, #309). Floors are
+CPU microseconds and RSS bytes; "oracle" is the baseline's own p95 (CPU) or
+maximum (RSS).
+
+| Run | Method | Runs per baseline | Linux CPU floors | Linux RSS floors | macOS CPU floors | macOS RSS floors |
+| --- | --- | --- | --- | --- | --- | --- |
+| 44733269058 (2026-11-20) | 10 x (p95 - p5) of single samples | 30 | 297,460 / 107,230 | 3.28 M / 3.07 M | 2.49 M / 2.29 M | 96 M / 105 M |
+| 50798811106 (2026-12-21) | same | 30 | 526,060 / 686,310 | 12.2 M / 11.6 M | 2.10 M / 2.18 M | 114 M / 108 M |
+| 50802698659 (2026-12-21) | bootstrap interval of the judged statistic | 30 | 533,120 / 306,830 | 0.45 M / 7.17 M (16x apart) | 919,600 / 2,168,210 | 34.2 M / 31.0 M |
+| 50804386091 (2026-12-21) | same | 100 | 160,450 / 119,670 | 8.11 M / 8.03 M | 998,410 / 1,500,630 | 29.2 M / 28.8 M |
+
+- The old method gave floors at or above the whole oracle cost (Linux oracle
+  p95 0.57 s to 0.61 s, macOS 1.0 s to 1.1 s), so it is retired.
+- With 30 runs, the Linux RSS pair differs by 16x, more than the 3x
+  pre-registered limit. With 100 runs both Linux pairs agree (CPU 1.34x, RSS
+  1.01x) and sit under the oracle (CPU p95 0.80 s to 0.82 s, RSS maximum
+  65.6 MB). Registered for `rust-03` on Linux: CPU floor 160,450 us (ceiling
+  176,495 us), RSS floor 8,110,080 bytes (ceiling 8,921,088 bytes).
+- macOS CPU pairs agree (1.50x) but the larger floor, 1,500,630 us, is above
+  the oracle p95 (0.79 s to 0.96 s). Registering it would let a candidate run
+  70% to 110% slower and still activate, so macOS stays `unmeasured` and the
+  1.10 ratio applies. The macOS runner is noisier than 10% of the oracle's
+  cost; a quieter runner or a cheaper oracle case is the next step (a task
+  issue).
 
 This section is the record of the step. It replaces the old continuation notes. Those notes and the old
 draft pull request are not on the public repository.
@@ -6226,7 +6670,7 @@ draft pull request are not on the public repository.
 | Baseline record | 1 positive control (3 test-flag runs of `rust-03` write a valid record, no local path, no overwrite with the bytes unchanged); 5 refusals (unknown step, planted oracle that exits 7, empty `CAREERBREW_HOME`, 29 runs without the test flag, relative `--out`) | `cargo test -p careerbrew-xtask --test baseline` |
 | Paired measure record | 1 paired positive control (3 test-flag pairs of a `--test-candidate` script against the `rust-03` oracle write cold and warm regimes, and `orders` logs the executed order of every pair, no local path, no overwrite); 1 end-to-end control (`decide` reads a real 1-pair measure record and a real 1-run baseline record and keeps Python for `too-few-unique-pairs` and `baseline-below-protocol-minimum`, not `regime-missing`); 12 refusals (unknown step, candidate that exits 7, relative `--test-candidate`, relative `--python`, 29 pairs without the test flag, 0 pairs, relative `--out`, an existing `--out` before any run, empty `CAREERBREW_HOME`, test candidate without the test flag, old `--runs` flag, candidate change during the runs); 3 in-crate input-binding controls on a scratch copy of the inputs (a `measure.rs` or `trial_plan.rs` change, a fixture change, a candidate change) | `cargo test -p careerbrew-xtask --test measure`; `cargo test -p careerbrew-xtask --bin careerbrew-xtask measure::controls` |
 | Differential verify | 1 positive control (a test candidate that runs the oracle for the CLI and HTTP contracts passes all 47 `rust-03` cases under `--test-scope full` with all seven violation counts 0, no local path, no overwrite with the bytes unchanged); 5 planted defects (a different stdout fails and names `actions-json`; the same stdout with exit 3 fails; a wrong HTTP body that also prints the canary fails `http:ping` with contract, authorization and privacy counts; an extra entry in the synthetic home gives `side_effect` 1; a missing entry gives `missing_writes` 1); 2 refusals (unknown step, relative `--out`); in-crate, an unbuilt registered `rust-03` candidate is refused | `cargo test -p careerbrew-xtask --test verify` |
-| Noise floors and normalization | 6 decide controls (unmeasured floor falls back to the ratio; below-floor within and beyond the ceiling; at-floor ratio; the warm floor does not cover the cold regime; malformed floor and unknown OS refused) and the `noise-floor` measurement control; 2 verify controls (`synthetic-home` normalizes the CLI stdout, with a candidate that serves the Python HTTP driver; an unregistered repo-root path is refused). `rust-03` floors are `unmeasured` until hosted runs (task `rust-00-measure-noise-floors`) | `cargo test -p careerbrew-xtask --test decide --test verify` |
+| Noise floors and normalization | 6 decide controls (unmeasured floor falls back to the ratio; below-floor within and beyond the ceiling; at-floor ratio; the warm floor does not cover the cold regime; malformed floor and unknown OS refused) and the `noise-floor` measurement control; 2 verify controls (`synthetic-home` normalizes the CLI stdout, with a candidate that serves the Python HTTP driver; an unregistered repo-root path is refused). the `rust-03` Linux floor is `measured` (run 50804386091); the `rust-03` macOS floor is `unmeasured` (see "Noise-floor runs") | `cargo test -p careerbrew-xtask --test decide --test verify` |
 | Owned-child resources | 4 pre-registered controls: 64 MiB calibration, planted wrong unit refused, CPU burn above 0, `SIGKILL` reported as `signaled` and exit 1. 4 added after registration (marked as such): JSON shape and relative-path refusal; malformed `rusage` fields refused (from draft #64); idle child run through the CLI from a parent that holds 128 MiB does not inherit it; a spawn failure is exit 3 with a JSON error. 2 process-tree controls (unwaited grandchild CPU burn and 64 MiB hold). Ratios: see "Owned-child resource accounting". | `cargo test -p careerbrew-xtask --test resources` |
 | Synthetic store supervisor | 16 controls for the future mixed Python and Rust store race | `cargo test -p careerbrew-xtask --test store_supervisor` |
 | Local Rust readiness | Toolchain, setup, Serde and role checks | `heavy-run cargo test -p careerbrew-xtask --test offline_doctor` |
@@ -6332,7 +6776,7 @@ Observed (filled from hosted CI logs, `calibration` and `inheritance` lines):
   4,218,880, loaded 69,193,728, delta 64,974,848 bytes, ratio 0.968. Both OSes
   are inside 0.75x to 1.5x in two hosted runs, so the pivot does not apply.
 - The gate step runs `cargo test --all` without `--nocapture` (the gate's
-  frozen tool contract, `G03` in `tests/unit/test_gate_cache.py`, refuses
+  frozen tool contract, `G03` in `xtask/tests/support/gate_primary.rs`, refuses
   extra arguments). So the tests also append each `calibration`,
   `inheritance` and `tree calibration` line to the file that
   `CAREERBREW_RESOURCES_RECORD` names. The hosted gate sets it, and its
@@ -6481,13 +6925,20 @@ came from. The OS is the baseline record's `os`; another OS is refused.
   `test-override`), `noise_floor_os` and `test_noise_floor`.
 - Test-only: `--test-noise-floor <absolute-file>` gives the four numbers.
 - How a floor is measured: `cargo xtask migration noise-floor --baseline <file>`
-  reads one baseline record (30 or more samples, clean tree). Spread is the
-  nearest-rank p95 minus p5 of the samples. Floor = 10 x spread, so the 10%
-  margin is at least the spread. Ceiling = floor x 1.10, so the two rules
-  meet at the floor. CPU uses `tree_cpu_us`, RSS uses `tree_max_rss_bytes`.
-- `rust-03` is `unmeasured` on both OSes. No number is invented here: the
-  hosted baseline runs come first (a task issue).
-  The hosted runs come from `.github/workflows/noise-floor.yml`.
+  reads one baseline record (30 or more samples, clean tree). Noise is the
+  width of the bootstrap 95% interval of the statistic `decide` judges (CPU:
+  nearest-rank p95 of `tree_cpu_us`; RSS: maximum of `tree_max_rss_bytes`).
+  Each resample draws 30 values, the sample count of a decision, from a fixed
+  seed. Floor = 10 x noise, so the 10% margin is at least the noise. Ceiling =
+  floor x 1.10, so the two rules meet at the floor. The proposal is
+  `registrable` only when each floor is at or under the baseline's own
+  statistic: a floor above the oracle's cost means the ratio never applies at
+  that cost, so it stays `unmeasured`. The first method (10 x the nearest-rank
+  p95 minus p5 of single samples) is retired: its floors were larger than the
+  whole oracle cost.
+- `rust-03` is `measured` on Linux and `unmeasured` on macOS (2026-12-21,
+  run 50804386091 of `.github/workflows/noise-floor.yml`, two 100-run
+  baselines per OS; see "Noise-floor runs"). Every other step is `unmeasured`.
 
 **Normalization registry** (`xtask/src/normalize.rs`). One list of rule ids
 per step and case. Rules apply to both sides before the compare. One rule
@@ -6507,7 +6958,8 @@ place of the Python oracle; the record says `test_oracle`.
 | same floor, candidate 1,601 us | `keep-python`, `cpu-regressed` |
 | B at the floor, candidate 1,101 us / 1,100 us | hold / activate (ratio) |
 | floor file missing a field; baseline OS `plan9` | refused, exit 2, no record |
-| `noise-floor` on 30 samples 1,000..1,029 us | floor 270, ceiling 297 |
+| `noise-floor` on 30 samples 1,000..1,029 us (bootstrap method, added with #309) | same proposal on a second run; floor 1..290, ceiling = floor x 1.10; oracle p95 1,028, RSS maximum 50,290; `registrable` true |
+| `noise-floor` on flat samples; on 28 samples at 1 us plus 2 at 1,000 us (added with #309) | floor 0, `registrable` true; floor above the oracle p95, `registrable` false |
 | oracle and candidate print their own home | pass after `synthetic-home` |
 | oracle and candidate print the repo root | refused, exit 1, no record |
 | measure record from another OS, or with no `os` (added after review) | refused, exit 2, no record |
@@ -6519,6 +6971,8 @@ on the hosted gate. **Success:** 11 of 11 controls pass (8 pre-registered, 3 add
 and verify controls stay green. **Pivot:** if a real floor from two hosted
 baselines differs by more than 3x between runs on one OS, the p95-p5 method
 is too noisy; switch to a bootstrap interval before registering numbers.
+(Done for #309: the p95-p5 floors were above the oracle cost, so the method
+was replaced; see "Noise-floor runs" for the results.)
 **Anchor:** Kalibera and Jones 2013 (variation and minimum effect size).
 
 ### Planted slow-path controls (pre-registered 2026-11-18)
@@ -6595,6 +7049,9 @@ Jia and Harman 2011 (planted faults prove a check can fail).
 Each file below has exactly one owner step. The owner step ports it, or (for a
 data file or a kept TypeScript file) keeps it valid when its step changes the
 code around it.
+
+The mail scan pagination and cutoff tests in `tests/unit/test_issue_804.py`
+belong to the `rust-27a` shared test harness.
 
 **Count: 955 files mapped of 955 files in scope (100%).** Generated on
 2026-11-15 from `git ls-files` at `ecbbb7fc`.
@@ -6786,7 +7243,7 @@ The table records the original assignments. The lists below track retirements.
 - Also reads, without owning: `changes.py` (`_h` only; owned by `rust-24`) and
   `calendar.py` (the pure clock helpers only; owned by `rust-08`)
 - CLI handlers it ports out of `cli.py` (1): `cmd_config`
-- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-64-fast-views.sh`, `test_contributing.py`, `test_eval_case_loading.py`, `test_issue_335_337.py`
+- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `us-64-fast-views.sh`, `test_eval_case_loading.py`
 
 #### rust-03: Introduce the native CLI and one read-only pilot (2 files)
 
@@ -6794,7 +7251,7 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (1): `cmd_actions`
 - Native crate it adds (`keep-native` in the inventory): `crates/cbcli/src/` (`lib.rs`, `main.rs`, `registry.rs`, `render.rs`, `help.rs`, `events.rs`) and `crates/cbcli/tests/cli.rs`.
 - Generated files it adds (not code, so not in the inventory): `crates/cbcli/registry/registry.json`, `config/native-routes.txt`. Its generator `scripts/gen-registry.py` is owned by `rust-26`, which retires it. The registry is a capture source input (`capture_actions::sources()`), so capture, baseline and measure records hash it; the source-copy probe count moved from 139 to 140 (and to 142 when `rust-05a` added `keyfile.py` and `config_io.py`).
-- Assertions it ports (1 test file, the files themselves are listed under `rust-27`): `test_every_action_has_an_e2e.py`
+- `xtask/tests/check_stories.rs` checks every generated action against the story commands and browser POST routes.
 
 #### rust-04: Port privacy, policy and approval enforcement (3 files)
 
@@ -6807,7 +7264,7 @@ The table records the original assignments. The lists below track retirements.
 
 - `src/careerbrew/` (5): `config_io.py`, `keyfile.py`, `secrets.py`, `store.py`, `vault.py`
 - CLI handlers it ports out of `cli.py` (3): `cmd_data_edit`, `cmd_data_show`, `cmd_secret_set`
-- Assertions it ports (1 test file, the files themselves are listed under `rust-27`): `test_issue_366.py`
+- Assertions it ports: none left in Python (`test_issue_366.py` retired, see "Small test twins" under rust-27)
 
 #### rust-06: Port backup, restore and cross-machine sync (2 files)
 
@@ -6850,7 +7307,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/http/weworkremotely.com/` (1): `categories_remote-programming-jobs.rss.xml`
 - `tests/fixtures/http/www.googleapis.com/` (3): `drive_v3_files.json`, `drive_v3_files_doc-prd-1.json`, `drive_v3_files_doc-prd-1_comments.json`
 - CLI handlers it ports out of `cli.py` (1): `cmd_connect`
-- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`, `test_jira_connector.py`, `test_outlook_connector.py`
+- Assertions it ports (4 test files, the files themselves are listed under `rust-27`): `us-42-connect.sh`, `test_connect_wizard.py`, `test_issue_199.py`, `test_outlook_connector.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/sources/` (`http.rs`, `connectors.rs`, `calendar.rs`, `mail.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sources-component.rs`), plus `tests/oracles/rust08.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust08.rs` and `xtask/tests/rust08.rs`.
 
 #### rust-09: Port projects, priorities and promises (9 files)
@@ -6858,14 +7315,14 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/work/` (7): `__init__.py`, `focus.py`, `priorities.py`, `project_priority.py`, `projects.py`, `promises.py`, `team.py`
 - `tests/fixtures/projects/` (2): `cutline.json`, `team-goals.csv`
 - CLI handlers it ports out of `cli.py` (4): `cmd_work_done`, `cmd_work_impact`, `cmd_work_priority`, `cmd_work_task_set`
-- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_230.py`, `test_issue_429.py`
+- Assertions it ports (1 test file, the files themselves are listed under `rust-27`): `test_issue_230.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/projects/` (`projects.rs`, `priorities.rs`, `project_priority.rs`, `promises.rs`, `focus.rs`, `team.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/projects-component.rs`), plus `tests/oracles/rust09.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust09.rs` and `xtask/tests/rust09.rs`.
 
 #### rust-10: Port sessions, claims, agents and reply drafts (4 files)
 
 - `src/careerbrew/work/` (4): `agents.py`, `drafts.py`, `prior_selection.py`, `sessions.py`
 - CLI handlers it ports out of `cli.py` (6): `cmd_draft_check`, `cmd_draft_fit`, `cmd_draft_replace`, `cmd_draft_show`, `cmd_work_agent`, `cmd_work_claim`
-- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-91-agent-activity.sh`, `us-98-reply-drafts.sh`, `test_issue_357_session_claim.py`, `test_issue_401.py`, `test_prior_session_selection.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-91-agent-activity.sh`, `us-98-reply-drafts.sh`, `test_prior_session_selection.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/sessions/` (`sessions.rs`, `agents.rs`, `drafts.rs`, `prior_selection.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/sessions-component.rs`), plus `tests/oracles/rust10.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust10.rs` and `xtask/tests/rust10.rs`.
 
 #### rust-11: Port project imports, exact source links and memory sync (3 files)
@@ -6879,7 +7336,7 @@ The table records the original assignments. The lists below track retirements.
 - `src/careerbrew/learn/` (4): `__init__.py`, `project.py`, `replay.py`, `tour.py`
 - `src/careerbrew/work/` (2): `explain.py`, `prd.py`
 - CLI handlers it ports out of `cli.py` (14): `cmd_learn_answer`, `cmd_learn_concepts`, `cmd_learn_list`, `cmd_learn_next`, `cmd_learn_note`, `cmd_learn_replay_check`, `cmd_learn_replay_list`, `cmd_learn_replay_measure`, `cmd_learn_replay_start`, `cmd_learn_start`, `cmd_learn_status`, `cmd_learn_tour_add`, `cmd_learn_tour_approve`, `cmd_learn_tour_export`
-- Assertions it ports (5 test files, the files themselves are listed under `rust-27`): `us-80-learn-project.sh`, `us-83-learn-replay-tour.sh`, `test_issue_223.py`, `test_learn_replay_tour.py`, `test_project_explain.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-80-learn-project.sh`, `us-83-learn-replay-tour.sh`, `test_issue_223.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/learn/` (`project.rs`, `cards.rs`, `replay.rs`, `tour.rs`, `explain.rs`, `prd.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/learn-component.rs`), plus `crates/learn/tests/component.rs`, `tests/oracles/rust12.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust12.rs` and `xtask/tests/rust12.rs`.
 
 #### rust-13: Port feed ingestion and transcript normalization (23 files)
@@ -6895,7 +7352,7 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/transcripts/` (1): `feed-cycle.jsonl`
 - `tests/fixtures/transcripts/feed-cycle/tool-results/` (1): `big.txt`
 - CLI handlers it ports out of `cli.py` (2): `cmd_work_feed`, `cmd_work_team`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`, `test_issue_228.py`, `test_issue_234.py`, `test_issue_316.py`, `test_issue_374_legacy_feed.py`
+- Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
 
 #### rust-14: Port live listening, review asks and notifications (11 files)
@@ -6911,7 +7368,7 @@ The table records the original assignments. The lists below track retirements.
 
 - `src/careerbrew/workday/` (5): `__init__.py`, `questions.py`, `stages.py`, `status.py`, `steps.py`
 - CLI handlers it ports out of `cli.py` (1): `cmd_work_session`
-- Assertions it ports (2 test files, the files themselves are listed under `rust-27`): `test_issue_311.py`, `test_issue_355_owner_steps.py`
+- Assertions it ports (1 test file, the files themselves are listed under `rust-27`): `test_issue_355_owner_steps.py`
 
 - Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
@@ -6951,14 +7408,14 @@ The table records the original assignments. The lists below track retirements.
 - `tests/fixtures/notion-bundle/` (8): `flashcards.json`, `jobs.json`, `manifest.json`, `pages.json`, `past_job.json`, `plan.json`, `skills.json`, `stories.json`
 - `tests/fixtures/public-cards/` (1): `out.yaml`
 - CLI handlers it ports out of `cli.py` (11): `cmd_cards_add`, `cmd_cards_explain_queue`, `cmd_cards_grade`, `cmd_cards_next`, `cmd_cards_public_check`, `cmd_cards_review`, `cmd_cards_stats`, `cmd_cards_unsuspend`, `cmd_import_notion`, `cmd_library_list`, `cmd_library_show`
-- Assertions it ports (7 test files, the files themselves are listed under `rust-27`): `us-38-notion-import.sh`, `us-39-flashcards.sh`, `test_cards.py`, `test_learn.py`, `test_public_cards.py`, `test_regrade_notion.py`, `test_vault.py`
+- Assertions it ports (6 test files, the files themselves are listed under `rust-27`): `us-38-notion-import.sh`, `us-39-flashcards.sh`, `test_learn.py`, `test_public_cards.py`, `test_regrade_notion.py`, `test_vault.py`
 
 #### rust-21: Port teacher, goals, practice and mistake tracking (5 files)
 
 - `src/careerbrew/` (2): `goals.py`, `teacher.py`
 - `src/careerbrew/tutor/` (3): `__init__.py`, `engine.py`, `mistakes.py`
 - CLI handlers it ports out of `cli.py` (10): `cmd_drill_answer`, `cmd_drill_list`, `cmd_drill_next`, `cmd_drill_session`, `cmd_goals_long_term`, `cmd_goals_set`, `cmd_goals_show`, `cmd_teach_feedback`, `cmd_teach_improvements`, `cmd_teach_next`
-- Assertions it ports (9 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`, `test_goals.py`, `test_issue_266.py`, `test_issue_276.py`, `test_issue_58.py`, `test_jobs.py`
+- Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-04-strategy.sh`, `us-05-drill.sh`, `us-18-prep.sh`, `us-45-teacher.sh`, `test_goals.py`, `test_issue_266.py`, `test_issue_276.py`, `test_jobs.py`
 
 #### rust-22: Port exercise execution and complexity checks (152 files)
 
@@ -7001,9 +7458,9 @@ The table records the original assignments. The lists below track retirements.
 - `web/src/` (2): `act-status.test.tsx`, `act.ts`
 - `cli.py` stays listed here, but `rust-26` ports only the dispatcher, argument parsing, the action registry wiring and the final switch. The 168 domain handlers port in the steps above. Every handler calls a domain module, so none is left for `rust-26`.
 
-#### rust-27: Port developer tools, test harnesses, installers and release checks (460 files)
+#### rust-27: Port developer tools, test harnesses, installers and release checks (442 files)
 
-- **rust-27a, shared test harness** (274 files):
+- **rust-27a, shared test harness** (256 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
   - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
@@ -7013,7 +7470,7 @@ The table records the original assignments. The lists below track retirements.
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - `tests/safety/` (2): `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`
-  - `tests/unit/` (246): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_cards.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_command.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_contributing.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_every_action_has_an_e2e.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_grind_command.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_221.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_228.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_234.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_311.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_316.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_333.py`, `test_issue_334.py`, `test_issue_335_337.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_357_session_claim.py`, `test_issue_366.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_374_legacy_feed.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_395_skill.py`, `test_issue_401.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_429.py`, `test_issue_432.py`, `test_issue_437.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_58.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_jira_connector.py`, `test_judge_completion.py`, `test_learn.py`, `test_learn_replay_tour.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_ownership_docs.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_explain.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promo_matching.py`, `test_proof.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_setup_story_health_check.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
+  - `tests/unit/` (228): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_command.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_grind_command.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_221.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_333.py`, `test_issue_334.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_395_skill.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_432.py`, `test_issue_437.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_judge_completion.py`, `test_learn.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_ownership_docs.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promo_matching.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_setup_story_health_check.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`
@@ -7029,7 +7486,8 @@ The table records the original assignments. The lists below track retirements.
   - `evals/cases/` (35): `001-start-session.yaml`, `002-job-hunt.yaml`, `003-interview-drill.yaml`, `004-work-companion.yaml`, `005-promo-research.yaml`, `006-corporate-setup.yaml`, `007-weekly-review.yaml`, `008-day-planner.yaml`, `009-day-watch.yaml`, `010-privacy-guard.yaml`, `011-linkedin-profile.yaml`, `012-interview-coach.yaml`, `013-inbox-triage.yaml`, `014-company-research.yaml`, `015-best-practices.yaml`, `016-browser-research.yaml`, `017-notion-import.yaml`, `018-card-explainer.yaml`, `018-corporate-plugin.yaml`, `019-teacher.yaml`, `020-learn-project.yaml`, `021-voice-practice.yaml`, `022-project-push.yaml`, `023-project-explainer.yaml`, `024-live-feed.yaml`, `024-work-day.yaml`, `025-promises.yaml`, `026-project-sessions.yaml`, `027-access-blockers.yaml`, `027-cross-host.yaml`, `027-work-mcp-repair.yaml`, `027-work-readiness.yaml`, `027-work-start-freshness.yaml`, `028-late-wrap-up.yaml`, `028-pm-content.yaml`
 - **rust-27e, CI workflows** (3 files):
   - `.github/workflows/` (3): `ci.yml`, `public-readiness.yml`, `visual-pictures.yml`
-- **Assertions left for rust-27** (56 test files with no domain owner): `us-01-setup.sh`, `us-27-stories-skills.sh`, `us-34-skill-practice.sh`, `us-35-web-app.sh`, `us-36-plan-ahead.sh`, `us-58-action-feedback.sh`, `us-66-llm-evals.sh`, `us-72-every-control.sh`, `us-73-page-order-and-paging.sh`, `us-75-visual-stories.sh`, `us-76-comfort-budget.sh`, `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`, `test_activation_anchors.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup_command.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_gate_cache.py`, `test_gate_inputs.py`, `test_grind_command.py`, `test_hosted_ci.py`, `test_install_prompt.py`, `test_issue_175.py`, `test_issue_221.py`, `test_issue_280.py`, `test_issue_327.py`, `test_learnings_table.py`, `test_mcp_browser_fixture.py`, `test_metrics_report.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_open_prs.py`, `test_open_work.py`, `test_ownership_docs.py`, `test_playwright_server.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_proof.py`, `test_public_readiness.py`, `test_push_context.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_setup_story_health_check.py`, `test_tests_affected.py`, `test_visual_pictures.py`, `test_web_seed.py`
+- **Assertions left for rust-27** (55 test files with no domain owner): `us-01-setup.sh`, `us-27-stories-skills.sh`, `us-34-skill-practice.sh`, `us-35-web-app.sh`, `us-36-plan-ahead.sh`, `us-58-action-feedback.sh`, `us-66-llm-evals.sh`, `us-72-every-control.sh`, `us-73-page-order-and-paging.sh`, `us-75-visual-stories.sh`, `us-76-comfort-budget.sh`, `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`, `test_activation_anchors.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup_command.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_gate_cache.py`, `test_gate_inputs.py`, `test_grind_command.py`, `test_hosted_ci.py`, `test_install_prompt.py`, `test_issue_175.py`, `test_issue_221.py`, `test_issue_280.py`, `test_issue_327.py`, `test_learnings_table.py`, `test_mcp_browser_fixture.py`, `test_metrics_report.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_open_prs.py`, `test_open_work.py`, `test_ownership_docs.py`, `test_playwright_server.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_public_readiness.py`, `test_push_context.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_setup_story_health_check.py`, `test_tests_affected.py`, `test_visual_pictures.py`, `test_web_seed.py`
+- **Test twins (#452)**: five Python test files retired with Rust twins. `test_issue_58.py` moved to `crates/cbcli/tests/icloud_backup_and_drafts.rs`. `test_project_explain.py` and the parts of `test_learn_replay_tour.py` that no `rust12` parity row read moved to `crates/learn/tests/component.rs`; the other replay and tour assertions are `rust12` rows. `test_cards.py` moved to `crates/tutor/tests/component.rs`. `test_issue_234.py` moved to `crates/cbcli/tests/feed_transcript.rs` and new `rust13` `*-transcript` rows.
 
 #### rust-28: Retire the old implementation and verify fresh-machine releases (4 files)
 
@@ -7053,13 +7511,13 @@ The table records the original assignments. The lists below track retirements.
 
 ### Native release decisions (#303)
 
-- **Hypothesis**: The offline Rust gate can reproduce the release decision and subject-only notes without credentials or publishing The metric is agreement with the current scripts.
+- **Hypothesis**: The offline Rust gate can reproduce the release decision and subject-only notes without credentials or publishing. Compare it with the original script.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test release_checks` on synthetic workflow triggers, stale tips, check reruns, missing and failed checks, version tags, breaking changes and escaped subjects (compare JSON values and exact notes).
 - **Success**: 100% agreement and 0 lost negative controls.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. This component leaves dispatch unchanged.
+Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `scripts/release-on-need.py`. The native tests replay its recorded outputs.
 Resource measurements wait for the hosted migration batch.
 
 Run `cargo run --locked -p careerbrew-xtask --bin release-checks` with
@@ -7071,5 +7529,12 @@ one JSON object on stdin. The `op` field selects a replay.
   since the latest reachable version. Each commit has a subject and optional body.
   It returns the version, tag, bump, previous tag and notes, or null for no release.
 
-This replay cannot fetch, tag or publish. The hosted workflow still verifies live
-state and rechecks the main branch before publishing.
+The replay runs offline. The [release workflow](ci.md#native-release-gate-and-plan-303)
+uses the same policy through two subcommands. `gate` fetches the main
+tip and reads CI and check results. `plan` checks the tip again, reads
+reachable tags and commits, and writes subject-only notes. Only the
+existing publish step can create the tag or release.
+
+Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
+Each case owns a temporary checkout and a stub GitHub API.
+The tests use no credentials.

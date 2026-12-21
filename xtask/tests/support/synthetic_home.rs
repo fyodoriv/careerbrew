@@ -72,14 +72,20 @@ impl Drop for Home {
 fn venv_change_and_removal() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("pyvenv.cfg");
-    assert!(Guard::capture(path.clone()).check().is_ok());
-    fs::write(&path, "original").unwrap();
+    let absent = Guard::capture(path.clone());
+    assert!(absent.check().is_ok());
+    fs::write(&path, "home = /opt/python/bin\n").unwrap();
+    assert!(absent.check().is_ok());
     let guard = Guard::capture(path.clone());
     assert!(guard.check().is_ok());
-    fs::write(&path, "other").unwrap();
-    assert!(guard.check().unwrap_err().contains("changed"));
+    fs::write(&path, "home = /tmp/temporary-test-home/bin\n").unwrap();
+    let changed = guard.check().unwrap_err();
+    assert!(changed.contains("pyvenv.cfg changed during the unit run"));
+    assert!(changed.contains("uv sync --locked --reinstall"));
     fs::remove_file(path).unwrap();
-    assert!(guard.check().unwrap_err().contains("removed"));
+    let removed = guard.check().unwrap_err();
+    assert!(removed.contains("removed"));
+    assert!(removed.contains("uv sync --locked --reinstall"));
 }
 
 impl Home {
@@ -90,7 +96,7 @@ impl Home {
         fs::create_dir(tmp.path().join("client")).unwrap();
         for tool in [
             "agentbrew",
-            "tickets",
+            "careerbrew-fixture-tickets",
             "fake-stt",
             "alerter",
             "terminal-notifier",

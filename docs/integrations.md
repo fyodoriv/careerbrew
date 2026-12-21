@@ -220,15 +220,17 @@ careerbrew reads levels.fyi only through its official free MCP ([levels.fyi/mcp]
 
 ## Mail (read-only metadata)
 
-`private/mail.yaml` (shape: `profile/examples/mail.yaml`):
-
-| Provider | How | Secret |
+| Provider | Setup | Secret |
 |---|---|---|
-| Outlook / Microsoft 365 | Microsoft Graph `/me/mailFolders/inbox/messages`, scope `Mail.ReadBasic` | `keychain:careerbrew.graph` |
+| Outlook / Microsoft 365 | Run [`careerbrew connect outlook`](#outlook-sign-in). The connector adds the inbox automatically. | Device sign-in with automatic refresh |
 | Fastmail | JMAP with a read-only API token (Fastmail API tokens are for your own personal use; an app for other people must use OAuth) | `keychain:careerbrew.fastmail` |
 | Proton Mail | Proton Mail Bridge IMAP on `127.0.0.1:1143` (paid plan) | `keychain:careerbrew.proton-bridge` |
 
+Add Fastmail and Proton to `private/mail.yaml` using `profile/examples/mail.yaml`. If you already use the legacy Outlook entry with `keychain:careerbrew.graph`, connect the same mailbox with `careerbrew connect outlook`. When the Graph endpoint matches, the scan uses the device sign-in for that entry and keeps your `me` filter. Use separate secret references for any other Graph mailboxes. A static access token can expire in about an hour. If Graph rejects one with HTTP 401, the scan tells you to run `careerbrew connect outlook`.
+
 The scan and watcher read the Outlook inbox and the Fastmail mailbox with the inbox role. A missing inbox is an account error. IMAP defaults to INBOX. To ignore your own incoming copies, list your addresses in each account's `me` field, for example `me: [me@example.com]`. The scan recognizes “interviews”, “interviewing”, recruiter calls and job offers. “Offer”, “availability”, “recruiter” and “next steps” alone do not trigger an alert.
+
+Outlook and Fastmail scans read up to five pages of 100 messages per account. A service can return fewer messages per page. IMAP reads up to the newest 200 matching messages. If more mail remains in the window, the summary marks the scan as partial and prints `(cut at N)` beside each affected account. The cutoff counts messages before the scan removes your own copies.
 
 `mail scan` reads only the message id, sender, subject, and date. The work feed's Outlook reader also reads recipients, importance, flag, conversation id, and the message link. Bodies are never fetched (`BODY.PEEK[HEADER.FIELDS ...]` on IMAP). Mail is never sent. A message with no subject, sender, or date (JMAP and Graph send `null`) reads as empty text and counts as `other`; it never stops the scan or hides another account (issue #801). Accounts carry `machine: personal | corporate | any`; a corporate-role machine reads only corporate/any accounts and never processes job-hunt mail.
 
@@ -251,7 +253,7 @@ The watcher reads evidence sources (git, gh, plugin connectors), calendars, and 
 
 Manual scans and the watcher share one inbox row per message id. The follow-up rate counts each id once, even in older files. A message already recorded by a scan or a previous day does not create a new result or alert.
 
-The first watcher check reads one day. Later checks round the time since the last successful check up to whole days, up to 14. If one account fails, the watcher keeps mail from the others and retries the missing interval after the usual 15-minute delay. For longer breaks use `careerbrew mail scan --days N`. Each read still covers at most the newest 100 messages per Outlook or Fastmail account and 200 per IMAP account.
+The first watcher check reads one day. Later checks round the time since the last successful check up to whole days, up to 14. If one account fails or reaches a cutoff, the watcher saves the interview mail it read and retries the incomplete interval after the usual 15-minute delay. For longer breaks use `careerbrew mail scan --days N`. That command shows the cutoff for each affected account.
 
 Notifications (redacted; `CAREERBREW_NOTIFY=off` silences them):
 - once each morning: "Today's plan is ready: N task(s) around M meeting(s)";
@@ -353,7 +355,7 @@ More than 20 new refs in one change: the rest are proposed (`work project show`)
 careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/yangshun/tech-interview-handbook) it teaches. Nothing runs at app time; this is a repo research source.
 
 - **License and access terms**: the repository is public under the MIT license (its `LICENSE` at the pinned commit). Reading the tree and the page front matter with a script is allowed. careerbrew stores only ids, paths, URLs and git blob ids, never page text.
-- **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `uv run python scripts/gen-handbook-manifest.py` (network: one GitHub API call plus one raw read per published page; `GITHUB_TOKEN` raises the rate limit). `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
+- **Pinned source**: `knowledge/research/tech-interview-handbook-manifest.json` lists every Markdown file at one commit. Rebuild it with `cargo xtask handbook generate` to fetch the tree, sidebar and published pages. The optional `GITHUB_TOKEN` goes only to the tree API. `--check` exits 1 when the committed manifest differs from the source. `--ref <sha>` moves the pin.
 - **Decisions**: `knowledge/research/tech-interview-handbook-coverage.yaml` gives each file its URL, section, access (`public`, `unlisted`, `repo-only`), an include or exclude decision with a reason, and for included items the consumer skills, the card boundary (`public` deck, `private` owner answers, or `none`) and the coverage level with evidence.
 - **Lessons**: Choose [technical rounds](../knowledge/interview/handbook-technical-rounds.md), [algorithms and debugging](../knowledge/interview/handbook-algorithms.md) or [career conversations](../knowledge/interview/handbook-career-conversations.md). Each lesson has a practice prompt and a source link. Personal answers stay in the owner’s private notes. The graded tree exercise is `sum-root-to-leaf-numbers` in the exercise list.
 - **Queue practice**: In Library → Interview knowledge, open “How would you test whether a queue preserves arrival order?” in the computer science deck. Trace a removal, an insertion and a refill before revealing the answer.
@@ -363,7 +365,7 @@ careerbrew tracks how much of the [Tech Interview Handbook](https://github.com/y
 
 From the repository root, run `cargo run -p careerbrew-xtask --bin handbook -- --gaps` to audit the pinned coverage and list gaps. Omit `--gaps` for the summary. Evidence must come from visible files inside the repository. The checker rejects symlink paths and private folders. It uses Rust regex syntax.
 
-Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. The Python generator still fetches and writes the pin.
+Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` for an offline preview. Supply the GitHub tree fields `tree` and `truncated`, the full commit id in `revision`, the sidebar text in `sidebar`, and a `pages` object mapping each guide and blog path to its front matter. The preview prints the existing manifest format. Use the explicit `generate` command above to fetch and write the pin.
 
 - **Hypothesis**: A native checker can preserve handbook coverage failures, gap lists and manifest bytes without reading private files or fetching upstream. The metric is agreement with the current scripts.
 - **Measurement**: `heavy-run cargo test -p careerbrew-xtask --test handbook` on the pinned coverage, synthetic malformed rows, a synthetic tree with guide and blog routes, duplicate IDs and truncated trees.
@@ -371,8 +373,18 @@ Use `cargo run -p careerbrew-xtask --bin handbook -- manifest < snapshot.json` f
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-handbook-coverage.py`, `scripts/gen-handbook-manifest.py` and `tests/unit/test_handbook_coverage.py`. The generator below replaces the last Python entry point.
 Resource measurements wait for the hosted migration batch.
+
+### Native handbook generator (#303)
+
+- **Hypothesis**: Rust can regenerate a pinned handbook manifest and detect drift without changing the item metadata or writing during comparison.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --lib handbook` and `heavy-run cargo test --locked -p careerbrew-xtask --test handbook`. Compare saved results, request targets, error paths and file bytes. Count `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement apart from the generator name and repair instructions, 0 missed rejections, 0 writes in check mode and 491 to 490 Python files from `00a3c0297`.
+- **Pivot**: Keep the script for 1 unexpected difference, missed rejection or write during comparison.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The generator uses one HTTP client per invocation. It rejects redirects, truncated trees and responses over 16 MiB. Each request has a 30-second timeout. A failed fetch leaves the committed file intact. The generator writes only manifest metadata after all checks pass. The default coverage audit and the snapshot preview stay offline.
 
 ## Notion
 

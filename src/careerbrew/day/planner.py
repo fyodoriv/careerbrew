@@ -57,7 +57,10 @@ def free_blocks(day: date, evs: list[calendar.Event], now: datetime | None = Non
     s = settings()
     start, end = _at(day, s["work_start"]), _at(day, s["work_end"])
     if now and now > start:
-        start = min(max(start, now), end)
+        # The schedule displays whole minutes. Round up so a task starts in the future.
+        if now.second or now.microsecond:
+            now = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        start = min(now, end)
     blocks, cur = [], start
     for e in sorted((e for e in evs if e.busy), key=lambda e: e.start):
         if e.end <= cur or e.start >= end:
@@ -120,7 +123,9 @@ def _block_kind(g: dict[str, Any]) -> dict[str, Any]:
 
 
 def build(day: date | None = None, now: datetime | None = None, persist: bool = True) -> dict[str, Any]:
-    day = day or results.today()
+    now = now or calendar.now()
+    day = day or now.date()
+    now = now if day == now.date() else None
     evs, cal_errors = calendar.events_for(day)
     blocks = free_blocks(day, evs, now)
     ratio = calibration()

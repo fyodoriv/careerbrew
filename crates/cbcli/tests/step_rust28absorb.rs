@@ -367,3 +367,111 @@ fn work_project_absorb_on_a_terminal_through_the_console_script() {
         "absorb a task on a terminal",
     );
 }
+
+/// test_issue_309 (#452): `work project source` saves each ref in its
+/// canonical form and compares the next add with it; it refuses an item
+/// link added as a repository; `absorb` saves a channel id without its
+/// `#`. Each case matches Python, then runs natively with no Python to
+/// fall back on.
+#[test]
+fn work_project_source_saves_and_compares_canonical_refs_natively() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "rust29n-source-canonical",
+        cli: &[&["work", "project", "add", "billing"]],
+        files: &[ZONE, PLAIN],
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let projects = h.data.join("work/projects.yaml");
+    let saved = || std::fs::read_to_string(&projects).unwrap();
+    // The events say what ran, never the project or the ref.
+    fn content_free(events: &[String], raw: &str) {
+        assert!(
+            events
+                .iter()
+                .all(|row| !row.contains("billing") && !row.contains(raw)),
+            "{events:?}"
+        );
+    }
+    for (kind, raw, norm, stored) in [
+        (
+            "tracker",
+            "https://jira.example.com/browse/PROJ-7",
+            "PROJ-7",
+            "PROJ-7",
+        ),
+        (
+            "repo",
+            "https://github.com/acme/billing/tree/main/src",
+            "acme/billing",
+            "acme/billing",
+        ),
+        ("chat", "#C0123", "C0123", "C0123"),
+        ("chat", "#billing-eng", "#billing-eng", "'#billing-eng'"),
+    ] {
+        let add = ["work", "project", "source", "billing", kind, raw];
+        assert_same(&h, &add, true, "source add");
+        let added = observe(&h, &add, &Side::Native);
+        assert_eq!(added.code, Some(0), "{raw}");
+        assert_eq!(
+            added.stdout,
+            format!("source added to billing: {kind} {raw}\n")
+        );
+        assert!(
+            added
+                .events
+                .iter()
+                .any(|row| row.contains("event\": \"work.project\"")
+                    && row.contains("action\": \"source\"")),
+            "{:?}",
+            added.events
+        );
+        content_free(&added.events, raw);
+        let yaml = saved();
+        assert!(
+            yaml.contains(&format!(
+                "    sources:\n    - kind: {kind}\n      ref: {stored}\n      checked_at: null\n      status: ''\n    tasks: []\n"
+            )),
+            "{raw}: {yaml}"
+        );
+        // The canonical ref names the same source: refused, nothing saved.
+        let again = ["work", "project", "source", "billing", kind, norm];
+        let refused = observe_current(&h, &again, &Side::Native);
+        assert_eq!(refused.code, Some(2), "{norm}");
+        assert_eq!(
+            refused.stdout,
+            format!("error: {kind} {norm} is already a source of billing\n")
+        );
+        assert_eq!(saved(), yaml, "a refused add writes nothing");
+    }
+    let item = [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "repo",
+        "https://github.com/acme/billing/pull/41",
+    ];
+    assert_same(&h, &item, true, "item link as a repository");
+    let refused = observe(&h, &item, &Side::Native);
+    assert_eq!(refused.code, Some(2));
+    assert_eq!(
+        refused.stdout,
+        "error: source link has kind url, not repo; use work project source <name> url <ref>\n"
+    );
+    assert!(saved().contains("    sources: []\n"), "{}", saved());
+    content_free(&refused.events, "acme");
+    let absorb = ["work", "project", "absorb", "billing", "#C0123"];
+    assert_same(&h, &absorb, true, "absorb a channel id");
+    let absorbed = observe(&h, &absorb, &Side::Native);
+    assert_eq!(absorbed.code, Some(0));
+    assert_eq!(
+        absorbed.stdout,
+        "absorbed chat C0123 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+    );
+    assert!(
+        saved().contains("    - kind: chat\n      ref: C0123\n"),
+        "{}",
+        saved()
+    );
+}

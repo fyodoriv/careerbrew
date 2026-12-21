@@ -6,6 +6,16 @@ mod common;
 use common::*;
 
 const LIVE_STOP: &str = "work.live.stop";
+
+/// A profile that is not a mapping: Python's `say` cannot read its terms
+/// and stops, so the native handler refuses.
+const ODD_PROFILE: (&str, &str) = ("profile.yaml", "- one\n- two\n");
+
+/// Terms that match the words these commands print.
+const SAY_TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "careerbrew\nnotifications\nsuggested\nlive feed\nsession\nunread\nsynth\ncycle\nrequired\nsnoozed\nhandoff\nstopped\n",
+);
 const NOTIFY_LIST: &str = "notify.list";
 
 const RUNNING: &str = "{\"cursors\": {\"chat\": \"c-7\"}, \"cycles\": 3, \"running\": true}\n";
@@ -76,13 +86,10 @@ fn work_live_stop_refuses_what_it_cannot_copy() {
     strict("2026-11-20T09:00:00");
     let argv = ["work", "live", "stop"];
     for (id, files) in [
-        // Python's `say` would redact through the profile's terms.
+        // Python's `say` cannot read this profile's terms.
         (
             "live-redaction",
-            &[
-                ("work/live/state.json", RUNNING),
-                ("profile.yaml", "name: Synthetic Person\n"),
-            ][..],
+            &[("work/live/state.json", RUNNING), ODD_PROFILE][..],
         ),
         // A state file Python cannot read: it prints its own error.
         ("live-corrupt", &[("work/live/state.json", "{\n")][..]),
@@ -172,11 +179,8 @@ fn notify_list_refuses_what_it_cannot_copy() {
         },
         Setup {
             id: "notify-redaction",
-            cli: NOTIFY_ON,
-            files: &[
-                ("day/notifications.json", NOTIFICATIONS),
-                ("profile.yaml", "name: Synthetic Person\n"),
-            ],
+            cli: &[],
+            files: &[("day/notifications.json", NOTIFICATIONS), ODD_PROFILE],
         },
         Setup {
             id: "notify-bad-priority",
@@ -326,8 +330,8 @@ fn notify_status_refuses_what_it_cannot_copy() {
     let homes = [
         Setup {
             id: "status-redaction",
-            cli: NOTIFY_ON,
-            files: &[("profile.yaml", "name: Synthetic Person\n")],
+            cli: &[],
+            files: &[ODD_PROFILE],
         },
         Setup {
             id: "status-naive-popup",
@@ -425,11 +429,8 @@ fn notify_act_refuses_what_it_cannot_copy() {
     }
     let redaction = prepare_setup(&Setup {
         id: "act-redaction",
-        cli: NOTIFY_ON,
-        files: &[
-            ("day/notifications.json", NOTIFICATIONS),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
+        cli: &[],
+        files: &[("day/notifications.json", NOTIFICATIONS), ODD_PROFILE],
     });
     assert!(!assert_same(
         &redaction,
@@ -541,10 +542,7 @@ fn work_session_list_refuses_what_it_cannot_copy() {
         Setup {
             id: "sessions-redaction",
             cli: &[],
-            files: &[
-                ("work/sessions.json", SESSIONS),
-                ("profile.yaml", "name: Synthetic Person\n"),
-            ],
+            files: &[("work/sessions.json", SESSIONS), ODD_PROFILE],
         },
         // A store Python refuses with its own error.
         Setup {
@@ -969,4 +967,224 @@ fn notify_list_show_on_a_terminal_through_the_console_script() {
         let want = observe_tty(&h, args, &Side::Python);
         assert!(!want.stdout.contains("titles hidden"), "{}", want.stdout);
     }
+}
+
+// ---------- redaction: the lines Python prints through `say` ----------
+
+/// A source text with a line break: one `say` text then spans two lines.
+const BROKEN_SOURCE: &str = "sources:\n- name: chat\n  kind: chat\n  adapter: file\n  inbox: \"/nonexistent/first\\nsecond.json\"\n";
+
+fn native(home: &Home, args: &[&str]) -> String {
+    observe(home, args, &Side::Native).stdout
+}
+
+/// Every text line prints through `say`: with terms to redact, the native
+/// lines are Python's lines. The `--json` texts are plain `print` calls and
+/// stay as they are.
+#[test]
+fn lines_are_redacted_as_say_does() {
+    strict("2026-11-20T09:00:00");
+    let notify = prepare_setup(&Setup {
+        id: "say-notify",
+        cli: NOTIFY_ON,
+        files: &[("day/notifications.json", NOTIFICATIONS), SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 7] = [
+        // A listing: served only when the result cannot depend on how
+        // Python groups its lines.
+        (
+            &["notify", "list", "--all"],
+            concat!(
+                "[REDACTED]: 4 open (2 [REDACTED]), on\n",
+                "- n-0004 [done] p4 a direct message asks you\n",
+                "    why: it was sent to you directly. next: reply in chat. act: [REDACTED] notify act n-0004 read\n",
+                "- n-0005 [dismissed] p4 a direct message asks you\n",
+                "    why: it was sent to you directly. next: reply in chat. act: [REDACTED] notify act n-0005 read\n",
+                "- n-0001 [done] p3 a new goal is [REDACTED] (2x)\n",
+                "    why: your top gap has no upcoming goal. next: approve it in Today. act: [REDACTED] notify act n-0001 read\n",
+                "- n-0002 [done] p3 an agent proposes a task\n",
+                "    why: it is never planned until you accept it. next: accept it in Today. act: [REDACTED] notify act n-0002 read\n",
+                "- n-0003 [done] p3 a ticket assigned to you has no task\n",
+                "    why: no plan includes work that is assigned to you. next: accept it in Today. act: [REDACTED] notify act n-0003 read\n",
+            ),
+        ),
+        // A note after a write is one `say` text.
+        (
+            &["notify", "act", "n-0004", "snooze"],
+            "n-0004: [REDACTED] until 10:00\n",
+        ),
+        // An `error:` line is one `say` text too.
+        (
+            &["work", "session", "end"],
+            "error: end needs a [REDACTED] id (or its project) or --all (breaks US-107)\n",
+        ),
+        (
+            &["work", "live", "stop"],
+            "the [REDACTED] was not running\n",
+        ),
+        (
+            &["work", "live", "start"],
+            "error: no live sources (fix: [REDACTED] work live start --sources <file.yaml>, or install a plugin with live sources)\n",
+        ),
+        (
+            &["work", "live", "cycle"],
+            "error: the [REDACTED] is [REDACTED] (fix: [REDACTED] work live start)\n",
+        ),
+        (
+            &["work", "live", "status"],
+            concat!(
+                "[REDACTED]: [REDACTED]; 0 [REDACTED](s)\n",
+                "source health: missing; 0 of 0 [REDACTED] source(s); none coverage\n",
+                "  fix: [REDACTED] work live start --sources <file.yaml>\n",
+                "no live sources: [REDACTED] work live start --sources <file.yaml> (or a plugin with live sources)\n",
+            ),
+        ),
+    ];
+    for (args, text) in cases {
+        assert!(assert_same(&notify, args, true, "say-notify"), "{args:?}");
+        assert_eq!(native(&notify, args), text, "{args:?}");
+    }
+    // The pop-up line names this machine's notifier: compare with Python,
+    // and pin only the lines that do not.
+    let status = ["notify", "status"];
+    assert!(assert_same(&notify, &status, true, "say-notify status"));
+    let text = native(&notify, &status);
+    assert!(text.starts_with("[REDACTED]: on\npop-ups: "), "{text}");
+    assert!(
+        text.ends_with(
+            "open: 4 (2 [REDACTED]): [REDACTED] notify list, or the web app's [REDACTED] view\n"
+        ),
+        "{text}"
+    );
+    // A plain `print`: the word `cycles` stays.
+    let json = ["work", "live", "status", "--json"];
+    assert!(assert_same(&notify, &json, true, "say-notify json"));
+    let text = native(&notify, &json);
+    assert!(text.contains("\"cycles\": 0"), "{text}");
+    assert!(!text.contains("[REDACTED]"), "{text}");
+
+    let sessions = prepare_setup(&Setup {
+        id: "say-sessions",
+        cli: &[],
+        files: &[
+            ("work/sessions.json", SESSIONS),
+            ("work/live/state.json", RUNNING),
+            SAY_TERMS,
+        ],
+    });
+    let cases: [(&[&str], &str); 3] = [
+        (
+            &["work", "session", "list", "--all"],
+            concat!(
+                "  live   sess-fresh  no event yet, 0 claim(s), 0 open question(s), [REDACTED] written\n",
+                "  live   sess-live  no event yet, 1 claim(s), 0 open question(s), [REDACTED] not yet\n",
+                "  stale  sess-stale  no event yet, 0 claim(s), 0 open question(s), [REDACTED] stale or unverified: write a fresh [REDACTED]\n",
+                "  ended  sess-done  no event yet, 0 claim(s), 0 open question(s), [REDACTED] written\n",
+                "  live   sess-review  no event yet, 0 claim(s), 0 open question(s), [REDACTED] written\n",
+                "[REDACTED]s: 3 of 3 live, 1 left from an earlier day\n",
+                "projects and [REDACTED]s hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n",
+            ),
+        ),
+        (
+            &["work", "live", "stop"],
+            "[REDACTED] [REDACTED] after 3 [REDACTED](s); cursors kept, so the next start continues\n",
+        ),
+        (
+            &["notify", "check"],
+            "[REDACTED] are off: turn them on with [REDACTED] config set notify_events true ([REDACTED] notify status shows the rules)\n",
+        ),
+    ];
+    for (args, text) in cases {
+        assert!(
+            assert_same(&sessions, args, true, "say-sessions"),
+            "{args:?}"
+        );
+        assert_eq!(native(&sessions, args), text, "{args:?}");
+    }
+    let json = ["work", "session", "list", "--json"];
+    assert!(assert_same(&sessions, &json, true, "say-sessions json"));
+    let text = native(&sessions, &json);
+    assert!(text.contains("\"id\": \"sess-fresh\""), "{text}");
+    assert!(!text.contains("[REDACTED]"), "{text}");
+
+    // `work live start` prints one `say` text per line, after its write.
+    let live = prepare_setup(&Setup {
+        id: "say-live",
+        cli: &[],
+        files: &[("work/live-sources.yaml", SOURCES_YAML), SAY_TERMS],
+    });
+    let cases: [(&[&str], &str); 2] = [
+        (
+            &["work", "live", "start"],
+            concat!(
+                "[REDACTED] running: 1 source(s), 0 [REDACTED]; each [REDACTED]: [REDACTED] work live [REDACTED]\n",
+                "  chat       chat     optional  inbox /nonexistent/[REDACTED]etic-inbox.json; since the start  (user)\n",
+            ),
+        ),
+        (
+            &["work", "live", "status"],
+            concat!(
+                "[REDACTED]: [REDACTED]; 0 [REDACTED](s)\n",
+                "source health: [REDACTED]; 0 of 0 [REDACTED] source(s); adapter coverage\n",
+                "  fix: [REDACTED] work live start\n",
+                "  chat       chat     optional  file; since -; last [REDACTED] stored nothing  (user)\n",
+            ),
+        ),
+    ];
+    for (args, text) in cases {
+        assert!(assert_same(&live, args, true, "say-live"), "{args:?}");
+        assert_eq!(native(&live, args), text, "{args:?}");
+    }
+}
+
+/// A term that matches only across two printed lines: Python redacts each
+/// `say` text alone, so a listing whose grouping is not known refuses, and
+/// the start of a feed refuses before its write when one source text holds
+/// a line break.
+#[test]
+fn a_term_across_two_lines_refuses_before_any_write() {
+    strict("2026-11-20T09:00:00");
+    let status = prepare_setup(&Setup {
+        id: "say-break-status",
+        cli: NOTIFY_ON,
+        files: &[
+            ("day/notifications.json", NOTIFICATIONS),
+            ("sensitive-terms.txt", "on pop ups\n"),
+        ],
+    });
+    assert!(!assert_same(
+        &status,
+        &["notify", "status"],
+        false,
+        "a term across two status lines"
+    ));
+    // The other commands of this home do not print the two words together.
+    assert!(assert_same(
+        &status,
+        &["notify", "list", "--all"],
+        true,
+        "say-break list"
+    ));
+
+    let start = ["work", "live", "start"];
+    let plain = prepare_setup(&Setup {
+        id: "say-break-source",
+        cli: &[],
+        files: &[("work/live-sources.yaml", BROKEN_SOURCE)],
+    });
+    assert!(assert_same(&plain, &start, true, "a line break, no terms"));
+    let terms = prepare_setup(&Setup {
+        id: "say-break-source-terms",
+        cli: &[],
+        files: &[
+            ("work/live-sources.yaml", BROKEN_SOURCE),
+            ("sensitive-terms.txt", "first second\n"),
+        ],
+    });
+    assert!(!assert_same(
+        &terms,
+        &start,
+        false,
+        "a line break inside one source text"
+    ));
 }
