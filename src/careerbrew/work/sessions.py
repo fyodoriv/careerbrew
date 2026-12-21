@@ -531,6 +531,42 @@ def end(target: str = "", every: bool = False) -> dict[str, Any]:
     return {"ended": ended, "missing": missing}
 
 
+def sweep() -> dict[str, list[str]]:
+    """The start of a day (issue #47): archive each earlier-day session that wrote its handoff, and name the other
+    earlier-day ones as stale. An earlier-day session that may still be running (a running or quiet agent run, or a held claim)
+    stays open and is named stale. Stale records never counted against `work_session_cap`; today's sessions are never touched."""
+    from ..workday import watch
+    from . import agents
+
+    ended: list[str] = []
+    stale: list[str] = []
+    if not path().exists():
+        return {"ended": ended, "stale": stale}
+    with _changing() as st:
+        today = _today()
+        # An agent run counts as the session's when its run id equals the session id: `work agent event --session <id>`
+        # sets it so (a hand-set `--run` must match too). A run that is running or quiet (silent past agent_quiet_minutes)
+        # may still be working; only a done or failed one lets its session be archived.
+        running = {r["run"] for r in agents.runs() if r["status"] in ("running", "quiet")}
+        for s in st["sessions"]:
+            if state(s, today) != "stale":
+                continue
+            if not _fresh_handoff(s) or s["id"] in running or any(c["session"] == s["id"] for c in st["claims"]):
+                stale.append(s["id"])
+                continue
+            if s.get("record_id"):
+                try:
+                    watch.stop(s["id"], session_record=s["record_id"], missing_ok=True)
+                except watch.WatchError:
+                    stale.append(s["id"])  # its loop record cannot be verified: leave it open, as `end` does
+                    continue
+            _end(st, s)
+            ended.append(s["id"])
+    if ended or stale:
+        events.emit("work.session", action="sweep", status="ok", ended=len(ended), stale=len(stale))
+    return {"ended": ended, "stale": stale}
+
+
 def questions_of(ident: str, open_rows: list[dict[str, Any]]) -> int:
     return sum(1 for q in open_rows if q.get("step") == step_of(ident))
 

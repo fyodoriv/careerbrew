@@ -39,6 +39,7 @@ def _int(lo: int, hi: int):
             raise ValueError(f"use a whole number from {lo} to {hi}")
         return n
 
+    parse.bounds = (lo, hi)  # type: ignore[attr-defined]  # `effective` names a stored value outside them
     return parse
 
 
@@ -282,7 +283,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "standup_minutes": (15, _int(1, 240), "standup length; a report run during the standup still counts from the one before"),
     "standup_proof_minutes": (60, _int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     "agent_quiet_minutes": (60, _int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
-    "work_session_cap": (3, _int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    "work_session_cap": (3, _int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     "indie_roots": ("~/apps", lambda v: v, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     "indie_repos": ("", lambda v: v, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     "indie_red_first": (False, _bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -330,12 +331,23 @@ def get(key: str) -> Any:
     return team_settings.layers(data.get("selected_team")).get(key, (DEFAULTS[key][0], "default"))[0]
 
 
+def _outside(key: str, stored: Any, parser: Any) -> str:
+    """A note for a stored whole number outside its setting's range: the reader takes the file as is, `config set` would refuse it."""
+    bounds = getattr(parser, "bounds", None)
+    if bounds is None or isinstance(stored, bool) or not isinstance(stored, int) or bounds[0] <= stored <= bounds[1]:
+        return ""
+    return f" (stored value {stored} is outside {bounds[0]} to {bounds[1]}: run `careerbrew config set {key} <n>`)"
+
+
 def effective() -> list[dict[str, Any]]:
     data = _file()
     from . import team_settings
 
     layers = team_settings.layers(data.get("selected_team"))
-    rows = [{"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h} for k, (d, _p, h) in DEFAULTS.items()]
+    rows = [
+        {"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h + _outside(k, data.get(k), p)}
+        for k, (d, p, h) in DEFAULTS.items()
+    ]
     rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS and k != "selected_team"]
     return rows
 
