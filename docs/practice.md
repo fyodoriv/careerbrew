@@ -153,6 +153,7 @@ A goal without it keeps the usual order, and never offers these exercises.
 With the topic set:
 
 - Teach me and `careerbrew teach next` give these patterns first, in this order: `python for ai work`, `calling a model`, `prompts and context`, `search and retrieval`, `evals`, `agents and tools`, `safety`, `cost speed and logs`, `how models work`. The classic patterns follow.
+- After each exercise you solve, Teach me shows one new flashcard from an area whose lesson you confirmed. The area you just practiced comes first. System design cards open after the last lesson. The daily new-card limit still applies.
 - `careerbrew drill next` picks new items from `llm system design`, `ai debugging` and `ai project deep-dive` first, after due reviews.
 - The default card topics include `ai engineering`.
 

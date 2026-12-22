@@ -288,6 +288,17 @@ fn the_page_comparison_detects_a_planted_difference() {
     assert_ne!(a.files, b.files);
 }
 
+/// `team_settings.layers` raises on a saved team that is not text.
+#[test]
+fn the_sessions_page_refuses_a_saved_team_that_is_not_text() {
+    strict(NOW);
+    let home = home(
+        "page-team-not-text",
+        &[("settings.yaml", "selected_team: 7\n"), PLAIN],
+    );
+    assert_eq!(observe_in(&home, ARGS, &Side::Native, HOST).code, Some(64));
+}
+
 #[test]
 fn session_url_success_is_plain_and_errors_are_redacted() {
     strict(NOW);
