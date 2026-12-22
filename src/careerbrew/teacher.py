@@ -153,7 +153,7 @@ def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:
 
 
 def next_step() -> dict[str, Any]:
-    goal = goals.load()["upcoming"]
+    goal = goals.study_goal()
     focus = goals.focus(goal)
     budget = int((goal or {}).get("minutes_per_day") or goals.DEFAULT_MINUTES)
     for a in approvals.pending()[:1]:

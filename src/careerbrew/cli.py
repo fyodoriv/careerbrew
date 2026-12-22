@@ -1916,6 +1916,20 @@ def cmd_work_task(a: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_work_growth(a: argparse.Namespace) -> int:
+    """How much of the work is AI engineering, against the grow goal's target, and the next moves (US-133)."""
+    from .work import growth
+
+    r = growth.report()
+    if not may_show_business():
+        r = growth.public(r)
+    if a.json:
+        print(json.dumps(r))
+    else:
+        say(growth.text(r))
+    return 0
+
+
 def cmd_work_plan(a: argparse.Namespace) -> int:
     asm = _assessment(a)
     gp = {g["id"]: g["priority"] for g in promo.gaps(asm)}
@@ -5036,7 +5050,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(gl, "show", cmd_goals_show, "your goals and what they focus on")
     sp = add(gl, "set", cmd_goals_set, "set the upcoming goal; today re-plans at once")
     sp.add_argument("title")
-    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom"])
+    sp.add_argument("--kind", default="custom", choices=["interview", "learn", "job-search", "promotion", "custom", "grow"])
     sp.add_argument("--date")
     sp.add_argument("--company")
     sp.add_argument("--topics", default="")
@@ -5372,6 +5386,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("title")
     sp.add_argument("--tags", default="")
     sp.add_argument("--impact", default="")
+    add(work, "growth", cmd_work_growth, "how much of your work is AI engineering, and the next moves (a grow goal)").add_argument("--json", action="store_true")
     for name, fn, h in (("promo", cmd_work_promo, "write the promotion doc"), ("gaps", cmd_work_gaps, "what is missing, by priority"), ("plan", cmd_work_plan, "plan today's work")):
         sp = add(work, name, fn, h)
         sp.add_argument("--ladder")

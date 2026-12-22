@@ -147,6 +147,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Ported("rust-21")),
     get("/api/goals", Ported("rust-21")),
+    get("/api/growth", Ported("rust-30")),
     get("/api/mistakes", Ported("rust-21")),
     get("/api/exercises", Ported("rust-22")),
     get("/api/indie", Ported("rust-24")),

@@ -439,6 +439,25 @@ test("Goals: only the owner sets them, and the day re-plans at once", async ({ p
   await expect(page.getByText("Staff engineer by 2027")).toBeVisible();
 });
 
+test("Goals: a corporate machine offers the growth goal, and the owner saves it", async ({ page }) => {
+  await clearGoals(page);
+  // The seeded server is personal; the page plays a corporate machine, as in the sidebar test above.
+  await page.route("**/api/overview", async (route) => {
+    const res = await route.fetch();
+    return route.fulfill({ response: res, json: { ...(await res.json()), role: "corporate" } });
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Goals", exact: true }).click();
+  await page.getByRole("button", { name: "Fill in this goal" }).click();
+  await expect(page.getByLabel("Goal title")).toHaveValue("Grow into AI engineering");
+  await expect(page.getByLabel("Topics")).toHaveValue("ai engineering");
+  await page.getByRole("button", { name: "Save and re-plan" }).click();
+  await expect(page.getByRole("status")).toContainText('now follow "Grow into AI engineering"');
+  await expect(page.getByRole("heading", { name: "Next moves" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fill in this goal" })).toHaveCount(0);
+  await clearGoals(page);
+});
+
 test("Job hunt: careerbrew suggests, the owner chooses", async ({ page }) => {
   await page.getByRole("link", { name: "Job hunt", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Suggestions: you choose" })).toBeVisible();

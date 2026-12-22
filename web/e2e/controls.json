@@ -15,6 +15,7 @@
     "Dashboard: textbox Update to copy": "inputs.spec.ts › Today and Dashboard: a refused clipboard shows the update to copy by hand, and Close hides it",
     "Goals: button Add": "inputs.spec.ts › Goals: an interview goal keeps its company; Cancel, Remove, and a long-term Remove change the lists",
     "Goals: button Add a goal": "app.spec.ts › Goals: only the owner sets them, and the day re-plans at once",
+    "Goals: button Fill in this goal": "app.spec.ts › Goals: a corporate machine offers the growth goal, and the owner saves it",
     "Goals: button Cancel": "inputs.spec.ts › Goals: an interview goal keeps its company; Cancel, Remove, and a long-term Remove change the lists",
     "Goals: button Remove": "inputs.spec.ts › Goals: an interview goal keeps its company; Cancel, Remove, and a long-term Remove change the lists",
     "Goals: button Retry": "blocks.spec.ts › Goals: loading label at once, an error with Retry, the last data on a reload, gaps between cards",

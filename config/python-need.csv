@@ -222,6 +222,7 @@ work.live.start,init,native,handled
 work.live.status,init,native,handled
 work.live.stop,init,native,handled
 work.note,init,native,handled
+work.growth,init,native,handled
 work.plan,init,native,handled
 work.priority.remove,init,native,handled
 work.priority.set,init,native,handled
@@ -320,6 +321,7 @@ GET /api/teach,init,python,forwarded
 GET /api/teach/improvements,init,native,ported
 GET /api/drill,init,native,ported
 GET /api/goals,init,native,ported
+GET /api/growth,init,native,ported
 GET /api/mistakes,init,native,ported
 GET /api/exercises,init,native,ported
 GET /api/indie,init,native,ported
@@ -570,6 +572,7 @@ work.live.start,plugin,python,exit-64
 work.live.status,plugin,python,exit-64
 work.live.stop,plugin,native,handled
 work.note,plugin,native,handled
+work.growth,plugin,native,handled
 work.plan,plugin,native,handled
 work.priority.remove,plugin,native,handled
 work.priority.set,plugin,native,handled
@@ -668,6 +671,7 @@ GET /api/teach,plugin,python,forwarded
 GET /api/teach/improvements,plugin,native,ported
 GET /api/drill,plugin,native,ported
 GET /api/goals,plugin,native,ported
+GET /api/growth,plugin,native,ported
 GET /api/mistakes,plugin,native,ported
 GET /api/exercises,plugin,native,ported
 GET /api/indie,plugin,native,ported
@@ -918,6 +922,7 @@ work.live.start,tty,native,handled
 work.live.status,tty,native,handled
 work.live.stop,tty,native,handled
 work.note,tty,native,handled
+work.growth,tty,native,handled
 work.plan,tty,python,exit-64
 work.priority.remove,tty,native,handled
 work.priority.set,tty,native,handled
@@ -1016,6 +1021,7 @@ GET /api/teach,tty,python,forwarded
 GET /api/teach/improvements,tty,native,ported
 GET /api/drill,tty,native,ported
 GET /api/goals,tty,native,ported
+GET /api/growth,tty,native,ported
 GET /api/mistakes,tty,native,ported
 GET /api/exercises,tty,native,ported
 GET /api/indie,tty,native,ported

@@ -188,6 +188,12 @@ def drill_view() -> dict[str, Any]:
     return {"item": it, "criteria": criteria, "stt": stt}
 
 
+def growth_view() -> dict[str, Any]:
+    from .work import growth
+
+    return growth.report()
+
+
 def goals_view() -> dict[str, Any]:
     from . import goals
 
@@ -887,6 +893,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/teach": teach_view,
         "/api/drill": drill_view,
         "/api/goals": goals_view,
+        "/api/growth": growth_view,
         "/api/teach/improvements": improvements_view,
         "/api/mistakes": mistakes_view,
         "/api/exercises": exercises_view,

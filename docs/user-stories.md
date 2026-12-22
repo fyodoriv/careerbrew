@@ -2514,6 +2514,26 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | table, JSON, filters, unknown value, private merge, broken file, corporate refusal | `tests/e2e/us-132-job-market.sh` | `cli.run`, `cli.error` |
 
+## US-133: Grow into AI engineering at my current job
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: platform
+- **As** a programmer who wants to move toward AI engineering without leaving my job, **I want** to set that as a goal on my work machine and see how much of my work already is AI engineering, **so that** each week I can take on more of it.
+- **Acceptance criteria**:
+  - Given an agent without a terminal, when it tries to set a `grow` goal, then it is refused; only I set it (test: `test_only_the_owner_sets_a_grow_goal`).
+  - Given no `grow` goal, when I run `careerbrew work growth`, then it names the one command that sets one, and nothing else in careerbrew changes (test: `test_without_a_grow_goal_the_report_only_says_how_to_set_one`).
+  - Given a `grow` goal, when I run `work growth` or open Goals, then I see the AI share of the hours I finished in the last 28 days, a target that starts at 10% and grows 10 points each full month up to 50%, the top open AI tasks, the ten areas and up to three next moves that are not already tasks (test: `test_the_report_counts_the_ai_share_and_offers_new_moves`).
+  - Given ordinary engineering titles that use `agent`, `model`, `context`, `safety`, `evaluation` or `search`, when the report reads them, then they do not count as AI work; an `ai-<area>` tag wins over the title (tests: `test_ordinary_engineering_titles_are_not_ai_work`, `test_an_ai_tag_wins_over_the_title`).
+  - Given a corporate-role machine, when I set the goal, then it drives lessons and study blocks even while a promotion or custom goal is current, and job-hunt goals stay refused (test: `test_a_grow_goal_drives_study_over_promotion_only_on_a_corporate_machine`).
+  - Given an agent that may not read business data, when it runs `work growth`, then it gets task ids and areas, not titles.
+- **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
+- **Skill**: `skills/careerbrew-work-day`
+- **Web views**: Goals
+
+| Case | Test | Log event |
+|---|---|---|
+| no goal, agent refusal, report, study block, job-hunt refusal | `tests/e2e/us-133-corporate-growth.sh` | `goals.update`, `cli.run` |
+
 ## US-481: Decide what happens to every open item in one project
 
 - **Host contract**: dual-host-shared-memory

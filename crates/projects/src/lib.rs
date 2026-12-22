@@ -5,6 +5,7 @@
 
 pub mod cli;
 pub mod focus;
+pub mod growth;
 pub mod priorities;
 pub mod project_priority;
 pub mod projects;

@@ -237,6 +237,14 @@ export interface TeachReply { message: string; next: Step; result?: SubmitResult
 export interface Teach { step: Step; summary: TeachSummary; rules_version: string }
 export interface Goal { id?: string; kind: string; title: string; date?: string | null; company?: string | null; topics?: string[]; minutes_per_day?: number }
 export interface Goals { queue: Goal[]; long_term: { id?: string; text: string; by?: string | null }[]; upcoming: Goal | null; history: Goal[]; focus: { why: string; activities: string[] }; days_left: number | null; kinds: string[]; plan?: Plan }
+export interface GrowthReport {
+  goal: { title: string; minutes_per_day?: number } | null;
+  share?: { now: number | null; now_why: string | null; open: number | null; open_why: string | null; target: number };
+  tasks?: { id: string; title?: string; area: string }[];
+  areas?: { id: string; title: string; lesson: boolean; solved: number; exercises: number; done_tasks: number }[];
+  moves?: { area: string; move: string; benefit: string; first_step: string }[];
+  push?: { bonus: number; why: string };
+}
 export interface Improvement { signal: string; ref: string; proposal: string; auto?: string }
 
 const TOKEN_KEY = "careerbrew-token";
@@ -410,6 +418,7 @@ export const api = {
   teachFeedback: (text: string, step: string) => call<unknown>("/api/teach/feedback", { method: "POST", body: JSON.stringify({ text, step }) }),
   improvements: view<{ improvements: Improvement[] }>("/api/teach/improvements"),
   goals: view<Goals>("/api/goals"),
+  growth: view<GrowthReport>("/api/growth"),
   saveGoals: (body: { upcoming?: Goal | null; queue?: Goal[]; long_term?: Goals["long_term"] }) => call<Goals>("/api/goals", { method: "POST", body: JSON.stringify(body) }),
   chooseJob: (posting_id: string, tier: string) => call<{ chosen: Record<string, string> }>("/api/jobs/choose", { method: "POST", body: JSON.stringify({ posting_id, tier }) }),
   unchooseJob: (posting_id: string) => call<{ chosen: Record<string, string> }>("/api/jobs/unchoose", { method: "POST", body: JSON.stringify({ posting_id }) }),
