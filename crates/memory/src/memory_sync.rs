@@ -612,10 +612,7 @@ pub fn sync_in(root: &Path) -> Result<Value> {
 /// datetime.astimezone() used by card statistics.
 pub fn system_zone() -> chrono_tz::Tz {
     let system = std::env::var("TZ").unwrap_or_default();
-    let system = system.trim_start_matches(':');
-    let name = if !system.is_empty() {
-        system.to_owned()
-    } else {
+    resolve_system_zone(&system, || {
         std::fs::canonicalize("/etc/localtime")
             .ok()
             .and_then(|path| {
@@ -625,6 +622,15 @@ pub fn system_zone() -> chrono_tz::Tz {
                     .map(str::to_owned)
             })
             .unwrap_or_default()
+    })
+}
+
+fn resolve_system_zone(system: &str, machine: impl FnOnce() -> String) -> chrono_tz::Tz {
+    let system = system.trim_start_matches(':');
+    let name = if system.is_empty() {
+        machine()
+    } else {
+        system.to_owned()
     };
     name.parse().unwrap_or_else(|_| zone_fallback())
 }
@@ -1301,6 +1307,13 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn colon_only_tz_uses_the_machine_zone_even_on_a_utc_runner() {
+        let zone = resolve_system_zone(":", || "America/Toronto".to_owned());
+        let at = DateTime::parse_from_rfc3339("2026-11-20T08:00:00Z").unwrap();
+        assert_eq!(at.with_timezone(&zone).format("%H:%M").to_string(), "03:00");
     }
 
     #[test]

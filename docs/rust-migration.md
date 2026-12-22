@@ -3877,6 +3877,10 @@ an invalid machine zone and create the day folder on a successful read.
 A terminal handover prints only the unsupported route and emits no events.
 Any difference keeps the change out of the train.
 The [command tests](../crates/cbcli/tests/step_rust17.rs) cover #334.
+They also check that an open question in JSON and a PM label cut on two
+days produce hidden output on a pipe and go to Python on a terminal.
+The machine zone test supplies Toronto for `TZ=:` and requires 03:00
+for 08:00 UTC on November 20, even on a UTC runner.
 
 - **Hypothesis** — Rust can display result titles in local time on a permitted terminal while a pipe keeps them hidden.
 - **Measurement** — Run the day results checks in hosted `native-cli`. Compare the five #334 time examples, rows with mixed offsets, missing or malformed dates, and the same rows on a pipe.

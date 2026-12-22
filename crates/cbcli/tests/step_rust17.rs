@@ -1806,7 +1806,10 @@ fn results_resolve_colon_like_empty_tz_and_warn_once_on_a_bad_zone() {
         assert_eq!(seen.code, Some(0), "{seen:?}");
         seen.stdout
     };
+    // The memory crate also runs the colon-only lookup with Toronto
+    // as the machine zone, even when the host itself is on UTC.
     assert_eq!(run(":"), run(""));
+    assert!(run(":America/Toronto").contains("- 03:00 [note] Synthetic"));
     let invalid = run("Invalid/Zone");
     assert_eq!(
         invalid
@@ -1834,4 +1837,48 @@ fn successful_results_create_the_day_folder() {
     let seen = observe(&home, &["day", "results"], &Side::Native);
     assert_eq!(seen.code, Some(0), "{seen:?}");
     assert!(home.data.join("day").is_dir());
+}
+
+#[test]
+fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "terminal-full-records",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\n"),
+                (
+                    "day/work-2026-11-20.json",
+                    r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q-aaaa1111","step":"inbox","source":"agent","text":"Synthetic prompt","createdAt":"2026-11-20T08:10:00+00:00","closed":"","closedAt":"","options":[],"pick":"later","recheck":""}]}"#,
+                ),
+                (
+                    "day/pm-edits.jsonl",
+                    r#"{"day":"2026-11-17","draft":"Alpha: did a thing.\nBeta: other work.","shown":"Alpha: did a thing.\nBeta: other work.","body":"Beta: other work."}
+{"day":"2026-11-18","draft":"Alpha: did more.\nBeta: more work.","shown":"Alpha: did more.\nBeta: more work.","body":"Beta: more work."}
+"#,
+                ),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    for (args, route, marker) in [
+        (
+            &["day", "question", "list", "--json"][..],
+            "day.question.list",
+            "q-aaaa1111",
+        ),
+        (&["signals"], "signals", "- PM update"),
+    ] {
+        // A pipe must reach the populated branch for both fixtures.
+        let piped = observe(&home, args, &Side::Native);
+        assert_eq!(piped.code, Some(0), "{piped:?}");
+        assert!(piped.stdout.contains(marker), "{piped:?}");
+        let seen = native_terminal(&home, args);
+        assert_eq!(seen.code, Some(64), "{seen:?}");
+        assert_eq!(seen.stdout, format!("native: unsupported {route}\n"));
+        assert!(seen.events.is_empty(), "{seen:?}");
+    }
 }
