@@ -6,6 +6,20 @@ const ashby = {
     return jobs.map((j) => ({ title: j.title, url: j.jobUrl, company: j.company, location: j.location, workplaceType: j.workplaceType, description: j.text, postedAt: Date.parse(j.published) }));
   },
 };
-const jobbankca = { id: 'jobbankca', fetch: async () => [] };
+// Like career-ops's reader: one feed request per keyword, and the salary is dropped.
+const jobbankca = {
+  id: 'jobbankca',
+  async fetch(entry, ctx) {
+    const out = [];
+    for (const keyword of entry.jobbankca.keywords) {
+      const xml = await ctx.fetchText(`https://www.jobbank.gc.ca/jobsearch/feed/jobSearchRSSfeed?${new URLSearchParams({ searchstring: keyword })}`);
+      for (const [e] of xml.matchAll(/<entry>[\s\S]*?<\/entry>/g)) {
+        const field = (name) => new RegExp(`${name}:</strong> ([^<]+)`).exec(e)[1];
+        out.push({ title: /<title>([^<]+)/.exec(e)[1], url: /href="([^"]+)"/.exec(e)[1], company: field('Employer'), location: field('Location') });
+      }
+    }
+    return out;
+  },
+};
 export const loadProviders = async () => [ashby, jobbankca];
 export const resolveProvider = (entry, providers) => ({ provider: providers.find((p) => p.id === entry.provider) });

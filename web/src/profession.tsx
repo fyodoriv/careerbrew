@@ -71,7 +71,7 @@ function Sample({ s, busy, onSave }: { s: ProfessionSample; busy: boolean; onSav
   const name = ruleName(s.rule);
   return (
     <details className="row-details">
-      <summary>{name}: {s.status === "checked" ? `checked, ${s.right} of ${s.labelled} right` : `${s.labelled} of ${s.rows.length} rows marked`}</summary>
+      <summary>{name}: {s.status === "checked" ? `checked, ${s.right} of ${s.labelled} right` : s.status === "too many wrong" ? `not shown, ${s.labelled - s.right} of ${s.labelled} wrong` : `${s.labelled} of ${s.rows.length} rows marked`}</summary>
       <ol className="rows">{s.rows.map((r, i) => {
         const url = webUrl(r.url);
         return (
@@ -102,7 +102,7 @@ export function ProfessionSwitchBlock() {
     <State q={q} label="the profession check">
       {(d) => {
         const r = d.report;
-        const waiting = r?.samples.filter((s) => s.rows.length > 0 && s.status !== "checked").length ?? 0;
+        const waiting = r?.samples.filter((s) => s.rows.length > 0 && s.status === "not checked").length ?? 0;
         return (
           <Section title="Is another profession realistic?" block="profession" action={r ? <span className="count">{waiting ? `${waiting} to check` : "checked"}</span> : undefined}>
             <div className="stack">

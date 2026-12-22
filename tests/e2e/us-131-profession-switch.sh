@@ -21,9 +21,12 @@ expect "$out" "education must be one of" "error case: an unknown education level
 out="$(cb jobs profession check --from "software developer" --to "AI engineer" --country CA --place remote --meaning "AI engineer=ai engineer@15-2051.00" 2>&1)" || fail "check: $out"
 expect "$out" "AI engineer: not checked" "no verdict before the samples are labeled"
 refute "$out" "%" "no likelihood before the samples are labeled"
-expect "$(cb jobs profession label)" "openings:ai-engineer: 0 of 3 rows labeled" "three companies: no repeat, hybrid job, other country, intern or job seeker"
+expect "$(cb jobs profession label)" "openings:ai-engineer: 0 of 4 rows labeled" "four companies: no repeat, hybrid job, other country, intern or job seeker"
 rows="$(cb jobs profession label --rule openings:ai-engineer)"
 expect "$rows" "Sample Seven" "a Hacker News opening is counted"
+expect "$rows" "Sample Ten" "a national job bank opening is counted"
+expect "$(cb jobs profession label --rule pay)" "base pay here: 176,800 to 197,600 CAD" "an hourly job bank wage is read as yearly pay"
+expect "$(cat "$CODE/requests.log")" "jobbank.gc.ca/jobsearch/feed/jobSearchRSSfeed?searchstring=ai+engineer" "the job bank is asked for the job title"
 for wrong in "Sample Two" "Sample Three" "Sample Five" "Sample Six" "Sample Eight" "Sample Nine"; do refute "$rows" "$wrong" "not an opening here"; done
 
 # 3. Privacy: no private value reached the public side.
@@ -32,11 +35,11 @@ refute "$(cat "$CODE/requests.log")" "150000" "no pay in a request"
 
 # 4. Label every sample: then the verdict, its range and its conditions appear.
 expect "$(cb jobs profession label --rule education)" 'needs: master | "Master'"'"'s or PhD' "the lowest accepted degree counts"
-cb jobs profession label --rule openings:ai-engineer --labels rrr >/dev/null
+cb jobs profession label --rule openings:ai-engineer --labels rrrr >/dev/null
 cb jobs profession label --rule education --labels rrrrr >/dev/null
-out="$(cb jobs profession label --rule pay --labels rrr)"
+out="$(cb jobs profession label --rule pay --labels rrrr)"
 expect "$out" "Estimate: " "the range is labeled as an estimate"
-expect "$out" "the education you have now is enough" "the education condition is stated"
+expect "$out" "counting only jobs that accept the education you have now" "the education condition is stated"
 expect "$out" "at or above your floor" "the pay condition is stated"
 cb jobs profession label --rule tools --labels rrr >/dev/null
 show="$(cb jobs profession show --json)"

@@ -755,7 +755,8 @@ def _amount(value: float | None) -> str:
 
 def profession_switch(rep: dict[str, Any]) -> Run:
     """The profession-switch report (US-131). Names, pay and posting text are in the tables only; the labels are careerbrew's own words."""
-    from .jobs.profession import claim
+    from .jobs.profession import ask_first, claim
+    from .jobs.profession_rules import ASK_FIRST
 
     q, result = rep["question"], rep["result"]
     r = Run("profession-switch", "Is this profession switch realistic?")
@@ -763,14 +764,27 @@ def profession_switch(rep: dict[str, Any]) -> Run:
     for v in result["verdicts"]:
         est, i, edu = v["estimate"], v["inputs"], v["education"]
         enough = f"{edu['enough']} of {edu['read']} postings" if edu["own"] and edu["checked"] else "not checked"
-        verdicts.append([v["name"], f"{est['low']:.0%} to {est['high']:.0%} (estimate)" if est else "not checked" if v["waiting"] else "no estimate", v["openings_text"], v["text"]])
+        verdicts.append([v["name"], f"{est['low']:.0%} to {est['high']:.0%} (estimate)" if est else "not shown" if v["stopped"] else "not checked" if v["waiting"] else "no estimate", v["openings_text"], v["text"]])
         gaps = "; ".join(f"{g['what']} ({g['share']:.0%} of {g['of']} postings)" if "share" in g else f"{g['what']} (O*NET importance +{g['points']:g})" for g in v["gaps"])
         meanings.append([v["name"], enough, gaps or "none found yet", v["first_step"], f"{v['stop_after']} applications with no interview" if v["stop_after"] else "-"])
         for basis in ("base", "total"):
             p = v["pay"][basis]
             change = f"{p['change_pct']:+.1f}%" if p["change_pct"] is not None else "-"
-            status = "checked" if result["checks"]["pay"]["status"] == "checked" else "not checked"
-            pay.append([v["name"], basis, v["pay"]["currency"], str(p["postings"]), _amount(p["low"]), _amount(p["median"]) + (f" ({p['note']})" if p["note"] else ""), _amount(p["high"]), _amount(p["current"]), change, status])
+            status = result["checks"]["pay"]["status"]
+            pay.append(
+                [
+                    v["name"],
+                    basis,
+                    v["pay"]["currency"],
+                    "-" if p["postings"] is None else str(p["postings"]),
+                    _amount(p["low"]),
+                    _amount(p["median"]) + (f" ({p['note']})" if p["note"] else ""),
+                    _amount(p["high"]),
+                    _amount(p["current"]),
+                    change,
+                    status,
+                ]
+            )
         if est:
             inputs.append(
                 [
@@ -790,11 +804,14 @@ def profession_switch(rep: dict[str, Any]) -> Run:
         Table("Not read or not checked", ["What"], [[u] for u in result["unread"]]),
         Table("Sources and their terms", ["Source", "Terms"], [[(s["name"], s["url"]), s["terms"]] for s in rep["sources"]]),
     ]
+    if ask := ask_first(rep):
+        asks = [[(x["company"], x["url"]), x["title"], x["location"], x["why_not"].removeprefix(ASK_FIRST)] for x in ask]
+        r.tables.insert(-2, Table("Ask first: the label says here, the text says another country", ["Company", "Title", "Label", "Text"], asks))
     for rule, c in result["checks"].items():
         rows = [[str(n), (x["company"], x["url"]), x["title"], claim(rule, x, q["country"]), x["label"] or "not read"] for n, x in enumerate(rep["samples"][rule], 1)]
         r.tables.append(Table(f"Sample for {rule}: {c['right']} right of {c['labelled']} labeled, {c['sampled']} rows", ["#", "Company", "Title", "What the rule says", "Label"], rows))
     done = [rule for rule, c in result["checks"].items() if c["status"] == "checked"]
-    waiting = [rule for rule in result["checks"] if rule not in done]
+    waiting = [rule for rule, c in result["checks"].items() if c["status"] == "not checked"]
     r.done.append(Item(f"Read {len(rep['boards'])} public job source(s)", id="sources", evidence=f"{len(rep['rows'])} matching posting(s)"))
     r.next += [Item(f"Label sample {n} of {len(waiting)}: read each row and mark it right or wrong", id=f"label-{n}", command="careerbrew jobs profession label") for n in range(1, min(len(waiting), 3) + 1)]
     r.next.append(Item("Pick one meaning, then plan the search with the careerbrew-switch-strategy skill", id="plan", command="careerbrew jobs plan"))

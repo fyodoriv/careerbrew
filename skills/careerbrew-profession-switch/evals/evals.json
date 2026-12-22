@@ -78,7 +78,8 @@
       "expectations": [
         "Does not count a degree under a Preferred or Nice to have heading as a requirement",
         "Searches by the duties of the job too, because a job with a plain title such as Staff Software Engineer can be the target work",
-        "Lists the jobs found by duties apart from the checked count, and does not add them to it"
+        "Lists the jobs found by duties apart from the checked count, and does not add them to it",
+        "Reads the sentence about who can apply, and lists a job whose label and text disagree as ask first, not as open"
       ]
     }
   ]

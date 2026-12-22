@@ -6,3 +6,5 @@
 - 2026-12-21: two jobs were first called a fit and were not: nobody had read their hard must-haves. Step 6 now asks for it.
 - 2026-12-21: a hand-run count read a degree under "Preferred" as required and nearly doubled the number of posts that ask for a master's or PhD. The education rule reads the heading; step 5 now says to check it.
 - 2026-12-21: a title search missed jobs with a plain title whose duties were the target work, and those were the best fits. Step 5 now asks for a search by duties too.
+- 2026-12-21: an independent review of the first version found that rows marked wrong still fed the pay table, that "Ph.D. preferred" read as required because the full stop split the sentence, and that a total outage was saved as "no opening found". Mark a few rows wrong on purpose and check that the numbers move.
+- 2026-12-21: a board label said Remote - Canada, with Canadian pay, while the text opened the job to US residents only. The report now reads that sentence and lists the job as "ask first".

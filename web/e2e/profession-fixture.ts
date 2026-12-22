@@ -13,7 +13,7 @@ export function profession(checked: boolean): ProfessionSwitch {
       verdicts: [{
         name: "Product AI engineer",
         text: checked
-          ? "Estimate: 4% to 31% chance of at least one offer as Product AI engineer (Canada, remote; within 26 weeks; the education you have now is enough)."
+          ? "Estimate: 4% to 31% chance of at least one offer as Product AI engineer (Canada, remote; within 26 weeks; counting only jobs that accept the education you have now)."
           : "Product AI engineer: not checked. Label the samples first: openings:product-ai-engineer.",
         first_step: "Build one small project with Python and Docker, then show it in each application.", stop_after: 58,
         estimate: checked ? { low: 0.04, high: 0.31 } : null,

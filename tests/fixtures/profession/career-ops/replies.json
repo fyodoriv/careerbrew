@@ -188,5 +188,6 @@
     "text": "Sample Nine | Product Designer | Remote (Canada)<p>You work closely with our AI engineers."
    }
   ]
- }
+ },
+ "https://www.jobbank.gc.ca/jobsearch/feed/jobSearchRSSfeed?searchstring=ai+engineer": "<feed><entry><title>AI Engineer (remote)</title><link rel=\"alternate\" href=\"https://www.jobbank.gc.ca/jobsearch/jobposting/1\"/><summary><![CDATA[<strong>Location:</strong> Toronto (ON)<br /><strong>Employer:</strong> Sample Ten<br /><strong>Salary:</strong> $85.00 to $95.00 hourly]]></summary></entry></feed>"
 }
