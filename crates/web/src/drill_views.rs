@@ -1,0 +1,226 @@
+//! The voice drill routes (#1280): `GET /api/drill` (`server.drill_view`)
+//! and `POST /api/drill/voice` (`server._drill_voice`), over the tutor engine
+//! and the voice grader the CLI uses.
+//!
+//! None forwards the request to the Python handler. It comes only before the
+//! first write or speech-to-text run, so nothing is recorded or run twice.
+//! Every text in an answer passes `privacy.redact` for the profile, home and
+//! plugin terms. Python's view does not, so the two differ only when an
+//! answer holds such a term (ids stay: the page sends them back).
+
+use crate::json::{self, J};
+use crate::views::Answer;
+use base64::Engine as _;
+use careerbrew_vault::transfer::Context;
+use careerbrew_voice::voice::{self, Practice as _, TutorPractice};
+use careerbrew_voice::Error;
+use serde_json::{Map, Value};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// Keys whose text the page sends back or matches on.
+const IDS: &[&str] = &["id", "item", "rubric", "mode", "source", "met", "missed"];
+
+fn terms(ctx: &Context) -> Option<Vec<String>> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    careerbrew_setup::redaction::sensitive_terms(&ctx.root, &plugins)
+}
+
+/// A value as response JSON, its text redacted.
+fn out(value: &Value, terms: &[String]) -> J {
+    match value {
+        Value::Null => J::Null,
+        Value::Bool(flag) => J::Bool(*flag),
+        Value::Number(number) => J::Num(number.to_string()),
+        Value::String(text) => J::Str(careerbrew_policy::outputs::redact(text, terms)),
+        Value::Array(items) => J::List(items.iter().map(|item| out(item, terms)).collect()),
+        Value::Object(map) => J::Obj(
+            map.iter()
+                .map(|(key, value)| {
+                    let terms = if IDS.contains(&key.as_str()) {
+                        &[]
+                    } else {
+                        terms
+                    };
+                    (key.clone(), out(value, terms))
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// The tutor's data root must be the one this server serves.
+fn practice(ctx: &Context) -> Option<TutorPractice> {
+    (careerbrew_voice::data_root().ok()? == ctx.root).then_some(())?;
+    careerbrew_tutor::pin_event_version(careerbrew_vault::events::project_version());
+    TutorPractice::open().ok()
+}
+
+/// `GET /api/drill`.
+pub fn read(ctx: &Context) -> Option<Answer> {
+    catch_unwind(AssertUnwindSafe(|| view(ctx)))
+        .ok()
+        .flatten()
+        .map(Ok)
+}
+
+fn view(ctx: &Context) -> Option<J> {
+    let practice = practice(ctx)?;
+    let terms = terms(ctx)?;
+    let values = crate::views::effective_values(ctx)?;
+    let level = values
+        .iter()
+        .find(|(key, _)| key == "target_level")?
+        .1
+        .as_str()?;
+    let (item, criteria) = match practice.next_drill(level).ok()? {
+        Some(found) => found,
+        None => (Value::Null, Vec::new()),
+    };
+    let stt = match voice::stt_command() {
+        Ok(command) => !command.is_empty(),
+        Err(error) if error.class == "VoiceError" => false,
+        Err(_) => return None,
+    };
+    Some(json::obj(vec![
+        ("item", out(&item, &terms)),
+        ("criteria", out(&Value::Array(criteria), &terms)),
+        ("stt", J::Bool(stt)),
+    ]))
+}
+
+/// `POST /api/drill/voice`.
+pub fn voice(ctx: &Context, body: &Value) -> Option<Answer> {
+    catch_unwind(AssertUnwindSafe(|| act(ctx, body.as_object()?)))
+        .ok()
+        .flatten()
+}
+
+/// `str(body.get(key, ""))` for a text or absent value.
+fn text<'a>(body: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    match body.get(key) {
+        None => Some(""),
+        Some(value) => value.as_str(),
+    }
+}
+
+/// An item id whose Python `KeyError` text needs no escapes.
+fn plain_id(item: &str) -> bool {
+    item.chars()
+        .all(|c| c.is_ascii_alphanumeric() || " _.-".contains(c))
+}
+
+/// `server.BAD_INPUT` and its subclasses, as the answer path raises them.
+const BAD_INPUT: &[&str] = &[
+    "ValueError",
+    "UnicodeDecodeError",
+    "TypeError",
+    "AttributeError",
+    "OverflowError",
+    "RecursionError",
+];
+
+/// Run a call that may write or start the speech engine: it always answers,
+/// so the request is never forwarded after it. `confirmed` picks the confirm
+/// path, where Python answers a ValueError with its bare message.
+fn finish(run: impl FnOnce() -> Result<Value, Error>, terms: &[String], confirmed: bool) -> Answer {
+    let error = match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(Ok(value)) => return Ok(out(&value, terms)),
+        Ok(Err(error)) => error,
+        Err(_) => return Err((500, "server error: the drill did not finish".to_owned())),
+    };
+    let message = careerbrew_policy::outputs::redact(&error.message, terms);
+    // `f"{prefix}: {exc}"[:300]` of `do_POST`.
+    let worded =
+        |prefix: &str| -> String { format!("{prefix}: {message}").chars().take(300).collect() };
+    let class = error.class.as_str();
+    Err(match class {
+        "VoiceError" => (400, message),
+        "KeyError" => (404, message.trim_matches(['\'', '"']).to_owned()),
+        "ValueError" | "UnicodeDecodeError" if confirmed => (400, message),
+        _ if BAD_INPUT.contains(&class) => (400, worded("bad request")),
+        _ => (500, worded("server error")),
+    })
+}
+
+/// `seconds` of a confirmed attempt: None forwards, Err is Python's refusal.
+fn seconds(value: Option<&Value>) -> Option<Result<Option<i64>, ()>> {
+    match value {
+        None | Some(Value::Null) => Some(Ok(None)),
+        Some(Value::Number(number)) => match number.as_i64() {
+            Some(n) if n >= 0 => Some(Ok(Some(n))),
+            Some(_) => Some(Err(())),
+            // A float is refused; a whole number too large for i64 is Python's.
+            None if number.to_string().contains(['.', 'e', 'E']) => Some(Err(())),
+            None => None,
+        },
+        Some(_) => Some(Err(())),
+    }
+}
+
+fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
+    let item = text(body, "item")?;
+    let practice = practice(ctx)?;
+    let terms = terms(ctx)?;
+    // Unreadable decks or rubrics are Python's to report, before any write.
+    let known = practice.items().ok()?.contains_key(item);
+    practice.rubrics().ok()?;
+    if !known && !plain_id(item) {
+        return None;
+    }
+    if body.get("confirm") == Some(&Value::Bool(true)) {
+        let met = body.get("met").and_then(|met| {
+            met.as_array()?
+                .iter()
+                .map(|id| id.as_str().map(str::to_owned))
+                .collect::<Option<Vec<_>>>()
+        });
+        let Some(met) = met else {
+            return Some(Err((400, "met must be a list of criterion ids".to_owned())));
+        };
+        let Ok(seconds) = seconds(body.get("seconds"))? else {
+            return Some(Err((400, "seconds must be a whole number".to_owned())));
+        };
+        let source = text(body, "source")?;
+        return Some(finish(
+            || voice::confirm(&practice, item, &met, source, seconds),
+            &terms,
+            true,
+        ));
+    }
+    let audio = body
+        .get("audio")
+        .and_then(Value::as_str)
+        .filter(|audio| !audio.is_empty());
+    if let Some(audio) = audio {
+        let extension = match text(body, "mime")?.split(';').next()? {
+            "audio/wav" => ".wav",
+            "audio/ogg" => ".ogg",
+            "audio/mp4" => ".m4a",
+            _ => ".webm",
+        };
+        // Python words its own base64 refusal.
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(audio)
+            .ok()?;
+        let folder = tempfile::Builder::new()
+            .prefix("careerbrew-voice-")
+            .tempdir()
+            .ok()?;
+        let file = folder.path().join(format!("answer{extension}"));
+        std::fs::write(&file, bytes).ok()?;
+        return Some(finish(
+            || voice::answer(&practice, item, None, Some(&file), None),
+            &terms,
+            false,
+        ));
+    }
+    let typed = match body.get("text") {
+        None | Some(Value::Null) => "",
+        Some(value) => value.as_str()?,
+    };
+    Some(finish(
+        || voice::answer(&practice, item, Some(typed), None, None),
+        &terms,
+        false,
+    ))
+}

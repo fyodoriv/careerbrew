@@ -24,7 +24,8 @@
         ],
         "stdout": "learned from the sent update for 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "9de426a0b48a4806e6fee8b69a4761312a2b604ae30a27f55c792dc08b12a9b3"
     },
     "shown_updates_match_python#1": {
       "args": [
@@ -51,7 +52,8 @@
         ],
         "stdout": "[REDACTED] from the sent [REDACTED] for 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "f175e15295fce64027650613917ce95ec7ba7e9310f19d2c468a01de96070903"
     },
     "shown_updates_match_python#2": {
       "args": [
@@ -76,7 +78,8 @@
         ],
         "stdout": "learned from the sent update for 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "d22ea7191176d33d8356a847c2f55087c606908154cd888ca1914ad3bbd85da1"
     },
     "shown_updates_match_python#3": {
       "args": [
@@ -102,7 +105,8 @@
         ],
         "stdout": "[REDACTED] from the sent [REDACTED] for 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "c2f706efe62fe3b0be7ef595f6eda1f7a71a171de85350f3e6b29027c5a8c4d7"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

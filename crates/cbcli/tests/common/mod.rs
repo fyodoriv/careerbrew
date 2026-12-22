@@ -74,6 +74,8 @@ pub struct Home {
     /// (`fake_tools`).
     pub path: String,
     pub console_bin: PathBuf,
+    /// Synthetic inputs before the setup commands change the home.
+    pub fixture: String,
     /// Temporary values specific to this synthetic home, for portable records.
     pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
@@ -201,6 +203,81 @@ pub fn assert_refused(home: &Home, args: &[&str], label: &str) {
     );
 }
 
+/// The other homes of a case that `init` wrote: one with a redaction terms
+/// list and one encrypted. Native either matches Python or refuses with no
+/// output. `sealed` lists only commands that write no encrypted record, whose
+/// bytes differ on each run.
+#[allow(dead_code)]
+pub fn assert_parity_after_init(ids: [&'static str; 2], terms: &[&[&str]], sealed: &[&[&str]]) {
+    assert_parity_after_init_with(prepare_setup, assert_same, ids, terms, sealed);
+}
+
+/// `assert_parity_after_init` for a suite with its own setup and comparison,
+/// such as the recorded ones.
+#[allow(dead_code)]
+pub fn assert_parity_after_init_with(
+    prepare: fn(&Setup) -> Home,
+    same: fn(&Home, &[&str], bool, &str) -> bool,
+    ids: [&'static str; 2],
+    terms: &[&[&str]],
+    sealed: &[&[&str]],
+) {
+    let homes = [
+        (
+            ids[0],
+            &[
+                (".plaintext", ""),
+                ("sensitive-terms.txt", "PROJECTZEBRA\n"),
+            ][..],
+            terms,
+        ),
+        (ids[1], &[][..], sealed),
+    ];
+    for (id, files, argvs) in homes {
+        let home = prepare(&Setup {
+            id,
+            cli: &[&["init"]],
+            files,
+        });
+        for args in argvs {
+            same(&home, args, false, id);
+        }
+    }
+}
+
+/// Checks that a native refusal leaves the whole tree, folders included, and
+/// the event log as they were. The inbox lock is left out: it is taken before
+/// the items are read, as Python does.
+#[allow(dead_code)]
+pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
+    fn folders(root: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                out.push(format!("{}/", path.strip_prefix(root).unwrap().display()));
+                folders(root, &path, out);
+            }
+        }
+    }
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        folders(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+        rows.sort();
+        let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .count();
+        (rows, events)
+    };
+    restore(home);
+    let before = tree();
+    let direct = observe(home, args, &Side::Native);
+    assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
+    assert_eq!(tree(), before, "{label}: {args:?} wrote");
+}
+
 /// Checks one argv in a prepared home: the native binary must serve it
 /// (when `must_serve`) and match Python, and the console script with the
 /// committed routes must match Python too. Returns true when it served.
@@ -280,6 +357,7 @@ fn prepare_with(
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
         console_bin: BIN.into(),
+        fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
         _dir: dir,
@@ -411,7 +489,10 @@ pub fn observe_configured(
         }
     };
     configure(&mut cmd);
-    let output = cmd.output().unwrap();
+    observation(home, cmd.output().unwrap())
+}
+
+pub fn observation(home: &Home, output: std::process::Output) -> Observed {
     let mut files = Vec::new();
     walk_with(&home.data, &home.data, &mut files, &home.aliases);
     // A sealed day record embeds the checkout path. Compare its normalized

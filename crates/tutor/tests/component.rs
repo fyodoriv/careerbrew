@@ -389,6 +389,43 @@ fn new_cards_are_interleaved_by_topic_and_capped_per_day() {
 }
 
 #[test]
+fn concurrent_card_reviews_keep_every_state_and_log_entry() {
+    let _env = lock();
+    let deck = synthetic_deck(20, &["coding"]);
+    let ids: BTreeSet<_> = deck.iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids.len(), 20);
+    for round in 1..=50 {
+        let d = deck_home();
+        cards::write_deck(&d.root, "test", &deck).unwrap();
+        let start = std::sync::Barrier::new(ids.len());
+        std::thread::scope(|scope| {
+            for &id in &ids {
+                let (d, start) = (&d, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    review(d, id, "good", t0());
+                });
+            }
+        });
+        let states = cards::states(&d.root).unwrap();
+        assert_eq!(
+            states.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+            ids,
+            "states in round {round}"
+        );
+        let rows = cards::reviews(&d.root).unwrap();
+        assert_eq!(rows.len(), ids.len(), "reviews in round {round}");
+        assert_eq!(
+            rows.iter()
+                .map(|r| r["card"].as_str().unwrap())
+                .collect::<BTreeSet<_>>(),
+            ids,
+            "log in round {round}"
+        );
+    }
+}
+
+#[test]
 fn reviewed_cards_come_back_when_due_and_the_new_cap_counts_today() {
     let _env = lock();
     let d = deck_home();

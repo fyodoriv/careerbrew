@@ -3107,6 +3107,7 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
             || rel == plan
+            || super::rust15::initial_list_ok(root, &rel)
             || (kind.is_file() && extra(&rel));
         if !known {
             return None;
@@ -3170,9 +3171,14 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
                     }
                 }
                 "run_pages" => run_pages_off = !value.as_bool()?,
+                _ if super::rust15::initial_setting_ok(key, value) => {}
                 _ => return None,
             }
         }
+    }
+    // A promotion plan has a ladder and a level of its own.
+    if !promotion && !super::rust15::init_settings_ok(&settings) {
+        return None;
     }
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;

@@ -190,15 +190,27 @@ fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
 /// Python, native and the console script give the same masked result, and
 /// the native binary serves the run itself.
 fn same(h: &Home, args: &[&str], locked: bool, label: &str) {
-    let mut want = oracle::answer(&format!("refresh/{label}"), || {
-        let expected = run(h, args, &Side::Python, locked);
-        let console = run(h, args, &Side::Console, locked);
-        assert_eq!(
-            console, expected,
-            "{label}: {args:?} via the console script"
-        );
-        serde_json::json!({"args":args,"locked":locked,"python":oracle::result(&expected)})
+    let start = oracle::start_with(h, args, |name, text| {
+        if !matches!(name, "day/watch.json" | "day/cursors.json") {
+            return text;
+        }
+        let mut value = serde_json::from_str(&text).unwrap();
+        mask_json(&mut value);
+        value.to_string()
     });
+    let mut want = oracle::answer(
+        &format!("refresh/{label}"),
+        serde_json::json!([start, locked]),
+        || {
+            let expected = run(h, args, &Side::Python, locked);
+            let console = run(h, args, &Side::Console, locked);
+            assert_eq!(
+                console, expected,
+                "{label}: {args:?} via the console script"
+            );
+            serde_json::json!({"args":args,"locked":locked,"python":oracle::result(&expected)})
+        },
+    );
     assert_eq!(want["args"], serde_json::json!(args));
     assert_eq!(want["locked"], locked);
     let direct = run(h, args, &Side::Native, locked);

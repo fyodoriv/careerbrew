@@ -904,6 +904,50 @@ fn plan_file_ok(rel: &str) -> bool {
     dated("work-", ".json") || dated(".work-", ".json.lock") || dated(".pm-sent-", ".lock")
 }
 
+/// A list file that still says what `careerbrew init` wrote: no entry.
+/// Python reads it the same way as a missing file.
+pub(super) fn initial_list_ok(root: &Path, rel: &str) -> bool {
+    let key = match rel {
+        "day/calendars.yaml" => "calendars",
+        "mail.yaml" => "accounts",
+        "work/sources.yaml" => "sources",
+        _ => return false,
+    };
+    careerbrew_projects::read_yaml(root, rel, Default::default())
+        .is_ok_and(|data| data == serde_json::json!({ key: [] }))
+}
+
+/// A settings value `careerbrew init` writes; no day command reads it.
+pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
+    match key {
+        "ladder" => value.as_str() == Some("generic-swe"),
+        "target_level" => value.as_str() == Some("senior"),
+        "backup_targets" => value.is_array() && strings_ok(value),
+        _ => false,
+    }
+}
+
+/// Settings with a key `careerbrew init` writes are served only with its
+/// values, in the machine's own time zone.
+pub(super) fn init_settings_ok(settings: &Value) -> bool {
+    let mut present = false;
+    for key in ["ladder", "target_level", "backup_targets"] {
+        if let Some(value) = settings.get(key) {
+            if !initial_setting_ok(key, value) {
+                return false;
+            }
+            present = true;
+        }
+    }
+    let zone = settings
+        .get("timezone")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let utc = |name: &str| matches!(name, "UTC" | "Etc/UTC");
+    let machine = || careerbrew_tutor::system_zone().name();
+    !present || zone.is_empty() || zone == machine() || (utc(zone) && utc(machine()))
+}
+
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
@@ -949,7 +993,7 @@ fn plan_home_with(root: &Path, dir: &Path, extra: &dyn Fn(&str) -> bool) -> Opti
             continue;
         }
         let rel = path.strip_prefix(root).ok()?.to_str()?;
-        if !plan_file_ok(rel) && !extra(rel) {
+        if !plan_file_ok(rel) && !initial_list_ok(root, rel) && !extra(rel) {
             return None;
         }
     }
@@ -1002,7 +1046,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
-        _ => false,
+        _ => !opts.started && initial_setting_ok(key, value),
     })
 }
 
@@ -1217,7 +1261,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
         }
     })?;
     let settings = pin_clock(root)?;
-    if !plan_settings_ok(&settings, opts) {
+    if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
     }
     let day = careerbrew_workday::today();
@@ -1752,24 +1796,31 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
-    plan_locks(root, &plan)?;
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let base = day_number(&day.to_string())?;
-    for n in 0..=CARRY_DAYS {
-        let d = day_text(base - n)?;
-        let rel = format!("day/work-{d}.json");
-        if root.join(&rel).exists() {
-            let file = read_json(root, &rel)?;
-            if let Some(Canon::List(saved)) = get(&file, "questions") {
-                if saved
-                    .iter()
-                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
-                {
-                    return None;
+    // Every saved day is readable and holds no ask like this one. Checked
+    // before the locks exist, so a refusal writes nothing.
+    let distinct = || {
+        for n in 0..=CARRY_DAYS {
+            let d = day_text(base - n)?;
+            let rel = format!("day/work-{d}.json");
+            if root.join(&rel).exists() {
+                let file = read_json(root, &rel)?;
+                if let Some(Canon::List(saved)) = get(&file, "questions") {
+                    if saved
+                        .iter()
+                        .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                    {
+                        return None;
+                    }
                 }
             }
         }
-    }
+        Some(())
+    };
+    distinct()?;
+    plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    distinct()?;
     let q = careerbrew_workday::questions::add(
         root,
         &step,
@@ -1898,7 +1949,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    if !init_settings_ok(&pin_clock(root)?) {
+        return None;
+    }
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -2199,11 +2252,14 @@ const STAMP_MINUTES: i64 = 15;
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
-    if !plan_store_ok(root)? || !utc_clock() {
+    if !plan_store_ok(root)? {
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    // `pin_clock` turns a naive pin into local time, as `calendar.now` does.
+    if !init_settings_ok(&pin_clock(root)?) || !utc_clock() {
+        return None;
+    }
     carried_days_with(
         root,
         Opts {

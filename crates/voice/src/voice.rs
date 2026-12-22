@@ -75,6 +75,39 @@ impl TutorPractice {
             rubric_files,
         })
     }
+
+    /// `server.drill_view`'s item and its rubric's criteria (`id` and
+    /// `text`): the next drill for a `level` target, or None when nothing
+    /// is left. A rubric Python would fail on is an error.
+    pub fn next_drill(&self, level: &str) -> Result<Option<(Value, Vec<Value>)>> {
+        let topics = careerbrew_tutor::engine::target_topics(level);
+        let Some(item) = careerbrew_tutor::engine::next_item(
+            &self.root,
+            &self.repo,
+            &self.knowledge,
+            &topics,
+            careerbrew_tutor::engine::now(),
+        )?
+        else {
+            return Ok(None);
+        };
+        let name = field(&item, "rubric").map(py_str).unwrap_or_default();
+        let rows = self
+            .rubrics()?
+            .get(&name)
+            .and_then(|rubric| field(rubric, "criteria"))
+            .and_then(Value::as_array)
+            .cloned()
+            .ok_or_else(|| Error::key(&name))?;
+        let criteria = rows
+            .iter()
+            .map(|row| match (field(row, "id"), field(row, "text")) {
+                (Some(id), Some(text)) => Ok(json!({"id": id, "text": text})),
+                _ => Err(Error::key("criteria")),
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(Some((item, criteria)))
+    }
 }
 
 impl Practice for TutorPractice {

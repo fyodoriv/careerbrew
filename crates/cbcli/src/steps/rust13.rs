@@ -943,8 +943,8 @@ fn clock_ok() -> bool {
     }
 }
 
-/// `work team feed` with no feed events: no settings or projects file to
-/// read, and a clock Python reads.
+/// `work team feed` with no feed events: no priority setting, team or
+/// projects file to read, and a clock Python reads.
 fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let days = args.int("days")?;
@@ -954,10 +954,14 @@ fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || !dirs_ok(root, &["work", "feed"])
         || !absent(&root.join("work/feed/events.jsonl"))
         || !absent(&root.join("work/projects.yaml"))
-        || !absent(&root.join("settings.yaml"))
+        || super::rust18::peek_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
+            settings.contains_key("project_priority") || settings.contains_key("selected_team")
+        })
     {
         return None;
     }
+    // Python stops on a time zone it does not know.
+    super::rust18::zone_file_name(ctx)?;
     make_dirs(root, &["work", "feed"])?;
     done(format!(
         "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
