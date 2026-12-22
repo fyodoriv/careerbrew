@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 import os
 import re
 import statistics
@@ -47,6 +48,7 @@ LICENCES = {
     "Hacker News": ("https://hn.algolia.com/api", "public search API; Hacker News terms bar republishing, so posts stay in this private report"),
 }
 MEANINGS_MAX = 5
+BANK_TITLES_MAX = 3  # job titles per meaning sent to a national job bank, which waits 5 s between pages
 TITLES_MAX = 12
 # Assumptions, used only when your own history is too small. Each one is shown and labeled in the report.
 MIN_APPLICATIONS = 10
@@ -75,7 +77,7 @@ def private_inputs() -> dict[str, Any]:
         pay = prefs["current_pay_cad_year"]
         ends = pay if isinstance(pay, list) else [pay]
         if ends and all(isinstance(p, int | float) and not isinstance(p, bool) for p in ends):
-            out.update(current_total=sum(ends) / len(ends), currency="CAD")
+            out.update(current_total=sum(ends) / len(ends), current_total_currency="CAD")
             origin["current_total"] = "job preferences"
     for key in (*NUMBERS, *TEXTS):
         if raw.get(key) not in (None, ""):
@@ -200,28 +202,38 @@ def _bridge(home: str, request: dict[str, Any]) -> dict[str, Any]:
     """Run the career-ops bridge with an empty data root, so it cannot read a private profile."""
     with tempfile.TemporaryDirectory() as empty:
         env = {k: v for k in ("PATH", "SYSTEMROOT", "TMPDIR") if (v := os.environ.get(k))} | {"HOME": empty, "CAREER_OPS_ROOT": empty}
-        done = subprocess.run(["node", str(BRIDGE), home], input=json.dumps(request), capture_output=True, text=True, timeout=BRIDGE_TIMEOUT_S, env=env, cwd=empty, check=False)
+        try:
+            done = subprocess.run(["node", str(BRIDGE), home], input=json.dumps(request), capture_output=True, text=True, timeout=BRIDGE_TIMEOUT_S, env=env, cwd=empty, check=False)
+        except subprocess.TimeoutExpired:
+            raise career_ops.CareerOpsError(f"the posting reader took more than {BRIDGE_TIMEOUT_S // 60} minutes; ask about fewer meanings, or try again later") from None
     if done.returncode:
         raise career_ops.CareerOpsError(f"the posting reader stopped with exit code {done.returncode}")
     return json.loads(done.stdout)
 
 
-def _entries(home: Any, country: str, names: list[str]) -> list[dict[str, Any]]:
+def _entries(home: Any, country: str, titles: list[str]) -> list[dict[str, Any]]:
     """career-ops's own public company list (never your portals.yml), and the national job bank where it has one."""
     listed = yaml.safe_load((home / "templates" / "portals.example.yml").read_text(encoding="utf-8")).get("tracked_companies") or []
     out = [e for e in listed if e.get("enabled", True)]
     national = {"CA": "jobbankca", "SE": "platsbanken"}.get(country)
     if national:
-        out.append({"name": national, "provider": national, national: {"keywords": names}, "max_pages": 2})
+        out.append({"name": national, "provider": national, national: {"keywords": titles}, "max_pages": 2})
     return out
 
 
 def read_postings(question: dict[str, Any], fresh: bool = False) -> dict[str, Any]:
     m = career_ops.manifest()
     home = career_ops._require_installed(m)
-    names = [x["name"] for x in question["meanings"]]
-    request = {"entries": _entries(home, question["country"], names), "phrases": sorted({t for x in question["meanings"] for t in x["titles"]}), "hn_months": 1}
-    return store.cached(["profession-postings", m["commit"], request], lambda: _bridge(str(home), request), 0 if fresh else DAY)[0]
+    titles = list(dict.fromkeys(t for x in question["meanings"] for t in x["titles"][:BANK_TITLES_MAX]))
+    request = {"entries": _entries(home, question["country"], titles), "phrases": sorted({t for x in question["meanings"] for t in x["titles"]}), "hn_months": 1}
+
+    def read() -> dict[str, Any]:
+        reply = _bridge(str(home), request)
+        if all(b["error"] for b in reply["boards"]):  # raised before the cache and the report are written
+            raise career_ops.CareerOpsError("no job source could be read, so nothing was saved; check the network and try again")
+        return reply
+
+    return store.cached(["profession-postings", m["commit"], request], read, 0 if fresh else DAY)[0]
 
 
 def _rates() -> dict[str, float]:
@@ -300,10 +312,28 @@ def _rule_rows(report: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
     rows, country = report["rows"], report["question"]["country"]
     here = _jobs([r for r in rows if r["open_here"]], country)
     out = {f"openings:{m['slug']}": _companies([r for r in here if r["meaning"] == m["slug"]]) for m in report["question"]["meanings"]}
-    out["education"] = [r for r in rows if r["has_text"]]
-    out["pay"] = [r for r in here if rules.pay_here(r["pay"], country)]
-    out["tools"] = [r for r in rows if r["tools"]]
+    # One row per job in every country, so a repost or a job in nine cities counts once.
+    out["education"] = _jobs([r for r in rows if r["has_text"]], country)
+    out["pay"] = [r for r in here if any(rules.pay_here(r["pay"], country, basis) for basis in ("base", "total"))]
+    out["tools"] = [r for r in out["education"] if r["tools"]]
     return out
+
+
+def _wrong(report: dict[str, Any]) -> dict[str, set[str]]:
+    """The rows a person marked wrong, by rule. A row that is not an opening feeds no other number."""
+    out = {rule: {r["id"] for r in rows if r["label"] == "wrong"} for rule, rows in report["samples"].items()}
+    out["openings"] = {i for rule, ids in out.items() if rule.startswith("openings:") for i in ids}
+    return {rule: ids | out["openings"] for rule, ids in out.items()}
+
+
+def _may_fit(row: dict[str, Any], report: dict[str, Any]) -> bool:
+    """False only when the posting itself asks for more education, or pays less than the floor."""
+    me, country = report["private"], report["question"]["country"]
+    if me.get("education") and row["has_text"] and row["education"]["level"] > rules.LEVELS.index(me["education"]):
+        return False
+    band = rules.pay_here(row["pay"], country)
+    top = rules.convert(band["high"], band["currency"], me.get("currency") or rules.COUNTRIES[country][1], report["rates"]) if band else None
+    return not (me.get("pay_floor") and top is not None and top < me["pay_floor"])
 
 
 def _spread(share: float, check: dict[str, Any]) -> tuple[float, float]:
@@ -332,6 +362,8 @@ def _pay_facts(rows: list[dict[str, Any]], report: dict[str, Any]) -> dict[str, 
                 bands.append((float(ends[0] or 0), float(ends[1] or 0)))
                 middles.append((strategy.company_key(r["company"]), sum(bands[-1]) / 2))
         now = me.get(f"current_{basis}")
+        if now:
+            now = rules.convert(now, me.get(f"current_{basis}_currency") or currency, currency, report["rates"])
         median = statistics.median(m for _, m in middles) if middles else None
         named = {strategy.company_key(r["company"]): r["company"] for r in rows}
         out[basis] = {
@@ -340,7 +372,7 @@ def _pay_facts(rows: list[dict[str, Any]], report: dict[str, Any]) -> dict[str, 
             "median": round(median) if median else None,
             "note": rules.leans_on([(named[c], m) for c, m in middles]),
             "high": round(max((b for _, b in bands), default=0)) or None,
-            "current": now,
+            "current": round(now) if now else None,
             "change_pct": round((median / now - 1) * 100, 1) if median and now else None,
         }
         if basis == "base" and me.get("pay_floor") and bands:
@@ -349,9 +381,8 @@ def _pay_facts(rows: list[dict[str, Any]], report: dict[str, Any]) -> dict[str, 
     return out
 
 
-def _gaps(m: dict[str, Any], rows: list[dict[str, Any]], report: dict[str, Any], checked: set[str]) -> list[dict[str, Any]]:
+def _gaps(m: dict[str, Any], texted: list[dict[str, Any]], report: dict[str, Any], checked: set[str]) -> list[dict[str, Any]]:
     me, own = report["private"], rules.LEVELS.index(report["private"].get("education") or "none")
-    texted = [r for r in rows if r["has_text"]]
     out = []
     if me.get("education") and texted and "education" in checked:
         above = Counter(rules.LEVELS[r["education"]["level"]] for r in texted if r["education"]["level"] > own)
@@ -359,7 +390,8 @@ def _gaps(m: dict[str, Any], rows: list[dict[str, Any]], report: dict[str, Any],
             out.append({"kind": "education", "what": " or ".join(above), "share": sum(above.values()) / len(texted), "of": len(texted)})
     if "tools" in checked and texted:
         skills = " | ".join(me["skills"]).casefold()
-        asked = Counter(t for r in texted for t in r["tools"])
+        misread = _wrong(report)["tools"]
+        asked = Counter(t for r in texted if r["id"] not in misread for t in r["tools"])
         missing = [(t, n) for t, n in asked.most_common() if not any(n_.casefold() in skills for n_ in _tool_names(t))]
         out += [{"kind": "tool", "what": t, "share": n / len(texted), "of": len(texted)} for t, n in missing[:5]]
     here, there = report["occupations"].get(report["question"]["from_soc"]), report["occupations"].get(m["soc"])
@@ -391,10 +423,12 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
     screen = _rate(me["funnel"]["screen"], me["funnel"]["applied"], ASSUMED["screen_rate"])
     switch = ASSUMED["switch"]
     now_ms = datetime.fromisoformat(report["at"]).timestamp() * 1000
+    wrong = _wrong(report)
+    open_jobs = [r for r in _jobs([r for r in report["rows"] if r["open_here"]], q["country"]) if r["id"] not in wrong["openings"]]
     verdicts = []
     for m in q["meanings"]:
-        rows = [r for r in report["rows"] if r["meaning"] == m["slug"]]
-        texted = [r for r in rows if r["has_text"]]
+        mine = [r for r in open_jobs if r["meaning"] == m["slug"]]
+        texted = [r for r in found["education"] if r["meaning"] == m["slug"] and r["id"] not in wrong["education"]]
         openings = checks[f"openings:{m['slug']}"]
         needed = [f"openings:{m['slug']}"]
         inputs: dict[str, Any] = {"country": q["country"], "place": q["place"], **{k: me[k] for k in ("hours_week", "weeks", "hours_application")}}
@@ -406,25 +440,32 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
             needed.append("education")
             inputs["education"] = own
             shares.append(_spread((enough or 0) / len(texted), checks["education"]))
-        pay = _pay_facts(_jobs([r for r in rows if r["open_here"]], q["country"]), report)
+        pay = _pay_facts([r for r in mine if r["id"] not in wrong["pay"]], report)
         if "floor_share" in pay:
             needed.append("pay")
             inputs["pay_floor"] = me["pay_floor"]
             low, high = pay["floor_share"]
             shares.append((_spread(low, checks["pay"])[0], _spread(high, checks["pay"])[1]))
         waiting = [r for r in needed if checks[r]["status"] != "checked"]
-        out = {**m, "openings": openings, "openings_text": rules.count_text(openings), "pay": pay, "waiting": waiting, "estimate": None, "text": ""}
+        stopped = [r for r in needed if checks[r]["status"] == "too many wrong"]
+        if checks["pay"]["status"] != "checked":  # no number before its sample is checked
+            pay |= {basis: {**dict.fromkeys(pay[basis]), "note": "", "current": pay[basis]["current"]} for basis in ("base", "total")}
+            pay.pop("floor_share", None)
+        read = checks["education"]["status"] == "checked"
+        out = {**m, "openings": openings, "openings_text": rules.count_text(openings), "pay": pay, "waiting": waiting, "stopped": stopped, "estimate": None, "text": ""}
         out["education"] = {
             "own": own,
             "read": len(texted),
-            "enough": enough,
-            "levels": dict(Counter(rules.LEVELS[r["education"]["level"]] for r in texted)),
-            "checked": checks["education"]["status"] == "checked",
+            "enough": enough if read else None,
+            "levels": dict(Counter(rules.LEVELS[r["education"]["level"]] for r in texted)) if read else {},
+            "checked": read,
             "onet": report["occupations"].get(m["soc"], {}).get("education", {}),
         }
         if not openings["found"]:
             # No posting found is a limit of the sources, never a 0% chance.
             out["text"] = f"{m['name']}: no opening found here in the sources read, so there is no estimate. It does not mean that there are no jobs."
+        elif stopped:
+            out["text"] = f"{m['name']}: not shown. {rules.WRONG_MAX} or more sample rows were wrong for {', '.join(stopped)}. Change the job titles of this meaning and check again."
         elif waiting:
             out["text"] = f"{m['name']}: not checked. Label the samples first: {', '.join(waiting)}."
         else:
@@ -434,15 +475,19 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
             low = high = 1.0
             for a, b in shares:
                 low, high = low * a, high * b
-            inputs |= {"jobs_low": int(openings["low"] * low), "jobs_high": round((openings["high"] + new) * high)}
-            if inputs["jobs_high"]:
+            inputs |= {"jobs_low": int(openings["low"] * low), "jobs_high": math.ceil((openings["high"] + new) * high - 1e-9)}
+            if not inputs["jobs_high"] and any(_may_fit(r, report) for r in mine):
+                inputs["jobs_high"] = 1  # the shares come from all countries; an opening here that fits still counts
+            if not openings["high"]:
+                out["text"] = f"{m['name']}: every sample row was wrong, so no opening counts here. Change the job titles of this meaning and check again."
+            elif inputs["jobs_high"]:
                 out["estimate"] = rules.estimate(inputs)
                 out["text"] = rules.verdict_text(m["name"], out["estimate"], inputs)
             else:
                 limits = [words for key, words in (("education", "the education you have now"), ("pay_floor", "your pay floor")) if key in inputs]
                 out["text"] = f"{m['name']}: {rules.count_text(openings)} openings here, and none fits {' and '.join(limits) or 'the place you asked for'}."
         out["inputs"] = inputs
-        out["gaps"] = _gaps(m, rows, report, {rule for rule, c in checks.items() if c["status"] == "checked"})
+        out["gaps"] = _gaps(m, texted, report, {rule for rule, c in checks.items() if c["status"] == "checked"})
         out["first_step"] = _first_step(m["name"], out["gaps"])
         out["stop_after"] = rules.stop_line(screen["low"] * switch[0], screen["high"] * switch[1])
         verdicts.append(out)
@@ -456,9 +501,10 @@ def _unread(report: dict[str, Any]) -> list[str]:
     silent = sum(not r["has_text"] for r in rows)
     if silent:
         out.append(f"{silent} of {len(rows)} postings came without their text, so their education and tools are unknown.")
-    biggest = Counter(strategy.company_key(r["company"]) for r in rows if r["has_text"]).most_common(1)
-    if biggest and biggest[0][1] * 4 > len(rows) - silent:
-        out.append(f"One company wrote {biggest[0][1]} of the {len(rows) - silent} postings read, so the education and tool shares lean toward it.")
+    jobs = _jobs([r for r in rows if r["has_text"]], q["country"])
+    biggest = Counter(strategy.company_key(r["company"]) for r in jobs).most_common(1)
+    if biggest and biggest[0][1] * 4 > len(jobs):
+        out.append(f"One company wrote {biggest[0][1]} of the {len(jobs)} jobs read, so the education and tool shares lean toward it.")
     bare = sum(any(not p["currency"] for p in r["pay"]) for r in rows)
     if bare:
         out.append(f'{bare} postings give pay with a bare "$". The currency is unknown, so that pay is not used.')
@@ -468,6 +514,9 @@ def _unread(report: dict[str, Any]) -> list[str]:
         out.append("The national job bank gives only its first results for each meaning, so the real number of openings can be higher.")
     if not report["private"].get("education"):
         out.append("Your education is not set, so no verdict says if it is enough: careerbrew jobs profession set --set education=bachelor")
+    me = report["private"]
+    if not me.get("currency") and any(me.get(k) for k in ("current_base", "pay_floor")):
+        out.append(f"Your pay has no currency, so it was read as {rules.COUNTRIES[q['country']][1]}: careerbrew jobs profession set --set currency=CAD")
     if not report["private"].get("pay_floor"):
         out.append("Your pay floor is not set, so no verdict includes pay: careerbrew jobs profession set --set pay_floor=100000")
     return [
@@ -550,11 +599,19 @@ def check(source: str, target: str, country: str, place: str, given: Sequence[st
     report["samples"] = {rule: rules.sample(rows, rule, seed) for rule, rows in _rule_rows(report).items()}
     kept: dict[tuple[str, str, str], str] = {}
     for ref in (i for i in saved() if i.endswith(seed)):  # the same question, any day; a changed claim needs a new look
-        kept |= {(rule, r["id"], claim(rule, r, country)): r["label"] for rule, rows in load(ref)["samples"].items() for r in rows if r["label"]}
+        kept |= _labels(load(ref))
+    report["labels"] = [[*key, value] for key, value in kept.items()]
     for rule, rows in report["samples"].items():
         for r in rows:
             r["label"] = kept.get((rule, r["id"], claim(rule, r, country)), "")
     return save(report)
+
+
+def _labels(report: dict[str, Any]) -> dict[tuple[str, str, str], str]:
+    """Every label of this question: those of rows that left the sample, then those of the sample."""
+    country = report["question"]["country"]
+    kept = {(rule, i, said): value for rule, i, said, value in report.get("labels", [])}
+    return kept | {(rule, r["id"], claim(rule, r, country)): r["label"] for rule, rows in report["samples"].items() for r in rows if r["label"]}
 
 
 def label(ref: str, rule: str, letters: str) -> dict[str, Any]:
@@ -567,6 +624,8 @@ def label(ref: str, rule: str, letters: str) -> dict[str, Any]:
         raise ProfessionError(f"give {len(rows)} letters for {rule}: r (right), w (wrong) or - (not read)")
     for row, letter in zip(rows, letters, strict=True):
         row["label"] = {"r": "right", "w": "wrong", "-": ""}[letter]
+    here = {(rule, r["id"]) for r in rows}
+    report["labels"] = [k for k in report.get("labels", []) if (k[0], k[1]) not in here]  # a cleared label stays cleared
     return save(report)
 
 
@@ -576,8 +635,8 @@ def claim(rule: str, row: dict[str, Any], country: str) -> str:
         e = row["education"]
         return f'needs: {rules.LEVELS[e["level"]]} | "{e["quote"]}"'
     if rule == "pay":
-        p = rules.pay_here(row["pay"], country) or {}
-        return f'base pay here: {p.get("low"):,} to {p.get("high"):,} {p.get("currency")} | "{p.get("quote")}"'
+        found = [(basis, p) for basis in ("base", "total") if (p := rules.pay_here(row["pay"], country, basis))]
+        return " | ".join(f'{basis} pay here: {p["low"]:,} to {p["high"]:,} {p["currency"]} | "{p["quote"]}"' for basis, p in found)
     if rule == "tools":
         return f"asks for: {', '.join(row['tools'])}"
     return f"an opening for {rule.partition(':')[2]} here, {row['workplace'] or 'workplace not stated'} | {row['location'][:120]}"

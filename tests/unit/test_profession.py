@@ -321,11 +321,10 @@ def test_a_pay_value_with_no_currency_is_named(home, sources):
     assert "no currency" not in " ".join(check()["result"]["unread"])
 
 
-def test_a_slow_posting_reader_is_a_plain_error(home, sources, monkeypatch, capsys):
+def test_a_slow_posting_reader_is_a_plain_error(home, monkeypatch):
     def slow(*_a, **_kw):
         raise profession.subprocess.TimeoutExpired("node", 600)
 
-    monkeypatch.undo()
     monkeypatch.setattr(profession.subprocess, "run", slow)
     with pytest.raises(career_ops.CareerOpsError, match="more than 10 minutes"):
         profession._bridge("/checkout", {})

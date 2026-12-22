@@ -19,7 +19,7 @@ This step comes before `careerbrew-switch-strategy`: first decide if the target 
 5. **Check every sample.** `careerbrew jobs profession label` lists the rules. For each one run `careerbrew jobs profession label --rule <rule>`, open the posting when the row is not clear, then save one letter per row in order: `--labels rrwr-` (r right, w wrong, - not read).
    - Mark a row right only when the words in the posting support it. An agent's guess is not a label.
    - A count stays "not checked", with no likelihood, until its sample is complete.
-   - 4 or 5 wrong of 30: say so next to the count. 6 or more wrong of 30: fix the titles of the meaning and check again. If it is still 6 or more, do not use that count.
+   - 4 or 5 wrong of 30: say so next to the count. 6 or more wrong of 30: fix the titles of the meaning and check again. careerbrew withholds the count at 6 wrong rows. If it is still 6 or more, do not use that count.
 6. **Give the answer.** Open the report page and say, for each meaning: the range with the word "estimate", its inputs, how many postings your education is enough for, pay against pay now (base and total apart), the gaps, the first step, and the number of silent applications after which to change course. Then read out what was not read or not checked.
    - A middle pay with "without <company>" next to it rests on that one employer. Say both numbers.
    - Before you say that a job fits, read its hard must-haves (years with a language, a second required language). A right title and enough education do not make a fit.

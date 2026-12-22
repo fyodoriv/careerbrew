@@ -18,6 +18,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 
 SAMPLE_SIZE = 30
+WRONG_MAX = 6  # this many wrong rows in one sample: the count is not shown (the pivot line of US-131)
 HOURS_YEAR = 2080  # an hourly wage times this is a full-time year
 NONE, DIPLOMA, BACHELOR, MASTER, PHD = range(5)
 LEVELS = ("none", "diploma", "bachelor", "master", "phd")
@@ -50,27 +51,63 @@ def title_matches(title: str, phrases: Sequence[str]) -> bool:
 _WORLD = r"(?i:\bworldwide\b|\bglobal(?:ly)?\b|\banywhere\b(?! in))"
 _NORTH_AMERICA = r"(?i:\bnorth america\b|\bnamer\b|\bamericas\b|\bus ?(?:/|&|and) ?can(?:ada)?\b)"
 _EUROPE = r"(?i:\beurope(?:an union)?\b|\bemea\b)|\bEU\b"
-_STATES = r", (?:AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC)\b"
-# code: (name, currency, places a posting names, regions that hold the country for a remote job)
-COUNTRIES: dict[str, tuple[str, str, str, str]] = {
-    "CA": (
-        "Canada",
-        "CAD",
-        r"(?i:canada|toronto|ontario|vancouver|montr[eé]al|calgary|ottawa|waterloo|kitchener|edmonton|qu[eé]bec|british columbia|alberta|manitoba|winnipeg|saskatchewan|nova scotia|halifax|new brunswick|mississauga)|\bCAN\b|, (?:ON|BC|QC|AB|MB|SK|NS|NB|NL|PE)\b",
-        _NORTH_AMERICA,
-    ),
-    "US": ("United States", "USD", r"(?i:united states|new york|san francisco|seattle|austin|boston|chicago|los angeles|denver|atlanta)|\bUSA?\b|\bU\.S\." + "|" + _STATES, _NORTH_AMERICA),
-    "GB": ("United Kingdom", "GBP", r"(?i:united kingdom|england|scotland|wales|london|manchester|edinburgh|bristol)|\bUK\b", _EUROPE),
-    "DE": ("Germany", "EUR", r"(?i:germany|deutschland|berlin|munich|münchen|hamburg|frankfurt|cologne|köln)", _EUROPE),
-    "FR": ("France", "EUR", r"(?i:france|paris|lyon|toulouse)", _EUROPE),
-    "NL": ("Netherlands", "EUR", r"(?i:netherlands|amsterdam|rotterdam|utrecht)", _EUROPE),
-    "IE": ("Ireland", "EUR", r"(?i:ireland|dublin)", _EUROPE),
-    "ES": ("Spain", "EUR", r"(?i:spain|madrid|barcelona)", _EUROPE),
-    "SE": ("Sweden", "SEK", r"(?i:sweden|stockholm|gothenburg|göteborg|malmö)", _EUROPE),
-    "PL": ("Poland", "PLN", r"(?i:poland|warsaw|krak[oó]w)", _EUROPE),
-    "AU": ("Australia", "AUD", r"(?i:australia|sydney|melbourne|brisbane|perth)", r"(?i:\bapac\b)"),
-    "IN": ("India", "INR", r"(?i:india|bangalore|bengaluru|hyderabad|mumbai|delhi|pune)", r"(?i:\bapac\b)"),
+_STATES = frozenset("AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split())
+_PROVINCES = frozenset("ON BC QC AB MB SK NS NB NL PE".split())
+_STATE_NAMES = "alabama|alaska|arizona|arkansas|california|colorado|connecticut|delaware|florida|georgia|hawaii|idaho|illinois|indiana|iowa|kansas|kentucky|louisiana|maine|maryland|massachusetts|michigan|minnesota|mississippi|missouri|montana|nebraska|nevada|new hampshire|new jersey|new mexico|north carolina|north dakota|ohio|oklahoma|oregon|pennsylvania|rhode island|south carolina|south dakota|tennessee|texas|utah|vermont|virginia|washington|west virginia|wisconsin|wyoming"
+_PROVINCE_NAMES = "ontario|qu[eé]bec|british columbia|alberta|manitoba|saskatchewan|nova scotia|new brunswick"
+# code: (name, currency, its names, its cities, regions that hold the country for a remote job)
+COUNTRIES: dict[str, tuple[str, str, str, str, str]] = {
+    "CA": ("Canada", "CAD", r"(?i:\bcanad(?:a|ian)\b)|\bCAN\b", "toronto|vancouver|montr[eé]al|calgary|ottawa|waterloo|kitchener|edmonton|winnipeg|halifax|mississauga", _NORTH_AMERICA),
+    "US": ("United States", "USD", r"(?i:\bunited states\b)|\bUSA?\b|\bU\.S\.", "new york|san francisco|seattle|austin|boston|chicago|los angeles|denver|atlanta", _NORTH_AMERICA),
+    "GB": ("United Kingdom", "GBP", r"(?i:\bunited kingdom\b|\bengland\b|\bscotland\b|\bwales\b)|\bUK\b", "london|manchester|edinburgh|bristol", _EUROPE),
+    "DE": ("Germany", "EUR", r"(?i:\bgermany\b|\bdeutschland\b)", "berlin|munich|münchen|hamburg|frankfurt|cologne|köln", _EUROPE),
+    "FR": ("France", "EUR", r"(?i:\bfrance\b)", "paris|lyon|toulouse", _EUROPE),
+    "NL": ("Netherlands", "EUR", r"(?i:\bnetherlands\b)", "amsterdam|rotterdam|utrecht", _EUROPE),
+    "IE": ("Ireland", "EUR", r"(?i:\bireland\b)", "dublin", _EUROPE),
+    "ES": ("Spain", "EUR", r"(?i:\bspain\b)", "madrid|barcelona", _EUROPE),
+    "SE": ("Sweden", "SEK", r"(?i:\bsweden\b)", "stockholm|gothenburg|göteborg|malmö", _EUROPE),
+    "PL": ("Poland", "PLN", r"(?i:\bpoland\b)", "warsaw|krak[oó]w", _EUROPE),
+    "AU": ("Australia", "AUD", r"(?i:\baustralia\b)", "sydney|melbourne|brisbane|perth", r"(?i:\bapac\b)"),
+    "IN": ("India", "INR", r"(?i:\bindia\b)", "bangalore|bengaluru|hyderabad|mumbai|delhi|pune", r"(?i:\bapac\b)"),
 }
+_NAMES = {code: re.compile(c[2]) for code, c in COUNTRIES.items()}
+_CITIES = {code: re.compile(rf"\b(?:{c[3]})\b", re.I) for code, c in COUNTRIES.items()}
+_CODE = re.compile(r"\s*([A-Z]{2})(?=\s*(?:$|[\d()–-]))")
+_STATE_NAME, _PROVINCE_NAME = (re.compile(rf"\s*(?:{names})\b", re.I) for names in (_STATE_NAMES, _PROVINCE_NAMES))
+
+
+def _one_place(parts: Sequence[str]) -> set[str]:
+    """The countries of one place such as ["Toronto", "ON", "CA"]: a country name decides, then a code read beside its city, then the city."""
+    text = ", ".join(parts)
+    if named := {code for code, rx in _NAMES.items() if rx.search(text)}:
+        return named
+    cities = {code for code, rx in _CITIES.items() if rx.search(text)}
+    codes = [m.group(1) for p in parts[1:] if (m := _CODE.match(p))]
+    if any(_PROVINCE_NAME.match(p) for p in parts):
+        return {"CA"}
+    if own := {c for c in codes if c in cities}:  # "Berlin, DE" is Germany; "Wilmington, DE" is Delaware
+        return own
+    if any(c in _PROVINCES for c in codes):  # "Toronto, ON, CA"
+        return {"CA"}
+    if any(c in _STATES for c in codes) or any(_STATE_NAME.match(p) for p in parts):
+        return {"US"}
+    return {c for c in codes if c in COUNTRIES} or cities
+
+
+def countries_in(text: str) -> set[str]:
+    """Every country a location names. "New York, NY; Toronto, ON" names two."""
+    out: set[str] = set()
+    for segment in re.split(r"[;|\n]|\s/\s", text):
+        place: list[str] = []
+        for part in segment.split(","):
+            # A code, a state, a province or a country belongs to the city before it; anything else starts a new place.
+            belongs = _CODE.match(part) or _STATE_NAME.match(part) or _PROVINCE_NAME.match(part) or any(rx.match(part.strip()) for rx in _NAMES.values())
+            if place and not belongs:
+                out |= _one_place(place)
+                place = []
+            place.append(part)
+        out |= _one_place(place)
+    return out
 
 
 def workplace(row: dict[str, Any]) -> str:
@@ -88,8 +125,7 @@ def workplace(row: dict[str, Any]) -> str:
 
 def in_country(location: str, country: str, remote: bool) -> bool:
     """The location names the country or, for a remote job, a region that holds it."""
-    _name, _cur, places, regions = COUNTRIES[country]
-    return bool(re.search(places, location) or remote and re.search(f"{regions}|{_WORLD}", location))
+    return country in countries_in(location) or bool(remote and re.search(f"{COUNTRIES[country][4]}|{_WORLD}", location))
 
 
 def place_ok(row: dict[str, Any], country: str, place: str) -> tuple[bool, str]:
@@ -101,7 +137,9 @@ def place_ok(row: dict[str, Any], country: str, place: str) -> tuple[bool, str]:
     return (True, "") if want is None or kind in want else (False, kind)
 
 
-_PLACE_WORDS = re.compile("|".join([*(c[2] for c in COUNTRIES.values()), _WORLD, _NORTH_AMERICA, _EUROPE, r"(?i:\b(?:remote|hybrid|on-?site)\b)"]))
+_PLACE_WORDS = re.compile(
+    "|".join([*(rf"{c[2]}|(?i:\b(?:{c[3]})\b)" for c in COUNTRIES.values()), rf", (?:{'|'.join(sorted(_STATES | _PROVINCES))})\b", rf"(?i:\b(?:{_PROVINCE_NAMES})\b)", _WORLD, _NORTH_AMERICA, _EUROPE, r"(?i:\b(?:remote|hybrid|on-?site)\b)"])
+)
 
 
 def title_key(title: str) -> str:
@@ -134,28 +172,38 @@ def hn_row(post: dict[str, Any], phrases: Sequence[str]) -> dict[str, Any] | Non
 
 # ---------- education ----------
 
+# "PhD researchers" and "high school students" are people, not a requirement.
+_PEOPLE = r"(?![\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"
 _DEGREE = {
-    PHD: re.compile(r"\bph\.?\s?d\b|\bdoctorate\b|\bdoctoral degree\b", re.I),
-    MASTER: re.compile(
-        r"\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b|\bMS\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate) degree\b", re.I
-    ),
-    BACHELOR: re.compile(r"\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b|\bB\.?[SA]\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b", re.I),
-    DIPLOMA: re.compile(r"\bhigh school\b|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b", re.I),
+    level: re.compile(rf"(?:{words}){_PEOPLE}", re.I)
+    for level, words in {
+        PHD: r"\bph\.?\s?d\b\.?|\bdoctorate\b|\bdoctoral degree\b",
+        MASTER: r"\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|\bMS\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate) degree\b",
+        BACHELOR: r"\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|\bB[SA]\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b",
+        DIPLOMA: r"\bhigh school\b|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b",
+    }.items()
 }
 _ANY_DEGREE = re.compile(r"\bdegree (?:in|or equivalent)\b", re.I)  # no level named: a bachelor's
 _SOFT = re.compile(
     r"prefer|recommend|nice[- ]to[- ]have|\bbonus\b|\ba plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|\bequivalent\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b",
     re.I,
 )
-_SOFT_HEAD = re.compile(r"nice[- ]to[- ]have|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal", re.I)
+_SOFT_WORDS = r"nice[- ]to[- ]haves?|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal(?:ly)?"
+# A soft heading ends in ":" or holds nothing but heading words, so "5 years of Python (Go preferred)" is not one.
+_SOFT_HEAD = re.compile(
+    rf"(?=.*\b(?:{_SOFT_WORDS})\b)(?:.*:\s*|(?:\W*\b(?:{_SOFT_WORDS}|qualifications?|skills?|experiences?|requirements?|education|knowledge|background|points|candidates?|and|or|if|you|have|has|our|the|some|your|also)\b)+\W*)",
+    re.I,
+)
+_HEAD = re.compile(r"nice[- ]to[- ]have|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal", re.I)
 _HEAD = re.compile(r":\s*$|^(?:minimum |basic |key |required )?(?:requirements?|qualifications?|responsibilities|benefits|compensation|about\b.*|what you.*|who you are|you (?:have|bring|will).*|must[- ]haves?)\s*$", re.I)
-_CLAUSE = re.compile(r";|(?<=[a-z)]\.)\s+|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))", re.I)
+# The full stop of "Ph.D." or "M.Sc." ends a sentence only before a word that starts one.
+_CLAUSE = re.compile(r";|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))", re.I)
 
 
-def _around(clause: str, levels: Sequence[int]) -> str:
-    """At most 240 characters, with the degree inside: some boards return a whole posting as one line."""
-    at = min(m.start() for rx in (_ANY_DEGREE, *(_DEGREE[level] for level in levels)) if (m := rx.search(clause)))
-    return clause[max(0, at - 100) :][:240].strip()
+def _around(line: str, clause: str, levels: Sequence[int]) -> str:
+    """The line that holds the degree, so a reader sees what stands around it. At most 300 characters: some boards return a whole posting as one line."""
+    at = line.find(clause) + min(m.start() for rx in (_ANY_DEGREE, *(_DEGREE[level] for level in levels)) if (m := rx.search(clause)))
+    return line[max(0, at - 120) if len(line) > 300 else 0 :][:300].strip()
 
 
 def education(text: str) -> dict[str, Any]:
@@ -170,7 +218,7 @@ def education(text: str) -> dict[str, Any]:
     for line in (ln.strip(" \t•*-–·") for ln in (text or "").splitlines()):
         named = any(rx.search(line) for rx in (_ANY_DEGREE, *_DEGREE.values()))
         if len(line) <= 70 and not named:
-            if _SOFT_HEAD.search(line):
+            if _SOFT_HEAD.fullmatch(line):
                 soft_part = True
             elif _HEAD.search(line):
                 soft_part = False
@@ -180,9 +228,9 @@ def education(text: str) -> dict[str, Any]:
             if not levels:
                 continue
             if soft_part or _SOFT.search(clause):
-                wished = wished or _around(clause, levels)
+                wished = wished or _around(line, clause, levels)
             else:
-                required.append((min(levels), _around(clause, levels)))
+                required.append((min(levels), _around(line, clause, levels)))
     level, quote = min(required, key=lambda r: r[0]) if required else (NONE, wished)
     return {"level": level, "quote": quote, "wished": bool(wished) and not required}
 
@@ -207,11 +255,29 @@ def _currency(m: re.Match[str], near: str) -> str:
     return codes.pop() if len(codes) == 1 else ""  # a bare "$" names no currency
 
 
+def _pay_region(before: str, after: str) -> str:
+    """The countries that the words nearest to a range name: the words before it first, then the words after it."""
+    for piece in (*reversed(re.split(r"[.;|]\s", before)), re.split(r"[.;|]\s", after)[0]):
+        if found := countries_in(piece):
+            return ", ".join(COUNTRIES[c][0] for c in sorted(found))
+    return ""
+
+
 def _text_pay(text: str) -> list[dict[str, Any]]:
     out = []
-    for m in _RANGE.finditer(text or ""):
-        before, after = text[max(0, m.start() - 90) : m.start()], text[m.end() : m.end() + 40]
-        near = before.rsplit("\n", 1)[-1] + m.group(0) + after.split("\n", 1)[0]
+    matches = list(_RANGE.finditer(text or ""))
+    money = [m for m in matches if any(m.group(i) for i in (1, 4, 5, 8))]
+    for m in matches:
+        # Words on the far side of another range belong to that range.
+        start = max((o.end() for o in money if o.end() <= m.start()), default=0)
+        end = min((o.start() for o in money if o.start() >= m.end()), default=len(text))
+        before, after = text[max(start, m.start() - 90) : m.start()], text[m.end() : min(end, m.end() + 40)]
+        before, after = before.rsplit("\n", 1)[-1], after.split("\n", 1)[0]
+        if start and start >= m.start() - 90:
+            before = re.split(r"[.;|]\s", before)[-1]  # "... in the US; CAD 1 - 2": the first words end the other range
+        if end < len(text) and after.rstrip().endswith(":"):
+            after = ""  # "..., Canada:" names the next range
+        near = before + m.group(0) + after
         if not any(m.group(i) for i in (1, 4, 5, 8)) and not re.search(rf"\b(?:{_CODES})\b", near):
             continue
         low, high = (float(m.group(i).replace(",", "")) for i in (2, 6))
@@ -221,8 +287,7 @@ def _text_pay(text: str) -> list[dict[str, Any]]:
         low, high = low * times, high * times
         if not 10_000 <= low <= high <= 3_000_000:
             continue
-        region = next((name for name, _c, places, _r in COUNTRIES.values() if re.search(places, near)), "")
-        out.append({"currency": _currency(m, near), "low": round(low), "high": round(high), "region": region, "basis": "total" if _TOTAL.search(near) else "base", "from": "text", "quote": " ".join(near.split())[:200]})
+        out.append({"currency": _currency(m, near), "low": round(low), "high": round(high), "region": _pay_region(before, after), "basis": "total" if _TOTAL.search(near) else "base", "from": "text", "quote": " ".join(near.split())[:200]})
     return out
 
 
@@ -243,12 +308,11 @@ def pay_ranges(row: dict[str, Any]) -> list[dict[str, Any]]:
 def pay_here(ranges: Sequence[dict[str, Any]], country: str, basis: str = "base") -> dict[str, Any] | None:
     """The range that applies in this country: its region names the country, else its currency is the country's, else
     a range with a currency and no region. A range for another region is never used."""
-    _name, own, places, _regions = COUNTRIES[country]
+    own = COUNTRIES[country][1]
     usable = [r for r in ranges if r["basis"] == basis and r["currency"]]
-    others = "|".join(c[2] for code, c in COUNTRIES.items() if code != country)
     for test in (
-        lambda r: re.search(places, r["region"]),
-        lambda r: r["currency"] == own and not re.search(others, r["region"]),
+        lambda r: country in countries_in(r["region"]),
+        lambda r: r["currency"] == own and not countries_in(r["region"]),
         lambda r: not r["region"],
     ):
         hit = next((r for r in usable if test(r)), None)
@@ -259,9 +323,9 @@ def pay_here(ranges: Sequence[dict[str, Any]], country: str, basis: str = "base"
 
 def version_rank(row: dict[str, Any], country: str) -> tuple[bool, bool, bool]:
     """Of one job posted once per country, the version for this country ranks highest: its own pay, then its place, then any pay."""
-    _name, own, places, _regions = COUNTRIES[country]
+    own = COUNTRIES[country][1]
     here = [p for basis in ("base", "total") if (p := pay_here(row["pay"], country, basis))]
-    return any(p["currency"] == own or re.search(places, p["region"]) for p in here), bool(re.search(places, row["location"])), bool(here)
+    return any(p["currency"] == own or country in countries_in(p["region"]) for p in here), country in countries_in(row["location"]), bool(here)
 
 
 LEANS_PCT = 5  # leaving out one employer moves the middle pay by this much or more: say so
@@ -311,8 +375,9 @@ def checked(found: int, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """A count with its check. Until every sampled row has a label, the status is "not checked" and there is no value."""
     right, labelled = sum(r["label"] == "right" for r in rows), sum(r["label"] in ("right", "wrong") for r in rows)
     base = {"found": found, "sampled": len(rows), "labelled": labelled, "right": right}
-    if labelled < len(rows) or found and not rows:
-        return {**base, "status": "not checked", "value": None, "low": None, "high": None, "share_low": None}
+    status = "not checked" if labelled < len(rows) or found and not rows else "too many wrong" if labelled - right >= WRONG_MAX else ""
+    if status:
+        return {**base, "status": status, "value": None, "low": None, "high": None, "share_low": None}
     if len(rows) == found:  # every row was read: the count is exact
         return {**base, "status": "checked", "value": right, "low": right, "high": right, "share_low": right / found if found else 1.0}
     share, (low, high) = right / len(rows), wilson(right, len(rows))
@@ -320,6 +385,8 @@ def checked(found: int, rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
 
 
 def count_text(c: dict[str, Any]) -> str:
+    if c["status"] == "too many wrong":
+        return f"not shown ({c['labelled'] - c['right']} of {c['sampled']} sample rows wrong)"
     if c["status"] != "checked":
         return f"not checked ({c['labelled']} of {c['sampled']} sample rows labeled)"
     return f"{c['value']} ({c['right']} of {c['sampled']} sample rows right)"
@@ -365,7 +432,7 @@ def verdict_text(name: str, est: dict[str, Any], inputs: dict[str, Any]) -> str:
     kind = {"any": "any workplace", "office": "in an office"}.get(inputs["place"], inputs["place"])
     clauses = [f"{where}, {kind}", f"within {inputs['weeks']:g} weeks"]
     if inputs.get("education"):
-        clauses.append("the education you have now is enough")
+        clauses.append("counting only jobs that accept the education you have now")
     if inputs.get("pay_floor"):
         clauses.append("posted base pay at or above your floor")
     text = f"Estimate: {est['low']:.0%} to {est['high']:.0%} chance of at least one offer as {name} ({'; '.join(clauses)})."
