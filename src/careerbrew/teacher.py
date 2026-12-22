@@ -147,6 +147,16 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
     return cards.next_new([a["card_tag"] for a in sorted(started, key=lambda a: a["pattern"] != solved)])  # the area just practiced first
 
 
+def _lesson_name(pattern: str) -> str:
+    """The course's own name for an AI engineering pattern, with its capitals; else the pattern."""
+    if pattern not in exercises.AI_PATTERNS:
+        return pattern
+    path = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml"
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
+    areas = data.get("areas") if isinstance(data, dict) else None
+    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get("title"), str) and t.strip()), pattern)
+
+
 def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:
     # The step timer runs on the wall clock: it measures real seconds, and a pinned clock never moves.
     return {"kind": kind, "title": title, "why": why, "started": datetime.now(UTC).isoformat(timespec="seconds"), **data}
@@ -187,7 +197,7 @@ def next_step() -> dict[str, Any]:
             extra["guides"] = ex["guides"]
         return _step(
             "lesson",
-            f"Lesson: {ex['pattern']}",
+            f"Lesson: {_lesson_name(ex['pattern'])}",
             f"You are about to start {ex['pattern']} exercises; learn the idea first.",
             pattern=ex["pattern"],
             lesson=ex["lesson"],

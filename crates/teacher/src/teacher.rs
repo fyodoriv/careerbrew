@@ -136,6 +136,31 @@ fn sent_jobs(ctx: &Ctx) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 
+/// `teacher._lesson_name`: the course's own name for an AI engineering pattern; else the pattern.
+pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
+    if !seams::AI_PATTERNS.contains(&pattern) {
+        return Ok(pattern.to_string());
+    }
+    let path = repo.join("knowledge/curricula/ai-engineering/areas.yaml");
+    if !path.is_file() {
+        return Ok(pattern.to_string());
+    }
+    let data = std::fs::read_to_string(path)?;
+    let canon = careerbrew_vault::json_yaml::yaml_read(&data)
+        .map_err(|_| err("ValueError", "invalid areas file"))?;
+    let areas = careerbrew_setup::value::from_canon(&canon);
+    Ok(areas["areas"]
+        .as_array()
+        .and_then(|rows| {
+            rows.iter()
+                .find(|row| row["pattern"].as_str() == Some(pattern))
+        })
+        .and_then(|row| row["title"].as_str())
+        .filter(|title| !title.trim().is_empty())
+        .unwrap_or(pattern)
+        .to_string())
+}
+
 fn step(kind: &str, title: impl Into<String>, why: impl Into<String>, data: Value) -> Value {
     // The step timer runs on the wall clock: it measures real seconds.
     let mut out = json!({
@@ -372,7 +397,7 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             }
             return Ok(step(
                 "lesson",
-                format!("Lesson: {pattern}"),
+                format!("Lesson: {}", lesson_name(&ctx.repo, &pattern)?),
                 format!("You are about to start {pattern} exercises; learn the idea first."),
                 data,
             ));

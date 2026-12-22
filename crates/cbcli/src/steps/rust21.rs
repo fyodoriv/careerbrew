@@ -938,8 +938,9 @@ fn first_curriculum_step(
             &format!("Next in the curriculum for {why}: {pattern}, {difficulty}."),
         );
     }
+    let name = careerbrew_teacher::teacher::lesson_name(&repo()?, pattern).ok()?;
     next_text(
-        &format!("Lesson: {pattern}"),
+        &format!("Lesson: {name}"),
         &format!("You are about to start {pattern} exercises; learn the idea first."),
     )
 }
