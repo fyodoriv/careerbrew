@@ -180,16 +180,16 @@ fn study_blocks_follow_the_gates() {
     // The goal with the AI topic. The pinned Python is older than that rule
     // (#1232) and the plan file holds the pattern, so this home is not
     // compared with the pin.
-    let ai = prepare_setup(&Setup {
+    let topic = prepare_setup(&Setup {
         id: "study-ai",
         cli: &[],
         files: &[PLAIN, SETTINGS, TASKS, AI],
     });
-    observe(&ai, &["day", "plan"], &Side::Native);
-    let plan = std::fs::read_to_string(ai.data.join("day/plan-2026-11-30.json")).unwrap();
+    observe(&topic, &["day", "plan"], &Side::Native);
+    let plan = std::fs::read_to_string(topic.data.join("day/plan-2026-11-30.json")).unwrap();
     let title = format!("in {}", AI_PATTERNS[0]);
     assert!(plan.contains(&title), "{plan}");
-    let next = observe(&ai, &["day", "next"], &Side::Native);
+    let next = observe(&topic, &["day", "next"], &Side::Native);
     assert!(next.stdout.contains("Study now"), "{}", next.stdout);
 
     refuse(
