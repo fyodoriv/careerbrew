@@ -142,7 +142,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -151,7 +151,7 @@
         "stdout": "Right now: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nToday: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
       "served": true,
-      "start": "eb93a7e58d37da43027fb43ac54ca5c6af0a3d7ac17bfa56ffcd86e3c59e9f8c"
+      "start": "cafcd54b971dc8da506a516a88d714810701f1f0d78104288161a2701c823a1d"
     },
     "signed_plugin_planner_parity#1": {
       "args": [
@@ -170,7 +170,7 @@
           "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
           "day/suggestions.jsonl 66 2f0cfa8fc7750291",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -179,7 +179,7 @@
         "stdout": "next: Work on [REDACTED] now (450 min free).\nwhy: impact 3\n"
       },
       "served": false,
-      "start": "7a35441385b63741ea95111e2875f4ea820fa25709f8c10366b24f34017ea5f0"
+      "start": "9f32978e94736b8fa229c5de016ff9c2f5488f57aa0dea47a46839212346891b"
     },
     "signed_plugin_planner_parity#2": {
       "args": [
@@ -196,7 +196,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "day/plan-2026-11-30.json 425 2d2c7f331161c833",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "settings.yaml 35 b9d1fc057ec69422",
@@ -205,7 +205,7 @@
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  [REDACTED]  (title hidden; run in your terminal)  (impact 3)\n"
       },
       "served": false,
-      "start": "dcd690575b5a40edf5c5f71b4d5d11c12754bfa0f78fe37ef748709cec964298"
+      "start": "afbab7c481b82c8ca6f6e323e6ef52e42cb4ee05673f1a5341face3f3c7085b1"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

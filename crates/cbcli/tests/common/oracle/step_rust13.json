@@ -3616,120 +3616,129 @@
       "start": "c7221648963e37bec8a802427565ce6b858087cbb40b6797e887bd4f7d5b4e84"
     },
     "setup/team_feed_matches_python_in_an_initialized_home#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
         },
-        "day/calendars.yaml": {
-          "sealed": false,
-          "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
-        },
-        "mail.yaml": {
-          "sealed": false,
-          "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
-        },
-        "profile.yaml": {
-          "sealed": false,
-          "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
-        },
-        "sensitive-terms.txt": {
-          "sealed": false,
-          "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
-        },
-        "settings.yaml": {
-          "sealed": false,
-          "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
-        },
-        "work/sources.yaml": {
-          "sealed": false,
-          "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "init"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "6d403ee7c504f8866f2001aa03f7da5b1437b360f744bb1812f819c521bc1383"
     },
     "setup/team_feed_matches_python_in_an_initialized_home#2": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
         },
-        "day/calendars.yaml": {
-          "sealed": false,
-          "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
-        },
-        "mail.yaml": {
-          "sealed": false,
-          "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
-        },
-        "profile.yaml": {
-          "sealed": false,
-          "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
-        },
-        "sensitive-terms.txt": {
-          "sealed": false,
-          "text": "PROJECTZEBRA\n"
-        },
-        "settings.yaml": {
-          "sealed": false,
-          "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
-        },
-        "work/sources.yaml": {
-          "sealed": false,
-          "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "282c56a2083c3afd2b3f46b33d2117d2eb1f1cb5fe317c952e0477d79e5fed43"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "init"
-          ]
-        ],
-        "start": "282c56a2083c3afd2b3f46b33d2117d2eb1f1cb5fe317c952e0477d79e5fed43"
-      }
+      "start": "9503bdb8f868f68c1212042cddd7346813dd281eb45f4e5f59fcee66d14bfc5c"
     },
     "setup/team_feed_matches_python_in_an_initialized_home#4": {
-      "files": {
-        "day/calendars.yaml": {
-          "sealed": true,
-          "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+      "answer": {
+        "files": {
+          "day/calendars.yaml": {
+            "sealed": true,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": true,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": true,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": true,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": true,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
         },
-        "mail.yaml": {
-          "sealed": true,
-          "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
-        },
-        "profile.yaml": {
-          "sealed": true,
-          "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
-        },
-        "sensitive-terms.txt": {
-          "sealed": true,
-          "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
-        },
-        "settings.yaml": {
-          "sealed": true,
-          "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
-        },
-        "work/sources.yaml": {
-          "sealed": true,
-          "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "init"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "0b7c8af29c4cd8ac7fd9f9c99abe76a5c95b9161d3659c8a90a2e20257b5f8de"
     },
     "setup/team_list_matches_python#2": {
       "answer": {
@@ -4681,7 +4690,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1b4c3e295609b90f2016ad2e7da8234b75dedd0c5cc149232e637f5683a6ca2a"
     },
     "team_feed_matches_python_in_an_initialized_home#3": {
       "args": [
@@ -4706,7 +4716,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e57ce99084cda63f7bf2a54c058e3740137bcaa92ae7b12311830c84985eccff"
     },
     "team_feed_matches_python_in_an_initialized_home#5": {
       "args": [
@@ -4730,7 +4741,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c7b58808f3c3f511d0585fc93afedb9fc5a45fac27ab70f00fe596953f5100fe"
     },
     "team_feed_reads_the_zone_as_python_does#0": {
       "args": [
@@ -4750,7 +4762,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4b1fcb7a31612a14425996dece8e15f5d03428407c29e1e4300c2fbc1a0a4e1e"
     },
     "team_feed_reads_the_zone_as_python_does#1": {
       "args": [
@@ -4770,7 +4783,8 @@
         ],
         "stdout": "error: 'No time zone found with key Not/AZone'\n"
       },
-      "served": false
+      "served": false,
+      "start": "465ef600275d6959a7803db4b77369b2e9650d2597aff66c7cf5abe2a16e9d44"
     },
     "team_list_matches_python#0": {
       "args": [

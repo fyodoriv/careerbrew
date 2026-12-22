@@ -1,20 +1,23 @@
 {
   "cases": {
     "day-run": {
-      "code": 0,
-      "events": [
-        "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-      ],
-      "files": [
-        "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
-        "day/calendars.yaml 105",
-        "day/work-2026-11-20.json 337",
-        "mail.yaml 105",
-        "settings.yaml 98 63cb0987bf5c49f8",
-        "work/feed/.lock 0 cbf29ce484222325",
-        "work/sources.yaml 105"
-      ],
-      "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 337",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "start": "1f4dec94c23b8c7a1e0354990a9cd7fc211af35cb1079f23b5fcab375fac68c7"
     },
     "day_commands_match_python_in_an_init_home#0": {
       "args": [
@@ -38,7 +41,8 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": true
+      "served": true,
+      "start": "4941ddb5dff617b6244077aedb17fc2ec5bc15c8bf3661a90bb715cb4659b1a0"
     },
     "day_commands_match_python_in_an_init_home#1": {
       "args": [
@@ -63,7 +67,8 @@
         ],
         "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "b32fdad035ea946c6048a4b2e3f5eaa194f15fd962761ad0d4ec053bace08368"
     },
     "day_commands_match_python_in_an_init_home#10": {
       "args": [
@@ -86,7 +91,8 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": true
+      "served": true,
+      "start": "3fe8320287b05e7b6601a7c634edcbffa3106f330a9a1aa4309ade64cfc789fb"
     },
     "day_commands_match_python_in_an_init_home#11": {
       "args": [
@@ -110,7 +116,8 @@
         ],
         "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "6b56722b032d26277e2c9fba978a107cd31239253dda139a78a415229171b28f"
     },
     "day_commands_match_python_in_an_init_home#12": {
       "args": [
@@ -153,7 +160,8 @@
         ],
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
-      "served": true
+      "served": true,
+      "start": "1cad8d9e2d46b962e0723d2a25585467d5ac237c839616bf528393f0de17db5b"
     },
     "day_commands_match_python_in_an_init_home#13": {
       "args": [
@@ -176,7 +184,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "2a670d963e3871af76828303ff2a3544b58e1dd0b050f3f7b9ca65610c2860fd"
     },
     "day_commands_match_python_in_an_init_home#14": {
       "args": [
@@ -202,7 +211,8 @@
         ],
         "stdout": "error: supply --recheck so the ask can be checked before it reaches the owner (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9929f31b8918249a5d2f2c897b028b7e9ed32f02b84eef5eadaf821f4e2ded3e"
     },
     "day_commands_match_python_in_an_init_home#15": {
       "args": [
@@ -234,7 +244,8 @@
         ],
         "stdout": "question q-d352b835 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "7f58369bdaa285b16e8f07a52edd3e76b86b0b3098d228f86869b89a3219a924"
     },
     "day_commands_match_python_in_an_init_home#16": {
       "args": [
@@ -257,7 +268,8 @@
         ],
         "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
       },
-      "served": true
+      "served": true,
+      "start": "77f22ed2750b1dd5c0e83fca494e072888504a882dd023f8561e539665f1d053"
     },
     "day_commands_match_python_in_an_init_home#17": {
       "args": [
@@ -281,7 +293,8 @@
         ],
         "stdout": "{\"checked\": 0, \"ask\": [], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "fbddaaa8d8d0d0eb144c7f877b17dc322c6cb328409a4e731a5a4ba70e112c5b"
     },
     "day_commands_match_python_in_an_init_home#18": {
       "args": [
@@ -306,7 +319,8 @@
         ],
         "stdout": "error: no matching question (breaks US-104)\n"
       },
-      "served": false
+      "served": false,
+      "start": "a7d26b26c5fdcad8f00d0bb8237fab78386690d73f18847b264690185e76091e"
     },
     "day_commands_match_python_in_an_init_home#19": {
       "args": [
@@ -329,7 +343,8 @@
         ],
         "stdout": "error: ask needs exactly one matching question (breaks US-104)\n"
       },
-      "served": false
+      "served": false,
+      "start": "52199702c246360dd3ebfd09b0b92601397b8e658742c8eb9b4b43049c6b4dbd"
     },
     "day_commands_match_python_in_an_init_home#2": {
       "args": [
@@ -372,7 +387,8 @@
         ],
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
-      "served": true
+      "served": true,
+      "start": "b38085096d0afdfdcf80cab42f6d150d5e4ae269bf0e74e51d8c98cbc69c03ac"
     },
     "day_commands_match_python_in_an_init_home#3": {
       "args": [
@@ -395,7 +411,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "2bb64e1d330a3440eb15e1b7103c90923cadc33c22ec35e8a6913573e33d745b"
     },
     "day_commands_match_python_in_an_init_home#4": {
       "args": [
@@ -422,7 +439,8 @@
         ],
         "stdout": "error: supply --recheck so the ask can be checked before it reaches the owner (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7dbb1e816e81dbd702fb2d12aaf244b30aedbbf91bcbea036c030b0dde74b2c3"
     },
     "day_commands_match_python_in_an_init_home#5": {
       "args": [
@@ -454,7 +472,8 @@
         ],
         "stdout": "question q-d352b835 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "f3537cfe44d3935f958acc48daf14446311c382f8a48df9fec5e67b7f4e7b9a0"
     },
     "day_commands_match_python_in_an_init_home#6": {
       "args": [
@@ -478,7 +497,8 @@
         ],
         "stdout": "  q1  /careerbrew  1 h old [agent]  (text hidden)\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
       },
-      "served": true
+      "served": true,
+      "start": "1f8b5900c1c4b86eb5a9d8d970688ffde45126bceade6ed69722c8281b9f4309"
     },
     "day_commands_match_python_in_an_init_home#7": {
       "args": [
@@ -503,7 +523,8 @@
         ],
         "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q1\", \"step\": \"/careerbrew\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"age\": \"1 h\", \"state\": \"agent\", \"why\": \"an agent checks the link, then closes the item when it is done\", \"recheck\": \"url\", \"options\": 0}], \"dropped\": [], \"agent\": [\"q1\"], \"deferred\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "12e587f1c5fdf987a405e4c5234791914acce321d6cc3b6eaf548d658fc8966c"
     },
     "day_commands_match_python_in_an_init_home#8": {
       "args": [
@@ -530,7 +551,8 @@
         ],
         "stdout": "live check recorded\n"
       },
-      "served": true
+      "served": true,
+      "start": "7b97688519a55126b22e33155b97025c82a3cf35b8f43e7c2e912d77928659d6"
     },
     "day_commands_match_python_in_an_init_home#9": {
       "args": [
@@ -554,110 +576,165 @@
         ],
         "stdout": "error: question needs a fresh live stamp (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "20bf3a532c80d2a6185ad06f35aa8573192fd208a1e94c3eb0dd5564b1bcbc31"
     },
     "paris-0": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "13154eab2cfa7a2dea18e24d8e9db118e34a4b809f039abcc9503a25bdfdc679"
     },
     "paris-1": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "343170514a6e77f5726ea45ab759cb5cdbc774f3e8421fd927ce9e0ebd8f5de3"
     },
     "paris-2": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-10-24T09:00:00+02:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-10-24T09:00:00+02:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-10-24T09:00:00+02:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-10-24T09:00:00+02:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "cb21861cd338a47e223a7bd9d4f92a3953a769fc9c7c014b6b26f6a25fbff55d"
     },
     "paris-3": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "f530fda4e02c118bcb044641bb4d766b3cd541f2359d1ff93e9b71cd9453b576"
     },
     "paris-4": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "e81452e3b290c56cc3328933e41434aeee642affafd2a0fa942a9033d99217d2"
     },
     "paris-5": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-10-24T09:00:00+02:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-10-24T09:00:00+02:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "0c972c8da7e1fcf8d633411a00253b2c11017d3e76e905919716294b68858397"
     },
     "paris-6": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "efe99d605905ee006bc4d49106508809ae2eec35abc260796158b39e70c08526"
     },
     "paris-7": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "c30eab001b4c84037251a7c852b88347573f86dba58fb956af2476edab987a1a"
     },
     "text-0": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "48a78c8c9ca34d591e2ceba1acc249305afb193b0c21309cecbafe3341638a50"
     },
     "text-1": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "8c35772de6a82045721a149ad964694b40a780213f931f85774ee261bb321eed"
     },
     "text-2": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-20T09:00:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-20T09:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-20T09:00:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-20T09:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "da7098dd1559a9d611d33a20365b86a396036bffcf5096db0b7e6547e33ef884"
     },
     "text-3": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "87da463c6fd0e9fb2f4736ecdaccd07e2273542944d99c0e2a9def7a939aa64b"
     },
     "text-4": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "f43e16fe28a78e6a19e3b8eb158c2120bbedd1789ec057d285562464e83a743b"
     },
     "text-5": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "56ebd9811d832dd12cf8acc3d80dd6743aff57a4113a1be0add75751da3fe2d3"
     },
     "text-6": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "8b7da171dacf2a5210604a338ad575f02d298d7be8f6838348a8af8ce8a405b0"
     },
     "text-7": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "7f51eaf592fbdbeccfe6d86cd0014f512c31c70963bb547dfa88e16ac2c539d1"
     },
     "text-8": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-11-20T09:00:00+00:00\",\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"evidence\": \"https://example.com/e\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-11-20T09:00:00+00:00\",\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"evidence\": \"https://example.com/e\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "f110109a73a902f8f878b7d76da320e6be5d4ba2860b5cc0608bc0b293b9aec8"
     },
     "text-9": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "d1674efe8e77f9834b2c30e574a90399711c65c67291b6f9c9d6358665566e3c"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

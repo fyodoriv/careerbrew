@@ -52,11 +52,11 @@ day.plan,init,python,exit-64
 day.pm-grade,init,python,exit-64
 day.pm-sent,init,native,handled
 day.question.add,init,native,handled
-day.question.check-text,init,native,handled
+day.question.check-text,init,python,exit-64
 day.question.close,init,native,handled
 day.question.list,init,native,handled
 day.question.recheck,init,native,handled
-day.question.stamp,init,native,handled
+day.question.stamp,init,python,exit-64
 day.render,init,python,exit-64
 day.reopen,init,native,handled
 day.results,init,native,handled
@@ -748,11 +748,11 @@ day.plan,tty,python,exit-64
 day.pm-grade,tty,python,exit-64
 day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled
-day.question.check-text,tty,native,handled
+day.question.check-text,tty,python,exit-64
 day.question.close,tty,python,exit-64
 day.question.list,tty,python,exit-64
 day.question.recheck,tty,python,exit-64
-day.question.stamp,tty,native,handled
+day.question.stamp,tty,python,exit-64
 day.render,tty,python,exit-64
 day.reopen,tty,native,handled
 day.results,tty,python,exit-64

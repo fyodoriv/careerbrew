@@ -19,7 +19,8 @@
         ],
         "stdout": "error: no backup target allowed by plugin policy (fix: add a target the policy lists with `careerbrew data edit settings.yaml`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4cd8806ad38304b10dd04071b24ef58d0401c4cac956fac945441067293b91dd"
     },
     "business_denied_stays_hidden#0": {
       "args": [
@@ -42,7 +43,8 @@
         ],
         "stdout": "work/note.txt may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show work/note.txt --keys\n"
       },
-      "served": true
+      "served": true,
+      "start": "40c460d898afc118ce411c89c2c8c0ad73b85830b122a6a463b33c4944470a3e"
     },
     "business_denied_stays_hidden#1": {
       "args": [
@@ -65,7 +67,8 @@
         ],
         "stdout": "{\"count\": 0, \"proofs\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "e4d4ddc1b3bc627b65ea365348e0d46d850ef7440dc455e51f9cae8296c6419d"
     },
     "connector_denied_skips_outlook#0": {
       "args": [
@@ -88,7 +91,8 @@
         ],
         "stdout": "mail: 0 message(s) from 0 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
       },
-      "served": true
+      "served": true,
+      "start": "ccfe3a3f89188a74aa9e14785cb3d31bd2e4042afd74cb240b48c3da7b2372fa"
     },
     "signed_plugin_commands_match_python#0": {
       "args": [
@@ -104,7 +108,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -113,7 +117,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/review-20261119-080000.html\nreview: ok at 2026-11-19T08:00:00: [REDACTED]; 0 done, 0 blocker(s), 0 next action(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a5b516c574f4dcfcc249548a5538670e7c989716842030276f13fcee876ecdec"
     },
     "signed_plugin_commands_match_python#1": {
       "args": [
@@ -129,7 +134,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -138,7 +143,8 @@
         ],
         "stdout": "review-20261119-080000               ok       0 done, 0 blocker(s), 0 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
       },
-      "served": true
+      "served": true,
+      "start": "53c49dcd5f582cac6f9e0bf649a3e83ea7dbc7ada4d3557cfeb5435b8616a2db"
     },
     "signed_plugin_commands_match_python#10": {
       "args": [
@@ -155,7 +161,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -164,7 +170,8 @@
         ],
         "stdout": "mail: 0 message(s) from 0 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
       },
-      "served": true
+      "served": true,
+      "start": "029b7e45042b0943e4d3e750f12a19f4680cda070cdc3ccab536f07457a63acc"
     },
     "signed_plugin_commands_match_python#11": {
       "args": [
@@ -184,7 +191,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -195,7 +202,8 @@
         ],
         "stdout": "proofs saved: 1 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "136c022215aae15b7dad8755169a33dc3b21f0b3b56c653809bd913342740152"
     },
     "signed_plugin_commands_match_python#12": {
       "args": [
@@ -212,7 +220,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -222,7 +230,8 @@
         ],
         "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 0\nproofs: 1 (claims, projects and links print only in your own terminal or the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e0984ae22147dcc4bea025b3e74ad1cc190e61a0a9eb4442600d98957c203a7b"
     },
     "signed_plugin_commands_match_python#13": {
       "args": [
@@ -243,7 +252,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -254,7 +263,8 @@
         ],
         "stdout": "proof p1: retired; it stays in the store and readers skip it\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d999df76e21392d869a02696c2f88d56f7eb3b544d77daa1b769bfd465f9972"
     },
     "signed_plugin_commands_match_python#14": {
       "args": [
@@ -279,7 +289,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -290,7 +300,8 @@
         ],
         "stdout": "proof p1: project corrected; the old value, the reason and the time are kept (1 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "62041230c18307ec5208f5cc6142dc66e6802e10316506b64bdd68433493bcfe"
     },
     "signed_plugin_commands_match_python#15": {
       "args": [
@@ -310,7 +321,7 @@
           "checkout/modes/_onboarding.md 4 a5e41b674276d396",
           "checkout/package.json 2 08f44b07b5901a25",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -320,7 +331,8 @@
         ],
         "stdout": "<root>/live/data/checkout/modes/_onboarding.md\nrun it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to <root>/live/data/career-ops\n"
       },
-      "served": true
+      "served": true,
+      "start": "715e982febbe1fff75a480a38f337a8e3fca2f52c36e03efbea99d7bb1479639"
     },
     "signed_plugin_commands_match_python#16": {
       "args": [
@@ -339,7 +351,7 @@
           "checkout/modes/_onboarding.md 4 a5e41b674276d396",
           "checkout/package.json 2 08f44b07b5901a25",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -349,7 +361,8 @@
         ],
         "stdout": "error: `unknown` is not a career-ops script in config/career-ops.yaml; see `careerbrew ops coverage` (breaks US-126)\n"
       },
-      "served": true
+      "served": true,
+      "start": "35b234bdfb2fd3467fd051a27ea4945e7cf1e222d3d5a169eb1578a0e00e5f1b"
     },
     "signed_plugin_commands_match_python#17": {
       "args": [
@@ -367,7 +380,7 @@
           "checkout/modes/_onboarding.md 4 a5e41b674276d396",
           "checkout/package.json 2 08f44b07b5901a25",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -377,7 +390,8 @@
         ],
         "stdout": "error: <root>/live/data/checkout is at 1234567890ab, not the pinned 1c5d53d72725 (career-ops-v1.41.0); remove that folder and run `careerbrew ops install` again (breaks US-126)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c3462b07c9aa8a5868161270cfcd03c810552e64d9da2c860033cc3f97274504"
     },
     "signed_plugin_commands_match_python#2": {
       "args": [
@@ -396,7 +410,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -405,7 +419,8 @@
         ],
         "stdout": "public export refused: --days must be 1 to 366\n"
       },
-      "served": true
+      "served": true,
+      "start": "cf2d1c0865a72de6e0c583019aa2dfd6976f1daf96fb573b18b21e05aca5417d"
     },
     "signed_plugin_commands_match_python#3": {
       "args": [
@@ -423,7 +438,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -432,7 +447,8 @@
         ],
         "stdout": "work/note.txt may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show work/note.txt --keys\n"
       },
-      "served": true
+      "served": true,
+      "start": "ae26f7dd34634e99eab3d1c8ce2e0a1fb98e254dc7323b867266be08baf66a83"
     },
     "signed_plugin_commands_match_python#4": {
       "args": [
@@ -448,7 +464,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -457,7 +473,8 @@
         ],
         "stdout": "this writes every data file as plaintext and turns encryption off; rerun with --yes to confirm\n"
       },
-      "served": true
+      "served": true,
+      "start": "8627b56554de48b0666440fcaa0ff7c431a7c806e795ab9ffdb117578957c2ad"
     },
     "signed_plugin_commands_match_python#5": {
       "args": [
@@ -482,7 +499,8 @@
         ],
         "stdout": "encrypted 4 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
       },
-      "served": true
+      "served": true,
+      "start": "9680cae47556339d0bae720d857a8de49f936b6f5e97233b4987af33418d5c49"
     },
     "signed_plugin_commands_match_python#6": {
       "args": [
@@ -498,7 +516,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -507,7 +525,8 @@
         ],
         "stdout": ""
       },
-      "served": true
+      "served": true,
+      "start": "97bcaf02d12b9dafccd96d2e9852501c7b7b841ac6077d3c140891adb4ead7ea"
     },
     "signed_plugin_commands_match_python#7": {
       "args": [
@@ -523,7 +542,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -532,7 +551,8 @@
         ],
         "stdout": "0 companies with levels.fyi pay bands\n"
       },
-      "served": true
+      "served": true,
+      "start": "cfc41f2f48cde00d2ccca230f33195e02b8df3d038b5ce8045f5d7535642dfe1"
     },
     "signed_plugin_commands_match_python#8": {
       "args": [
@@ -548,7 +568,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -557,7 +577,8 @@
         ],
         "stdout": "career-ops coverage: 161 of 161 features mapped, 150 reachable through careerbrew, 0 unmapped\n"
       },
-      "served": true
+      "served": true,
+      "start": "155492f0976a1f4228b1544489c724ee8ee6e1377ce18946faa01fe8b811e464"
     },
     "signed_plugin_commands_match_python#9": {
       "args": [
@@ -574,7 +595,7 @@
         "files": [
           ".plaintext 0 cbf29ce484222325",
           "out/reports/review-20261119-080000.json 151 0dea489b17a0dfb6",
-          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins.lock.json 477 979fa9a66a83233c",
           "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
           "plugins/demo/terms.txt 22 80e60155b4ac222e",
           "repo/skills/careerbrew-work-day/LESSONS.md 10 4067c32971a49803",
@@ -583,7 +604,8 @@
         ],
         "stdout": "error: research page needs an https URL\n"
       },
-      "served": true
+      "served": true,
+      "start": "65b8793a42bfac8cd3c0863f9d94c34a4a488f7623eea349756928f58801405d"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
