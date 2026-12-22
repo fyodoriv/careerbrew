@@ -2004,10 +2004,19 @@ chart: {}",
         }
     }
 
-    let write = || -> Option<()> {
-        std::fs::create_dir_all(ctx.root.join("out")).ok()?;
-        std::fs::write(&document, &text).ok()?;
-        promo::record_coverage(&assessment).ok()?;
+    let store = vault.store();
+    let write = || -> std::result::Result<(), (std::io::Error, PathBuf)> {
+        use careerbrew_vault::atomic::StoreError;
+        let out = ctx.root.join("out");
+        std::fs::create_dir_all(&out).map_err(|e| (e, out.clone()))?;
+        std::fs::write(&document, &text).map_err(|e| (e, document.clone()))?;
+        promo::record_coverage(&store, &ctx.root, &assessment).map_err(|error| {
+            let error = match error {
+                StoreError::Io(error) => error,
+                _ => std::io::Error::other("metrics row refused"),
+            };
+            (error, ctx.root.join("metrics.jsonl"))
+        })?;
         super::rust28c::emit(
             ctx,
             "work.promo",
@@ -2016,23 +2025,29 @@ chart: {}",
                 ("status", super::rust28c::F::S("ok")),
             ],
         );
-        std::fs::write(&chart, rep.html()).ok()
+        std::fs::write(&chart, rep.html()).map_err(|e| (e, chart.clone()))
     };
     // The model was asked: a failure here must not send the run to Python.
-    let written = write().is_some();
-    if !written {
-        stdout = "error: could not write the promotion case\n".into();
-        code = 2;
-    }
-    // `cli.main` logs a failed run as `cli.error`, with no `cli.run` row.
-    if written {
-        promo_run_event(ctx, started, code);
-    } else {
-        promo_error_event(ctx, "oserror");
+    // `cli.main` logs it as `cli.error`, with no `cli.run` row.
+    let mut stderr = String::new();
+    match write() {
+        Ok(()) => promo_run_event(ctx, started, code),
+        Err((error, path)) => {
+            let (class, exit) = write_failure(error.kind());
+            promo_error_event(ctx, class);
+            code = exit;
+            if exit == 2 {
+                stdout = said(format!("error: {}", python_os_error(&error, &path)));
+            } else {
+                // Python prints a traceback here.
+                stdout.clear();
+                stderr = format!("error: could not write the promotion case ({class})\n");
+            }
+        }
     }
     Some(Outcome {
         stdout,
-        stderr: String::new(),
+        stderr,
         code,
         emit_event: false,
     })
@@ -2066,6 +2081,28 @@ fn same_knowledge() -> bool {
     };
     let named = Path::new(&repo).join("knowledge").canonicalize();
     matches!((named, knowledge().canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// The class and exit code of a failed write: `cli.main` catches the first
+/// two and exits 2; any other `OSError` is a crash, exit 1.
+fn write_failure(kind: std::io::ErrorKind) -> (&'static str, i32) {
+    use std::io::ErrorKind as Kind;
+    match kind {
+        Kind::PermissionDenied => ("permissionerror", 2),
+        Kind::NotFound => ("filenotfounderror", 2),
+        Kind::IsADirectory => ("isadirectoryerror", 1),
+        Kind::NotADirectory => ("notadirectoryerror", 1),
+        _ => ("oserror", 1),
+    }
+}
+
+/// `str(exc)` of an `OSError` with a file name.
+fn python_os_error(error: &std::io::Error, path: &Path) -> String {
+    let code = error.raw_os_error().unwrap_or_default();
+    let shown = error.to_string();
+    let reason = shown.split(" (os error ").next().unwrap_or(&shown);
+    let path = careerbrew_voice::py_repr_str(&path.display().to_string());
+    format!("[Errno {code}] {reason}: {path}")
 }
 
 /// `cli.main`'s row for a run that ended in an exception.
@@ -2118,6 +2155,8 @@ fn promo_summary(
     match reply {
         Ok((serde_json::Value::String(text), route)) => Some(Ok((text, route))),
         // `summary.strip()` on a reply that is not text.
+        // No privacy refusal can follow a failed route here: business uses
+        // private routes only, and `assert_clean` runs on the others.
         Ok(_) => Some(Err("attributeerror".into())),
         Err(_) if !transport.asked => None,
         Err(_) => Some(Err(transport

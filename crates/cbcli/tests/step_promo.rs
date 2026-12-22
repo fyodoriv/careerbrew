@@ -147,3 +147,23 @@ fn an_unusable_reply_fails_as_python_does_and_asks_once() {
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
 }
+
+/// A folder the run cannot write: the model was asked, so Rust fails itself,
+/// with Python's line, exit code and `cli.error` row.
+#[test]
+fn a_read_only_output_folder_fails_as_python_does() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home("promo-read-only", &[EVIDENCE, GOALS]);
+    let out = h._dir.path().join("snap/data/out");
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert_same(&h, &["work", "promo"], true, "work.promo");
+    let got = observe(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    assert!(
+        got.stdout.starts_with("error: [Errno 13]"),
+        "{}",
+        got.stdout
+    );
+}
