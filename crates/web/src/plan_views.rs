@@ -45,8 +45,10 @@ fn horizon_item(item: &Item, planner: &Planner, labels: &Labels) -> Option<J> {
 /// `focus.Build(now).block(id)` for one of `BLOCKS`, or None to forward.
 pub fn block(ctx: &Context, dist: &Path, id: &str) -> Option<Block> {
     let at = focus_views::clock(ctx)?;
-    // Tomorrow can be the eighth day.
-    let loaded = load(ctx, dist, &at, 8)?;
+    // Python's week plan covers 7 days. Tomorrow reads an eighth when the next
+    // workday is a week away.
+    let days = if id == "tomorrow" { 8 } else { 7 };
+    let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let (planner, now) = (&loaded.planner, loaded.day_plan.now);
     let mut out = vec![
