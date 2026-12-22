@@ -8266,6 +8266,14 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (1): `cmd_drill_speak`
 - Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-57-voice-practice.sh`, `test_agent_skill_declaration.py`, `test_issue_371.py`, `test_issue_385.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_judge_completion.py`, `test_llm_evals.py`
 
+#### Project edits and signal resets in encrypted homes (#1277)
+
+- **Hypothesis**: The locked project writer and signal reset handlers already use Store. Checking the old records before writing will let encrypted homes use the same commands. Explanation templates belong in the existing plaintext output folder.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_projects`, `cargo xtask python-need --write` and the full `step_rust24` file on hosted Linux. Check the bytes of all seven outputs and try absent and incorrect keys.
+- **Success**: 28 successful comparisons across four home variants. Expect 0 plaintext records in protected folders and 0 changes on key failure.
+- **Pivot**: Keep the guard on any operation with 1 unverified destination. Stop on 1 unsafe write.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-24: Port reports, metrics, checkups and remaining domain helpers (16 files)
 
 - `src/careerbrew/` (16): `changes.py`, `charts.py`, `checklist.py`, `checkup.py`, `checkup_runs.py`, `events.py`, `field.py`, `metrics_share.py`, `repo_health.py`, `report.py`, `review.py`, `runs.py`, `signals.py`, `telemetry.py`, `time_saved.py`, `wizard.py`
