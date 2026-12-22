@@ -1,7 +1,6 @@
-//! The vector-driver kind (`rust-04a`): one generated vector file feeds both
-//! drivers. xtask runs the tracked generator once per run into a scratch
-//! file, then passes that same path to the Python driver and the Rust
-//! driver, set by set. Only the generator is tracked; the vector file is not.
+//! Both live and recorded policy runs give the Rust candidate one
+//! scratch vector file. Live runs share it with the Python driver.
+//! Replay reconstructs the pinned generator output and checks its digest.
 //!
 //! Protocol (each program runs in its own fresh synthetic home):
 //!
@@ -263,11 +262,52 @@ fn run_side(
     Ok((exit, stdout))
 }
 
+const POLICY_PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
+const POLICY: &str = include_str!("../tests/fixtures/vecdriver/policy.json");
+
+// Mirror the five synthetic values assembled by rust04_vectors.py.
+// Verify the rebuilt bytes against the digest from before substitution.
+fn fixed_vectors(record: &Value) -> Result<String, String> {
+    let text = record["generator"]
+        .as_str()
+        .ok_or("missing policy vectors")?
+        .replace(
+            "<scrub-token>",
+            &["key AKIA", "ABCDEFGHIJKLMNOP leaked"].concat(),
+        )
+        .replace(
+            "<scrub-long-token>",
+            &format!("token {} here", "a1".repeat(20)),
+        )
+        .replace(
+            "<scrub-ipv4>",
+            &format!("server {}:8080 was down", ["10", "0", "0", "12"].join(".")),
+        )
+        .replace("<scrub-ipv6>", &["host [fe80", "::1]:443 ok"].concat())
+        .replace(
+            "<scrub-phone>",
+            &format!("call +1 {}", ["555", "123", "4567"].join("-")),
+        );
+    if record["revision"] != POLICY_PIN
+        || record["start"] != capture_actions::digest(text.as_bytes())
+    {
+        return Err("stale policy vectors, record again".into());
+    }
+    Ok(text)
+}
+
+enum Reference<'a> {
+    Live {
+        python: &'a Path,
+        driver: std::path::PathBuf,
+    },
+    Policy(Value),
+}
+
 struct Sides<'a> {
     root: &'a Path,
     scratch: &'a Path,
-    python: &'a Path,
-    driver: &'a Path,
+    reference: Reference<'a>,
     candidate: Candidate<'a>,
     runs: usize,
     vector_file: &'a Path,
@@ -294,9 +334,25 @@ impl Sides<'_> {
 
     fn oracle(&mut self, args: &[&std::ffi::OsStr]) -> Result<(Option<i32>, String), String> {
         let home = self.home("python");
-        let mut full = vec![std::ffi::OsStr::new("-I"), self.driver.as_os_str()];
-        full.extend_from_slice(args);
-        let answer = run_side(self.root, &home, self.python, &full)?;
+        let answer = match &self.reference {
+            Reference::Live { python, driver } => {
+                let mut full = vec![std::ffi::OsStr::new("-I"), driver.as_os_str()];
+                full.extend_from_slice(args);
+                run_side(self.root, &home, python, &full)?
+            }
+            Reference::Policy(policy) => {
+                let key = args[0].to_str().ok_or("invalid policy set")?;
+                let answer = if key == "unicode-version" {
+                    &policy["version"]
+                } else {
+                    &policy["answers"][key]
+                };
+                (
+                    Some(0),
+                    answer.as_str().ok_or("missing policy answer")?.to_owned(),
+                )
+            }
+        };
         self.recheck()?;
         Ok(answer)
     }
@@ -308,7 +364,10 @@ impl Sides<'_> {
             Candidate::PythonScript(script) => {
                 let mut full = vec![std::ffi::OsStr::new("-I"), script.as_os_str()];
                 full.extend_from_slice(args);
-                run_side(self.root, &home, self.python, &full)?
+                let Reference::Live { python, .. } = &self.reference else {
+                    return Err("--test-candidate-script requires --python".into());
+                };
+                run_side(self.root, &home, python, &full)?
             }
         };
         self.recheck()?;
@@ -337,17 +396,17 @@ pub struct Scope<'a> {
 
 /// Runs one vector-driver check and returns its record. `generator` and
 /// `driver` (and a test candidate script) are paths inside `root`;
-/// `python` must be absolute.
+/// Without Python, only the registered policy corpus is supported.
 pub fn record(
     root: &Path,
-    python: &Path,
+    python: Option<&Path>,
     generator: &Path,
     driver: &Path,
     candidate: Candidate,
     plant: Plant,
     scope: Scope,
 ) -> Result<Value, String> {
-    if !python.is_absolute() {
+    if python.is_some_and(|path| !path.is_absolute()) {
         return Err("--python must be an absolute path".into());
     }
     if let Candidate::Binary(path) = candidate {
@@ -355,8 +414,6 @@ pub fn record(
             return Err("the Rust driver is missing; build it first".into());
         }
     }
-    let generator = confine(root, generator)?;
-    let driver = confine(root, driver)?;
     let script;
     let (candidate, candidate_kind) = match candidate {
         Candidate::Binary(path) => (Candidate::Binary(path), "rust-binary"),
@@ -367,23 +424,58 @@ pub fn record(
     };
     let scratch = tempfile::tempdir().map_err(|_| "cannot make a scratch folder")?;
     let vector_file = scratch.path().join("vectors.json");
-    let (exit, _) = run_side(
-        root,
-        &scratch.path().join("generator"),
-        python,
-        &[
-            std::ffi::OsStr::new("-I"),
-            generator.as_os_str(),
-            vector_file.as_os_str(),
-        ],
-    )?;
-    if exit != Some(0) {
-        return Err("the vector generator failed; refused".into());
-    }
+    let reference = if let Some(python) = python {
+        let generator = confine(root, generator)?;
+        let driver = confine(root, driver)?;
+        let (exit, _) = run_side(
+            root,
+            &scratch.path().join("generator"),
+            python,
+            &[
+                std::ffi::OsStr::new("-I"),
+                generator.as_os_str(),
+                vector_file.as_os_str(),
+            ],
+        )?;
+        if exit != Some(0) {
+            return Err("the vector generator failed; refused".into());
+        }
+        Reference::Live { python, driver }
+    } else {
+        if generator != Path::new(RUST_04.generator) || driver != Path::new(RUST_04.driver) {
+            return Err("custom vector drivers require --python".into());
+        }
+        let policy: Value = serde_json::from_str(POLICY).map_err(|_| "invalid policy recording")?;
+        for name in crate::baseline::step(RUST_04.id)?.sources {
+            let source = std::fs::read(root.join(name))
+                .map_err(|_| format!("missing policy source {name}"))?;
+            if policy["sources"][*name] != capture_actions::digest(&source) {
+                return Err(format!(
+                    "stale policy source {name}, record again or supply --python"
+                ));
+            }
+        }
+        std::fs::write(&vector_file, fixed_vectors(&policy)?)
+            .map_err(|_| "cannot stage policy vectors")?;
+        Reference::Policy(policy)
+    };
     let bytes = std::fs::read(&vector_file).map_err(|_| "cannot read the generated vector file")?;
     let vector_sha256 = capture_actions::digest(&bytes);
     let text = String::from_utf8(bytes).map_err(|_| "the generated vector file is not UTF-8")?;
     let mut sets = parse_sets(&text)?;
+    if let Reference::Policy(policy) = &reference {
+        let answers = policy["answers"]
+            .as_object()
+            .ok_or("missing policy answers")?;
+        if answers.len() != sets.len()
+            || sets.len() != RUST_04.sets.len()
+            || sets
+                .iter()
+                .any(|(key, _)| !answers.contains_key(key) || !RUST_04.sets.contains(&key.as_str()))
+        {
+            return Err("missing or unused policy set".into());
+        }
+    }
     if let Some(only) = scope.only {
         if only
             .iter()
@@ -404,8 +496,7 @@ pub fn record(
     let mut sides = Sides {
         root,
         scratch: scratch.path(),
-        python,
-        driver: &driver,
+        reference,
         candidate,
         runs: 0,
         vector_file: &vector_file,
@@ -432,6 +523,9 @@ pub fn record(
                 .ok_or_else(|| {
                     format!("the Python driver gave no valid answer for {set}; refused")
                 })?;
+            if python.is_none() && oracle.len() != vectors.len() {
+                return Err(format!("missing or unused policy answer for {set}"));
+            }
             let (exit, stdout) = sides.candidate(&args)?;
             let mut candidate = depvec::results(set, &stdout).filter(|_| exit == Some(0));
             if *set == plant_set {
@@ -448,7 +542,7 @@ pub fn record(
         .filter(|case| case["passed"] != true)
         .map(|case| case["case"].clone())
         .collect();
-    Ok(json!({
+    let mut result = json!({
         "kind": "vector-driver",
         "vector_file_sha256": vector_sha256,
         // Every driver run was followed by a hash check of the one vector
@@ -462,7 +556,11 @@ pub fn record(
         "failed_cases": failed,
         "passed": failed.is_empty(),
         "cases": cases,
-    }))
+    });
+    if python.is_none() {
+        result["oracle_revision"] = json!(POLICY_PIN);
+    }
+    Ok(result)
 }
 
 /// Writes the record to a new file; never overwrites one.
@@ -562,4 +660,14 @@ pub mod controls {
         assert!(Plant::parse(Some("other")).is_err());
         assert!(STEPS.iter().all(|s| crate::depvec::step(s.id).is_none()));
     }
+}
+
+#[test]
+fn changed_policy_vector_is_refused() {
+    let mut policy: Value = serde_json::from_str(POLICY).unwrap();
+    fixed_vectors(&policy).unwrap();
+    policy["generator"] = json!(format!("{} ", policy["generator"].as_str().unwrap()));
+    assert!(fixed_vectors(&policy)
+        .unwrap_err()
+        .contains("stale policy vectors"));
 }

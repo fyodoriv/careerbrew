@@ -3,20 +3,10 @@
 //! sets against recorded `tests/oracles/rust04.py` answers. A clean run passes; a planted
 //! wrong vector fails and names its case; a set the step does not cover is
 //! refused. Synthetic canaries only. Each test owns its temp folder.
-use sha2::{Digest, Sha256};
-use std::fs;
-use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const XTASK: &str = env!("CARGO_BIN_EXE_careerbrew-xtask");
-
-fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .to_path_buf()
-}
 
 /// The candidate cargo built next to this test's xtask binary (the
 /// `careerbrew-policy` package has an integration test, so `cargo test
@@ -32,91 +22,9 @@ fn policy_vectors() -> PathBuf {
 
 const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
 
-fn policy_record() -> serde_json::Value {
-    let record = read(&root().join("xtask/tests/fixtures/vecdriver/policy.json"));
-    assert_eq!(record["revision"], PIN);
-    record
-}
-
-// Mirror the five synthetic values assembled by rust04_vectors.py.
-// Verify the rebuilt bytes against the digest from before substitution.
-fn vectors(record: &serde_json::Value) -> String {
-    record["generator"]
-        .as_str()
-        .unwrap()
-        .replace(
-            "<scrub-token>",
-            &["key AKIA", "ABCDEFGHIJKLMNOP leaked"].concat(),
-        )
-        .replace(
-            "<scrub-long-token>",
-            &format!("token {} here", "a1".repeat(20)),
-        )
-        .replace(
-            "<scrub-ipv4>",
-            &format!("server {}:8080 was down", ["10", "0", "0", "12"].join(".")),
-        )
-        .replace("<scrub-ipv6>", &["host [fe80", "::1]:443 ok"].concat())
-        .replace(
-            "<scrub-phone>",
-            &format!("call +1 {}", ["555", "123", "4567"].join("-")),
-        )
-}
-
-fn check_input(record: &serde_json::Value, input: &[u8]) {
-    assert_eq!(
-        format!("{:x}", Sha256::digest(input)),
-        record["start"],
-        "stale policy vectors, record again"
-    );
-}
-
-#[test]
-#[should_panic(expected = "stale policy vectors")]
-fn changed_policy_vector_is_refused() {
-    let record = policy_record();
-    let mut input = vectors(&record).into_bytes();
-    check_input(&record, &input);
-    input[0] ^= 1;
-    check_input(&record, &input);
-}
-
-fn replay(dir: &Path) -> PathBuf {
-    let record = policy_record();
-    let input = vectors(&record);
-    check_input(&record, input.as_bytes());
-    let vectors: serde_json::Value = serde_json::from_str(&input).unwrap();
-    let sets = vectors["sets"].as_object().unwrap();
-    let answers = record["answers"].as_object().unwrap();
-    assert_eq!(
-        sets.len(),
-        answers.len(),
-        "unused or missing policy answers"
-    );
-    fs::write(dir.join("vectors"), input).unwrap();
-    fs::write(
-        dir.join("unicode-version"),
-        record["version"].as_str().unwrap(),
-    )
-    .unwrap();
-    for name in sets.keys() {
-        assert!(!name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'));
-        fs::write(dir.join(name), answers[name].as_str().unwrap()).unwrap();
-    }
-    let program = dir.join("replay");
-    symlink(
-        root().join("xtask/tests/fixtures/vecdriver/replay.sh"),
-        &program,
-    )
-    .unwrap();
-    program
-}
-
 fn verify(out: &Path, extra: &[&str]) -> Output {
-    let dir = tempfile::tempdir().unwrap();
     Command::new(XTASK)
-        .args(["migration", "verify", "--step", "rust-04", "--python"])
-        .arg(replay(dir.path()))
+        .args(["migration", "verify", "--step", "rust-04"])
         .arg("--out")
         .arg(out)
         .arg("--test-candidate")
@@ -205,4 +113,74 @@ fn a_wrong_vector_in_a_set_the_step_does_not_cover_is_refused() {
     assert_eq!(run.status.code(), Some(1));
     assert!(!out.exists());
     assert!(String::from_utf8_lossy(&run.stderr).contains("names no vector set"));
+}
+
+fn fixed(out: &Path, extra: &[&str]) -> Output {
+    Command::new(XTASK)
+        .args(["migration", "vector-check", "--candidate"])
+        .arg(policy_vectors())
+        .arg("--out")
+        .arg(out)
+        .args(extra)
+        .env_remove("CAREERBREW_HOME")
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn fixed_corpus_matches_verify_without_python() {
+    let dir = tempfile::tempdir().unwrap();
+    let check = dir.path().join("check");
+    let verify = dir.path().join("verify");
+    let result = fixed(&check, &[]);
+    assert!(result.status.success(), "{result:?}");
+    let result = Command::new(XTASK)
+        .args([
+            "migration",
+            "verify",
+            "--step",
+            "rust-04",
+            "--test-candidate",
+        ])
+        .arg(policy_vectors())
+        .arg("--out")
+        .arg(&verify)
+        .env_remove("CAREERBREW_HOME")
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let check = read(&check);
+    let verify = read(&verify);
+    assert_eq!(check["case_count"], 276);
+    assert_eq!(check["vector_file_hash_checks"], 24);
+    assert_eq!(check["oracle_revision"], PIN);
+    for key in [
+        "oracle_revision",
+        "cases",
+        "sets",
+        "unicode",
+        "vector_file_sha256",
+        "vector_file_hash_checks",
+    ] {
+        assert_eq!(check[key], verify[key], "{key}");
+    }
+}
+
+#[test]
+fn fixed_corpus_rejects_wrong_answers_and_unregistered_drivers() {
+    let dir = tempfile::tempdir().unwrap();
+    for plant in ["change-byte", "remove-case", "unicode-mismatch"] {
+        let out = dir.path().join(plant);
+        let result = fixed(&out, &["--test-plant", plant]);
+        assert_eq!(result.status.code(), Some(1), "{result:?}");
+        assert_eq!(read(&out)["passed"], false);
+    }
+    let out = dir.path().join("unregistered");
+    assert_eq!(
+        fixed(&out, &["--generator", "other", "--driver", "other"])
+            .status
+            .code(),
+        Some(2)
+    );
+    assert!(!out.exists());
 }

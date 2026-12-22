@@ -1496,7 +1496,19 @@ Each listed test file maps to vectors: `test_privacy_index.py`,
 #### Vector-driver harness (rust-04a)
 
 `cargo xtask migration vector-check` is the vector-driver kind
-(`xtask/src/vecdriver.rs`). It runs the tracked generator once
+(`xtask/src/vecdriver.rs`). For the registered corpus, omit Python:
+
+```sh
+cargo build --locked --release -p careerbrew-policy --bin policy-vectors
+cargo xtask migration vector-check --candidate "$PWD/target/release/policy-vectors" --out "$PWD/check.json"
+cargo xtask migration verify --step rust-04 --out "$PWD/verify.json"
+```
+
+Each output needs a new path. The two commands use the same pinned
+vectors and record the reference revision. A change to any of the five
+registered Python inputs stops replay. Review the change and refresh
+the corpus, or supply the live Python interpreter. A custom generator
+and driver require `--python`. In live mode the command runs the tracked generator once
 (`python -I <generator> <file>`) into a scratch file of
 `{"sets": {"<set>": [{"id", "op", "input"}]}}`, then gives that same path to
 both drivers (`<driver> <set> <file>`, answer shape as in the rust-01 vector
@@ -1527,10 +1539,8 @@ failed `unicode-version` case and runs no vector case. Cases are
 - `vecdriver::STEPS` registers `rust-04` (`rust-04d`): generator
   `tests/oracles/rust04_vectors.py`, oracle `tests/oracles/rust04.py`,
   candidate `target/release/policy-vectors`, and the sets the candidate covers
-  (`canary-core`, `canary-match`, `leak-spans`, `allowlists`). `verify`
-  routes the step to this kind and keeps only those sets of the generated
-  file; a registered set the file lacks is refused. `baseline` still runs
-  the oracle's `--all`; `measure` still refuses the step.
+  (all eleven). A missing set fails verification. `baseline` and `measure`
+  still run the live Python workload for timing.
 
 #### Synthetic vector controls without Python (#303, #1236)
 
@@ -1587,9 +1597,9 @@ is lost.
 Run `heavy-run scripts/replay-source-guard.sh record-policy` to refresh
 the synthetic vectors and the responses to the Unicode probe and each
 set. Review `policy.json` before committing it. Keep the script revision
-and `PIN` in `rust04_verify.rs` in sync. The Rust test checks the vector
-digest and gives each test its own answers. The shared script compares
-the vector file before serving a set. Five synthetic scrub values are built
+and `POLICY_PIN` in `vecdriver.rs` and `PIN` in `rust04_verify.rs` in sync.
+The Rust driver checks all set names, compares each answer and rechecks
+the vector file after each side. Five synthetic scrub values are built
 at runtime as in the original generator. The input digest covers the
 complete generator output before substitution. The baseline and timing commands
 still run the live Python generator and driver.
