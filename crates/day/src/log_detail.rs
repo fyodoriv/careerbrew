@@ -3,7 +3,7 @@
 //! `_line`, with `work/priorities.py` `links` and `web_url` as Python
 //! reads them. No state: each call reads only its arguments. `ranked` is
 //! `project_priority.entries()` and `of` is `projects.task_projects()`.
-use crate::{field, log_parts, pm_text, strip, text, truthy, words};
+use crate::{field, log_parts, pm_text, strip, text, truthy, value_error, words, Result};
 use careerbrew_career::py::{self, Re};
 use careerbrew_career::py_str;
 use careerbrew_projects::project_priority;
@@ -159,8 +159,26 @@ pub fn done_detail(
     out
 }
 
-/// `_plan_detail(t, of, reason, ranked)`: why a Plan row is there.
-pub fn plan_detail(task: &Value, of: &Map<String, Value>, reason: &str, ranked: &[Value]) -> Value {
+/// `_plan_detail(t, of, reason, ranked)`: why a Plan row is there. An error
+/// means Python raises, or the id is not text and Python must answer: it
+/// keeps the ids 1 and "1" apart.
+pub fn plan_detail(
+    task: &Value,
+    of: &Map<String, Value>,
+    reason: &str,
+    ranked: &[Value],
+) -> Result<Value> {
+    let id = match field(task, "id") {
+        None => "",
+        Some(Value::String(id)) => id,
+        Some(_) => return Err(value_error("a task id that is not text")),
+    };
+    if ["title", "why"]
+        .iter()
+        .any(|key| field(task, key).is_some_and(|value| !value.is_string() && truthy(Some(value))))
+    {
+        return Err(value_error("a title or reason that is not text"));
+    }
     let who = or_default(task, "source", "user");
     let mut why = reason.to_owned();
     if who != "user" && truthy(field(task, "why")) {
@@ -174,7 +192,7 @@ pub fn plan_detail(task: &Value, of: &Map<String, Value>, reason: &str, ranked: 
     ]
     .iter()
     .filter(|(key, _)| truthy(field(task, key)))
-    .map(|(key, event)| json!({"at": py_str(field(task, key)), "event": event}))
+    .map(|(key, event)| json!({"at": text(field(task, key)), "event": event}))
     .collect::<Vec<_>>();
     let title = text(field(task, "title"));
     let urls = link_urls(task);
@@ -182,26 +200,28 @@ pub fn plan_detail(task: &Value, of: &Map<String, Value>, reason: &str, ranked: 
     let mut named = vec![title.as_str()];
     named.extend(urls.iter().map(String::as_str));
     named.push(&note);
-    let id = field(task, "id").map_or_else(String::new, |id| py_str(Some(id)));
-    json!({
+    Ok(json!({
         "task": kept(task, "id"),
         "title": kept(task, "title"),
         "url": web_url(task),
-        "project": of.get(&id).cloned().unwrap_or_else(|| json!("")),
+        "project": of.get(id).cloned().unwrap_or_else(|| json!("")),
         "priority": priority_of(task, of, ranked),
         "why": why,
         "related": log_parts::refs(&named),
         "history": history,
-    })
+    }))
 }
 
 /// `_why(label, tasks, rank)`: the owner's note on one PM line. `rank` maps
-/// each ranked project to its rank.
-pub fn why(label: &str, tasks: &[Option<&Value>], rank: &BTreeMap<String, i64>) -> String {
+/// each ranked project to its rank. An error means a task has no text id:
+/// Python raises, or keeps the ids 1 and "1" apart.
+pub fn why(label: &str, tasks: &[Option<&Value>], rank: &BTreeMap<String, i64>) -> Result<String> {
     // Python's dict: the first place of each id, with its last row.
-    let mut seen: Vec<(String, &Value)> = Vec::new();
+    let mut seen: Vec<(&str, &Value)> = Vec::new();
     for task in tasks.iter().flatten().filter(|task| truthy(Some(task))) {
-        let id = py_str(field(task, "id"));
+        let id = field(task, "id")
+            .and_then(Value::as_str)
+            .ok_or_else(|| value_error("a task with no text id"))?;
         match seen.iter_mut().find(|(known, _)| *known == id) {
             Some(row) => row.1 = task,
             None => seen.push((id, task)),
@@ -263,11 +283,11 @@ pub fn why(label: &str, tasks: &[Option<&Value>], rank: &BTreeMap<String, i64>) 
         } else {
             &joined
         };
-        return format!("Not sure: {joined}.");
+        return Ok(format!("Not sure: {joined}."));
     }
     let mut chars = joined.chars();
     let first = chars.next().map(|c| py::upper(&c.to_string()));
-    format!("{}{}.", first.unwrap_or_default(), chars.as_str())
+    Ok(format!("{}{}.", first.unwrap_or_default(), chars.as_str()))
 }
 
 /// What one PM line holds: Python's `group` dict without its tasks.
@@ -280,11 +300,11 @@ pub struct Group {
 }
 
 /// `_line(label, g, ticket)`: done, next and overdue; "" with nothing to say.
-pub fn line(label: &str, group: &Group, ticket: &pm_text::Ticket) -> String {
+pub fn line(label: &str, group: &Group, ticket: &pm_text::Ticket) -> Result<String> {
     let review = Re::new(r"^review\b", true);
     let mut next = group.next.clone();
     next.sort_by_key(|title| review.search(title));
-    let mut parts = vec![pm_text::done_phrase(&group.done, label, ticket)];
+    let mut parts = vec![pm_text::done_phrase(&group.done, label, ticket)?];
     if !next.is_empty() {
         parts.push(format!("next: {}", pm_text::few(&next)));
     }
@@ -296,7 +316,7 @@ pub fn line(label: &str, group: &Group, ticket: &pm_text::Ticket) -> String {
     }
     parts.retain(|part| !part.is_empty());
     if parts.is_empty() {
-        return String::new();
+        return Ok(String::new());
     }
     let mut states: Vec<String> = Vec::new();
     for item in &group.done {
@@ -312,5 +332,5 @@ pub fn line(label: &str, group: &Group, ticket: &pm_text::Ticket) -> String {
         format!(" {}", states.join(". "))
     };
     let label = if label.is_empty() { "Other" } else { label };
-    format!("{label}: {}.{state}", parts.join("; "))
+    Ok(format!("{label}: {}.{state}", parts.join("; ")))
 }

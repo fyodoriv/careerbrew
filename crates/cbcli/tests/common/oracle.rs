@@ -20,14 +20,14 @@ pub fn recording() -> bool {
     std::env::var("CAREERBREW_STEP_RECORD").as_deref() == Ok(PIN)
 }
 
-fn read() -> Value {
+pub(super) fn read() -> Value {
     let suite: Value =
         serde_json::from_slice(&fs::read(file()).expect("recorded step suite")).unwrap();
     assert_eq!(suite["revision"], PIN);
     suite
 }
 
-fn record(key: &str, value: Value) {
+pub(super) fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()

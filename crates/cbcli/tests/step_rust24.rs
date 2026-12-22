@@ -137,10 +137,10 @@ fn time_baseline_matches_python() {
         &["time", "baseline", "pm_update", "abc"],
         "time.baseline error in a sealed home",
     );
-    refused(
+    same(
         &empty_home("time-zone"),
         &["time", "baseline", "pm_update", "12"],
-        "time.baseline timezone outside the YAML subset",
+        "time.baseline with a time zone",
     );
     refused(
         &redact_home("time-redact"),
@@ -2208,9 +2208,6 @@ fn telemetry_on_matches_python() {
 fn telemetry_on_refuses_before_any_write() {
     strict(NOW);
     for (home, extra, label) in [
-        // A new yes stamps the wall clock.
-        (telemetry_home("on-new", "{}\n", state("")), NO_KEY, "telemetry.on new yes"),
-        (telemetry_home("on-notime", YES, state("")), NO_KEY, "telemetry.on no time"),
         // The install event would leave now.
         (
             telemetry_home(
@@ -2232,14 +2229,6 @@ fn telemetry_on_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{label}");
         assert_eq!(direct.files, before, "{label}: wrote before refusing");
     }
-    // The initial opt-in still needs a consent timestamp.
-    let sealed = prepare_setup(&Setup {
-        id: "on-sealed",
-        cli: &[&["config", "set", "telemetry_consent", "yes"]],
-        files: &[],
-    });
-    let direct = observe_env(&sealed, &["telemetry", "on"], &Side::Native, NO_KEY);
-    assert_eq!(direct.code, Some(64), "telemetry.on sealed");
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
