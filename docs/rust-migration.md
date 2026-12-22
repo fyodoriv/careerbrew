@@ -10663,8 +10663,8 @@ These nine commands print both forms: `data show`, `day history`,
 `day question list`, `day results`, `draft show`, `signals`,
 `work agent show`, `work claim list` and `work team list`.
 A form that is not ported still refuses, for example `day results --show`.
-`draft show`, `day question list` and `day history` also refuse on a terminal
-that is not UTF-8, where Python stops with `UnicodeEncodeError`.
+`draft show`, `day question list`, `day history` and `day results` also refuse
+on a terminal that is not UTF-8, where Python stops with `UnicodeEncodeError`.
 `work session list` and `work promise list` follow the same rules. Their live
 comparisons are in `crates/cbcli/tests/step_rust16.rs`. The full session JSON
 with rows still refuses.

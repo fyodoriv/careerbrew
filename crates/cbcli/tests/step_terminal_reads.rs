@@ -140,6 +140,7 @@ fn a_terminal_that_is_not_utf8_refuses_stored_text() {
         (&full, &["draft", "show", "chat:a1"][..]),
         (&full, &["day", "question", "list"]),
         (&history, &["day", "history"]),
+        (&full, &["day", "results", "--date", "2026-11-20"]),
     ] {
         native_tty_refusal(h, args, &format!("latin-1 {args:?}"));
     }

@@ -169,6 +169,10 @@ fn odd_breaks(text: &str) -> bool {
 
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let show = ctx.shows_business()?;
+    // Python cannot print a stored kind where stdout is not UTF-8.
+    if show && !super::unowned::utf8_stdout() {
+        return None;
+    }
     // The titles sort by local time, which stays Python's.
     if show && args.flag("show") {
         return None;
