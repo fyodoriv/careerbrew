@@ -45,7 +45,7 @@ day.end,init,python,exit-64
 day.handoff,init,native,handled
 day.history,init,native,handled
 day.inbox,init,native,handled
-day.log,init,python,exit-64
+day.log,init,native,handled
 day.loop,init,native,handled
 day.next,init,native,handled
 day.plan,init,native,handled
@@ -57,13 +57,13 @@ day.question.close,init,native,handled
 day.question.list,init,native,handled
 day.question.recheck,init,native,handled
 day.question.stamp,init,native,handled
-day.render,init,python,exit-64
+day.render,init,native,handled
 day.reopen,init,native,handled
 day.results,init,native,handled
 day.run,init,native,handled
 day.send,init,native,handled
 day.sessions-page,init,native,handled
-day.start,init,python,exit-64
+day.start,init,native,handled
 day.suggest,init,native,handled
 day.suggestions,init,native,handled
 day.update,init,native,handled
@@ -189,7 +189,7 @@ telemetry.off,init,native,handled
 telemetry.on,init,native,handled
 telemetry.record-install,init,native,handled
 telemetry.send,init,native,handled
-telemetry.status,init,python,exit-64
+telemetry.status,init,native,handled
 telemetry.users,init,native,handled
 time.baseline,init,native,handled
 web.rotate-token,init,native,handled
@@ -259,7 +259,7 @@ work.promise.outcomes,init,native,handled
 work.promise.scan,init,native,handled
 work.promise.stats,init,native,handled
 work.promise.step,init,native,handled
-work.promo,init,python,exit-64
+work.promo,init,native,handled
 work.proofs.correct,init,native,handled
 work.proofs.import,init,native,handled
 work.proofs.list,init,native,handled
@@ -286,7 +286,7 @@ GET /api/ping,init,python,forwarded
 GET /api/overview,init,native,ported
 GET /api/today,init,python,forwarded
 GET /api/week,init,python,forwarded
-GET /api/daylog,init,python,forwarded
+GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
@@ -299,7 +299,7 @@ GET /api/work/projects,init,native,ported
 GET /api/standup,init,native,ported
 GET /api/priority,init,native,ported
 GET /api/focus,init,python,forwarded
-GET /api/focus/*,init,python,forwarded
+GET /api/focus/*,init,native,ported
 GET /api/promises,init,native,ported
 GET /api/agents,init,native,ported
 GET /api/feed/asks,init,native,ported
@@ -340,8 +340,8 @@ POST /api/teach/complete,init,native,ported
 POST /api/teach/draft,init,native,ported
 POST /api/teach/feedback,init,native,ported
 POST /api/goals,init,python,forwarded
-POST /api/jobs/choose,init,python,forwarded
-POST /api/jobs/unchoose,init,python,forwarded
+POST /api/jobs/choose,init,native,ported
+POST /api/jobs/unchoose,init,native,ported
 POST /api/jobs/profession,init,python,forwarded
 POST /api/approvals/*,init,native,ported
 POST /api/cards/*,init,native,ported
@@ -393,7 +393,7 @@ day.end,plugin,python,exit-64
 day.handoff,plugin,native,handled
 day.history,plugin,python,exit-64
 day.inbox,plugin,native,handled
-day.log,plugin,python,exit-64
+day.log,plugin,native,handled
 day.loop,plugin,native,handled
 day.next,plugin,python,exit-64
 day.plan,plugin,python,exit-64
@@ -537,7 +537,7 @@ telemetry.off,plugin,native,handled
 telemetry.on,plugin,native,handled
 telemetry.record-install,plugin,native,handled
 telemetry.send,plugin,native,handled
-telemetry.status,plugin,python,exit-64
+telemetry.status,plugin,native,handled
 telemetry.users,plugin,native,handled
 time.baseline,plugin,native,handled
 web.rotate-token,plugin,native,handled
@@ -634,7 +634,7 @@ GET /api/ping,plugin,python,forwarded
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,python,forwarded
 GET /api/week,plugin,python,forwarded
-GET /api/daylog,plugin,python,forwarded
+GET /api/daylog,plugin,native,ported
 GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
@@ -647,7 +647,7 @@ GET /api/work/projects,plugin,native,ported
 GET /api/standup,plugin,native,ported
 GET /api/priority,plugin,native,ported
 GET /api/focus,plugin,python,forwarded
-GET /api/focus/*,plugin,python,forwarded
+GET /api/focus/*,plugin,native,ported
 GET /api/promises,plugin,native,ported
 GET /api/agents,plugin,native,ported
 GET /api/feed/asks,plugin,native,ported
@@ -688,8 +688,8 @@ POST /api/teach/complete,plugin,native,ported
 POST /api/teach/draft,plugin,native,ported
 POST /api/teach/feedback,plugin,native,ported
 POST /api/goals,plugin,python,forwarded
-POST /api/jobs/choose,plugin,python,forwarded
-POST /api/jobs/unchoose,plugin,python,forwarded
+POST /api/jobs/choose,plugin,native,ported
+POST /api/jobs/unchoose,plugin,native,ported
 POST /api/jobs/profession,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
@@ -741,7 +741,7 @@ day.end,tty,python,exit-64
 day.handoff,tty,python,exit-64
 day.history,tty,python,exit-64
 day.inbox,tty,python,exit-64
-day.log,tty,python,exit-64
+day.log,tty,native,handled
 day.loop,tty,native,handled
 day.next,tty,native,handled
 day.plan,tty,native,handled
@@ -753,13 +753,13 @@ day.question.close,tty,python,exit-64
 day.question.list,tty,python,exit-64
 day.question.recheck,tty,python,exit-64
 day.question.stamp,tty,native,handled
-day.render,tty,python,exit-64
+day.render,tty,native,handled
 day.reopen,tty,native,handled
 day.results,tty,python,exit-64
 day.run,tty,python,exit-64
 day.send,tty,python,exit-64
 day.sessions-page,tty,native,handled
-day.start,tty,python,exit-64
+day.start,tty,native,handled
 day.suggest,tty,native,handled
 day.suggestions,tty,native,handled
 day.update,tty,native,handled
@@ -885,7 +885,7 @@ telemetry.off,tty,native,handled
 telemetry.on,tty,native,handled
 telemetry.record-install,tty,native,handled
 telemetry.send,tty,native,handled
-telemetry.status,tty,python,exit-64
+telemetry.status,tty,native,handled
 telemetry.users,tty,native,handled
 time.baseline,tty,native,handled
 web.rotate-token,tty,native,handled
@@ -955,7 +955,7 @@ work.promise.outcomes,tty,native,handled
 work.promise.scan,tty,native,handled
 work.promise.stats,tty,native,handled
 work.promise.step,tty,python,exit-64
-work.promo,tty,python,exit-64
+work.promo,tty,native,handled
 work.proofs.correct,tty,native,handled
 work.proofs.import,tty,native,handled
 work.proofs.list,tty,python,exit-64
@@ -982,7 +982,7 @@ GET /api/ping,tty,python,forwarded
 GET /api/overview,tty,native,ported
 GET /api/today,tty,python,forwarded
 GET /api/week,tty,python,forwarded
-GET /api/daylog,tty,python,forwarded
+GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
@@ -995,7 +995,7 @@ GET /api/work/projects,tty,native,ported
 GET /api/standup,tty,native,ported
 GET /api/priority,tty,native,ported
 GET /api/focus,tty,python,forwarded
-GET /api/focus/*,tty,python,forwarded
+GET /api/focus/*,tty,native,ported
 GET /api/promises,tty,native,ported
 GET /api/agents,tty,native,ported
 GET /api/feed/asks,tty,native,ported
@@ -1036,8 +1036,8 @@ POST /api/teach/complete,tty,native,ported
 POST /api/teach/draft,tty,native,ported
 POST /api/teach/feedback,tty,native,ported
 POST /api/goals,tty,python,forwarded
-POST /api/jobs/choose,tty,python,forwarded
-POST /api/jobs/unchoose,tty,python,forwarded
+POST /api/jobs/choose,tty,native,ported
+POST /api/jobs/unchoose,tty,native,ported
 POST /api/jobs/profession,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,native,ported

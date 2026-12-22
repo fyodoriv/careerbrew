@@ -11,7 +11,8 @@ everything at once.
 - [ ] Speed review: make the slowest step faster
   - **ID**: weekly-speed-review
   - **Cadence**: weekly
-  - **Details**: Run `scripts/metrics.sh`. If the gate is over its budget in
+  - **Details**: Run `scripts/metrics.sh`. Write down its product Python line count: it must
+    fall each Monday (`docs/ci.md`, "No new Python"). If the gate is over its budget in
     `docs/observability.md`, or a step got slower, file one task for the biggest
     win. Also review agent time if your agent logs it (agentbrew `perf-review` skill).
 

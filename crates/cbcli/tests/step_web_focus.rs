@@ -1,0 +1,294 @@
+//! `GET /api/focus/quarter`, `year`, `company` and `stale` answer with the
+//! pinned Python view's bytes (#1256). Synthetic data only.
+
+mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::focus_views::{block, BLOCKS};
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use common::{base, repo, Home, Setup};
+
+const PLUGIN: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
+
+const PROJECTS: &str = "projects:
+  zeta:
+    tasks: [t001]
+    sources:
+    - {kind: tracker, ref: ZETA-1}
+    - {kind: chat, ref: 'https://chat.example.com/c/1', checked_at: '2026-11-01T09:00:00+00:00'}
+    - {kind: url, ref: 'https://other.example.org/page', checked_at: '2026-10-01T09:00:00+00:00'}
+    - {kind: doc, ref: 'https://docs.google.com/document/d/synthetic'}
+    - {kind: repo, ref: synthetic/repo, reference: true}
+    - {kind: repo, ref: synthetic/fresh, checked_at: '2026-11-19T21:00:00+00:00'}
+  alpha:
+    stale_after_days: 2
+    sources:
+    - {kind: doc, ref: notes/synthetic.md}
+    - {kind: memory, ref: synthetic-memory, checked_at: '2026-11-10T08:30:00-05:00'}
+    - {kind: url, ref: 'https://docs.google.com/x', reference: false}
+    - {kind: other, ref: synthetic-other}
+  gone:
+    archived_at: '2026-10-01T00:00:00+00:00'
+    sources:
+    - {kind: tracker, ref: OLD-1}
+";
+
+const FILES: &[(&str, &str)] = &[
+    (".plaintext", ""),
+    (
+        "settings.yaml",
+        "run_pages: false\ntimezone: America/Toronto\n",
+    ),
+    ("work/projects.yaml", PROJECTS),
+    (
+        "work/tasks.yaml",
+        "tasks:\n- {id: t001, title: Ship the synthetic export, link: 'https://jira.example.com/t/1'}\n",
+    ),
+    (
+        "work/evidence.jsonl",
+        "{\"title\": \"feat: synthetic export\", \"tags\": [\"delivery\"], \"at\": \"2026-11-02T10:00:00+00:00\"}\n\
+         {\"title\": \"Mentor a synthetic teammate\", \"tags\": [\"leadership\"], \"at\": \"2025-01-02T10:00:00Z\"}\n\
+         {\"title\": \"rfc: synthetic cache\", \"tags\": [\"dim:design\"]}\n",
+    ),
+    (
+        "goals.yaml",
+        "long_term:\n- {text: Lead synthetic mentoring}\nqueue:\n- {id: g, kind: learning, title: Synthetic, date: '2026-12-30'}\n",
+    ),
+    ("notes/synthetic.md", "synthetic\n"),
+];
+
+/// The plugin's manifest with a host limit and agent reads, and its ladder.
+const MANIFEST: (&str, &str) = (
+    "plugins/acme/careerbrew-plugin.yaml",
+    "name: acme\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic.\nprovides:\n  ladders: ladders/*.yaml\nagent_reads: [slack, gdocs]\npolicy:\n  allowed_hosts: [example.com]\n",
+);
+
+fn homes() -> Vec<Setup> {
+    let plugin_files: &'static [(&str, &str)] = Box::leak(
+        FILES
+            .iter()
+            .copied()
+            .filter(|(name, _)| *name != "settings.yaml")
+            .chain([(
+                "settings.yaml",
+                "run_pages: false\ntimezone: America/Toronto\nladder: acme-eng\ntarget_level: e5\n",
+            )])
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    vec![
+        Setup {
+            id: "focus-empty",
+            cli: &[],
+            files: &[],
+        },
+        Setup {
+            id: "focus-init",
+            cli: &[&["init"]],
+            files: &[],
+        },
+        Setup {
+            id: "focus-filled",
+            cli: &[&["init"]],
+            files: FILES,
+        },
+        Setup {
+            id: "focus-plugin",
+            cli: &[&["init"], PLUGIN],
+            files: plugin_files,
+        },
+    ]
+}
+
+/// An offset pin, a local pin, a day off, and both clock-change days.
+const PINS: &[(&str, &str)] = &[
+    ("offset", "2026-11-20T09:00:00+00:00"),
+    ("local", "2026-11-20T09:00"),
+    ("day-off", "2026-11-21T12:00"),
+    ("spring", "2027-03-14T12:00"),
+    ("fall-twice", "2026-11-01T01:30"),
+];
+
+/// The pinned Python view's body.
+fn python(home: &Home, key: &str, id: &str) -> String {
+    let start = oracle::start(home, &["GET", id]);
+    let body = oracle::answer(key, start, || {
+        let code = "import sys; from careerbrew import server; print(server._encode(server.focus_block(sys.argv[1])).decode())";
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code, id]).output().unwrap();
+        assert!(out.status.success(), "{key}: {out:?}");
+        serde_json::json!(String::from_utf8(out.stdout).unwrap().trim_end())
+    });
+    body.as_str().unwrap().to_owned()
+}
+
+fn native(id: &str) -> Option<String> {
+    let ctx = Context::from_env().unwrap();
+    block(&ctx, id).map(|body| careerbrew_web::json::dumps(&body))
+}
+
+/// The view forwards while `file` holds `text`.
+fn forwards(home: &Home, id: &str, file: &str, text: &str) {
+    let path = home.data.join(file);
+    let before = std::fs::read(&path).ok();
+    std::fs::write(&path, text).unwrap();
+    assert_eq!(native(id), None, "{id} with {file}: {text}");
+    match before {
+        Some(bytes) => std::fs::write(&path, bytes).unwrap(),
+        None => std::fs::remove_file(&path).unwrap(),
+    }
+}
+
+/// One GET through the front, as the browser sends it.
+fn get(state: &State, target: &str) -> Outcome {
+    let request = Request {
+        method: "GET".into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    state.handle(&request, b"")
+}
+
+/// The cache mark and the body of a native answer.
+fn cached(state: &State, target: &str) -> (String, String) {
+    let Outcome::Answer(answer) = get(state, target) else {
+        panic!("{target} was forwarded");
+    };
+    assert_eq!(answer.status, 200, "{target}");
+    let mark = answer.header("X-Careerbrew-Cache").unwrap().to_owned();
+    (mark, String::from_utf8(answer.body).unwrap())
+}
+
+/// The response cache keeps blocks and queries apart and sees a changed file.
+fn check_front(home: &Home) {
+    let ctx = Context::from_env().unwrap();
+    let state = State::new(ctx, 8765, Some("synthetic".into()), "web/dist".into());
+    let stale = native("stale").unwrap();
+    let quarter = native("quarter").unwrap();
+    assert_ne!(stale, quarter);
+    let miss = |body: &str| ("miss".to_owned(), body.to_owned());
+    let hit = |body: &str| ("hit".to_owned(), body.to_owned());
+    assert_eq!(cached(&state, "/api/focus/stale"), miss(&stale));
+    assert_eq!(cached(&state, "/api/focus/stale"), hit(&stale));
+    assert_eq!(cached(&state, "/api/focus/quarter"), miss(&quarter));
+    assert_eq!(cached(&state, "/api/focus/stale?x=1"), miss(&stale));
+    assert_eq!(cached(&state, "/api/focus/stale?x=1"), hit(&stale));
+
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    std::fs::write(
+        &path,
+        "projects:\n  only:\n    sources:\n    - {kind: tracker, ref: NEW-1}\n",
+    )
+    .unwrap();
+    let (mark, body) = cached(&state, "/api/focus/stale");
+    assert_eq!(mark, "miss");
+    assert!(body.contains("NEW-1") && body != stale, "{body}");
+    std::fs::write(&path, before).unwrap();
+
+    for target in [
+        "/api/focus/today",
+        "/api/focus/no-such-block",
+        "/api/focus/stale/x",
+    ] {
+        assert!(
+            matches!(get(&state, target), Outcome::Forward("rust-09")),
+            "{target}"
+        );
+    }
+}
+
+/// One test: the view reads the data folder from the process environment.
+#[test]
+fn the_focus_blocks_answer_as_python() {
+    std::env::set_var("CAREERBREW_TEST_NOW", PINS[0].1);
+    let mut bodies = String::new();
+    for setup in homes() {
+        let name = setup.id;
+        let home = oracle::prepare_setup(&setup);
+        if name == "focus-plugin" {
+            // `plugin add` writes the manifest, so this edit comes after it.
+            // Each run restores the home from `snap`: the file goes to both.
+            for data in [home.data.clone(), home._dir.path().join("snap/data")] {
+                std::fs::write(data.join(MANIFEST.0), MANIFEST.1).unwrap();
+            }
+        }
+        std::env::set_var("HOME", &home.home);
+        std::env::set_var("CAREERBREW_HOME", &home.data);
+        std::env::set_var("CAREERBREW_KEY_FILE", &home.key);
+        std::env::set_var("CAREERBREW_EVENTS", "off");
+        std::env::set_var("TZ", "UTC");
+        std::env::remove_var("CAREERBREW_EXTRA_KNOWLEDGE");
+        for (label, pin) in PINS {
+            std::env::set_var("CAREERBREW_TEST_NOW", pin);
+            std::env::set_var("CAREERBREW_NOW", pin);
+            for id in BLOCKS {
+                let key = format!("{name}/{label}/{id}");
+                let want = python(&home, &key, id);
+                assert_eq!(native(id), Some(want.clone()), "{key}");
+                if *label == "local" {
+                    bodies.push_str(&format!("{name} {want}\n"));
+                }
+            }
+        }
+        std::env::set_var("CAREERBREW_NOW", PINS[0].1);
+        match name {
+            "focus-filled" => {
+                // 7 of zeta's and alpha's sources are stale tracked ones.
+                let stale = native("stale").unwrap();
+                assert_eq!(stale.matches("\"project\"").count(), 7, "{stale}");
+                forwards(
+                    &home,
+                    "quarter",
+                    "settings.yaml",
+                    "selected_team: synthetic\n",
+                );
+                forwards(&home, "year", "settings.yaml", "ladder: missing\n");
+                forwards(
+                    &home,
+                    "company",
+                    "work/tasks.yaml",
+                    "tasks:\n- {id: design, title: Synthetic}\n",
+                );
+                forwards(
+                    &home,
+                    "quarter",
+                    "work/evidence.jsonl",
+                    "{\"title\": \"x\", \"at\": \"2026-11-02\"}\n",
+                );
+                forwards(
+                    &home,
+                    "stale",
+                    "work/projects.yaml",
+                    "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'HTTPS://example.com'}\n",
+                );
+                check_front(&home);
+                std::env::set_var("CAREERBREW_NOW", "2027-03-14T02:30");
+                assert_eq!(native("stale"), None, "a skipped wall time");
+            }
+            "focus-plugin" => {
+                let company = native("company").unwrap();
+                assert!(company.contains("Your company's ladder"), "{company}");
+                let stale = native("stale").unwrap();
+                // The host limit makes one link a reference.
+                assert_eq!(stale.matches("\"project\"").count(), 6, "{stale}");
+                assert!(stale.contains("\"reader\": \"agent\""), "{stale}");
+            }
+            _ => {}
+        }
+        std::env::remove_var("CAREERBREW_NOW");
+    }
+    // The planted files are read: without them these lines cannot appear.
+    for seen in ["alpha", "1 of ", "tied with", "plugin", "acme-eng"] {
+        assert!(bodies.contains(seen), "{seen}: {bodies}");
+    }
+}

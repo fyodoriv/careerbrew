@@ -260,7 +260,7 @@ fn map_or_empty(value: &Canon) -> Option<&Pairs> {
     }
 }
 
-fn mget<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
+pub(crate) fn mget<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
     pairs
         .iter()
         .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))

@@ -171,7 +171,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // after the lines are built: this one redacts each text inside.
         "day.inbox" => day_inbox(args, ctx, &terms),
         "work.task" => lines(work_task(args, ctx)?),
-        "work.promo" => one(work_promo(args, ctx)?),
+        "work.promo" => {
+            super::rust25::serve_promo(args, ctx).or_else(|| one(work_promo(args, ctx)?))
+        }
         _ => None,
     }
 }
@@ -1927,8 +1929,8 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `work promo` (`cmd_work_promo`) when `promo.assess` raises a
 /// `LadderError` before it reads any evidence: an unknown ladder, or a
 /// level the ladder lacks. `cli.main` then prints `error: <message>`, logs
-/// `cli.error` and exits 2, with no write. Every other case (the document,
-/// whose summary may come from a model, and the chart) refuses.
+/// `cli.error` and exits 2, with no write. A known ladder and level is
+/// `rust25::serve_promo`'s; what it refuses goes to Python.
 fn work_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_career::{promo, py};
     if !super::rust18::same_repo() {
