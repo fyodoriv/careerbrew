@@ -109,6 +109,7 @@ fn day_commands_match_python_in_an_init_home() {
     later_page_matches_python();
     run_matches_python();
     full_page_matches_python();
+    start_matches_python();
     unsupported_homes_are_left_alone();
 }
 
@@ -181,6 +182,41 @@ fn full_page_matches_python() {
     }
     apply(&h, &Change::Write(SETTINGS, "timezone: Etc/UTC\nwork_steps: [/one, /two, /three, /four, /five, /six, /seven, /eight, /nine, /ten, /eleven, /twelve, /thirteen]\n"));
     oracle::assert_same(&h, &["day", "render"], true, "full page");
+}
+
+/// `day start` names the checkout that holds the shell traps: the recording
+/// runs from a copy of the tree, so only that folder is masked. No checkout is
+/// refreshed, because the copy has no Git folder.
+fn start_matches_python() {
+    let h = home(true);
+    let settings =
+        "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nwork_checkouts: []\n";
+    apply(&h, &Change::Write(SETTINGS, settings));
+    let args = ["day", "start"];
+    let want = oracle::answer("day-start", oracle::start(&h, &args), || {
+        without_checkout(oracle::result(&common::observe(&h, &args, &Side::Python)))
+    });
+    let got = oracle::result(&common::observe(&h, &args, &Side::Native));
+    assert_eq!(without_checkout(got), want, "{args:?}");
+    assert_sealed_texts(&h, &args, "text-start");
+    // A ladder `init` does not write stays with Python.
+    let other = home(true);
+    apply(&other, &Change::Write(SETTINGS, "ladder: other\n"));
+    assert_untouched(&other, &args, "another ladder");
+}
+
+fn without_checkout(mut result: serde_json::Value) -> serde_json::Value {
+    let masked: String = result["stdout"]
+        .as_str()
+        .unwrap()
+        .split_inclusive('\n')
+        .map(|line| match (line.find("first: "), line.find("/skills/")) {
+            (Some(from), Some(to)) => format!("{}<repo>{}", &line[..from + 7], &line[to..]),
+            _ => line.to_owned(),
+        })
+        .collect();
+    result["stdout"] = masked.into();
+    result
 }
 
 /// `day run` ends each step row with the commit of the checkout that holds

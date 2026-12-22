@@ -19,6 +19,41 @@
       },
       "start": "1f4dec94c23b8c7a1e0354990a9cd7fc211af35cb1079f23b5fcab375fac68c7"
     },
+    "day-start": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "checkouts\": 0;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 3857",
+          "mail.yaml 105",
+          "settings.yaml 78 5eb2920eef95cadd",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "  warn  sed BSD: BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash 3: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  warn  python3 /usr/bin/python3: bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 0 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "start": "74934cd3944392f2fbc77f2609b78ffd3307d918610485b1220c8a629f3daefa"
+    },
     "day_commands_match_python_in_an_init_home#0": {
       "args": [
         "day",
@@ -997,7 +1032,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "31c16482f371ac07f28ebce019518434fe59325552661e2ee4923da69ab8e5ad"
+      "start": "3f5bea04d1efe7bfe5d120d1f1a0bd320d2ab3175da89820bbeff6b134850c97"
     },
     "day_commands_match_python_in_an_init_home#39": {
       "args": [
@@ -2318,6 +2353,15 @@
         "work/sources.yaml": "sources: []\n"
       },
       "start": "d22edaad7aab9249521dbd84daf724a90100426b1ce599f80fd9464924e23457"
+    },
+    "text-start": {
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": [],\n  \"start\": {\n    \"at\": \"2026-11-20T09:00:00+00:00\",\n    \"handoff\": {\n      \"from\": \"\",\n      \"items\": []\n    },\n    \"preflight\": [\n      {\n        \"check\": \"shell\",\n        \"ok\": true,\n        \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\",\n        \"status\": \"ok\",\n        \"value\": \"unknown\"\n      },\n      {\n        \"check\": \"sed\",\n        \"ok\": true,\n        \"safe\": \"BSD sed needs `sed -i ''`, which GNU sed refuses: edit files with the Edit tool or Python, or `perl -pi -e`\",\n        \"status\": \"warn\",\n        \"value\": \"BSD\"\n      },\n      {\n        \"check\": \"bash\",\n        \"ok\": false,\n        \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\",\n        \"value\": \"3\"\n      },\n      {\n        \"check\": \"python3\",\n        \"ok\": true,\n        \"safe\": \"bare python3 lacks a project's packages: run tests with `uv run python -m unittest` (or pytest), or the project's `.venv/bin/python`\",\n        \"status\": \"warn\",\n        \"value\": \"/usr/bin/python3\"\n      },\n      {\n        \"check\": \"push guard\",\n        \"ok\": true,\n        \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\",\n        \"status\": \"warn\",\n        \"value\": \"on\"\n      },\n      {\n        \"check\": \"installed-command\",\n        \"ok\": true,\n        \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\",\n        \"value\": \"ready\"\n      },\n      {\n        \"check\": \"command-paths\",\n        \"ok\": true,\n        \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\",\n        \"value\": \"0 missing path(s)\"\n      },\n      {\n        \"check\": \"plan-steps\",\n        \"ok\": true,\n        \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\",\n        \"value\": \"0 missing legacy step(s)\"\n      },\n      {\n        \"check\": \"step-files\",\n        \"ok\": true,\n        \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\",\n        \"value\": \"0 unresolved step(s)\"\n      },\n      {\n        \"check\": \"goal and cron\",\n        \"ok\": true,\n        \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\",\n        \"value\": \"goal hook unknown; 0 active session cron(s)\"\n      }\n    ],\n    \"refresh\": [],\n    \"signin\": {\n      \"status\": \"none needed\",\n      \"steps\": [],\n      \"why\": \"\"\n    }\n  }\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "74934cd3944392f2fbc77f2609b78ffd3307d918610485b1220c8a629f3daefa"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

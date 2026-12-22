@@ -1025,7 +1025,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),
-        _ => !opts.started && initial_setting_ok(key, value),
+        _ => initial_setting_ok(key, value),
     })
 }
 

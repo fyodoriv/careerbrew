@@ -9626,3 +9626,8 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 `day render` writes `runs.work_day`'s page natively through `careerbrew_day::page`, the writer `day plan` uses.
 With `run_pages` off it prints the same summary line from the same run.
 A report folder Python would read another way stays with Python, before any write.
+
+#### Day start in an initialized home (#1278)
+
+`day start` now accepts the `ladder`, `target_level` and `backup_targets` that `init` writes, like the other day commands.
+Any other value of those keys stays with Python.
