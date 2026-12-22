@@ -10653,3 +10653,25 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## Profession routes on the web (#1280)
+
+`GET /api/jobs/profession` answers in the native web server.
+`POST /api/jobs/profession` answers the `label` action and an unknown action there too.
+`check` stays in Python: it reads job boards, O*NET and exchange rates through a Node bridge.
+`crates/career/src/profession.rs` reads the saved report and computes every number.
+A damaged report, or a value Python would read another way, goes to Python.
+The server builds the whole answer before it writes the marks.
+
+The census counts both rows as native, because it sends no `check`.
+
+**Hypothesis.** The saved report holds every fact the page needs, so Rust can answer without the posting text rules.
+
+**Measurement.** `uv run python tests/oracles/profession_web.py`, then `crates/web/tests/profession.rs` on hosted Linux.
+It compares 8 made-up homes: new, inputs only, filled, two reports, assumed rates, encrypted, plugin and damaged.
+
+**Success.** Zero differences in the body, status, cache header, saved report and event rows.
+
+**Pivot.** One difference left after two fix rounds keeps both routes in Python.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

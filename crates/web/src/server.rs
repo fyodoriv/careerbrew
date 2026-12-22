@@ -118,7 +118,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
-    get("/api/jobs/profession", Python("rust-19")),
+    get("/api/jobs/profession", Ported("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Ported("rust-18")),
@@ -170,7 +170,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/goals", Ported("rust-21")),
     post("/api/jobs/choose", Ported("rust-19")),
     post("/api/jobs/unchoose", Ported("rust-19")),
-    post("/api/jobs/profession", Python("rust-19")),
+    post("/api/jobs/profession", Ported("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
@@ -756,6 +756,9 @@ impl State {
     /// A ported GET view: `native_get`, or a read-only view of `reads`
     /// (which may answer an API error). None forwards the request.
     fn native_read(&self, path: &str) -> Option<crate::reads::Answer> {
+        if path == "/api/jobs/profession" {
+            return crate::profession_views::read(&self.ctx);
+        }
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
@@ -932,6 +935,7 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            "/api/jobs/profession" => crate::profession_views::post(&self.ctx, &parsed),
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }

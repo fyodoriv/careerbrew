@@ -291,7 +291,7 @@ GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
 GET /api/jobs/search,init,python,forwarded
-GET /api/jobs/profession,init,python,forwarded
+GET /api/jobs/profession,init,native,ported
 GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
 GET /api/work,init,native,ported
@@ -342,7 +342,7 @@ POST /api/teach/feedback,init,native,ported
 POST /api/goals,init,native,ported
 POST /api/jobs/choose,init,native,ported
 POST /api/jobs/unchoose,init,native,ported
-POST /api/jobs/profession,init,python,forwarded
+POST /api/jobs/profession,init,native,ported
 POST /api/approvals/*,init,native,ported
 POST /api/cards/*,init,native,ported
 POST /api/explanations/*,init,native,ported
@@ -639,7 +639,7 @@ GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
 GET /api/jobs/search,plugin,python,forwarded
-GET /api/jobs/profession,plugin,python,forwarded
+GET /api/jobs/profession,plugin,native,ported
 GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
 GET /api/work,plugin,native,ported
@@ -690,7 +690,7 @@ POST /api/teach/feedback,plugin,native,ported
 POST /api/goals,plugin,native,ported
 POST /api/jobs/choose,plugin,native,ported
 POST /api/jobs/unchoose,plugin,native,ported
-POST /api/jobs/profession,plugin,python,forwarded
+POST /api/jobs/profession,plugin,native,ported
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
@@ -987,7 +987,7 @@ GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
 GET /api/jobs/search,tty,python,forwarded
-GET /api/jobs/profession,tty,python,forwarded
+GET /api/jobs/profession,tty,native,ported
 GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported
 GET /api/work,tty,native,ported
@@ -1038,7 +1038,7 @@ POST /api/teach/feedback,tty,native,ported
 POST /api/goals,tty,native,ported
 POST /api/jobs/choose,tty,native,ported
 POST /api/jobs/unchoose,tty,native,ported
-POST /api/jobs/profession,tty,python,forwarded
+POST /api/jobs/profession,tty,native,ported
 POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,native,ported
 POST /api/explanations/*,tty,native,ported

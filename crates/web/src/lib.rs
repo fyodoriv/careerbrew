@@ -13,6 +13,7 @@ pub mod http;
 pub mod jobs_views;
 pub mod json;
 pub mod mime;
+mod profession_views;
 pub mod pyjson;
 pub mod reads;
 mod response_cache;
