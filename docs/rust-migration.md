@@ -10904,10 +10904,12 @@ these answers with the hosted recorder before removing Python.
 the question, options and pick. Each line uses the same redaction as
 Python. A nonempty terminal recheck with `--json` still needs Python to
 preserve field order. `day question close` keeps its short confirmation.
+An empty option has no pick label when the saved question has no pick.
 
 `pair init` displays the generated key only on a real terminal. The console
 passes stdout through for that case. A terminal hint alone cannot send a key
-to a pipe. Tests compare the last line privately with the generated file
+to a pipe. Conflicting terminal hints and terminal input with redirected
+output hand off before writing. Tests compare the last line with the generated file
 and mask it before comparing the three outputs.
 
 ## One answer for business text on a terminal (#1420)
