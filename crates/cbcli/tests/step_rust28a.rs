@@ -67,6 +67,32 @@ impl Drop for Server {
     }
 }
 
+/// `Server` for the Rust server: it stops a tracked pid only when that pid
+/// runs `careerbrew-native serve` on the test's port, never a seeded one.
+struct RustServer(PathBuf, u16);
+
+impl Drop for RustServer {
+    fn drop(&mut self) {
+        let pid = tracked_pid(&self.0);
+        if command_line(&pid).contains(&format!("careerbrew-native serve --port {}", self.1)) {
+            let _ = Command::new("/bin/kill").arg(&pid).output();
+        }
+    }
+}
+
+/// The command line of `pid`. The Linux runner has no `ps`; macOS has no
+/// `/proc`.
+fn command_line(pid: &str) -> String {
+    match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", pid])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
+    }
+}
+
 struct Run {
     code: Option<i32>,
     stdout: String,
@@ -742,24 +768,14 @@ fn open_starts_the_rust_server_over_an_old_pid() {
         ],
     );
     let browser = fake_browser(&h.home);
-    // Stops the tracked server, also when a check below fails.
-    let _server = Server(h.data.clone());
+    // Stops the started server, also when a check below fails.
+    let _server = RustServer(h.data.clone(), port);
     let out = run(&h, &browser, &["open"], true);
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let pid = tracked_pid(&h.data);
     assert!(!pid.is_empty() && pid != "999999", "{pid}");
     // The command line Python's `is_careerbrew_server` must know as ours.
-    // The Linux runner has no `ps`; macOS has no `/proc`.
-    let seen = match std::fs::read(format!("/proc/{pid}/cmdline")) {
-        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        Err(_) => {
-            let out = Command::new("/bin/ps")
-                .args(["-o", "command=", "-p", &pid])
-                .output()
-                .unwrap();
-            String::from_utf8_lossy(&out.stdout).into_owned()
-        }
-    };
+    let seen = command_line(&pid);
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
@@ -777,9 +793,11 @@ fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
         vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
     );
     let browser = fake_browser(&h.home);
-    let _server = Server(h.data.clone());
+    let _server = RustServer(h.data.clone(), port);
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     let pid = tracked_pid(&h.data);
+    let state = std::fs::read_to_string(h.data.join("day/web.json")).unwrap();
+    assert!(state.contains("\"kind\": \"native\""), "{state}");
     let settings = h.data.join("settings.yaml");
     std::fs::write(
         &settings,

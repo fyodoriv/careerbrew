@@ -161,6 +161,8 @@ def test_every_changes_case_is_asked_again_when_the_two_reads_race() -> None:
 def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     from careerbrew import config, server
 
+    monkeypatch.setattr(server, "dist_exists", lambda: True)  # no built web app: Python would serve
+
     default, check, _help = config.DEFAULTS["web_server"]
     assert default == "python"
     assert check("native") == "native"
@@ -197,17 +199,19 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
 
 
 @pytest.mark.parametrize(
-    ("setting", "running", "other"),
+    ("setting", "state", "running", "other"),
     [
-        ("python", "/v/bin/python -m careerbrew serve --port 8765", False),
-        ("python", "/repo/target/release/careerbrew-native serve --port 8765", True),
-        ("native", "/repo/target/release/careerbrew-native serve --port 8765", False),
-        ("native", "/repo/target/release/web-component serve --port 8765", False),
-        ("native", "/v/bin/python -m careerbrew serve --port 8765", True),
-        ("native", "/usr/bin/some-other-program", False),
+        ("python", {}, "/v/bin/python -m careerbrew serve --port 8765", False),
+        ("python", {}, "/repo/target/release/careerbrew-native serve --port 8765", True),
+        ("native", {}, "/repo/target/release/web-component serve --port 8765", False),
+        ("native", {}, "/v/bin/python -m careerbrew serve --port 8765", True),
+        ("native", {}, "/usr/bin/some-other-program", False),
+        ("python", {"kind": "native"}, "/opt/my-front serve --port 8765", True),
+        ("native", {"kind": "native"}, "/opt/my-front serve --port 8765", False),
+        ("native", {"kind": "python"}, "", True),
     ],
 )
-def test_a_start_replaces_the_server_the_setting_no_longer_names(monkeypatch: pytest.MonkeyPatch, setting: str, running: str, other: bool) -> None:
+def test_a_start_knows_the_server_the_setting_no_longer_names(monkeypatch: pytest.MonkeyPatch, setting: str, state: dict[str, str], running: str, other: bool) -> None:
     from careerbrew import config, config_io, server, team_settings
 
     monkeypatch.setattr(config, "get", lambda key: setting)
@@ -215,7 +219,36 @@ def test_a_start_replaces_the_server_the_setting_no_longer_names(monkeypatch: py
     monkeypatch.setattr(team_settings, "layers", lambda team: {})
     monkeypatch.setattr(server, "dist_exists", lambda: True)
     monkeypatch.setattr(server.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=running + "\n"))
-    assert server._other_server(4242) is other
+    assert server._other_server({"pid": 4242, **state}) is other
+
+
+@pytest.mark.skipif(not shutil.which("lsof"), reason="needs lsof to stop the old server")
+def test_a_start_replaces_the_server_when_web_server_changes(candidate: Path, home: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real processes, both directions: a new pid and the right kind. The front has a name of its own."""
+    from careerbrew import config, server, store
+
+    oracle = _oracle_module()
+    front = tmp_path / "my-front"
+    shutil.copy2(candidate, front)
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "dist" / "index.html").write_text("<!doctype html>")
+    monkeypatch.setattr(server, "DIST", tmp_path / "dist")
+    monkeypatch.setenv("CAREERBREW_WEB_BIN", str(front))
+    port = oracle._free_port()
+    started: list[int] = []
+    try:
+        for kind in ("python", "native", "python"):
+            config.set_value("web_server", kind)
+            server.start_background(port)
+            state = store.read_json(server.web_state_path(), {})
+            assert state["kind"] == kind
+            assert int(state["pid"]) not in started
+            started.append(int(state["pid"]))
+            assert server.listening_pids(port) == [started[-1]]
+    finally:
+        for pid in started:  # only servers this test started, and only while they listen on its port
+            if pid in server.listening_pids(port):
+                os.kill(pid, signal.SIGKILL)
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:

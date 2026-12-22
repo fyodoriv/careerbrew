@@ -189,13 +189,10 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         return None;
     }
     // The server `web_server` no longer names is Python's to replace (#1499).
-    let saved = token::settings(&vault)?;
-    let native = rust_server(&saved)?
-        && !ctx.team_defaults_present()
-        && checkout_root()?.join("web/dist/index.html").is_file();
+    let wanted = tracked_is_wanted(&vault, ctx, field(&state, "kind"), spid)?;
     let reused = stored
         .as_ref()
-        .filter(|tok| sport != 0 && !other_server(spid, native) && ping(sport, tok, 2));
+        .filter(|tok| sport != 0 && wanted && ping(sport, tok, 2));
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
@@ -228,30 +225,61 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     Some((port, url))
 }
 
-/// `server._other_server`: whether `pid` is a careerbrew web server of the
-/// other kind than `native`. Any other process, or no answer, is not.
-fn other_server(pid: i64, native: bool) -> bool {
+/// `server._wanted_server`: whether a start launches the Rust server now.
+fn wanted_native(vault: &Context, ctx: &Ctx) -> Option<bool> {
+    Some(
+        rust_server(&token::settings(vault)?)?
+            && !ctx.team_defaults_present()
+            && checkout_root()?.join("web/dist/index.html").is_file(),
+    )
+}
+
+/// `not server._other_server(state)`: whether the tracked server is the kind a
+/// start launches now. The saved `kind` decides; without one the process
+/// does, and a process that is no careerbrew server passes (the ping and the
+/// port checks judge it).
+pub(super) fn tracked_is_wanted(
+    vault: &Context,
+    ctx: &Ctx,
+    kind: Option<&Canon>,
+    pid: i64,
+) -> Option<bool> {
+    let running = match kind {
+        Some(Canon::Str(kind)) => Some(kind == "native"),
+        _ => process_kind(pid),
+    };
+    Some(match running {
+        Some(native) => native == wanted_native(vault, ctx)?,
+        None => true,
+    })
+}
+
+/// Some(true) for a Rust server process, Some(false) for a Python one.
+fn process_kind(pid: i64) -> Option<bool> {
     if pid <= 0 {
-        return false;
+        return None;
     }
     // macOS has no `/proc`; a minimal Linux has no `ps`.
     let line = match std::fs::read(format!("/proc/{pid}/cmdline")) {
         Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
-        Err(_) => Command::new("/bin/ps")
-            .args(["-o", "command=", "-p", &pid.to_string()])
-            .output()
-            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-            .unwrap_or_default(),
+        Err(_) => {
+            let out = Command::new("/bin/ps")
+                .args(["-o", "command=", "-p", &pid.to_string()])
+                .output()
+                .ok()?;
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        }
     };
     let words: Vec<&str> = line.split_whitespace().collect();
-    words.windows(2).any(|pair| {
-        let name = pair[0].rsplit('/').next().unwrap_or_default();
-        pair[1] == "serve"
-            && match name {
-                "careerbrew" => native,
-                "careerbrew-native" | "web-component" => !native,
-                _ => false,
-            }
+    words.windows(2).find_map(|pair| {
+        if pair[1] != "serve" {
+            return None;
+        }
+        match pair[0].rsplit('/').next()? {
+            "careerbrew" => Some(false),
+            "careerbrew-native" | "web-component" => Some(true),
+            _ => None,
+        }
     })
 }
 
@@ -315,15 +343,21 @@ fn start_server(
             Ok(())
         });
     }
+    // A Python state stays `pid` and `port`, as the recorded answers have it.
+    let native = wanted_native(vault, ctx)?;
     let mut child = cmd.spawn().ok()?;
     let pair = |pid: i64| {
-        Canon::Map(vec![
+        let mut pairs = vec![
             (Canon::Str("pid".into()), Canon::Int(pid.into())),
             (
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
-        ])
+        ];
+        if native {
+            pairs.push((Canon::Str("kind".into()), Canon::Str("native".into())));
+        }
+        Canon::Map(pairs)
     };
     if vault
         .store()

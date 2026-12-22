@@ -10669,9 +10669,9 @@ Python. Issue #1499 covers the switch of the default and its gate.
 
 Every background start picks the server the setting names (#1499). With
 `web_server: native` and no `CAREERBREW_WEB_BIN`, Python's `start_background`
-starts `careerbrew-native serve` too. A tracked server of the other kind is
-replaced, except where the Rust server hands over to Python (team defaults, no
-built web app). Without a built binary, or with `CAREERBREW_NATIVE=off`, the
+starts `careerbrew-native serve` too. `day/web.json` keeps `kind` for a server
+that Python started and for a Rust one, and a tracked server of the other kind
+is replaced. With team defaults or no built web app, the wanted kind is Python. Without a built binary, or with `CAREERBREW_NATIVE=off`, the
 Python CLI's foreground `serve` still runs the Python server.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
