@@ -9,7 +9,7 @@ case "$mode" in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' \
             ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
-        uv sync --locked --no-dev --directory "$scratch" --quiet
+        uv sync --locked --group dev --directory "$scratch" --quiet
         mkdir "$scratch/answers"
         ;;
     replay)
@@ -17,7 +17,7 @@ case "$mode" in
         ;;
     *) echo "usage: $0 record|replay" >&2; exit 2 ;;
 esac
-steps=(05 06 07 08 09 10 11 13 14 15 16 17 18 20 21 22 23)
+steps=(05 06 07 08 09 10 11 12 13 14 15 16 17 18 20 21 22 23 24)
 spec=xtask/tests/fixtures/component-parity.json
 filters=(recorded_component)
 targets=(--bin exercise-fixture-runner)
@@ -40,7 +40,7 @@ else
     mkdir "$scratch/bin" "$scratch/used"
     # rust15 rechecks run the real success, failure and signal commands.
     # Resolve files even when the shell also has builtins with these names.
-    for tool in git true false sh; do
+    for tool in git true false sh shasum; do
         ln -s "$(type -P "$tool")" "$scratch/bin/$tool"
     done
     env -i CB_COMPONENT_USED="$scratch/used" PATH="$scratch/bin" HOME="$scratch" TZ="${TZ:-UTC}" CB_COMPONENT_BINS="$bins" \

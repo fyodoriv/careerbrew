@@ -511,6 +511,7 @@ impl Step<'_> {
         } else {
             root().to_owned()
         };
+        let runner = home.join("checks/runner");
         let mut command = if engine == "python" {
             let mut oracle = Command::new(&self.python);
             oracle
@@ -522,7 +523,7 @@ impl Step<'_> {
         };
         command
             .args(args)
-            .current_dir(checkout)
+            .current_dir(&checkout)
             .env_clear()
             .env("HOME", home.join("home"))
             .env("CAREERBREW_HOME", home.join("data"));
@@ -537,8 +538,8 @@ impl Step<'_> {
                 .as_str()
                 .unwrap()
                 .replace("<root>", home.to_str().unwrap())
-                .replace("<python>", self.python.to_str().unwrap())
-                .replace("<repo>", root().to_str().unwrap())
+                .replace("<python>", runner.to_str().unwrap())
+                .replace("<repo>", checkout.to_str().unwrap())
                 .replace("<bins>", self.bins.to_str().unwrap());
             command.env(key, value);
         }
@@ -626,11 +627,15 @@ impl Step<'_> {
     }
 }
 
+#[path = "support/component_replay.rs"]
+mod component_replay;
+
 const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
 const RECORDED: &[&str] = &[
-    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust13", "rust14",
-    "rust15", "rust16", "rust17", "rust18", "rust20", "rust21", "rust22", "rust23",
+    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust12", "rust13",
+    "rust14", "rust15", "rust16", "rust17", "rust18", "rust20", "rust21", "rust22", "rust23",
+    "rust24",
 ];
 
 fn digest(text: &str) -> String {
@@ -853,6 +858,9 @@ fn parity(step: &str) {
     };
     for engine in engines.iter().copied() {
         let home = scratch.path().join(engine);
+        if step == "rust12" {
+            component_replay::prepare(&home, &entry.python, replay);
+        }
         let stdout = entry.launch(engine, &home, &args, None);
         // Byte-level parity stays; only this run's own folder is hidden.
         let resolved = home.canonicalize().unwrap();
@@ -945,6 +953,9 @@ fn parity(step: &str) {
         if entry.flag("mask_ids") {
             answer = mask_ids(&answer);
         }
+        if step == "rust24" {
+            answer = component_replay::portable_report(&answer, &report);
+        }
         answers.push(answer);
         if entry.flag("trees") {
             trees.push(written(&home));
@@ -953,7 +964,10 @@ fn parity(step: &str) {
     }
     entry.refusals(scratch.path());
     if replay {
-        let actual = component_record(spec, &args, &answers[0], trees.first());
+        let mut actual = component_record(spec, &args, &answers[0], trees.first());
+        if step == "rust12" {
+            actual["pytest"] = component_replay::calls(&scratch.path().join("rust"));
+        }
         check_component(component_answer(step), actual, spec, step);
         if let Some(used) = std::env::var_os("CB_COMPONENT_USED") {
             fs::write(PathBuf::from(used).join(step), []).unwrap();
@@ -977,7 +991,14 @@ fn parity(step: &str) {
         }
         if recorded {
             let dir = reference.unwrap();
-            let output = component_record(spec, &args, &answers[0], trees.first());
+            let mut output = component_record(spec, &args, &answers[0], trees.first());
+            if step == "rust12" {
+                output["pytest"] = component_replay::calls(&scratch.path().join("python"));
+                assert_eq!(
+                    output["pytest"],
+                    component_replay::calls(&scratch.path().join("rust"))
+                );
+            }
             fs::write(
                 dir.join(format!("answers/{step}.json")),
                 serde_json::to_vec(&output).unwrap(),

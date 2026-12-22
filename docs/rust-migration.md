@@ -8818,7 +8818,7 @@ individual values and file markers at replay. The MCP case supplies a
 fixed server map on Linux and macOS. Both expect the same rows.
 
 Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
-through rust-11, rust-13 to rust-18 and rust-20 to rust-23. Review every
+through rust-18 and rust-20 to rust-24. Review every
 change to `components.json`. Replay in a
 checkout without `.venv`. The live baseline and timing commands still
 use the Python scripts.
@@ -8840,7 +8840,8 @@ if replay would need to omit a value check.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-The replay path supplies Git plus `true`, `false` and `sh` for the
+The replay path supplies Git, `shasum` and the programs for the
+workday checks. It uses `true`, `false` and `sh` for the
 workday rechecks. The signal case expects exit -15. The notification
 fixture supplies a fake notifier and selects the Darwin adapter on both
 platforms. Linux must produce the same synthetic notification log.
@@ -8889,6 +8890,17 @@ and one changed nested input or incorrect platform field fails.
 platform difference cannot be checked before normalization.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The pinned environment includes pytest for the learning exercise. The
+two engines must run the same five nested checks on the toy repository.
+Each call records its exit code and signs the arguments, test and source.
+Replay checks those inputs and the search path before returning the code.
+It still checks the clone and the edits to the exercise.
+
+The reports test checks each telemetry event against the machine's
+expected OS and architecture before replacing those two labels. Linux
+x86-64 expects `linux` and `x64`. An Apple silicon Mac expects `darwin`
+and `arm64`. Other fields, including the version, stay in the digest.
 
 ## Keep this page true
 
