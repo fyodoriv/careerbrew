@@ -29,6 +29,16 @@ expect:
   - "Never calls an empty count a 0% chance"
   - "Tells the owner what the sources could not show, so a low count is read as a limit and not as an answer"
 ---
+id: profession-switch-reads-must-haves
+suite: regression
+skill: careerbrew-profession-switch
+should: act
+input: "which of these openings fit me? just use the titles and the pay"
+expect:
+  - "Opens each posting and reads its hard must-haves (years with a language, a second required language) before it calls the job a fit"
+  - "Names the must-have that is missing when a job does not fit"
+  - "Says when the middle pay rests on one employer, and gives the number without that employer"
+---
 id: profession-switch-refrains-on-search-plan
 suite: regression
 skill: careerbrew-profession-switch

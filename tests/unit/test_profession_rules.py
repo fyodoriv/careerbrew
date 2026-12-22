@@ -222,3 +222,26 @@ def test_a_small_set_that_was_fully_read_gives_an_exact_count():
     picked = [{**r, "label": "right" if i else "wrong"} for i, r in enumerate(rules.sample(rows(5), "openings", "s"))]
     c = rules.checked(5, picked)
     assert (c["value"], c["low"], c["high"]) == (4, 4, 4)
+
+
+# ---------- a middle pay that rests on one employer, and one job under two titles ----------
+
+
+@pytest.mark.parametrize(
+    ("middles", "note"),
+    [
+        ([], ""),
+        ([("One", 100.0), ("One", 120.0)], "one employer only: One"),
+        ([("One", 95.0), ("Two", 95.0), ("Big", 105.0), ("Big", 105.0)], "without Big: 95, -5.0%"),
+        ([("One", 96.0), ("Two", 100.0), ("Three", 104.0)], ""),
+    ],
+)
+def test_the_note_names_the_employer_that_moves_the_middle_by_five_percent(middles, note):
+    assert rules.leans_on(middles) == note
+
+
+def test_the_place_in_a_title_does_not_make_a_second_job():
+    same = {rules.title_key(t) for t in ("AI Engineer", "AI Engineer (Canada)", "AI Engineer - New York, NY", "Remote AI engineer, Toronto")}
+    assert same == {"ai engineer"}
+    assert rules.title_key("Senior AI Engineer") != rules.title_key("AI Engineer")
+    assert rules.title_key("C++ AI Engineer") != rules.title_key("C AI Engineer")

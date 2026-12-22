@@ -770,7 +770,7 @@ def profession_switch(rep: dict[str, Any]) -> Run:
             p = v["pay"][basis]
             change = f"{p['change_pct']:+.1f}%" if p["change_pct"] is not None else "-"
             status = "checked" if result["checks"]["pay"]["status"] == "checked" else "not checked"
-            pay.append([v["name"], basis, v["pay"]["currency"], str(p["postings"]), _amount(p["low"]), _amount(p["median"]), _amount(p["high"]), _amount(p["current"]), change, status])
+            pay.append([v["name"], basis, v["pay"]["currency"], str(p["postings"]), _amount(p["low"]), _amount(p["median"]) + (f" ({p['note']})" if p["note"] else ""), _amount(p["high"]), _amount(p["current"]), change, status])
         if est:
             inputs.append(
                 [
@@ -784,9 +784,9 @@ def profession_switch(rep: dict[str, Any]) -> Run:
             )
     r.tables += [
         Table(f"{q['from']} to {q['to']}: the verdicts ({q['country']}, {q['place']})", ["Meaning", "Chance of one offer", "Companies hiring now", "Verdict"], verdicts),
-        Table("What you have, what is missing, and the next step", ["Meaning", "Your education is enough for", "Gaps", "First step", "Change course after"], meanings),
-        Table("Posted yearly pay against yours", ["Meaning", "Kind", "Currency", "Postings", "Lowest", "Middle", "Highest", "You now", "Middle against now", "Sample"], pay),
-        Table("The inputs behind each estimate", ["Meaning", "Offer rate per application", "Factor for a new profession", "Applications (n)", "Jobs you fit", "Formula"], inputs, empty="No estimate yet: label the samples first."),
+        Table("What you have, what is missing, and the next step", ["Meaning", "Education enough", "Gaps", "First step", "Change course after"], meanings),
+        Table("Posted yearly pay against yours", ["Meaning", "Kind", "Currency", "Postings", "Lowest", "Middle", "Highest", "You now", "Change", "Sample"], pay),
+        Table("The inputs behind each estimate", ["Meaning", "Offer rate per application", "Switch factor", "Applications (n)", "Jobs you fit", "Formula"], inputs, empty="No estimate yet: label the samples first."),
         Table("Not read or not checked", ["What"], [[u] for u in result["unread"]]),
         Table("Sources and their terms", ["Source", "Terms"], [[(s["name"], s["url"]), s["terms"]] for s in rep["sources"]]),
     ]
