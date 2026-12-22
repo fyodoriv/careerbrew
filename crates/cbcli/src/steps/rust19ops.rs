@@ -34,8 +34,8 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present()
-        || read_map_yaml(&ctx.root.join("machine.yaml")).is_none()
+    // The personal commands use installed terms for output only.
+    if read_map_yaml(&ctx.root.join("machine.yaml")).is_none()
         || careerbrew_setup::machine::role().ok()? == "corporate"
     {
         return None;
