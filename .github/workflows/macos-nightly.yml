@@ -87,7 +87,7 @@ jobs:
   # Never a required check: the name differs from every required check on purpose.
   nightly-macos:
     name: nightly (macos-15)
-    needs: macos
+    needs: [macos, transport-repeat]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -95,4 +95,5 @@ jobs:
       - name: Every part passed
         env:
           FULL: ${{ needs.macos.result }}
-        run: '[ "$FULL" = success ]'
+          REPEATS: ${{ needs.transport-repeat.result }}
+        run: '[ "$FULL" = success ] && [ "$REPEATS" = success ]'
