@@ -4,8 +4,11 @@
 //! input group, then homes with all of them. All cases live in one test:
 //! `strict` sets the clock for the whole test binary.
 mod common;
+#[path = "python_need/home.rs"]
+mod home;
 #[path = "common/oracle.rs"]
 mod oracle;
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::{strict, Setup};
 use oracle::{assert_same, prepare_setup};
 
@@ -251,4 +254,31 @@ fn a_fresh_home_answers_natively() {
     ]
     .concat();
     assert_eq!(run(&["work", "focus"]), want);
+}
+
+/// The census's plugin home: a signed plugin that adds only a private word.
+/// `work focus` answers natively there and hides the word.
+#[test]
+fn a_plugin_word_is_hidden_natively() {
+    let home = home::snapshot(true);
+    common::restore(&home);
+    let word = concat!("census-test-", "term-1237");
+    let keys = |create| key_for_data(&home.data, std::path::Path::new(&home.key), create);
+    Store::new(&home.data, true, &keys)
+        .write_text(
+            &home.data.join("work/tasks.yaml"),
+            &format!("tasks:\n- {{id: {word}, title: Synthetic, impact: 5, estimate_h: 1}}\n"),
+        )
+        .unwrap();
+    let args = ["work", "focus"];
+    let seen = common::observe_configured(&home, &args, &common::Side::Native, |cmd| {
+        cmd.env("CAREERBREW_NOW", "2026-11-20T09:20")
+            .env("TZ", "America/New_York");
+    });
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(
+        seen.stdout.starts_with("Right now: [REDACTED]\n"),
+        "{seen:?}"
+    );
+    assert!(!seen.stdout.contains(word), "{seen:?}");
 }

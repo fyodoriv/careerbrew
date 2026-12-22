@@ -563,7 +563,7 @@ work.feed.retriage,plugin,native,handled
 work.feed.rules,plugin,native,handled
 work.feed.show,plugin,native,handled
 work.feed.transcript,plugin,native,handled
-work.focus,plugin,python,exit-64
+work.focus,plugin,native,handled
 work.gaps,plugin,native,handled
 work.impact,plugin,native,handled
 work.linkedin,plugin,python,exit-64
