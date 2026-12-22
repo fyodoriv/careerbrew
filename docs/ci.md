@@ -375,10 +375,14 @@ Both checkup suites use one synthetic architecture probe. They compare the
 check name and outcome and replace only the matching CPU names in its detail.
 A missing probe or a failed check still changes the result.
 
-Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
+Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay --trace`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
 each test executable and its CLI children run with only `cat`, `dirname` and
-`git` on PATH for speech and repository fixtures. The ordinary nextest run still follows.
+`git` on PATH for speech and repository fixtures. The required replay checks
+each process tree with the recorder's tracer. A child that tries to start
+Python by absolute path fails its suite even if the parent ignores the
+result. A planted child tests this rule before replay. The ordinary
+nextest run still follows and can run the separate live tests.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 A former refusal may become native only when the result matches the recorded Python answer.
