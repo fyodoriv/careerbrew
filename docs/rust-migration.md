@@ -10166,3 +10166,58 @@ unsupported lines separate. Remove three Python files.
 the native web action. The report uses two synthetic tasks with their
 own evidence. The #373 source manifest includes the test so a later
 edit invalidates older proof.
+
+### Six more commands after `init` (#1278)
+
+Six commands went to Python in a home that `careerbrew init` wrote.
+They now run natively there, with Python's text, exit code and stream.
+
+- **Hypothesis**: these six need no Python in an `init` home for the census input.
+- **Measurement**: `heavy-run cargo xtask python-need --write`, and `cargo test --locked -p careerbrew-cli --test step_rust1278`.
+- **Success**: 6 rows turn native in each of the 3 homes (18 rows) and 0 rows get worse.
+- **Pivot**: 1 recorded answer that differs after one fix round. That command stays on Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### `import notion`
+
+A bundle folder with no `manifest.json` gets Python's error line and exit 2, with and without `--check`.
+A manifest that is wrong in another way still goes to Python.
+
+#### `ladder import`
+
+A missing file, or YAML with no `id`, `levels` or `competencies`, gets Python's error line and exit 2.
+Every other ladder error still goes to Python.
+
+#### `peer import`
+
+A lesson file that is missing, is a folder, or is inside the data folder gets Python's line on stderr and exit 2.
+
+#### `backup create`
+
+A leading `~` in a backup folder expands to the home, as `os.path.expanduser` does.
+This holds for `backup_targets` and for `CAREERBREW_BACKUP_DIRS`.
+A `~user` folder still goes to Python.
+
+#### `backup restore`
+
+A relative path starts at the working folder.
+A `~` expands in the destination only, as in Python.
+A file that is empty, has a length that is not a multiple of 4, or holds a byte that is not base64 gets Python's verification error.
+Other damaged backups and missing files still go to Python.
+
+#### `pair join`
+
+With no key and no terminal, the binary reads one line from stdin.
+A line cannot be read twice, so every check that hands over to Python comes before the read.
+The binary then decides the line as Python's `Fernet(key.encode())` does, and writes the same key.
+It never prints the key.
+A terminal with no key still goes to Python, which shows a hidden prompt.
+
+One known difference: for stdin text that is not UTF-8, Python under a UTF-8 locale prints a codec error.
+The binary prints the `not a valid pairing key` line. Both exit 2 and write nothing.
+
+#### Day review points
+
+- `day render` redacts its page lines once.
+- A day row with a summary, link or step text that is not a string goes to Python.
+- A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
