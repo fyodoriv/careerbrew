@@ -8349,6 +8349,14 @@ The table records the original assignments. The lists below track retirements.
 - Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
 
+#### Inbox refresh in encrypted homes (#1277)
+
+- **Hypothesis**: The existing inbox refresh can seal its output with the vault once it checks the old inputs before creating a key or lock. The existing candidate and grouping rules stay unchanged.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_inbox`, inspect the decrypted inbox, compare all paths and bytes after key failures, and refresh `cargo xtask python-need --write`. Hosted Linux runs the full `step_rust13` suite.
+- **Success**: 8 of 8 fresh and existing inbox refreshes match Python across plaintext and encrypted homes with and without terms. Expect 0 unsealed inboxes in encrypted homes and 0 changes on missing or wrong keys.
+- **Pivot**: Stop on 1 unsafe write or 1 change to an unsupported candidate source.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
 - `src/careerbrew/` (1): `notify.py`
