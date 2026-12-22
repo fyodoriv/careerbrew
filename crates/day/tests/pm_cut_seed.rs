@@ -25,13 +25,13 @@ fn invoke(root: &Path, arg: &str) -> Output {
         .env("CAREERBREW_KEY_FILE", outside.join("key"))
         .env("CAREERBREW_ENCRYPT", "off")
         .env("CAREERBREW_PM_CUT_WORLD", root)
-        .env("CAREERBREW_SERVE_TOKEN", "synthetic-us-59")
+        .env("CAREERBREW_SERVE_TOKEN", "us59")
         .arg(arg)
         .output()
         .unwrap();
     assert!(!outside.exists());
     assert!(output.stdout.is_empty());
-    assert!(!String::from_utf8_lossy(&output.stderr).contains("synthetic-us-59"));
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("us59"));
     output
 }
 
