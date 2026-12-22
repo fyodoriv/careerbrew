@@ -88,11 +88,44 @@ fn home(day_file: bool) -> Home {
 #[test]
 fn day_commands_match_python_in_an_init_home() {
     strict(NOW);
-    for &(args, file) in CASES {
-        oracle::assert_same(&home(seeds_day(args, file)), args, true, file);
+    for (n, &(args, file)) in CASES.iter().enumerate() {
+        let h = home(seeds_day(args, file));
+        oracle::assert_same(&h, args, true, file);
+        assert_sealed_texts(&h, args, &format!("text-{n}"));
     }
     run_matches_python();
     unsupported_homes_are_left_alone();
+}
+
+/// The shared comparison sees only the size of a sealed file. This opens each
+/// one and compares its text with what Python wrote.
+fn assert_sealed_texts(h: &Home, args: &[&str], key: &str) {
+    let want = oracle::answer(key, || {
+        common::observe(h, args, &Side::Python);
+        sealed_texts(h)
+    });
+    common::observe(h, args, &Side::Native);
+    assert_eq!(sealed_texts(h), want, "{args:?}: sealed text");
+}
+
+fn sealed_texts(h: &Home) -> serde_json::Value {
+    let key = fs::read_to_string(&h.key).unwrap();
+    let mut files = Vec::new();
+    tree(&h.data, &mut files);
+    let root = h._dir.path().to_str().unwrap();
+    files
+        .into_iter()
+        .filter(|(_, bytes)| {
+            bytes.starts_with(careerbrew_vault::MAGIC) || bytes.starts_with(b"gAAAAA")
+        })
+        .map(|(path, bytes)| {
+            let text = careerbrew_vault::open(Some(key.trim()), &bytes).unwrap();
+            let rel = Path::new(&path).strip_prefix(&h.data).unwrap();
+            let text = String::from_utf8(text).unwrap().replace(root, "<root>");
+            (rel.display().to_string(), serde_json::Value::from(text))
+        })
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 fn seeds_day(args: &[&str], file: &str) -> bool {
@@ -149,6 +182,8 @@ fn tree(dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
 enum Change {
     /// Replace a file of the data root; sealed unless it is the settings.
     Write(&'static str, &'static str),
+    /// Cut a sealed file short.
+    Cut(&'static str),
     NoKey,
     WrongKey,
 }
@@ -181,6 +216,7 @@ const REFUSED: &[&[Change]] = &[
             "levels: [senior]\n",
         ),
     ],
+    &[Change::Cut(WORK)],
     &[Change::NoKey],
     &[Change::WrongKey],
 ];
@@ -190,7 +226,7 @@ fn apply(h: &Home, change: &Change) {
     let key = snap.join("home/backup.key");
     match change {
         Change::Write(file, text) => {
-            let bytes = if *file == SETTINGS || file.starts_with("plugins") {
+            let bytes = if *file == SETTINGS || file.starts_with("plugins/") {
                 text.as_bytes().to_vec()
             } else {
                 let key = fs::read_to_string(&key).unwrap();
@@ -199,6 +235,13 @@ fn apply(h: &Home, change: &Change) {
             let path = snap.join("data").join(file);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, bytes).unwrap();
+        }
+        Change::Cut(file) => {
+            let key = fs::read_to_string(&key).unwrap();
+            let bytes = careerbrew_vault::seal(key.trim(), QUESTIONS.as_bytes()).unwrap();
+            let path = snap.join("data").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, &bytes[..bytes.len() / 2]).unwrap();
         }
         Change::NoKey => fs::remove_file(key).unwrap(),
         Change::WrongKey => fs::write(key, OTHER_KEY).unwrap(),
@@ -239,23 +282,42 @@ fn unsupported_homes_are_left_alone() {
         }
     }
 
+    let args = [
+        "day",
+        "question",
+        "add",
+        "/careerbrew",
+        "is the page up?",
+        "--recheck",
+        "https://example.com/x",
+    ];
+    assert_untouched(&home(true), &args, "the same ask again");
+
     // A zone with a clock change: served on a plain day, refused on the day
     // the offset changes.
-    for (now, served) in [
-        ("2026-10-24T09:00:00", true),
-        ("2026-10-25T09:00:00", false),
-    ] {
+    strict("2026-10-24T09:00:00");
+    for (n, (args, _)) in commands().enumerate() {
+        let h = home(false);
+        std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
+        apply(&h, &Change::Write(SETTINGS, PARIS));
+        // These two need a clock in UTC.
+        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"));
+        // The commit tag of `day run` differs in a recording.
+        if args != ["day", "run"] {
+            oracle::assert_same(&h, args, !utc_only, "paris");
+            if !utc_only {
+                assert_sealed_texts(&h, args, &format!("paris-{n}"));
+            }
+        }
+    }
+    {
+        let now = "2026-10-25T09:00:00";
         strict(now);
         for (args, _) in commands() {
             let h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            if !served {
-                assert_untouched(&h, args, now);
-            } else if args == ["day", "check"] {
-                let seen = common::observe(&h, args, &Side::Native);
-                assert_eq!(seen.code, Some(0), "{now}: {}", seen.stdout);
-            }
+            assert_untouched(&h, args, now);
         }
     }
 }
