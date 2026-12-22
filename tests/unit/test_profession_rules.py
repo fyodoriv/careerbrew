@@ -5,6 +5,8 @@ Every posting here is synthetic.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from careerbrew.jobs import profession_rules as rules
@@ -170,6 +172,16 @@ def test_numbers_that_are_not_pay_are_not_read_as_pay():
     assert rules.pay_ranges(job(text="We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.")) == []
     assert rules.pay_ranges(job(text="New hire equity: $16,000 - $24,000 USD")) == []
     assert rules.pay_ranges(job(text="A budget of $15,000 USD and $20,000 USD for travel")) == []
+    assert rules.pay_ranges(job(text="We serve 10,000 to 20,000 customers in CAD markets")) == []
+    assert rules.pay_ranges(job(text="A team of 10,000 to 20,000 happy people, paid in USD")) == []
+    assert rules.pay_ranges(job(text="Yearly pay in CAD: 150,000 to 190,000. People like it here.")), "the next sentence counts nothing"
+
+
+@pytest.mark.parametrize("text", ["7" * 200_000, "7," * 100_000, "777," * 50_000, "7" + " " * 200_000, "$7 " * 60_000], ids=["digits", "commas", "groups", "spaces", "amounts"])
+def test_a_very_long_line_is_read_fast(text):
+    start = time.process_time()
+    rules.pay_ranges(job(text=text))
+    assert time.process_time() - start < 5
 
 
 def test_pay_converts_through_one_rates_table():

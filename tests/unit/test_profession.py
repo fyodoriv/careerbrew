@@ -560,6 +560,19 @@ def test_the_web_page_saves_only_the_rows_it_marked(home, sources):
     assert [r["label"] for r in profession.load()["samples"][MEANING]] == ["", "right"]
 
 
+def test_a_report_saved_before_the_ask_first_sample_still_opens(home, sources, monkeypatch, capsys):
+    monkeypatch.setitem(REPLY, "postings", [job(1, "Sample One"), ask_job(2, "Sample Two")])
+    rep = label_all(check())
+    del rep["samples"]["ask-first"], rep["result"]["checks"]["ask-first"]
+    for v in rep["result"]["verdicts"]:
+        del v["state"], v["pay"]["status"]
+    store.write_json(profession._folder() / f"{rep['id']}.json", rep)
+    assert profession.view()["report"]["verdicts"][0]["state"] == "estimate"
+    assert cli.main(["jobs", "profession", "show"]) == 0
+    assert "Estimate: " in capsys.readouterr().out
+    assert verdict(profession.label(rep["id"], MEANING, "w"))["openings_text"].startswith("0 to 1 (")
+
+
 def test_an_empty_value_removes_it(home, sources):
     inputs(education="bachelor", pay_floor=150000, currency="CAD")
     d = server.post("/api/jobs/profession", {"action": "check", "from": "software developer", "to": "AI engineer", "place": "remote", "meanings": ASK, "me": {"pay_floor": ""}})
