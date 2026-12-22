@@ -2923,7 +2923,7 @@ def cmd_day_send(a: argparse.Namespace) -> int:
         say("not sent: add --yes to post it to Slack (agents: only after the user says yes)")
         return 2
     r = daylog.send_pm(f"*{pm['subject']}*\n{text}", again=a.again)
-    say(f"sent to Slack {r['to']}")
+    say(f"sent to Slack {r['to']}" + (f" ({r['warning']}; do not send it again)" if r.get("warning") else ""))
     return 0
 
 

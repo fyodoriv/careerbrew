@@ -384,7 +384,7 @@ export const api = {
   closePromise: (name: string, how: "done" | "dropped") => call<Promises>(`/api/promises/${encodeURIComponent(name)}/${how}`, { method: "POST", body: "{}" }),
   timing: (saves: string, step: string, seconds: number) => call<{ logged: boolean }>("/api/timing", { method: "POST", body: JSON.stringify({ saves, step, seconds }) }),
   savePmDraft: (day: string, text: string) => call<{ saved: boolean; edited: boolean }>("/api/pm/draft", { method: "POST", body: JSON.stringify({ day, text }) }),
-  sendPm: (text: string, to: string, again: boolean) => call<{ sent: { via: string; to: string; ts: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text, to, again }) }),
+  sendPm: (text: string, to: string, again: boolean) => call<{ sent: { via: string; to: string; ts: string; warning?: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text, to, again }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
   runActionOrThrow,

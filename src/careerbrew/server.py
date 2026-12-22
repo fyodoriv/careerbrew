@@ -1389,9 +1389,11 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
     if path == "/api/pm/send":
         from .day import log as daylog
 
+        to = body.get("to")
+        if not isinstance(to, str):  # a page from before this check would post to whatever the setting says now
+            raise ApiError(HTTPStatus.BAD_REQUEST, "this page is old: reload the page, then send (nothing was sent)")
         try:
-            to = body.get("to")
-            return {"sent": daylog.send_pm(str(body.get("text", "")), to=None if to is None else str(to), again=body.get("again") is True)}
+            return {"sent": daylog.send_pm(str(body.get("text", "")), to=to, again=body.get("again") is True)}
         except daylog.AlreadySentError as exc:
             raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
         except (daylog.SendError, daylog.UnlinkedRefError) as exc:
