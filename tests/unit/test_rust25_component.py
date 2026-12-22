@@ -112,6 +112,10 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
     assert "short-body-forward" in FORWARDED
     assert statuses["short-body-forward"] == 400
     assert statuses["forward-put"] == 501
+    # #1073: Rust passes a PM draft on when Python would read it differently.
+    assert statuses["pm-draft-line-separator"] == 400
+    assert statuses["pm-draft-other-digits"] == 400
+    assert statuses["pm-draft-ranked"] == 200
 
 
 def test_every_changes_case_is_asked_again_when_the_two_reads_race() -> None:
@@ -448,9 +452,6 @@ def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candida
         rows = [[e for e in json.loads(side[case])["events"] if e["event"] not in PLUMBING_EVENTS] for side in (expected, actual)]
         assert rows[0] == rows[1], case
         assert [e["event"] for e in rows[1]] == ["day.pm.learned", "day.pm.draft", "web.act"], case
-    for case in ("pm-draft-line-separator", "pm-draft-other-digits"):
-        assert json.loads(expected[case])["status"] == 400, case
-    assert json.loads(expected["pm-draft-ranked"])["status"] == 200
 
 
 def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:

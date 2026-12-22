@@ -1737,16 +1737,8 @@ fn day_decisions_match_python() {
 fn day_group_decisions_match_python() {
     strict(NOW);
     let home = inbox_home();
-    let out = std::process::Command::new(repo().join(".venv/bin/python"))
-        .args([
-            "-c",
-            "from careerbrew import store; print('grp-' + store.digest('agent-task', 'agent', 'synthetic reason', '', None)[:10])",
-        ])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let group = String::from_utf8(out.stdout).unwrap();
-    let group = group.trim();
+    let group = group_probe(&home, "from careerbrew import store; print('grp-' + store.digest('agent-task', 'agent', 'synthetic reason', '', None)[:10])");
+    let group = group.as_str();
     for sub in ["accept-all", "dismiss-all"] {
         for rest in [
             &[][..],
@@ -1793,17 +1785,31 @@ const SYNTH_PROJECT: (&str, &str) = (
 );
 
 fn first_group(home: &Home) -> String {
-    // Restores the home's files before Python reads them.
-    observe(home, &["day", "inbox", "--help"], &Side::Native);
-    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
-    cmd.args([
-        "-c",
+    group_probe(
+        home,
         "from careerbrew.day import inbox; print(inbox.view()['groups'][0]['id'])",
-    ]);
-    base(&mut cmd, home);
-    let out = cmd.output().unwrap();
-    assert!(out.status.success(), "{out:?}");
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    )
+}
+
+fn group_probe(home: &Home, code: &str) -> String {
+    restore(home);
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    let key = format!("group/{}", oracle::next_case());
+    let inputs = careerbrew_day::sha256_hex(&serde_json::json!([code, files]).to_string());
+    let saved = oracle::answer(&key, || {
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
+    });
+    assert_eq!(
+        saved["inputs"], inputs,
+        "{key}: stale inbox probe, record again"
+    );
+    saved["group"].as_str().unwrap().to_owned()
 }
 
 #[test]

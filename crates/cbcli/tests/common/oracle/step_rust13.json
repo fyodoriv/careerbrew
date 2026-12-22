@@ -42,7 +42,7 @@
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       }
     },
-    "a_group_with_failing_members_matches_python#0": {
+    "a_group_with_failing_members_matches_python#1": {
       "args": [
         "day",
         "accept-all",
@@ -125,7 +125,7 @@
         "stdout": "error: level sorcerer not in ['mid', 'senior', 'staff']\n"
       }
     },
-    "day_decisions_hide_terms_as_python_does#0": {
+    "day_decisions_hide_terms_as_python_does#1": {
       "args": [
         "day",
         "accept",
@@ -152,7 +152,7 @@
       },
       "served": true
     },
-    "day_decisions_hide_terms_as_python_does#1": {
+    "day_decisions_hide_terms_as_python_does#2": {
       "args": [
         "day",
         "accept",
@@ -177,7 +177,7 @@
       },
       "served": true
     },
-    "day_decisions_hide_terms_as_python_does#2": {
+    "day_decisions_hide_terms_as_python_does#3": {
       "args": [
         "day",
         "accept-all",
@@ -737,7 +737,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#0": {
+    "day_group_decisions_match_python#1": {
       "args": [
         "day",
         "accept-all",
@@ -760,7 +760,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#1": {
+    "day_group_decisions_match_python#2": {
       "args": [
         "day",
         "accept-all",
@@ -786,7 +786,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#2": {
+    "day_group_decisions_match_python#3": {
       "args": [
         "day",
         "accept-all",
@@ -818,7 +818,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#3": {
+    "day_group_decisions_match_python#4": {
       "args": [
         "day",
         "accept-all",
@@ -841,7 +841,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#4": {
+    "day_group_decisions_match_python#5": {
       "args": [
         "day",
         "dismiss-all",
@@ -864,7 +864,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#5": {
+    "day_group_decisions_match_python#6": {
       "args": [
         "day",
         "dismiss-all",
@@ -890,7 +890,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#6": {
+    "day_group_decisions_match_python#7": {
       "args": [
         "day",
         "dismiss-all",
@@ -919,7 +919,7 @@
       },
       "served": true
     },
-    "day_group_decisions_match_python#7": {
+    "day_group_decisions_match_python#8": {
       "args": [
         "day",
         "dismiss-all",
@@ -2164,6 +2164,22 @@
         "stdout": "error: the transcript file does not exist (fix: pass the session's .jsonl file)\n"
       },
       "served": true
+    },
+    "group/a_group_with_failing_members_matches_python#0": {
+      "group": "grp-dbe437a0e9",
+      "inputs": "d3914a7de3bf3079924c5f3ac65480b8c392899f3c670bfa50c0fd901dfe70f8"
+    },
+    "group/a_group_with_failing_members_matches_python#2": {
+      "group": "grp-bac108cb4b",
+      "inputs": "a1f52950780d7f2441679d72e25bd700942af626fe760979a72686676cda9ae3"
+    },
+    "group/day_decisions_hide_terms_as_python_does#0": {
+      "group": "grp-830cc545a6",
+      "inputs": "d0952054efee585be7efb7f3acea259574d11c83fa6bd14629a18d392230c58b"
+    },
+    "group/day_group_decisions_match_python#0": {
+      "group": "grp-830cc545a6",
+      "inputs": "9883160ccf8d85d3e5cc9658be545f556fcf1a36bb2b2becbf9d5e16f351a29b"
     },
     "latest_check_for_the_same_pull_request_wins#1": {
       "args": [
