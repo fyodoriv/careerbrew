@@ -1777,16 +1777,18 @@ fn lines_are_redacted_as_say_does() {
         got.stdout
     );
 
-    // A plugin can add rubrics and knowledge files: Python runs the command.
+    // Card stats read the plugin's terms. Drill commands also read its item.
     let plugin = prepare_setup(&Setup {
         id: "say-terms-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[PLAIN],
     });
-    assert!(!assert_same(
+    assert_same(&plugin, &["cards", "stats"], true, "cards.stats plugin");
+    assert_same(&plugin, &["drill", "list"], true, "plugin drill list");
+    assert_same(
         &plugin,
-        &["cards", "stats"],
-        false,
-        "cards.stats plugin"
-    ));
+        &["drill", "next", "--item", "acme-values-1"],
+        true,
+        "plugin drill item",
+    );
 }

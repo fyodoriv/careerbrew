@@ -1535,3 +1535,29 @@ fn lines_are_redacted_as_say_does() {
     assert!(assert_same(&home, &json, true, "say-terms json"));
     assert!(!native(&json).contains("[REDACTED]"));
 }
+
+#[test]
+fn installed_plugin_policy_preserves_hidden_work_views() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust17-plugin-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/2026-11-20.jsonl", RESULTS),
+            ("work/projects.yaml", PROJECTS),
+        ],
+    });
+    for args in [
+        &["day", "results", "--show"][..],
+        &["work", "promise", "list", "--json"],
+        &["work", "promise", "outcomes"],
+        &["work", "promise", "stats"],
+    ] {
+        assert_same(&h, args, true, "installed plugin denies business display");
+    }
+    let got = observe(&h, &["day", "results", "--show"], &Side::Native);
+    assert!(got.stdout.contains("titles hidden"));
+    assert!(!got.stdout.contains("Synthetic one"));
+}

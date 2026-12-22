@@ -90,11 +90,6 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = if name == "import.notion" {
         Vec::new()
     } else {
-        // A plugin can add rubrics and knowledge files
-        // (`plugins.resources`), which this module does not read.
-        if ctx.plugins_present() {
-            return None;
-        }
         // Every line prints through `say`; the terms are read before any
         // write.
         ctx.say_terms()?
@@ -146,6 +141,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             drill_list(&files)
         }
         "drill.next" => {
+            if ctx.team_defaults_present() {
+                return None;
+            }
             files.personal()?;
             drill_next(args, &files)
         }
@@ -1544,28 +1542,40 @@ fn library_show(args: &Parsed, files: &Files) -> Option<Outcome> {
 /// `tutor.items()`: base topics, then generated gap items, each a map with
 /// text `id`, `topic` and `round`. A plugin knowledge folder (or an
 /// installed plugin, a redaction input) goes to Python.
-fn drill_list(files: &Files) -> Option<Outcome> {
-    let repo = repo()?;
+/// The topic sources in the order Python overlays them.
+fn drill_sources(repo: &Path, files: &Files) -> Option<Vec<(Vec<Canon>, String)>> {
     if repo.join("knowledge/knowledge").exists() {
         return None;
     }
+    let mut sources = vec![(
+        rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
+        "base".to_owned(),
+    )];
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (origin, file) in careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")? {
+        if matches!(
+            file.extension().and_then(|ext| ext.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            sources.push((rows_of(&repo_yaml(&file)?, "items")?, origin));
+        }
+    }
+    sources.push((
+        rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
+        "generated".to_owned(),
+    ));
+    Some(sources)
+}
+
+fn drill_list(files: &Files) -> Option<Outcome> {
     let mut items = std::collections::BTreeMap::new();
-    let sources = [
-        (
-            rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
-            "base",
-        ),
-        (
-            rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
-            "generated",
-        ),
-    ];
+    let sources = drill_sources(&repo()?, files)?;
     for (rows, origin) in sources {
         for item in rows {
             let id = text(&item, "id")?.to_owned();
             let topic = text(&item, "topic")?.to_owned();
             let round = text(&item, "round")?.to_owned();
-            items.insert(id, (topic, round, origin));
+            items.insert(id, (topic, round, origin.clone()));
         }
     }
     let mut out = String::new();
@@ -1750,33 +1760,44 @@ fn dump(value: &Canon, level: usize, out: &mut String) {
     }
 }
 
-/// `tutor.rubrics()` from the checkout's `knowledge/rubrics/` (plugins are
-/// a redaction input, refused earlier): id to rubric, the last file wins.
+/// `tutor.rubrics()`: base files followed by plugin files. The last file wins.
 fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     let dir = repo.join("knowledge/rubrics");
     let mut out: Vec<(String, Canon)> = Vec::new();
-    if !dir.is_dir() {
-        return Some(out);
-    }
     let mut names = Vec::new();
-    for entry in std::fs::read_dir(&dir).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if !(name.ends_with(".yaml") || name.ends_with(".yml")) {
-            continue;
-        }
-        // A hidden name's suffix differs in `pathlib`; such a file goes to
-        // Python.
-        if name.starts_with('.') {
-            return None;
-        }
-        if entry.path().is_file() {
-            names.push(name);
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(&dir).ok()? {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            if !(name.ends_with(".yaml") || name.ends_with(".yml")) {
+                continue;
+            }
+            // A hidden name's suffix differs in `pathlib`; such a file goes to
+            // Python.
+            if name.starts_with('.') {
+                return None;
+            }
+            if entry.path().is_file() {
+                names.push(name);
+            }
         }
     }
     names.sort();
-    for name in names {
-        let data = repo_yaml(&dir.join(&name))?;
+    let mut paths: Vec<_> = names.iter().map(|name| dir.join(name)).collect();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    paths.extend(
+        careerbrew_setup::redaction::plugin_resources(&plugins, "rubrics")?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("yaml" | "yml")
+                )
+            }),
+    );
+    for path in paths {
+        let data = repo_yaml(&path)?;
         let data = if falsy(&data) {
             Canon::Map(Vec::new())
         } else if plain_map(&data) {
@@ -1784,9 +1805,7 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
         } else {
             return None;
         };
-        let stem = name
-            .rsplit_once('.')
-            .map_or(name.as_str(), |(stem, _)| stem);
+        let stem = path.file_stem()?.to_str()?;
         let id = match get(&data, "id") {
             None => stem.to_owned(),
             Some(Canon::Str(id)) => id.clone(),
@@ -1841,19 +1860,9 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             Some(_) => return None,
         }
     }
-    // `tutor.items()`: base items, then generated gap items; a later item
-    // with a known id replaces the value in place.
+    // A later item with a known id replaces the value in place.
     let mut items: Vec<(String, Canon)> = Vec::new();
-    let sources = [
-        (
-            rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
-            "base",
-        ),
-        (
-            rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
-            "generated",
-        ),
-    ];
+    let sources = drill_sources(&repo, files)?;
     for (rows, origin) in sources {
         for item in rows {
             let id = text(&item, "id")?.to_owned();
@@ -1861,7 +1870,7 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             let Canon::Map(mut pairs) = item else {
                 return None;
             };
-            set(&mut pairs, "origin", Canon::Str(origin.into()));
+            set(&mut pairs, "origin", Canon::Str(origin.clone()));
             let item = Canon::Map(pairs);
             match items.iter_mut().find(|(known, _)| *known == id) {
                 Some((_, old)) => *old = item,

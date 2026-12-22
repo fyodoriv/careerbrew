@@ -1071,16 +1071,23 @@ fn lines_are_redacted_as_say_does() {
         &["goals", "show"],
         "goals.show line break",
     );
-    // A plugin can add rubrics and knowledge files: Python runs the command.
+    // Goals use plugin terms. The drill also reads its item.
     let plugin = prepare_setup(&Setup {
         id: "say-terms-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[PLAIN],
     });
-    assert!(!assert_same(
+    assert_same(&plugin, &["goals", "show"], true, "goals.show plugin");
+    assert_same(
         &plugin,
-        &["goals", "show"],
-        false,
-        "goals.show plugin"
-    ));
+        &[
+            "drill",
+            "answer",
+            "acme-values-1",
+            "--met",
+            "missing-synthetic-criterion",
+        ],
+        true,
+        "plugin drill criteria error",
+    );
 }
