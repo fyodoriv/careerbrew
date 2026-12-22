@@ -9916,3 +9916,17 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### PM draft edits and cache inputs (#303)
+
+**Hypothesis.** The native PM save, report and change token preserve
+draft timestamps, evidence notes and the distinction between an empty
+control lock and a changed business file.
+**Measurement.** Compare the #145, #372 and PM sent-cache tests on the
+parent with `cargo test --locked -p careerbrew-cli --test pm_projection`
+in UTC and Asia/Tokyo. Run `cargo xtask migration inventory --check`.
+**Success.** Cover nine cases, including all nine changes that must
+invalidate the token. Preserve both original notes on reset and keep
+unsupported lines separate. Remove three Python files.
+**Pivot.** Keep any suite if a day, edit, note or cache transition differs.
+**Anchor.** [Rust 1.83 File modification times](https://doc.rust-lang.org/1.83.0/std/fs/struct.File.html#method.set_modified) (2024).
