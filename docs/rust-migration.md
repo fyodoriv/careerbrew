@@ -10678,6 +10678,10 @@ could apply the edit twice.
 - **Pivot** — Keep unsupported inputs in Python before any write. Retain the shared goals suite while it covers other Python commands.
 - **Anchor** — [Python owner commands](../src/careerbrew/cli.py) at `011bda764` (2026).
 
+Test a competing queue change just before the long-term edit takes the lock.
+The locked save must preserve the new queue and history and append exactly
+one entry. A lost entry blocks the change.
+
 The native owner command appends to the list the Goals page edits.
 It keeps Python's two counts. The message includes the requested entry,
 even if it was blank. The event counts only the saved entries.
