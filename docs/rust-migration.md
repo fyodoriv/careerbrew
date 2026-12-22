@@ -8822,6 +8822,23 @@ through rust-11. Review every change to `components.json`. Replay in a
 checkout without `.venv`. The live baseline and timing commands still
 use the Python scripts.
 
+### More exact component reports (#303, #1236)
+
+**Hypothesis.** The feed, live, workday, day and voice drivers can replay
+all 52 listed cases without starting Python or changing their checks.
+
+**Measurement.** Compare two runs of `heavy-run scripts/component-oracle.sh record`
+in UTC and Asia/Tokyo. Repeat `heavy-run scripts/component-oracle.sh replay`
+with no virtual environment.
+
+**Success.** Five more reports match exactly, all seven existing records
+stay unchanged and both runs use all 12 answers.
+
+**Pivot.** Leave a component live on the first host-specific mismatch or
+if replay would need to omit a value check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
