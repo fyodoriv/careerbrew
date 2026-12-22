@@ -2922,7 +2922,7 @@ def cmd_day_send(a: argparse.Namespace) -> int:
                 say("\n".join(f"  {c['fix']}: {c['line']}" for c in pm["checks"]))
         say("not sent: add --yes to post it to Slack (agents: only after the user says yes)")
         return 2
-    r = daylog.send_pm(f"*{pm['subject']}*\n{text}")
+    r = daylog.send_pm(f"*{pm['subject']}*\n{text}", again=a.again)
     say(f"sent to Slack {r['to']}")
     return 0
 
@@ -5637,6 +5637,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "reopen", cmd_day_decide, "bring back a suggestion careerbrew hid as done elsewhere").add_argument("id")
     sp = add(dy, "send", cmd_day_send, "send today's PM update: Slack (default, needs --yes) or an email draft")
     sp.add_argument("--yes", action="store_true", help="really post it (Slack)")
+    sp.add_argument("--again", action="store_true", help="post an update that was already sent today, or may have been")
     sp.add_argument("--via", choices=("slack", "email"), help="override pm_send_via once")
     sp.add_argument("--text", help="send this text instead of the generated update")
     sp = add(dy, "pm-sent", cmd_day_pm_sent, "record the PM update you sent (a text file) so the next draft learns from it")

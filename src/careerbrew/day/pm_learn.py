@@ -101,6 +101,31 @@ def _sent_lock(day: str):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def mark_send(day: str, target: str, text: str, again: bool) -> tuple[str, bool | None]:
+    """Write the "sending" mark before a post. Returns its key and, unless `again`, what the mark of an earlier post of
+    the same update says: True it finished, False it may have gone out, None there was none (and it is marked now)."""
+    key = store.digest("pm-sending-v1", day, target, text.strip())
+    path = paths.sub("day", f"pm-sending-{day}.json")
+    with _sent_lock(day):
+        marks = store.read_json(path, {})
+        if key in marks and not again:
+            return key, marks[key]
+        store.write_json(path, {**marks, key: False})
+    return key, None
+
+
+def settle_send(day: str, key: str, sent: bool) -> None:
+    """Mark a post as done, or drop its mark when Slack refused it."""
+    path = paths.sub("day", f"pm-sending-{day}.json")
+    with _sent_lock(day):
+        marks = store.read_json(path, {})
+        if sent:
+            marks[key] = True
+        else:
+            marks.pop(key, None)
+        store.write_json(path, marks)
+
+
 def save_sent(day: str, text: str, *, receipt: dict[str, str] | None = None) -> None:
     """Keep one sent-day source and optional exact app-send receipt encrypted; a manual save clears the receipt."""
     with _sent_lock(day):

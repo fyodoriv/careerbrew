@@ -541,6 +541,22 @@ describe("Slack setup for the PM update (issue #375)", () => {
     expect(observed).toEqual({ enabled: false, setupHint: true, postCount: 0 });
   });
 
+  it("asks again before the same update is posted twice", async () => {
+    const posts: string[] = [];
+    const data = { ...view, pm: { ...view.pm, via: "slack", to: "#billing-pm", slack_configured: true } };
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      if (String(url).endsWith("/api/pm/send") && init?.method === "POST") {
+        posts.push(String(init.body));
+        return Promise.resolve(new Response(JSON.stringify({ error: "already sent" }), { status: 409 }));
+      }
+      return Promise.resolve(new Response(JSON.stringify(data), { status: 200 }));
+    }));
+    render(<DayLogPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Slack #billing-pm" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Send to Slack #billing-pm again" }));
+    await waitFor(() => expect(posts.map((post) => (JSON.parse(post) as { again: boolean; to: string }).again)).toEqual([false, true]));
+  });
+
   it("C02 keeps the destination hint when Slack is configured without a destination", async () => {
     const posts = renderPm("slack", "", true);
     expect(await screen.findByRole("button", { name: "Send to Slack" })).toBeDisabled();

@@ -1390,7 +1390,10 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         from .day import log as daylog
 
         try:
-            return {"sent": daylog.send_pm(str(body.get("text", "")))}
+            to = body.get("to")
+            return {"sent": daylog.send_pm(str(body.get("text", "")), to=None if to is None else str(to), again=body.get("again") is True)}
+        except daylog.AlreadySentError as exc:
+            raise ApiError(HTTPStatus.CONFLICT, str(exc)) from None
         except (daylog.SendError, daylog.UnlinkedRefError) as exc:
             raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path == "/api/config":
