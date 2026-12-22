@@ -1,6 +1,6 @@
 # Hosted checks (CI)
 
-Every pull request and every push to `main` runs the gate on clean GitHub
+Every ready pull request and every push to `main` runs the gate on clean GitHub
 runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
@@ -57,8 +57,45 @@ runner comes from a matrix built at run time. The nightly with 2 slots takes
 about 90 minutes instead of 75; it is never a required check. Every macOS
 job left tests macOS behavior: the nightly is the hosted copy of the owner's
 macOS gate, and the two measurement workflows record per-OS numbers.
-A new PR push cancels the previous run for that PR number. Changing draft
-status does not repeat checks. Manual runs cannot cancel PR checks.
+A new PR push cancels the previous run for that PR number, and so does marking
+a draft ready. Manual runs cannot cancel PR checks.
+
+## Which event runs which jobs
+
+All public repos of the account share 20 job slots, and one whole run costs
+about 90 job minutes (issue #1399). So the whole gate runs only when a merge
+can follow.
+
+| Event | Jobs | Reports `local-gate` |
+|---|---|---|
+| Push to a **draft** pull request | `readiness` and `draft quick` (`docs`, `leaks`, `format`, `lint`, `rust-fmt`, `rust-inventory`) | No |
+| Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
+| Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
+| Push to `main`, any other | `gate marker` and every part | Yes |
+| Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+
+**Rule for agents.** Open the pull request with `gh pr create --draft` and keep
+it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
+the pull request that will be merged. A pull request that rides in a merge train
+stays a draft. For one hosted answer about your branch, run one part, not the
+whole gate: `gh workflow run ci.yml --ref <branch> -f part=native-cli`.
+
+**A draft cannot pass the required check.** GitHub counts a skipped required
+check as passed, so on a draft and on a one-part run the summary job is skipped
+and is not named `local-gate`.
+
+**The tree marker.** After a pull request run in which every part passed,
+`local-gate` saves a one-byte Actions cache entry `gate-ok-<tree>`, where
+`<tree>` is the git tree of the tested merge commit. A docs-only or web-only run
+saves none. On a push to `main`, `gate marker` looks the key up through the
+caches API (`actions: read`) and accepts only an entry saved by a pull request
+run. It runs everything when the entry is missing or unreadable, when the old
+tip is unknown, or when the push changed a `Cargo.lock`, `rust-toolchain.toml`
+or `web/package-lock.json`: only `main` saves the caches keyed by those files.
+The nightly run stays whole and keeps the caches fresh. A marker is a cost
+saver, not a security boundary: a pull request that edits the workflow can
+write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
 
@@ -434,8 +471,9 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.
-3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
-   the background and do other work.
+3. Open the pull request as a draft. Mark it ready once, when it will be merged
+   (see "Which event runs which jobs"). Wait with
+   `gh run watch <run-id> --interval 30` in the background and do other work.
 4. Merge when `gh pr checks <pr>` shows the required check and all selected jobs green.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
@@ -985,6 +1023,9 @@ Re-measure:
 record in `.metrics/cache/`. A runner starts with that folder empty. The
 workflow does not save and restore it with `actions/cache`. This was measured
 on 2026-11-14 and stopped before any code:
+
+The one result that crosses runs is the tree marker of a whole pull request run
+("Which event runs which jobs"). It is keyed by the git tree, not by step inputs.
 
 - Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
   `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,

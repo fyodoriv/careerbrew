@@ -11,6 +11,10 @@ on:
       os:
         type: string
         required: true
+      selected:
+        description: false skips the part (ci.yml's one-part run)
+        type: boolean
+        default: true
       steps:
         description: the gate steps this part runs (CHECK_STEPS)
         type: string
@@ -63,6 +67,7 @@ env:
 
 jobs:
   part:
+    if: inputs.selected
     runs-on: ${{ inputs.os }}
     # The native part (rust tests) took over 60 minutes on slow macOS runners.
     timeout-minutes: 90
