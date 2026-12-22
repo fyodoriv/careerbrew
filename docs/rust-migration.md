@@ -3351,6 +3351,18 @@ second Python test file.
 **Anchor.** [CommonMark 0.31.2 on emphasis](https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis)
 (2024) explains how emphasis delimiters surround text.
 
+**Hypothesis.** Reading the selected command and the reported copies
+separately exposes stale installs without changing their files (#305).
+**Measurement.** Run
+`cargo test --locked -p careerbrew-cli --lib workflow_rows`
+and replay `step_rust29o` with the four preflight checks in the plan.
+**Success.** Cover all six examples, including a custom command source,
+two required hosts and a nested stale resource. Keep both source and
+installed files unchanged. Retire the third suite.
+**Pivot.** Retain it on one missing row, exposed path or changed file.
+**Anchor.** [Rust 1.83 canonical paths](https://doc.rust-lang.org/1.83.0/std/fs/fn.canonicalize.html)
+(2024) describes how to compare resolved sources.
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.
