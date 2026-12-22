@@ -20,7 +20,7 @@
 //! `work priority show`, `set` and `remove` (`project_priority`) live in
 //! the `priority` module below, with their own limits.
 use super::rust10::work::{self, get, plain, quote, served, Pairs};
-use super::Ctx;
+use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -49,23 +49,31 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `say` prints through `privacy.redact`, which reads these files.
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
-    match name {
-        "work.task-set" => task_set(args, ctx),
-        "work.done" => done(args, ctx),
-        "work.impact" => impact::run(args, ctx),
-        "work.feed.pull" => no_sources::feed_pull(ctx),
-        "work.review-ask" => {
-            super::rust14::recorded_review(args, ctx).or_else(|| no_sources::review_ask(args, ctx))
-        }
+    // Read before any write: `say` prints through `privacy.redact`.
+    let terms = ctx.say_terms()?;
+    let out = match name {
+        "work.task-set" => task_set(args, ctx)?,
+        "work.done" => done(args, ctx)?,
+        "work.impact" => impact::run(args, ctx)?,
+        "work.feed.pull" => no_sources::feed_pull(ctx)?,
+        "work.review-ask" => super::rust14::recorded_review(args, ctx)
+            .or_else(|| no_sources::review_ask(args, ctx))?,
         "work.priority.show" | "work.priority.set" | "work.priority.remove" => {
-            priority::run(name, args, ctx)
+            priority::run(name, args, ctx)?
         }
-        _ => None,
-    }
+        _ => return None,
+    };
+    // Each line is one `say` text. A review ask's `error:` is one text that
+    // can hold line breaks.
+    let how = if name == "work.review-ask" && out.code == 2 {
+        Said::One
+    } else {
+        Said::Lines
+    };
+    super::said(out, &terms, how)
 }
 
 const MAX_HOURS: f64 = 200.0;
@@ -1077,7 +1085,7 @@ mod no_sources {
     /// True only when `evidence.sources_list()` is surely empty and no
     /// plugin policy applies.
     fn nothing(ctx: &Ctx) -> Option<()> {
-        if ctx.redact_inputs_present() || !ctx.root.to_str()?.starts_with('/') {
+        if !ctx.root.to_str()?.starts_with('/') {
             return None;
         }
         let empty = [

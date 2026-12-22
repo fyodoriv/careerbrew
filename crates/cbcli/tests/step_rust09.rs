@@ -131,16 +131,7 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             ),
         ],
     });
-    let redacted = prepare_setup(&Setup {
-        id: "work-tasks-redaction",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("work/tasks.yaml", TASKS),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
-    });
-    for home in [&sealed, &odd, &linked, &redacted] {
+    for home in [&sealed, &odd, &linked] {
         for (words, label) in [
             (
                 vec!["work", "task-set", "t001", "--impact", "2"],
@@ -150,6 +141,40 @@ fn work_task_commands_refuse_what_they_do_not_port() {
         ] {
             assert!(!check(home, &words, false, label), "{label}: served");
         }
+    }
+}
+
+/// With terms to redact, every `say` line of the `work` commands comes out
+/// as Python writes it, errors included.
+#[test]
+fn work_commands_redact_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-tasks-redaction",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", TASKS),
+            ("profile.yaml", "name: urgency\n"),
+            (
+                "sensitive-terms.txt",
+                "planned\nunknown\nconnector\nproject\nexpected impact\n",
+            ),
+        ],
+    });
+    for words in [
+        &["work", "task-set", "t001", "--impact", "2"][..],
+        &["work", "task-set", "t009", "--impact", "2"],
+        &["work", "done", "t001", "1"],
+        &["work", "impact", "t003", "--who", "ops"],
+        &["work", "feed", "pull"],
+        &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        &["work", "priority", "show"],
+        &["work", "priority", "set", "acme", "--match", "*acme*"],
+    ] {
+        check(&home, words, true, "work terms");
+        let native = observe(&home, words, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
     }
 }
 
