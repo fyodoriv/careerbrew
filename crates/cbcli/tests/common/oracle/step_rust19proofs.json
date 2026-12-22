@@ -541,7 +541,8 @@
         ],
         "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"findings\": 0, \"id\": \"p4\", \"metric\": false, \"month\": \"2026-09\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"executed\", \"round\": 1, \"snapshots\": 0, \"sources\": 0, \"status\": \"shipped\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"findings\": 0, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"linkedin\"}\n"
       },
-      "served": true
+      "served": true,
+      "start": "7c424f51da863d46435394d8de10998e5bedd32fdefaf3f417e6eeb3b4a5b25f"
     },
     "route302_proof_queries#11": {
       "args": [
@@ -565,7 +566,8 @@
         ],
         "stdout": "group 1: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (0 finding(s))\nlinkedin view: 1 judged proof(s) in 2026-11; run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
       },
-      "served": true
+      "served": true,
+      "start": "ee27ea3a1e0ed1301a1f1a1f73284018c7b01152c24d756d7f6272c921255796"
     },
     "route302_proof_queries#12": {
       "args": [
@@ -588,7 +590,8 @@
         ],
         "stdout": "group 1: 2\n  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0  privacy scan: required (0 finding(s))\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (3 finding(s))\nlinkedin view: 2 judged proof(s); run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
       },
-      "served": true
+      "served": true,
+      "start": "a2f093dbf8557b41d77c03a1e7bf240b5c7859a9e9ef2df6eea8bcd610a52a5c"
     },
     "route302_proof_queries#13": {
       "args": [
@@ -612,7 +615,8 @@
         ],
         "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"findings\": 0, \"id\": \"p4\", \"metric\": false, \"month\": \"2026-09\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"executed\", \"round\": 1, \"snapshots\": 0, \"sources\": 0, \"status\": \"shipped\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"findings\": 3, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"linkedin\"}\n"
       },
-      "served": true
+      "served": true,
+      "start": "7bf48ca68bc0e64c6f0b2f1b3776d3f4009b2335661b3fafe6e2490d878dccc3"
     },
     "route302_proof_queries#14": {
       "args": [
@@ -637,7 +641,8 @@
         ],
         "stdout": "group 1: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (3 finding(s))\nlinkedin view: 1 judged proof(s) in 2026-11; run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
       },
-      "served": true
+      "served": true,
+      "start": "c2b141bf8416998015c0aeb403c0d65bcd9e296a9c2f8970a1ad15f15dff1a2a"
     },
     "route302_proof_queries#2": {
       "args": [
@@ -812,6 +817,29 @@
       },
       "served": true,
       "start": "120cdf361e591e865e5f6c777b0eb279ec6d6daa5c12312caf2d526e3144fb0b"
+    },
+    "route302_proof_queries#9": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "group 1: 2\n  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0  privacy scan: required (0 finding(s))\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (0 finding(s))\nlinkedin view: 2 judged proof(s); run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
+      },
+      "served": true,
+      "start": "9aecebb5ead438b2c7f7017f3512c27d4d683f05c5dbd0c4c60d954da7b1fad3"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

@@ -63,7 +63,7 @@ const CASES: &[(&[&str], &str)] = &[
 /// The planner, and a second ask with a recheck, hand a seeded day to
 /// Python: those cases seed none.
 fn home(day_file: bool) -> Home {
-    let h =oracle::prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "sealed-day",
         cli: &[],
         files: &[(
@@ -154,14 +154,16 @@ fn review_cases() {
     apply(&h, &Change::Write(mark, "the sent update\n"));
     let sealed = fs::read(h._dir.path().join("snap/data").join(mark)).unwrap();
     oracle::compare_live(&h, &["day", "send"], false, "a sent mark");
-    for side in [Side::Python, Side::Native] {
-        common::observe(&h, &["day", "send"], &side);
-        assert_eq!(
-            fs::read(h.data.join(mark)).unwrap(),
-            sealed,
-            "the sent mark"
-        );
-    }
+    let send = ["day", "send"];
+    let unchanged = |side: &Side| {
+        common::observe(&h, &send, side);
+        fs::read(h.data.join(mark)).unwrap() == sealed
+    };
+    let python = oracle::answer("sent-mark", oracle::start(&h, &send), || {
+        unchanged(&Side::Python).into()
+    });
+    assert_eq!(python, true, "Python keeps the sent mark");
+    assert!(unchanged(&Side::Native), "the sent mark");
 
     // An abbreviated flag is Python's to read.
     assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
