@@ -3870,7 +3870,11 @@ retains unsupported stores. Keep all 25 assertion sources until their native cov
 `day results --show` prints titles on a UTF-8 terminal without a plugin.
 The Rust handler sorts by instant, keeps undated rows first and displays the
 configured local time. A pipe without a policy grant shows only counts.
-Ambiguous local times and unfamiliar timestamp formats go to Python.
+Ambiguous or nonexistent local times, local dates outside years 1 to
+9999 and unfamiliar timestamp formats go to Python. Hosted CLI checks
+must show the two repeated hours in instant order, issue one warning for
+an invalid machine zone and create the day folder on a successful read.
+Any difference keeps the change out of the train.
 The [command tests](../crates/cbcli/tests/step_rust17.rs) cover #334.
 
 - **Hypothesis** — Rust can display result titles in local time on a permitted terminal while a pipe keeps them hidden.
