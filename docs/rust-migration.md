@@ -4363,6 +4363,14 @@ failure stops the command so a fallback cannot duplicate the attempt.
 The [live comparison](../crates/cbcli/tests/parity.rs) checks the saved
 JSON values and printed feedback with the same clock on both sides.
 
+For the #1554 follow-up, run the same hosted comparison on a perfect grade.
+Expect both saved dates and the printed day to agree within each run.
+Allow only the 6 to 11 whole days that the pinned Python scheduler can draw
+for the first easy review. Require 15 unsupported inputs to exit 64 with
+zero file changes. Any mismatch keeps this writer out of the train.
+After a write starts, Rust uses a fixed recovery message on failure.
+It differs from Python's error text and asks the user to check progress.
+
 #### Weekly drill guide (#1551, #303)
 
 - **Hypothesis** — Each practice day names a command the native parser accepts. On the three topic days a proposal leaves the log alone, then its confirmation records one attempt for the topic.
