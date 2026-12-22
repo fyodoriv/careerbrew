@@ -1,4 +1,6 @@
 //! Python/Rust differential controls for rust-27b browser-test receipts.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::{Command, Output};
@@ -22,10 +24,6 @@ fn report(executed: bool) -> Value {
     })
 }
 
-fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
-}
-
 fn write_reports(dir: &Path, discovery: &Value, execution: &Value) {
     std::fs::write(
         dir.join("discovery.json"),
@@ -40,16 +38,45 @@ fn write_reports(dir: &Path, discovery: &Value, execution: &Value) {
 }
 
 fn python(dir: &Path, receipt: Option<&Path>) -> Output {
-    let mut command = Command::new(root().join(".venv/bin/python"));
-    command
-        .arg(root().join("scripts/browser-test-receipts.py"))
-        .arg(dir.join("discovery.json"))
-        .arg(dir.join("execution.json"))
-        .env_remove("CAREERBREW_BROWSER_RECEIPT");
-    if let Some(path) = receipt {
-        command.env("CAREERBREW_BROWSER_RECEIPT", path);
-    }
-    command.output().unwrap()
+    let name = receipt.map(|path| path.strip_prefix(dir).unwrap().to_str().unwrap());
+    let relative = name.unwrap_or("");
+    let outputs = name.filter(|_| !dir.join(relative).exists());
+    let args = [
+        "browser-test-receipts.py",
+        "discovery.json",
+        "execution.json",
+        relative,
+    ];
+    reference::with_files(dir, &args, outputs.as_slice(), "", || {
+        let root = reference::pinned();
+        let mut command = Command::new(root.join(".venv/bin/python"));
+        command
+            .arg(root.join("scripts/browser-test-receipts.py"))
+            .arg(dir.join("discovery.json"))
+            .arg(dir.join("execution.json"))
+            .env_remove("CAREERBREW_BROWSER_RECEIPT");
+        if let Some(path) = receipt {
+            command.env("CAREERBREW_BROWSER_RECEIPT", path);
+        }
+        command.output().unwrap()
+    })
+}
+
+#[test]
+#[should_panic(expected = "stale release fixture, record again")]
+fn edited_execution_report_is_stale() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path();
+    write_reports(dir, &report(false), &report(true));
+    let before = reference::signature(dir, &["receipt"], &[], "");
+    let file = dir.join("execution.json");
+    let mut bytes = std::fs::read(&file).unwrap();
+    bytes[0] ^= 1;
+    std::fs::write(file, bytes).unwrap();
+    reference::check_start(
+        &json!({"start":before}),
+        &reference::signature(dir, &["receipt"], &[], ""),
+    );
 }
 
 fn native(dir: &Path, receipt: Option<&Path>) -> Output {
@@ -173,11 +200,13 @@ fn matching_reports_pass_with_the_exact_success_line() {
 fn wrong_argument_count_matches_the_usage_diagnostic() {
     let dir = tempfile::tempdir().unwrap();
     write_reports(dir.path(), &report(false), &report(true));
-    let mut expected = Command::new(root().join(".venv/bin/python"));
-    let expected = expected
-        .arg(root().join("scripts/browser-test-receipts.py"))
-        .output()
-        .unwrap();
+    let expected = reference::answer(dir.path(), &["browser-test-receipts.py"], || {
+        let root = reference::pinned();
+        Command::new(root.join(".venv/bin/python"))
+            .arg(root.join("scripts/browser-test-receipts.py"))
+            .output()
+            .unwrap()
+    });
     let actual = Command::new(XTASK)
         .arg("browser-test-receipts")
         .output()
@@ -643,22 +672,40 @@ fn a_failed_write_removes_the_temporary_receipt() {
         let receipts = dir.join("receipts");
         std::fs::create_dir(&receipts).unwrap();
         // Limit the child only. Its temporary file can be created but cannot grow.
-        let mut cmd = Command::new("/bin/bash");
-        cmd.args(["-ec", r#"trap '' XFSZ; ulimit -f 0; exec "$@""#, "receipt"]);
-        if rust {
-            cmd.args([XTASK, "browser-test-receipts"]);
+        let run = || {
+            let mut cmd = Command::new("/bin/bash");
+            cmd.args(["-ec", r#"trap '' XFSZ; ulimit -f 0; exec "$@""#, "receipt"]);
+            if rust {
+                cmd.args([XTASK, "browser-test-receipts"]);
+            } else {
+                let root = reference::pinned();
+                cmd.arg(root.join(".venv/bin/python"))
+                    .arg(root.join("scripts/browser-test-receipts.py"));
+            }
+            cmd.current_dir(dir)
+                .env_remove("BASH_ENV")
+                .env_remove("ENV")
+                .env("CAREERBREW_BROWSER_RECEIPT", receipts.join("receipt.json"))
+                .args(["discovery.json", "execution.json"])
+                .output()
+                .unwrap()
+        };
+        let out = if rust {
+            run()
         } else {
-            cmd.arg(root().join(".venv/bin/python"))
-                .arg(root().join("scripts/browser-test-receipts.py"));
-        }
-        let out = cmd
-            .current_dir(dir)
-            .env_remove("BASH_ENV")
-            .env_remove("ENV")
-            .env("CAREERBREW_BROWSER_RECEIPT", receipts.join("receipt.json"))
-            .args(["discovery.json", "execution.json"])
-            .output()
-            .unwrap();
+            reference::with_files(
+                dir,
+                &[
+                    "ulimit -f 0",
+                    "discovery.json",
+                    "execution.json",
+                    "receipts/receipt.json",
+                ],
+                &["receipts"],
+                "",
+                run,
+            )
+        };
         assert_eq!(out.status.code(), Some(1), "{out:?}");
         assert_eq!(
             out.stderr,

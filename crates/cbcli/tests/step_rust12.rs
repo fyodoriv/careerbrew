@@ -241,6 +241,12 @@ fn learn_note_refuses_what_it_cannot_repeat() {
     let crlf = in_home(&home, "in/crlf.md");
     extend(&home, &[("in/crlf.md", "line one\r\nline two\r\n")], &[]);
     let crlf = crlf.to_str().unwrap();
+    assert_same(
+        &home,
+        &["learn", "note", "nobody", "01-core.md"],
+        true,
+        "learn.note unknown project",
+    );
     let refused = [
         // `Path.read_text` turns `\r\n` into `\n`.
         vec!["learn", "note", "alpha", "01-core.md", "--set", crlf],
@@ -248,7 +254,6 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         vec!["learn", "note", "alpha", "../x.md"],
         vec!["learn", "note", "alpha", "notes.txt"],
         vec!["learn", "note", "alpha", "missing.md"],
-        vec!["learn", "note", "nobody", "01-core.md"],
         // `if a.set:` reads an empty value as no value: a read of a missing note.
         vec!["learn", "note", "alpha", "missing.md", "--set", ""],
     ];
@@ -398,13 +403,14 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     strict(NOW);
     let home = learn_home("status-refusals", CONCEPTS, PRETESTS, None);
     assert_same(&home, &["learn", "next"], true, "missing project usage");
-    let refused: [&[&str]; 5] = [
+    // No manifest: Python's error (status) or its "build" line (next).
+    for args in [&["learn", "status", "nobody"], &["learn", "next", "nobody"]] {
+        assert_same(&home, args, true, "learn.status/next unknown project");
+    }
+    let refused: [&[&str]; 3] = [
         // `json.dumps(..., indent=2)` keeps insertion order; not ported.
         &["learn", "status", "alpha", "--json"],
         &["learn", "next", "alpha", "--json"],
-        // No manifest: Python's own error (status) or its own reading (next).
-        &["learn", "status", "nobody"],
-        &["learn", "next", "nobody"],
         &["learn", "status", "alpha", "extra"],
     ];
     for args in refused {

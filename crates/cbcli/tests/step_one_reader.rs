@@ -30,25 +30,36 @@ print(json.dumps({"terms": sorted(terms), "shown": [privacy.redact(t) for t in s
 
 /// What Python answers for `root`: recorded once, replayed after.
 fn python(root: &Path) -> Value {
-    if !oracle::recording() {
-        return oracle::read()["cases"]["reader"].clone();
-    }
-    let done = Command::new(common::repo().join(".venv/bin/python"))
-        .args(["-c", PYTHON])
+    let key = root.join("absent");
+    let mut cmd = Command::new(common::repo().join(".venv/bin/python"));
+    cmd.args(["-c", PYTHON])
         .args(TEXTS)
         .current_dir(common::repo())
         .env_clear()
         .env("HOME", root)
         .env("CAREERBREW_HOME", root)
-        .env("CAREERBREW_KEY_FILE", root.join("absent"))
+        .env("CAREERBREW_KEY_FILE", &key)
         .env("CAREERBREW_ENCRYPT", "off")
-        .env("CAREERBREW_EVENTS", "off")
-        .output()
-        .unwrap();
-    assert!(done.status.success(), "{done:?}");
-    let answer: Value = serde_json::from_slice(&done.stdout).unwrap();
-    oracle::record("reader", answer.clone());
-    answer
+        .env("CAREERBREW_EVENTS", "off");
+    let env: Vec<_> = cmd
+        .get_envs()
+        .map(|(name, value)| {
+            (
+                name.to_str().unwrap(),
+                value
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .replace(root.to_str().unwrap(), "<home>"),
+            )
+        })
+        .collect();
+    let files = oracle::snapshot(root, &key, str::to_owned, |_, text| text);
+    oracle::answer("reader", json!([PYTHON, TEXTS, env, files]), || {
+        let done = cmd.output().unwrap();
+        assert!(done.status.success(), "{done:?}");
+        serde_json::from_slice(&done.stdout).unwrap()
+    })
 }
 
 fn plugin(root: &Path, name: &str, term: &str) {

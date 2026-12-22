@@ -64,17 +64,18 @@ fn sync_export_reads_sealed_settings() {
     assert!(export(&home, &bundle(&home), true));
 }
 
-/// Every Python error case refuses natively before any write, and the
-/// console script then prints Python's `error:` line.
+/// An unpaired home gets Python's answer natively. Every other error case
+/// refuses before any write, and the console script then prints Python's
+/// `error:` line.
 #[test]
-fn sync_export_refuses_every_error_case() {
+fn sync_export_answers_an_unpaired_home_and_refuses_the_other_errors() {
     strict(NOW);
     let unpaired = prepare_setup(&Setup {
         id: "sync-unpaired",
         cli: &[],
         files: &[("settings.yaml", SETTINGS)],
     });
-    assert!(!export(&unpaired, &bundle(&unpaired), false));
+    assert!(export(&unpaired, &bundle(&unpaired), true));
     let corporate = prepare_setup(&Setup {
         id: "sync-corporate",
         cli: &[&["pair", "init"], &["machine", "set", "corporate"]],
@@ -390,19 +391,20 @@ fn sync_import_refuses_what_python_must_run() {
         files: &[("in.cbsync", FULL)],
     });
     let file = unpaired.data.join("in.cbsync").display().to_string();
-    assert!(!assert_same(
+    assert_same(
         &unpaired,
         &["sync", "import", &file],
-        false,
-        "sync.import"
-    ));
+        true,
+        "sync.import unpaired",
+    );
     let missing = unpaired.data.join("missing.cbsync").display().to_string();
-    assert!(!assert_same(
+    // The pairing key is read before the file.
+    assert_same(
         &unpaired,
         &["sync", "import", &missing],
-        false,
-        "sync.import"
-    ));
+        true,
+        "sync.import unpaired, no file",
+    );
 }
 
 /// Negative controls: two bundles give different settings files and

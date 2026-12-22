@@ -124,6 +124,17 @@ fn compare(root: &Path, rev: &str, pattern: &str, code: i32) -> Value {
 }
 
 #[test]
+#[should_panic(expected = "stale release fixture, record again")]
+fn a_changed_file_invalidates_the_same_symbolic_arguments() {
+    let dir = fixture();
+    let root = dir.path();
+    let args = &["--tree", "HEAD"];
+    let saved = serde_json::json!({"start": reference::signature(root, args, &[], "")});
+    fs::write(root.join("unchanged"), b"\0probe48\n").unwrap();
+    reference::check_start(&saved, &reference::signature(root, args, &[], ""));
+}
+
+#[test]
 #[should_panic(expected = "stale release arguments")]
 fn a_changed_revision_invalidates_the_record() {
     let saved = serde_json::json!({"args":["--tree", "HEAD"]});

@@ -7,6 +7,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d9d561a0ec9b722474f8cb24f876e14f5200ab1064acc44aa1a04ff05ce97f33",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -18,6 +19,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fb6ddf68d565841cc15967db89f3b5d3a2bf30e244d3bece82c57d6dd9a82853",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -29,6 +31,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f6929510cd8899208a45cf1f1f2723d7645d340b04354172f2c5d2fcf527c9c6",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -40,6 +43,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3ac216094e7da483411099f03e606df3d87699f71a1cfe441cecbd1a05a01a3a",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -51,6 +55,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c7c00bc9e52f2008cb6a77caf3021402741d1abf72e2f8fa5c5070a85c4399e8",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -62,6 +67,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b0df1c1de34e672ce0874c4aae9e305ef1f03fb6654f42209b02bff7424e7a1f",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -73,6 +79,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ce5e006dd44dd45a3b8653874faa8642bc173b0298566ff07bbdc0f4cb5f25dc",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -84,6 +91,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "31b5eb447f9c5dda83ede6166e00ea3592861412c024d0aa12f231c5b39ff4ac",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -95,6 +103,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3271dfd15f2f72b51433cabb29e2c4acff158e43684846afc198e15cd0381394",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -106,6 +115,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6faa53830023e4d77805fbf237275c8efafdcdea3911d4159b87640a8b6a2490",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S4\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S5\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S6\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S7\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S8\":[\"fail\",1,\"the signature file is missing or holds other text\"],\"S9\":[\"fail\",1,\"the signature file is missing or holds other text\"]}\n"
   },
@@ -117,6 +127,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7b216dcbf1a476adc21e5bbf2d89b58b2c2b08e359005833c24f0cae4e889fdb",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"no signature\"],\"S4\":[\"fail\",1,\"no signature\"],\"S5\":[\"fail\",1,\"no signature\"],\"S6\":[\"fail\",1,\"no signature\"],\"S7\":[\"fail\",1,\"no signature\"],\"S8\":[\"fail\",1,\"no signature\"],\"S9\":[\"fail\",1,\"no signature\"]}\n"
   },
@@ -128,6 +139,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "0fd05d65ac4a302f02a696596b04a2faba3d9c866b605fee3b9ca03208e39a5d",
     "stderr": "",
     "stdout": "{\"S18\":[\"pass\",0,\"signed\"],\"S4\":[\"pass\",0,\"signed\"],\"S5\":[\"pass\",0,\"signed\"],\"S6\":[\"pass\",0,\"signed\"],\"S7\":[\"pass\",0,\"signed\"],\"S8\":[\"pass\",0,\"signed\"],\"S9\":[\"pass\",0,\"signed\"]}\n"
   },
@@ -139,6 +151,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "44290e3ce0f68a8aead320574c00d30f9fb1a72d2634921e9fa59dd1503652dd",
     "stderr": "",
     "stdout": "{\"S18\":[\"pass\",0,\"signed\"],\"S4\":[\"fail\",3,\"findings left\"],\"S5\":[\"pass\",0,\"signed\"],\"S6\":[\"pass\",0,\"signed\"],\"S7\":[\"pass\",0,\"signed\"],\"S8\":[\"pass\",0,\"signed\"],\"S9\":[\"pass\",0,\"signed\"]}\n"
   },
@@ -150,6 +163,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "febf321c4db908612471225ab70b9440c3510c2ea649b64100969f244e7784ce",
     "stderr": "",
     "stdout": "{\"S18\":[\"pass\",0,\"signed\"],\"S4\":[\"pass\",0,\"signed\"],\"S5\":[\"pass\",0,\"signed\"],\"S6\":[\"pass\",0,\"signed\"],\"S7\":[\"pass\",0,\"signed\"],\"S8\":[\"pass\",0,\"signed\"],\"S9\":[\"pass\",0,\"signed\"]}\n"
   },
@@ -161,6 +175,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d505e829c4fe4d3a22c6140b99771e7a0a65ce5dd03cf92f3f75a73dced9621e",
     "stderr": "",
     "stdout": "{\"S18\":[\"pass\",0,\"signed\"],\"S4\":[\"pass\",0,\"signed\"],\"S5\":[\"pass\",0,\"signed\"],\"S6\":[\"pass\",0,\"signed\"],\"S7\":[\"pass\",0,\"signed\"],\"S8\":[\"pass\",0,\"signed\"],\"S9\":[\"pass\",0,\"signed\"]}\n"
   },
@@ -172,6 +187,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b7724979693d5df494f870645d696de83cf7fcd013f8340b2c79a95aded9bbfb",
     "stderr": "",
     "stdout": "{\"S18\":[\"fail\",1,\"the signature is for another tree\"],\"S4\":[\"fail\",1,\"the signature is for another tree\"],\"S5\":[\"fail\",1,\"the signature is for another tree\"],\"S6\":[\"fail\",1,\"the signature is for another tree\"],\"S7\":[\"fail\",1,\"the signature is for another tree\"],\"S8\":[\"fail\",1,\"the signature is for another tree\"],\"S9\":[\"fail\",1,\"the signature is for another tree\"]}\n"
   },
@@ -183,6 +199,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "04e6878ce5b0e2a6e1c24ce3ff3ee9a9d93f5af38ecc96a8f265b0e34082e1b4",
     "stderr": "",
     "stdout": "{\"S18\":[\"pass\",0,\"signed\"],\"S4\":[\"pass\",0,\"signed\"],\"S5\":[\"pass\",0,\"signed\"],\"S6\":[\"pass\",0,\"signed\"],\"S7\":[\"fail\",1,\"inventory: missing=1 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"],\"S8\":[\"pass\",0,\"signed\"],\"S9\":[\"pass\",0,\"signed\"]}\n"
   }

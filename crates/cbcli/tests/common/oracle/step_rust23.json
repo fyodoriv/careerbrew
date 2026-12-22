@@ -20,7 +20,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: nothing yet\n"
       },
-      "served": true
+      "served": true,
+      "start": "c21c07ed66d120494331eb8f67db7aef00bfe9bd721c71d189adcfa81ed1e495"
     },
     "day_watch_reports_saved_state_and_results#1": {
       "args": [
@@ -42,7 +43,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: pr=1\n"
       },
-      "served": true
+      "served": true,
+      "start": "ee8ec98f2bdbc6aab30464e1bc7407b9d8ed12b93730b744d952eb9dc5cd899b"
     },
     "day_watch_reports_saved_state_and_results#2": {
       "args": [
@@ -64,7 +66,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: nothing yet\n"
       },
-      "served": true
+      "served": true,
+      "start": "0e4813fd7e713cd6fdd9d79ee9c52e7838927989d13cfd0c324d6622a4709745"
     },
     "day_watch_status_on_a_fresh_folder#0": {
       "args": [
@@ -85,7 +88,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: nothing yet\n"
       },
-      "served": true
+      "served": true,
+      "start": "75c67b7c0c58068a536549de10134504bb6250ea8606a3456be22f9b7d19e365"
     },
     "day_watch_status_on_a_fresh_folder#1": {
       "args": [
@@ -108,7 +112,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: nothing yet\n"
       },
-      "served": true
+      "served": true,
+      "start": "0865bfbba80b3097536079bff8880069443b103d933681cc4d59b598eeabf056"
     },
     "day_watch_status_redacts_plugin_terms_in_the_summary#0": {
       "args": [
@@ -138,7 +143,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: [REDACTED]=1\n"
       },
-      "served": true
+      "served": true,
+      "start": "10ae9ddea7a59eec0178ae1cf7a735f37a2a5546a168d5b3af5e795e93e0364d"
     },
     "day_watch_status_with_an_old_lock_file#0": {
       "args": [
@@ -160,7 +166,8 @@
         ],
         "stdout": "state: off  running: False  pid: None  code reloads: 0\nlast cycle: -  added -  cpu - ms  memory - MB\ntoday: nothing yet\n"
       },
-      "served": true
+      "served": true,
+      "start": "0b8c5cc92a2cc4f32460e41760347069c84f06f6e7b5871c2b06f4200697fc6b"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -184,7 +191,8 @@
         ],
         "stdout": "[REDACTED]: paused  [REDACTED]: False  pid: 123  code [REDACTED]: 2\nlast [REDACTED]: 2026-11-20T08:57:00  added 3  cpu 13 ms  [REDACTED] 11.5 MB\n[REDACTED]: pr=2, mail=1\n"
       },
-      "served": true
+      "served": true,
+      "start": "9d061a20a268a1a4aa31018c9f5d6fcf9139cd04eeac2f7eebf9a2ba6089e8c0"
     },
     "lines_are_redacted_as_say_does#1": {
       "args": [
@@ -208,7 +216,8 @@
         ],
         "stdout": "state: paused  running: False  pid: 123  code reloads: 2\nlast cycle: 2026-11-20T08:57:00  added 3  cpu 13 ms  memory 11.5 MB\ntoday: pr=2, mail=1\n"
       },
-      "served": true
+      "served": true,
+      "start": "a2278ff93a0e049f57c621ccb68aa891950d5900b440a54078860e390b2a0877"
     },
     "lines_are_redacted_as_say_does#2": {
       "args": [
@@ -230,9 +239,13 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "2d756ce30f1bc86dec263274ddaa93114dde976299a621000d3e7ff01ad0403d"
     },
-    "plugin/watch-plugin": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+    "plugin/watch-plugin": {
+      "answer": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+      "start": "615361a7659dc14f9024d46e02ee930d38a213890efc409d96a682b3cb68664d"
+    },
     "saved_cycle_and_counts_keep_result_order#0": {
       "args": [
         "day",
@@ -254,7 +267,8 @@
         ],
         "stdout": "state: paused  running: False  pid: 123  code reloads: 2\nlast cycle: 2026-11-20T08:57:00  added 3  cpu 13 ms  memory 11.5 MB\ntoday: pr=2, mail=1\n"
       },
-      "served": true
+      "served": true,
+      "start": "45d54f6583c79e7713d480a98581b67cc91ce0621e558fe23f317fc4e64b15a6"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

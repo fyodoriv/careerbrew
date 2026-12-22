@@ -98,12 +98,16 @@ fn install_from(h: &Home, src: &str, files: &[(String, String)], allow_exec: boo
     }
     if src == "plugin-two" {
         let lock = h.data.join("plugins.lock.json");
-        let saved = oracle::answer("policy/second-lock", || {
-            let done = oracle::setup_command(h, &args).output().unwrap();
-            assert!(done.status.success());
-            let text = std::fs::read_to_string(&lock).unwrap();
-            serde_json::json!(portable(text, &h.aliases))
-        });
+        let saved = oracle::answer(
+            "policy/second-lock",
+            serde_json::json!([oracle::start(h, &args), files]),
+            || {
+                let done = oracle::setup_command(h, &args).output().unwrap();
+                assert!(done.status.success());
+                let text = std::fs::read_to_string(&lock).unwrap();
+                serde_json::json!(portable(text, &h.aliases))
+            },
+        );
         if !oracle::recording() {
             let text = saved
                 .as_str()
