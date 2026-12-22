@@ -80,6 +80,9 @@ pub const STEP: super::Step = super::Step {
 /// Each `say` text is redacted as Python does it. The terms are read first,
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if name == "day.question.close" {
+        ctx.terminal_write()?;
+    }
     let started = std::time::Instant::now();
     if ctx.plugins_grant_business() {
         return None;
@@ -734,7 +737,7 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 /// The business half of `cli._question_line`: the text, the options and the
 /// pick. None for a value that is not plain one-line text.
-fn question_text(q: &Value) -> Option<String> {
+pub(super) fn question_text(q: &Value) -> Option<String> {
     let line = |value: &Value| {
         value
             .as_str()
@@ -767,9 +770,6 @@ fn question_text(q: &Value) -> Option<String> {
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("already_done") {
-        return None;
-    }
-    if ctx.terminal() {
         return None;
     }
     let ident = args.text("id")?;

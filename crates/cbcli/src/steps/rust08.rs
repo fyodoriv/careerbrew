@@ -3,10 +3,9 @@
 //! `pair init` and `pair join [key]` write the pairing key, as Python's
 //! `sync.pair_init` and `sync.pair_join` do. With no key, `pair join` reads
 //! one line from stdin, and answers for every line: a read cannot be given
-//! back to Python. The key is never printed. A run refuses (exit 64, Python
-//! then runs it) before any read or write when Python could read a terminal,
-//! or print a path that `pathlib` would spell otherwise:
-//! - `pair init` on a terminal (Python then prints the key itself), and
+//! back to Python. Only `pair init` on a real terminal prints the key.
+//! A run hands off to Python (exit 64) before changing the key in these cases:
+//! - `pair init` when the terminal flag and stdout disagree, and
 //!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
 //! - a key path or a folder above it that is not a file or folder, or that
@@ -16,7 +15,7 @@
 //! - a redaction source that could read differently from Python
 //!   (`Ctx::say_terms`), or a `machine.yaml` Python could read otherwise.
 //!
-//! Each line is one `say` text and is redacted as Python does.
+//! Redact each `say` text. Python prints the generated key directly.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -40,8 +39,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Both commands print through `say`. The terms are read before the
-    // key is written: a refusal after the write would write it twice.
+    // Read terms before writing the key. A late refusal would write it twice.
     let terms = ctx.say_terms()?;
     match name {
         "pair.init" => pair_init(ctx, &terms),
@@ -164,10 +162,10 @@ fn served(stdout: String) -> Option<Outcome> {
 }
 
 fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // On a terminal Python prints the key itself. The console script runs
-    // this binary with its output captured, so a terminal shows only on
-    // stdin there: either one goes to Python.
-    if ctx.terminal() || std::io::stdin().is_terminal() {
+    // Never send a key to a pipe on the strength of an environment flag.
+    let terminal = ctx.terminal_write()?;
+    if terminal != std::io::stdout().is_terminal() || (!terminal && std::io::stdin().is_terminal())
+    {
         return None;
     }
     let path = checked_key_path(ctx)?;
@@ -178,14 +176,20 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         "pairing key written to {} (not printed: stdout is not a terminal). Copy it to your password manager yourself.",
         path.to_str()?
     );
-    careerbrew_vault::sync::pair_init(&path, &ctx.root).ok()?;
+    let key = careerbrew_vault::sync::pair_init(&path, &ctx.root).ok()?;
     // One `say` call per text, each redacted on its own.
     let say = |text: &str| format!("{}\n", careerbrew_policy::outputs::redact(text, terms));
     let mut stdout = String::new();
     if corporate {
         stdout.push_str(&say(CORPORATE_LINE));
     }
-    stdout.push_str(&say(&written));
+    if terminal {
+        stdout.push_str("pairing key (store it in your password manager, then `careerbrew pair join <key>` on the other machine):\n");
+        stdout.push_str(&key);
+        stdout.push('\n');
+    } else {
+        stdout.push_str(&say(&written));
+    }
     served(stdout)
 }
 

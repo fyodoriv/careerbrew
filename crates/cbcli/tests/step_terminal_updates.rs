@@ -1,0 +1,127 @@
+//! Live PTY comparisons until the hosted recorder saves these answers.
+mod common;
+#[path = "common/terminal_writes.rs"]
+mod terminal_writes;
+use common::{prepare_setup, strict, Home, Observed, Setup, Side};
+use std::os::unix::fs::PermissionsExt;
+
+const NOW: &str = "2026-11-20T09:00:00+00:00";
+const EMPTY: Setup = Setup {
+    id: "tty-empty",
+    cli: &[],
+    files: &[(".plaintext", "")],
+};
+const QUESTIONS: Setup = Setup {
+    id: "tty-questions",
+    cli: &[],
+    files: &[
+        (".plaintext", ""),
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("sensitive-terms.txt", "quillstone\n"),
+        (
+            "day/work-2026-11-20.json",
+            r#"{"day":"2026-11-20","handled":{},"rows":[],"questions":[{"id":"q-quillstone","step":"/careerbrew","text":"review quillstone today?","options":["now","later"],"pick":"now","createdAt":"2026-11-20T08:00:00+00:00","recheck":"https://example.com/review","source":"agent","closed":"","closedAt":""}]}"#,
+        ),
+    ],
+};
+const CLOSE: &[&str] = &["day", "question", "close", "q-quillstone"];
+const RECHECK: &[&str] = &["day", "question", "recheck"];
+const ADD: &[&str] = &[
+    "work",
+    "team",
+    "add",
+    "Quillstone Sample",
+    "--chat",
+    "U0SAMPLE",
+];
+const PAIR: &[&str] = &["pair", "init"];
+
+#[test]
+fn terminal_questions_and_team_match_python() {
+    strict(NOW);
+    let home = prepare_setup(&QUESTIONS);
+    for args in [CLOSE, RECHECK, ADD] {
+        common::assert_same_tty(&home, args, args[2]);
+        let result = common::native_terminal(&home, args);
+        assert_eq!(result.code, Some(0));
+        assert!(result.stdout.contains("[REDACTED]"), "{args:?}");
+        assert!(!result.stdout.to_lowercase().contains("quillstone"));
+    }
+    let empty = prepare_setup(&EMPTY);
+    common::assert_same_tty(&empty, CLOSE, "missing question");
+    common::assert_same_tty(&empty, ADD, "visible name");
+    let existing = prepare_setup(&Setup {
+        id: "tty-team-existing",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/team.yaml", "team:\n- name: Quillstone Sample\n"),
+        ],
+    });
+    common::assert_same_tty(
+        &existing,
+        &[
+            "work",
+            "team",
+            "add",
+            "quillstone sample",
+            "--login",
+            "demo",
+        ],
+        "preserve the saved name",
+    );
+    let json = ["day", "question", "recheck", "--json"];
+    common::assert_same_tty(&empty, &json, "empty recheck JSON");
+    common::native_tty_refusal(&home, &json, "full JSON keeps stored key order");
+}
+
+fn checked_pair(home: &Home, side: Side) -> Observed {
+    let mut got = common::observe_tty(home, PAIR, &side);
+    assert_eq!(got.code, Some(0));
+    let path = home.home.join(".config/careerbrew/pair.key");
+    assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    let key = std::fs::read_to_string(path).unwrap();
+    let key = key.trim_end();
+    assert_eq!(key.len(), 44);
+    assert!(got.stdout.lines().last() == Some(key));
+    assert_eq!(got.stdout.matches(key).count(), 1);
+    got.stdout = got.stdout.replace(key, "<generated>");
+    got
+}
+
+#[test]
+fn terminal_pair_init_matches_only_after_checking_each_generated_key() {
+    strict(NOW);
+    for role in ["personal", "corporate"] {
+        let home = prepare_setup(&EMPTY);
+        std::fs::write(
+            home._dir.path().join("snap/data/machine.yaml"),
+            format!("role: {role}\n"),
+        )
+        .unwrap();
+        let python = checked_pair(&home, Side::Python);
+        for side in [Side::Native, Side::Console] {
+            assert!(
+                checked_pair(&home, side) == python,
+                "{role} pairing mismatch"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_terminal_hint_alone_cannot_send_a_key_to_a_pipe() {
+    strict(NOW);
+    let mut home = prepare_setup(&EMPTY);
+    common::with_env(&mut home, "CAREERBREW_NATIVE_STDOUT_TTY", "1");
+    let got = common::observe(&home, PAIR, &Side::Native);
+    assert_eq!(got.code, Some(64));
+    assert!(got.stdout.is_empty() && got.events.is_empty());
+    assert!(!home.home.join(".config/careerbrew/pair.key").exists());
+}
+
+#[test]
+fn unknown_policy_role_or_encoding_stops_before_writing() {
+    strict(NOW);
+    terminal_writes::check_refusals(&QUESTIONS, &[CLOSE, RECHECK, ADD, PAIR]);
+}

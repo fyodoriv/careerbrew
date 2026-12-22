@@ -90,6 +90,7 @@ const HIDDEN: &str =
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show_name = name == "work.team.add" && ctx.terminal_write()?;
     if !ctx.root.is_absolute() || ctx.plugins_grant_business() {
         return None;
     }
@@ -159,7 +160,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The JSON text is one `say` text over several lines.
         "work.team.list" if args.flag("json") => one(team_list(args, ctx)?),
         "work.team.list" => lines(team_list(args, ctx)?),
-        "work.team.add" => one(team_add(args, ctx)?),
+        "work.team.add" => one(team_add(args, ctx, show_name)?),
         "work.team.remove" => one(team_remove(args, ctx)?),
         "work.team.feed" => one(team_feed(args, ctx)?),
         "work.feed.retriage" => one(feed_retriage(ctx)?),
@@ -743,13 +744,10 @@ fn ids_of(row: &[String; 4]) -> String {
     }
 }
 
-/// `work team add NAME [--chat] [--email] [--login]` with names hidden:
+/// `work team add NAME [--chat] [--email] [--login]`:
 /// its `TeamError` lines in any folder; a change only when the feed
 /// has nothing to retriage.
-fn team_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !hidden(ctx) {
-        return None;
-    }
+fn team_add(args: &Parsed, ctx: &Ctx, show_name: bool) -> Option<Outcome> {
     let raw = [
         args.text("name")?,
         args.text("chat").unwrap_or(""),
@@ -844,7 +842,12 @@ fn team_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         "no change".to_owned()
     };
-    done(format!("on your team: a teammate ({ids}); {moved}\n"))
+    let shown = if show_name {
+        rows[at][0].as_str()
+    } else {
+        "a teammate"
+    };
+    done(format!("on your team: {shown} ({ids}); {moved}\n"))
 }
 
 /// `work team remove NAME`: the "not on your team" error in any folder; a

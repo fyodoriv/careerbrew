@@ -88,6 +88,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show_questions = name == "day.question.recheck" && ctx.terminal_write()?;
     let started = Instant::now();
     if !context_ok(ctx) || !event_version_ok() {
         return None;
@@ -134,7 +135,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             done => Some(done),
         },
         "day.question.add" => one(question_add(args, ctx)?),
-        "day.question.recheck" => question_recheck(args, ctx, &terms),
+        "day.question.recheck" => question_recheck(args, ctx, &terms, show_questions),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
         "day.render" => one(day_render(ctx)?),
@@ -1931,15 +1932,12 @@ fn asked_json(q: &Value, state: &str, why: &str, text: &mut String) -> Option<()
     Some(())
 }
 
-/// `day question recheck` while business data is hidden, when every open
+/// `day question recheck` when every open
 /// record's recheck is empty or a link: `check_one` runs nothing for
 /// those and closes none, so the only write is the `workday.recheck` row.
 /// A command, sign-in or review recheck, a project session's question and
 /// any home `plan` does not accept stay with Python.
-fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String], show: bool) -> Option<Outcome> {
     let root = ctx.root.as_path();
     if !plan_store_ok(root)? {
         return None;
@@ -1951,6 +1949,10 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
+    // Full JSON preserves stored key order, which Value does not retain.
+    if show && args.flag("json") && !open.is_empty() {
+        return None;
+    }
     let mut ask = Vec::new();
     for q in &open {
         let text = |key: &str| q.get(key).and_then(Value::as_str);
@@ -1974,18 +1976,20 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         .map(|item| item.1)
         .collect();
     let count = |n: usize| Canon::Int((n as u64).into());
-    careerbrew_feed::emit(
-        root,
-        "workday.recheck",
-        vec![
-            ("checked", count(ask.len())),
-            ("ask", count(ask.len())),
-            ("dropped", count(0)),
-            ("agent", count(agent.len())),
-            ("unknown", count(0)),
-        ],
-    )
-    .ok()?;
+    let emit = || {
+        careerbrew_feed::emit(
+            root,
+            "workday.recheck",
+            vec![
+                ("checked", count(ask.len())),
+                ("ask", count(ask.len())),
+                ("dropped", count(0)),
+                ("agent", count(agent.len())),
+                ("unknown", count(0)),
+            ],
+        )
+        .ok()
+    };
     let mut text = String::new();
     if args.flag("json") {
         text.push_str(&format!("{{\"checked\": {}, \"ask\": [", ask.len()));
@@ -1999,15 +2003,21 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         let names: Vec<String> = agent.iter().map(|id| (*id).to_owned()).collect();
         json_names(&names, &mut text);
         text.push_str(", \"deferred\": []}\n");
+        emit()?;
         return Some(out(text, 0));
     }
-    for (_, id, step, age, state, _) in &ask {
+    for (q, id, step, age, state, _) in &ask {
         let tag = if *state == "open" {
             String::new()
         } else {
             format!(" [{state}]")
         };
-        let line = format!("  {id}  {step}  {age} old{tag}  (text hidden)");
+        let detail = if show {
+            super::rust16::question_text(q)?
+        } else {
+            "  (text hidden)".to_owned()
+        };
+        let line = format!("  {id}  {step}  {age} old{tag}{detail}");
         text.push_str(&say_text(&line, terms));
     }
     if !agent.is_empty() {
@@ -2023,6 +2033,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         agent.len()
     );
     text.push_str(&say_text(&total, terms));
+    emit()?;
     Some(out(text, 0))
 }
 

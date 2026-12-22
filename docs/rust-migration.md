@@ -6530,7 +6530,8 @@ root's `sensitive-terms.txt`, the profile (name, employer, email and the
   `rust12.rs` are the first four modules.
 - A handler that writes its own event row, or that prints more than one
   `say` text after a write, redacts inside: `config show` redacts each row
-  before its event row, and `pair init` redacts each of its two texts.
+  before its event row, and `pair init` redacts the corporate notice
+  and the path message. Only a real terminal receives the generated key.
 - `approvals list` and `approvals guidance` use the guarded form. A title or
   a note with a line break and a term to redact goes to Python.
 
@@ -10894,6 +10895,16 @@ encoding. An unknown role, unreadable machine record, plugin lock or
 unsupported encoding sends the command to Python before any change.
 Live pseudoterminal tests compare Python, native and console output. Record
 these answers with the hosted recorder before removing Python.
+
+`work team add` shows the saved name and `day question recheck` shows
+the question, options and pick. Each line uses the same redaction as
+Python. A nonempty terminal recheck with `--json` still needs Python to
+preserve field order. `day question close` keeps its short confirmation.
+
+`pair init` displays the generated key only on a real terminal. The console
+passes stdout through for that case. A terminal hint alone cannot send a key
+to a pipe. Tests compare the last line privately with the generated file
+and mask it before comparing the three outputs.
 
 ## One answer for business text on a terminal (#1420)
 

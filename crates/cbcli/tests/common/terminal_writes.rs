@@ -28,6 +28,7 @@ pub fn check_refusals(setup: &Setup, commands: &[&[&str]]) {
                 .lines()
                 .all(|line| line.starts_with("native: unsupported")));
             assert_eq!(got.files, before, "{args:?} {file}");
+            assert!(!home.home.join(".config/careerbrew/pair.key").exists());
         }
     }
 }

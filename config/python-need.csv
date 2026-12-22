@@ -751,9 +751,9 @@ day.pm-grade,tty,python,exit-64
 day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled
 day.question.check-text,tty,native,handled
-day.question.close,tty,python,exit-64
+day.question.close,tty,native,handled
 day.question.list,tty,native,handled
-day.question.recheck,tty,python,exit-64
+day.question.recheck,tty,native,handled
 day.question.stamp,tty,native,handled
 day.render,tty,native,handled
 day.reopen,tty,native,handled
@@ -851,7 +851,7 @@ ops.install,tty,native,handled
 ops.mode,tty,native,handled
 ops.run,tty,native,handled
 ops.status,tty,native,handled
-pair.init,tty,python,exit-64
+pair.init,tty,native,handled
 pair.join,tty,native,handled
 peer.experiment,tty,native,handled
 peer.export,tty,native,handled
@@ -975,7 +975,7 @@ work.session.pr-state,tty,native,handled
 work.standup,tty,python,exit-64
 work.task,tty,native,handled
 work.task-set,tty,native,handled
-work.team.add,tty,python,exit-64
+work.team.add,tty,native,handled
 work.team.feed,tty,native,handled
 work.team.list,tty,native,handled
 work.team.remove,tty,native,handled
