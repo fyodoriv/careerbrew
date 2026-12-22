@@ -7939,6 +7939,29 @@ The table records the original assignments. The lists below track retirements.
 - `./` (3): `.python-version`, `pyproject.toml`, `uv.lock`
 - `src/careerbrew/` (1): `py.typed`
 
+## Replaying checkup, work, drafts and learning (#1236 package 1)
+
+**Hypothesis.** A fixed Git index and recorded negative controls let
+five more suites replay without Python. For sealed day files the comparison
+must still cover their contents after decryption.
+
+**Measurement.** Run the recorder twice from the same pinned tree.
+Compare the JSON bytes. Replay from a clean checkout and count live suites.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust28a_checkup step_rust29a step_rust28l step_rust10 step_rust12
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 50 existing tests pass, five fewer suites start Python,
+zero differences between recordings and zero runtime refusal changes.
+
+**Pivot.** Retain live comparison for any unstable record, lost control
+or need for Python during replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
