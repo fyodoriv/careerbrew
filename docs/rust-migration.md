@@ -5937,9 +5937,14 @@ the `estimate_ratio` median (`calibration`: the task's source with 3 rows or
 more, else everyone's). The day log marks an agent's task with "(added by
 ...)". `day send` reads `pm_send_via`, `pm_email` and `pm_report_title`. It
 still refuses (exit 64) `pm_slack`, `timezone`, `project_priority`, another
-`ladder` or `target_level`, an unknown setting, an integer ratio, a plan row
+`ladder` or `target_level`, an unknown setting, a plan row
 with no task, and every home with results, a calendar, projects, the feed,
 evidence or goals. Test: `crates/cbcli/tests/step_rust28l.rs`.
+
+Since #1256 the library (`crates/day/src/planner.rs`) reads the saved plan
+of the day before (`load_carry`) and the ratios (`load_ratios`), so the web
+server can call them. A whole-number ratio is served: an `int` median is
+written without a point, as Python writes it.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
