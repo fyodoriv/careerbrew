@@ -1240,7 +1240,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
-        assert_eq!(owner("GET", "/api/focus/now"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
@@ -1259,7 +1259,10 @@ mod tests {
             assert!(crate::response_cache::View::from_path(&path).is_some());
         }
         // The planner blocks have no native view, so the front forwards them.
-        assert!(crate::response_cache::View::from_path("/api/focus/today").is_none());
+        for block in ["now", "today", "week", "month", "tomorrow"] {
+            let path = format!("/api/focus/{block}");
+            assert!(crate::response_cache::View::from_path(&path).is_none());
+        }
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
