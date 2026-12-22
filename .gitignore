@@ -97,6 +97,7 @@ __pycache__/
 !/crates/reports/src/bin/
 /crates/reports/src/bin/*
 !/crates/reports/src/bin/switch-report.rs
+!/crates/reports/src/plan_checks.rs
 !/crates/sessions/
 !/crates/memory/
 !/crates/learn/

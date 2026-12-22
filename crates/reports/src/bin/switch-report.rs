@@ -1,9 +1,11 @@
-//! Local filters for the job-switch skill. Read one JSON array from stdin.
-//! Only a successful board request writes supplied text to stdout.
+//! Local filters for the job-switch skill. All read stdin: `board` and `weeks` a JSON array, `gaps` the plan file,
+//! `employer` the plan or a text, `work-words` a text for use at work.
+//! Only `board` writes supplied text to stdout.
+use careerbrew_reports::plan_checks;
 use careerbrew_setup::redaction::py_space;
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::process::ExitCode;
 
 fn escape(text: &str) -> String {
@@ -78,22 +80,52 @@ fn validate_study_weeks(weeks: &[Value]) -> Result<(), String> {
     Ok(())
 }
 
+/// Prints one finding per line; a finding fails the check.
+fn print_lines(lines: &[impl AsRef<str>]) -> Result<(), String> {
+    let mut out = io::stdout().lock();
+    for line in lines {
+        writeln!(out, "{}", line.as_ref()).map_err(|_| "cannot write findings")?;
+    }
+    if lines.is_empty() {
+        Ok(())
+    } else {
+        Err(String::new())
+    }
+}
+
 fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
     let command = args.next();
     let mode = match (command.as_deref().and_then(|s| s.to_str()), args.next()) {
-        (Some(mode @ ("board" | "weeks")), None) => mode,
-        _ => return Err("usage: switch-report board|weeks < rows.json".into()),
+        (Some(mode @ ("board" | "weeks" | "gaps" | "employer" | "work-words")), None) => mode,
+        _ => {
+            return Err("usage: switch-report board|weeks|gaps|employer|work-words < input".into())
+        }
     };
-    let rows: Vec<Value> =
-        serde_json::from_reader(io::stdin().lock()).map_err(|_| "expected a JSON array")?;
+    let mut input = String::new();
+    io::stdin()
+        .lock()
+        .read_to_string(&mut input)
+        .map_err(|_| "cannot read stdin")?;
+    match mode {
+        "gaps" => {
+            let plan: serde_json::Map<String, Value> =
+                serde_json::from_str(&input).map_err(|_| "expected a JSON object")?;
+            return print_lines(&plan_checks::gaps(&plan));
+        }
+        "employer" => return plan_checks::employer(&input),
+        "work-words" => return print_lines(&plan_checks::work_words(&input)),
+        _ => {}
+    }
+    let rows: Vec<Value> = serde_json::from_str(&input).map_err(|_| "expected a JSON array")?;
     if mode == "weeks" {
         return validate_study_weeks(&rows);
     }
     let board = stage_board(&rows)?;
-    io::stdout()
-        .lock()
-        .write_all(board.as_bytes())
+    let mut out = io::stdout().lock();
+    out.write_all(board.as_bytes())
+        // The board has no newline, so a failed write shows only at the flush.
+        .and_then(|()| out.flush())
         .map_err(|_| "cannot write stage board".into())
 }
 
@@ -101,7 +133,9 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(reason) => {
-            eprintln!("{reason}");
+            if !reason.is_empty() {
+                eprintln!("{reason}");
+            }
             ExitCode::FAILURE
         }
     }
