@@ -10191,6 +10191,14 @@ and refuses plain HTTP outside this machine.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## The watcher controls in the web server (#1280)
+
+`POST /api/watch/pause`, `resume`, `off` and `reload` are native, and so is `on` while the watcher runs.
+They change `day/watch.json` under `day/watch.state.lock` and signal the watcher, as `day/watch.py` does.
+`on` with no running watcher goes to Python, which owns the process that it starts.
+A state file that Rust cannot read as Python does goes to Python before any write or signal.
+The test `test_a_watch_control_answers_writes_and_signals_as_python_does` runs both servers against a stand-in watcher that names each signal.
+
 ## The setup view in the web server (#1280)
 
 `GET /api/setup` is native.

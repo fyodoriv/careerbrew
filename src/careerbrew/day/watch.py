@@ -543,7 +543,8 @@ def start(interval: int | None = None) -> dict[str, Any]:
 
 def _signal(sig: int) -> None:
     pid = read_state().get("pid")
-    if pid and pid_alive(int(pid)):
+    # Only the watcher that holds the lock: a pid left after a hard kill can belong to another process.
+    if pid and running() and pid_alive(int(pid)):
         with contextlib.suppress(ProcessLookupError):
             os.kill(int(pid), sig)
 
