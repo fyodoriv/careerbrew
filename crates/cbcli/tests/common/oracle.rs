@@ -604,12 +604,17 @@ pub fn checkup_report(expected: &Value, native: &Observed, label: &str) {
     let want = observed(expected.clone());
     assert_eq!(names(&native.files), names(&want.files), "{label}: files");
     assert_eq!(native.events.len(), want.events.len(), "{label}: events");
-    for line in want.stdout.lines() {
-        let web = line.contains("web app built (web/dist)");
-        if line.starts_with("pass  ") || line.starts_with("FAIL  ") {
-            let same = |got: &str| got == line || (web && got.contains("web app built (web/dist)"));
-            assert!(native.stdout.lines().any(same), "{label}: {line}");
-        }
+    let rows = |text: &str| -> Vec<String> {
+        let row = |line: &&str| line.starts_with("pass  ") || line.starts_with("FAIL  ");
+        let web = |line: &str| line.contains("web app built (web/dist)");
+        let shown = |line: &str| (if web(line) { "web build" } else { line }).to_owned();
+        text.lines().filter(row).map(shown).collect()
+    };
+    let recorded = rows(&want.stdout);
+    assert_eq!(rows(&native.stdout), recorded, "{label}: rows");
+    // The web build row alone can turn exit 1 into exit 0.
+    if recorded.iter().any(|row| row.starts_with("FAIL  ")) {
+        assert_eq!(native.code, want.code, "{label}: exit");
     }
 }
 
