@@ -4908,7 +4908,7 @@
         ],
         "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": false,
+      "served": true,
       "start": "06bcc259c47182f3362207d3b74f7f430551d5e69e5cebeb3e41409f4da280a8"
     },
     "team_list_refuses_what_it_cannot_repeat#4": {

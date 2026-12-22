@@ -2,6 +2,7 @@
 //! event log. The machine label is a typed seam: its random salt and host name
 //! stay with the caller (rust-followup: port `field.machine_label`).
 
+use crate::review::{py_sum, Num};
 use crate::{float, int, number, py_round, Result};
 use serde_json::{json, Map, Value};
 use std::path::Path;
@@ -62,7 +63,7 @@ pub fn compute(log: &Path, machine: &dyn MachineLabel) -> Result<Value> {
     let seconds = timed
         .iter()
         .filter_map(|row| row.get("ms").and_then(number))
-        .map(|ms| ms / 1000.0)
+        .map(|ms| Num::Float(ms / 1000.0))
         .collect::<Vec<_>>();
     let saved = crate::time_saved::compute(log)?;
     let since = timed
@@ -88,7 +89,7 @@ pub fn compute(log: &Path, machine: &dyn MachineLabel) -> Result<Value> {
         "runs_failed": int(failed),
         "success_rate": if timed.is_empty() { Value::Null } else { float(py_round(100.0 * ok as f64 / total, 1)) },
         "mean_seconds": if seconds.is_empty() { Value::Null } else {
-            float(py_round(seconds.iter().sum::<f64>() / seconds.len() as f64, 2))
+            float(py_round(py_sum(&seconds).f() / seconds.len() as f64, 2))
         },
         "action_runs": saved["runs_total"],
         "minutes_saved": saved["minutes_saved_total"],

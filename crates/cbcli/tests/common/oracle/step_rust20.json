@@ -2450,7 +2450,7 @@
         ],
         "stdout": "error: no manifest.json in notion/ (the notion-import skill writes it)\n"
       },
-      "served": false,
+      "served": true,
       "start": "736a58eb405c092f56a5867fc80e86b6c696f12e8dc62618c975432ad19ebff4"
     },
     "import_notion_check_matches_python#7": {
