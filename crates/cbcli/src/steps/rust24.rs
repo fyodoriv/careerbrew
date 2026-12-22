@@ -5258,4 +5258,13 @@ mod competing_writer {
             "projects: {alpha: {}, beta: {links: [alpha]}}\n",
         );
     }
+
+    #[test]
+    fn changing_rules_preserves_another_project_edit() {
+        check(
+            "work.project.rules-set",
+            &["alpha", "--text", "Updated", "--yes"],
+            "projects: {alpha: {}, beta: {standing_rules: Concurrent}}\n",
+        );
+    }
 }

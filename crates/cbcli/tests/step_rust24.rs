@@ -338,6 +338,36 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn shared_rules_must_stay_with_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rules-alias",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ZONE,
+            (
+                "work/projects.yaml",
+                "projects: {alpha: &entry {standing_rules: Prior}, beta: *entry}\n",
+            ),
+        ],
+    });
+    assert_refused_unwritten(
+        &home,
+        &[
+            "work",
+            "project",
+            "rules-set",
+            "alpha",
+            "--text",
+            "Updated",
+            "--yes",
+        ],
+        "shared project",
+    );
+}
+
+#[test]
 fn confirmed_rules_only_change_the_named_project() {
     strict(NOW);
     const FILE: &str = "work/projects.yaml";
