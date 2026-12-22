@@ -484,19 +484,28 @@ fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let _ = front.exec();
     }
     serve_here(port, ctx);
-    handoff("serve", args).or_else(|| not_built(ctx))
+    handoff("serve", args).or_else(|| cannot_serve(port, ctx))
 }
 
-/// The Rust server with no built web app and no interpreter to take over:
-/// Python's own words for it, not an empty page.
-fn not_built(ctx: &Ctx) -> Option<Outcome> {
+/// The Rust server could not start and no interpreter takes over: say why,
+/// for a web app that is not built (Python's words) or a taken port.
+fn cannot_serve(port: i64, ctx: &Ctx) -> Option<Outcome> {
     let vault = Context::from_env().ok()?;
     let wanted = vault.root == ctx.root && rust_server(&token::settings(&vault)?)?;
-    if !wanted || checkout_root()?.join("web/dist/index.html").is_file() {
+    if !wanted {
         return None;
     }
+    if !checkout_root()?.join("web/dist/index.html").is_file() {
+        return outcome(
+            "web app not built: cd web && npm ci && npm run build\n".into(),
+            1,
+        );
+    }
+    server::bind(u16::try_from(port).ok()?)
+        .is_err()
+        .then_some(())?;
     outcome(
-        "web app not built: cd web && npm ci && npm run build\n".into(),
+        format!("port {port} is taken by another program (fix: stop it, or careerbrew config set serve_port <free port>)\n"),
         1,
     )
 }

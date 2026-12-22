@@ -7139,7 +7139,7 @@ content-free event rows the case wrote (no `ts`, `v` or `ms`), and
 `test_every_native_case_writes_the_events_python_writes` compares them with
 the event log on. Still
 answered by the Python handler, so `serve` cannot switch to the native front
-yet: `/api/ping` (the warmer state), `/api/overview`, `/api/today`,
+yet: `/api/overview`, `/api/today`,
 `/api/week`, `/api/daylog` and `/api/daylog/<day>`, `/api/inbox`,
 `/api/jobs`, `/api/jobs/search`, `/api/interviews` and
 `/api/interviews/<company>`, `/api/work`, `/api/standup`, `/api/priority`,
@@ -7186,8 +7186,7 @@ in `tests/fixtures/web/rust25-cases.json`, checked with no Python at all
 and with the event log on in
 `test_day_views_answer_and_lock_like_python_with_no_python_at_all`. Still
 Python, because a real home needs more than this step ports:
-`/api/ping` (the warmer state lives in the Python response cache, and the
-front only runs with a handler), `/api/today` (it writes the day plan and
+`/api/today` (it writes the day plan and
 logs `day.plan`), `/api/week` (the planner and its home guard),
 `/api/daylog` (it rebuilds the day log), `/api/inbox` (signal weights from
 decided items, proposal explanations, links and groups, and expired
@@ -7312,9 +7311,7 @@ that names a company, and a home with a plugin, projects, a calendar, an
 Outlook source or a planner setting the port does not read. A plugin does not
 change `long_term`, so that body is served there too. Cases:
 `crates/cbcli/tests/step_web_goals.rs` (recorded Python answers, files and
-events). `GET /api/ping` stays in Python: it reports the warm state of
-Python's warmer, which still builds Today, Week, Day log, Work and the Focus
-blocks. `GET /api/jobs/search` stays in Python: its search measure and
+events). `GET /api/ping` reports the warm state of the Rust warmer (#1470). `GET /api/jobs/search` stays in Python: its search measure and
 season strategy live in the CLI crate, which the web crate cannot call.
 
 **Drill routes (#1280):** the native front answers `GET /api/drill` and
@@ -10669,6 +10666,11 @@ Python. Issue #1499 covers the switch of the default and its gate.
 - Python still serves when team defaults exist, when the web app is not built,
   or when the port is taken (Python prints that error).
 - `start` still needs Python: the watcher loop is Python.
+
+Gap until #1499: only the native CLI serves in-process. With
+`web_server: native` and no `CAREERBREW_WEB_BIN`, the Python CLI's foreground
+`serve` still runs the Python server, and its background start (`open`,
+`start`) fails with an error that names `CAREERBREW_WEB_BIN`.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
   `notify open` with no Python.

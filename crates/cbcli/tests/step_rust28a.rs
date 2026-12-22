@@ -657,10 +657,16 @@ fn serve_rust(h: &Home) -> (Child, u16) {
     cmd.args(["serve", "--port", "0"]);
     base(&mut cmd, h);
     let mut child = Child(cmd.stdout(std::process::Stdio::piped()).spawn().unwrap());
+    let mut out = std::io::BufReader::new(child.0.stdout.take().unwrap());
     let mut line = String::new();
-    std::io::BufReader::new(child.0.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
+    out.read_line(&mut line).unwrap();
+    let mut second = String::new();
+    out.read_line(&mut second).unwrap();
+    // Into a pipe the token is never printed, as in Python.
+    assert!(second.starts_with("local only"), "{second}");
+    for said in [&line, &second] {
+        assert!(!said.contains("synthetic-rust-token"), "{said}");
+    }
     let port = line
         .split("http://127.0.0.1:")
         .nth(1)
@@ -742,6 +748,13 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     assert_eq!(out.code, Some(0), "{}", out.stdout);
     let pid = tracked_pid(&h.data);
     assert!(!pid.is_empty() && pid != "999999", "{pid}");
+    // The command line Python's `is_careerbrew_server` must know as ours.
+    let seen = Command::new("ps")
+        .args(["-o", "command=", "-p", &pid])
+        .output()
+        .unwrap();
+    let seen = String::from_utf8_lossy(&seen.stdout);
+    assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
     assert_eq!(tracked_pid(&h.data), pid);
@@ -753,10 +766,46 @@ fn open_refuses_a_busy_port_for_the_rust_server() {
     let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = held.local_addr().unwrap().port();
     let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
-    let h = rust_home("rust28a-busy", vec![("settings.yaml", &*setting), PLAIN]);
-    assert_refused(&h, &["open"], "busy port");
+    let mut h = rust_home("rust28a-busy", vec![("settings.yaml", &*setting), PLAIN]);
+    // With `lsof` to find the holder, then without it: the bind sees it too.
+    for path in [h.path.clone(), "/nonexistent".to_owned()] {
+        h.path = path;
+        assert_refused(&h, &["open"], "busy port");
+        assert!(!h.data.join("day/web-token.json").exists());
+        assert!(!h.data.join("day/web.json").exists());
+    }
+}
+
+/// A foreground `serve` on a taken port: Python takes over where there is
+/// one; with none the port is named. No token is written either way.
+#[test]
+fn serve_on_a_busy_port_hands_over_or_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let held = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = held.local_addr().unwrap().port().to_string();
+    let mut h = rust_home(
+        "rust28a-busy-serve",
+        vec![("settings.yaml", "web_server: native\n"), PLAIN],
+    );
+    let serve = |h: &Home| {
+        let mut cmd = Command::new(BIN);
+        cmd.args(["serve", "--port", &port]);
+        base(&mut cmd, h);
+        let out = cmd.output().unwrap();
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    let (code, said) = serve(&h);
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.starts_with(&format!("port {port} is taken")), "{said}");
+    let fake = h.home.join("fake-python");
+    std::fs::write(&fake, "#!/bin/sh\necho \"$*\"\n").unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", fake.to_str().unwrap());
+    assert_eq!(
+        serve(&h),
+        (Some(0), format!("-m careerbrew serve --port {port}\n"))
+    );
     assert!(!h.data.join("day/web-token.json").exists());
-    assert!(!h.data.join("day/web.json").exists());
 }
 
 /// No built web app and no interpreter: Python's words, not an empty page.
