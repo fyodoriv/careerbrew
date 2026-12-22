@@ -501,6 +501,125 @@
       },
       "served": true
     },
+    "route302_proof_queries#10": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin",
+        "--json"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"findings\": 0, \"id\": \"p4\", \"metric\": false, \"month\": \"2026-09\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"executed\", \"round\": 1, \"snapshots\": 0, \"sources\": 0, \"status\": \"shipped\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"findings\": 0, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"linkedin\"}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#11": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin",
+        "--month",
+        "2026-11"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 1;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "group 1: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (0 finding(s))\nlinkedin view: 1 judged proof(s) in 2026-11; run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#12": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 39 329203ee64828e1f",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "group 1: 2\n  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0  privacy scan: required (0 finding(s))\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (3 finding(s))\nlinkedin view: 2 judged proof(s); run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#13": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin",
+        "--json"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 39 329203ee64828e1f",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"findings\": 0, \"id\": \"p4\", \"metric\": false, \"month\": \"2026-09\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"executed\", \"round\": 1, \"snapshots\": 0, \"sources\": 0, \"status\": \"shipped\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"findings\": 3, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"privacy_scan\": \"required\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"\", \"view\": \"linkedin\"}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#14": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin",
+        "--month",
+        "2026-11"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 1;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 39 329203ee64828e1f",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "group 1: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (3 finding(s))\nlinkedin view: 1 judged proof(s) in 2026-11; run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
+      },
+      "served": true
+    },
     "route302_proof_queries#2": {
       "args": [
         "work",
@@ -665,6 +784,28 @@
           "work/proofs/records.jsonl 614 047655a7373b673a"
         ],
         "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}, {\"name\": \"group 2\", \"rows\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"2026-11\", \"view\": \"monthly\"}\n"
+      },
+      "served": true
+    },
+    "route302_proof_queries#9": {
+      "args": [
+        "work",
+        "proofs",
+        "view",
+        "linkedin"
+      ],
+      "label": "work.proofs.view linkedin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"view\";count\": 2;event\": \"work.proofs\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 740 011b37b7996b7f4a"
+        ],
+        "stdout": "group 1: 2\n  p4  2026-09-01..2026-09-02 shipped   executed pass     round 1  sources 0  privacy scan: required (0 finding(s))\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1  privacy scan: required (0 finding(s))\nlinkedin view: 2 judged proof(s); run careerbrew privacy scan --file <draft> before any of it leaves this machine\n"
       },
       "served": true
     }
