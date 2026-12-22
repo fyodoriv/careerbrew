@@ -349,22 +349,21 @@ fn config_unset_refuses_writes_it_cannot_match() {
         cli: &[],
         files: files(vec![PLAIN, ("settings.yaml", "- a\n- b\n")]),
     });
-    for (home, key) in [
-        (&spaced, "serve_port"),
-        (&sealed, "serve_port"),
-        (&listed, "ladder"),
-    ] {
-        let args = ["config", "unset", key];
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
-        let direct = observe_env(home, &args, &Side::Native, &[]);
-        assert_eq!(direct.code, Some(64), "{key} must refuse");
-        assert_eq!(direct.files, before, "{key} wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run.
-        if !std::ptr::eq(home, &sealed) {
-            assert_same(home, &args, false, "config.unset");
-        }
+    for home in [&spaced, &sealed] {
+        assert_same(
+            home,
+            &["config", "unset", "serve_port"],
+            true,
+            "config.unset",
+        );
     }
+    let args = ["config", "unset", "ladder"];
+    let before = observe_env(&listed, &["approvals", "list"], &Side::Python, &[]).files;
+    let direct = observe_env(&listed, &args, &Side::Native, &[]);
+    assert_eq!(direct.code, Some(64));
+    assert_eq!(direct.files, before);
+    assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    assert_same(&listed, &args, false, "config.unset");
     // The same homes still serve an unset that writes nothing.
     assert_same(
         &spaced,
@@ -625,15 +624,22 @@ fn config_set_refuses_before_any_write() {
         true,
         "sealed config",
     );
-    let cases: [(&Home, &[&str]); 6] = [
+    for (home, key, value) in [
+        (&plain, "pm_report_title", "Two words"),
+        (&plain, "timezone", "Europe/Berlin"),
+        (&spaced, "serve_port", "8800"),
+    ] {
+        assert_same(
+            home,
+            &["config", "set", key, value],
+            true,
+            "settings strings",
+        );
+    }
+    let cases: [(&Home, &[&str]); 3] = [
         // Validators that call workday modules or tzdata stay in Python.
         (&plain, &["config", "set", "work_steps", "synthetic"]),
         (&plain, &["config", "set", "standup_tz", "UTC"]),
-        // A value outside the YAML subset written byte-equal to PyYAML.
-        (&plain, &["config", "set", "pm_report_title", "Two words"]),
-        (&plain, &["config", "set", "timezone", "Europe/Berlin"]),
-        // The file already holds such a value.
-        (&spaced, &["config", "set", "serve_port", "8800"]),
         // A missing value: argparse's usage error.
         (&plain, &["config", "set", "work_start"]),
     ];
@@ -671,7 +677,7 @@ fn telemetry_off_matches_python() {
 }
 
 #[test]
-fn telemetry_off_refuses_before_any_write() {
+fn telemetry_off_preserves_spaced_and_sealed_settings() {
     strict(NOW);
     let spaced = prepare_setup(&Setup {
         id: "spaced-value",
@@ -691,16 +697,7 @@ fn telemetry_off_refuses_before_any_write() {
         files: &[],
     });
     assert_same(&sealed, &["telemetry", "off"], true, "sealed opt-out");
-    {
-        let home = &spaced;
-        let args = ["telemetry", "off"];
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
-        let direct = observe_env(home, &args, &Side::Native, &[]);
-        assert_eq!(direct.code, Some(64), "telemetry off must refuse");
-        assert_eq!(direct.files, before, "telemetry off wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-    }
-    assert_same(&spaced, &["telemetry", "off"], false, "telemetry.off");
+    assert_same(&spaced, &["telemetry", "off"], true, "telemetry.off");
 }
 
 /// A profile whose `sensitive` list names words these commands print.

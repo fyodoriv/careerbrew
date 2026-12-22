@@ -23,7 +23,7 @@ career.gains,init,native,handled
 changes,init,native,handled
 checklist,init,native,handled
 checkup,init,native,handled
-config.set,init,python,exit-64
+config.set,init,native,handled
 config.show,init,native,handled
 config.unset,init,native,handled
 connect,init,native,handled
@@ -185,13 +185,13 @@ sync.import,init,python,exit-64
 teach.feedback,init,native,handled
 teach.improvements,init,native,handled
 teach.next,init,native,handled
-telemetry.off,init,python,exit-64
-telemetry.on,init,python,exit-64
+telemetry.off,init,native,handled
+telemetry.on,init,native,handled
 telemetry.record-install,init,native,handled
 telemetry.send,init,native,handled
 telemetry.status,init,python,exit-64
 telemetry.users,init,python,exit-64
-time.baseline,init,python,exit-64
+time.baseline,init,native,handled
 web.rotate-token,init,native,handled
 work.agent.event,init,native,handled
 work.agent.show,init,native,handled
@@ -223,9 +223,9 @@ work.live.status,init,native,handled
 work.live.stop,init,native,handled
 work.note,init,native,handled
 work.plan,init,native,handled
-work.priority.remove,init,python,exit-64
-work.priority.set,init,python,exit-64
-work.priority.show,init,python,exit-64
+work.priority.remove,init,native,handled
+work.priority.set,init,native,handled
+work.priority.show,init,native,handled
 work.project.absorb,init,native,handled
 work.project.activate,init,native,handled
 work.project.add,init,python,exit-64
@@ -324,7 +324,7 @@ GET /api/exercises,init,native,ported
 GET /api/indie,init,native,ported
 POST /api/inbox/*,init,python,forwarded
 POST /api/inbox-group/*,init,python,forwarded
-POST /api/pm/draft,init,python,forwarded
+POST /api/pm/draft,init,native,ported
 POST /api/pm/send,init,python,forwarded
 POST /api/watch/*,init,python,forwarded
 POST /api/notifications/*,init,native,ported
@@ -342,7 +342,7 @@ POST /api/goals,init,python,forwarded
 POST /api/jobs/choose,init,python,forwarded
 POST /api/jobs/unchoose,init,python,forwarded
 POST /api/approvals/*,init,native,ported
-POST /api/cards/*,init,python,forwarded
+POST /api/cards/*,init,native,ported
 POST /api/explanations/*,init,native,ported
 watcher,init,python,exit-64
 actions,plugin,native,handled
@@ -369,7 +369,7 @@ career.gains,plugin,native,handled
 changes,plugin,python,exit-64
 checklist,plugin,python,exit-64
 checkup,plugin,native,handled
-config.set,plugin,python,exit-64
+config.set,plugin,native,handled
 config.show,plugin,native,handled
 config.unset,plugin,native,handled
 connect,plugin,python,exit-64
@@ -531,7 +531,7 @@ sync.import,plugin,python,exit-64
 teach.feedback,plugin,python,exit-64
 teach.improvements,plugin,python,exit-64
 teach.next,plugin,python,exit-64
-telemetry.off,plugin,python,exit-64
+telemetry.off,plugin,native,handled
 telemetry.on,plugin,python,exit-64
 telemetry.record-install,plugin,native,handled
 telemetry.send,plugin,native,handled
@@ -670,7 +670,7 @@ GET /api/exercises,plugin,native,ported
 GET /api/indie,plugin,native,ported
 POST /api/inbox/*,plugin,python,forwarded
 POST /api/inbox-group/*,plugin,python,forwarded
-POST /api/pm/draft,plugin,python,forwarded
+POST /api/pm/draft,plugin,native,ported
 POST /api/pm/send,plugin,python,forwarded
 POST /api/watch/*,plugin,python,forwarded
 POST /api/notifications/*,plugin,native,ported
@@ -688,7 +688,7 @@ POST /api/goals,plugin,python,forwarded
 POST /api/jobs/choose,plugin,python,forwarded
 POST /api/jobs/unchoose,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
-POST /api/cards/*,plugin,python,forwarded
+POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
 watcher,plugin,python,exit-64
 actions,tty,native,handled
@@ -715,7 +715,7 @@ career.gains,tty,native,handled
 changes,tty,native,handled
 checklist,tty,native,handled
 checkup,tty,native,handled
-config.set,tty,python,exit-64
+config.set,tty,native,handled
 config.show,tty,native,handled
 config.unset,tty,native,handled
 connect,tty,native,handled
@@ -877,13 +877,13 @@ sync.import,tty,python,exit-64
 teach.feedback,tty,native,handled
 teach.improvements,tty,native,handled
 teach.next,tty,native,handled
-telemetry.off,tty,python,exit-64
-telemetry.on,tty,python,exit-64
+telemetry.off,tty,native,handled
+telemetry.on,tty,native,handled
 telemetry.record-install,tty,native,handled
 telemetry.send,tty,native,handled
 telemetry.status,tty,python,exit-64
 telemetry.users,tty,python,exit-64
-time.baseline,tty,python,exit-64
+time.baseline,tty,native,handled
 web.rotate-token,tty,native,handled
 work.agent.event,tty,native,handled
 work.agent.show,tty,python,exit-64
@@ -915,9 +915,9 @@ work.live.status,tty,native,handled
 work.live.stop,tty,native,handled
 work.note,tty,native,handled
 work.plan,tty,python,exit-64
-work.priority.remove,tty,python,exit-64
-work.priority.set,tty,python,exit-64
-work.priority.show,tty,python,exit-64
+work.priority.remove,tty,native,handled
+work.priority.set,tty,native,handled
+work.priority.show,tty,native,handled
 work.project.absorb,tty,native,handled
 work.project.activate,tty,native,handled
 work.project.add,tty,python,exit-64
@@ -1016,7 +1016,7 @@ GET /api/exercises,tty,native,ported
 GET /api/indie,tty,native,ported
 POST /api/inbox/*,tty,python,forwarded
 POST /api/inbox-group/*,tty,python,forwarded
-POST /api/pm/draft,tty,python,forwarded
+POST /api/pm/draft,tty,native,ported
 POST /api/pm/send,tty,python,forwarded
 POST /api/watch/*,tty,python,forwarded
 POST /api/notifications/*,tty,native,ported
@@ -1034,6 +1034,6 @@ POST /api/goals,tty,python,forwarded
 POST /api/jobs/choose,tty,python,forwarded
 POST /api/jobs/unchoose,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
-POST /api/cards/*,tty,python,forwarded
+POST /api/cards/*,tty,native,ported
 POST /api/explanations/*,tty,native,ported
 watcher,tty,python,exit-64

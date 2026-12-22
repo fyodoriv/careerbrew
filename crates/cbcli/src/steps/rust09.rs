@@ -622,8 +622,7 @@ mod impact {
 /// `project_priority` and the `project_priority` setting (`config`).
 ///
 /// They serve only these inputs, and refuse the rest before any write:
-/// - `settings.yaml` is absent or exactly
-///   what `pyyaml::safe_dump` writes for the mapping it reads;
+/// - the shared settings reader accepts the mapping;
 /// - `project_priority` is absent, null, or a list of printable ASCII texts;
 /// - every argument is printable ASCII, and a project name the validator
 ///   rejects holds no quote or backslash (its error prints its `repr`);
@@ -632,12 +631,12 @@ mod impact {
 ///   in the form `load` reads, no open task with links or a title that may
 ///   hold a ticket key (a `-` before a digit), and no pattern with `[`.
 mod priority {
-    use super::super::rust10::work::{self, get, keys_unique, plain, quote, served, Pairs};
+    use super::super::rust05::{edit_setting, editable_settings};
+    use super::super::rust10::work::{self, get, plain, quote, served, Pairs};
     use super::super::Ctx;
     use crate::args::{Parsed, Value};
     use crate::Outcome;
     use careerbrew_vault::canon::Canon;
-    use std::path::PathBuf;
 
     const KEY: &str = "project_priority";
 
@@ -649,33 +648,14 @@ mod priority {
     }
 
     struct Settings {
-        path: PathBuf,
         vault: careerbrew_vault::transfer::Context,
         pairs: Pairs,
     }
 
-    /// `config_io.read_settings()` when the file
-    /// is in the exact form `store.write_yaml` writes.
     fn settings(ctx: &Ctx) -> Option<Settings> {
         let vault = work::vault()?;
-        let store = vault.store();
-        let path = ctx.root.join("settings.yaml");
-        let raw = work::read_text(&store, &path)?;
-        drop(store);
-        let pairs = match raw {
-            None => Vec::new(),
-            Some(raw) => {
-                let value = careerbrew_vault::json_yaml::yaml_read(&raw).ok()?;
-                if crate::pyyaml::safe_dump(&value)? != raw {
-                    return None;
-                }
-                match value {
-                    Canon::Map(pairs) if keys_unique(&pairs) => pairs,
-                    _ => return None,
-                }
-            }
-        };
-        Some(Settings { path, vault, pairs })
+        let pairs = editable_settings(&ctx.root, &vault.store())?;
+        Some(Settings { vault, pairs })
     }
 
     /// One `name=glob|glob` text as `project_priority.entries()` reads it.
@@ -910,31 +890,15 @@ mod priority {
         })
     }
 
-    /// The settings text with `project_priority` set to `list`, or removed.
-    fn new_settings(settings: &Settings, list: Option<&[String]>) -> Option<String> {
-        let mut pairs = settings.pairs.clone();
-        match list {
-            Some(list) => {
-                let value = Canon::List(list.iter().cloned().map(Canon::Str).collect());
-                match pairs
-                    .iter_mut()
-                    .find(|(k, _)| matches!(k, Canon::Str(k) if k == KEY))
-                {
-                    Some((_, old)) => *old = value,
-                    None => pairs.push((Canon::Str(KEY.into()), value)),
-                }
-            }
-            None => pairs.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == KEY)),
-        }
-        crate::pyyaml::safe_dump(&Canon::Map(pairs))
-    }
-
-    /// `config.set_value` / `config.unset`: the write under the settings lock.
-    fn write(settings: &Settings, text: &str) -> Option<()> {
-        careerbrew_vault::lock::with_lock(&settings.path, || {
-            settings.vault.store().write_text(&settings.path, text).ok()
-        })
-        .ok()?
+    fn write(ctx: &Ctx, settings: &Settings, list: Option<&[String]>) -> Option<()> {
+        let value = list.map(|items| Canon::List(items.iter().cloned().map(Canon::Str).collect()));
+        edit_setting(
+            &ctx.root,
+            &settings.vault.store(),
+            &settings.pairs,
+            KEY,
+            value,
+        )
     }
 
     pub(super) fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -992,8 +956,7 @@ mod priority {
         };
         let after: Vec<Entry> = list.iter().map(|text| entry_of(text)).collect();
         let counts = summary(ctx, settings, &after)?;
-        let text = new_settings(settings, Some(&list))?;
-        write(settings, &text)?;
+        write(ctx, settings, Some(&list))?;
         work::emit(ctx, "config.set", &[("status", quote("ok"))]);
         work::emit(
             ctx,
@@ -1037,8 +1000,7 @@ mod priority {
         };
         let after: Vec<Entry> = list.iter().flatten().map(|text| entry_of(text)).collect();
         let counts = summary(ctx, settings, &after)?;
-        let text = new_settings(settings, list.as_deref())?;
-        write(settings, &text)?;
+        write(ctx, settings, list.as_deref())?;
         if list.is_some() {
             work::emit(ctx, "config.set", &[("status", quote("ok"))]);
         }
