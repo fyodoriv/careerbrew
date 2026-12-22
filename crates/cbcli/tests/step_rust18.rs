@@ -981,3 +981,47 @@ fn work_and_ladder_commands_use_installed_plugin_inputs() {
         "ladder import with a plugin",
     );
 }
+
+#[test]
+fn plugin_grant_defers_views_that_can_show_business_text() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust18-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "plan"][..],
+        &["work", "standup", "--show"],
+        &["day", "log", "--show"],
+    ] {
+        refused(&h, args, "plugin grants business reading");
+        assert_refused(&h, args, "plugin grant before writes");
+        assert!(!h.data.join("out/standup.html").exists());
+        assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    }
+}
+
+#[test]
+fn work_gaps_defers_to_the_selected_team_ladder() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust18-team-ladder",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: sample\n",
+            ),
+        ],
+    });
+    refused(&h, &["work", "gaps"], "team ladder settings");
+}

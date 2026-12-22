@@ -94,6 +94,9 @@ still use their existing routes. Field metrics and job plan keep the
 team-settings check because team defaults can change time baselines or
 weekly drill blocks.
 
+The session page applies the same terms to its plaintext JSON summary.
+It collapses whitespace, redacts, then limits summary fields to 300 characters.
+
 Day results and promise views use the native business-reading policy.
 The native tutor reads the plugin's knowledge and rubrics in the same order
 as Python. Cards and goals continue to read terms. Drill routing checks team
