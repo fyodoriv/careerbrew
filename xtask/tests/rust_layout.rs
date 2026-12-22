@@ -310,9 +310,9 @@ fn setup_rebuilds_every_listed_crate() {
     assert!(text(&root(), "scripts/setup.sh").contains("bash scripts/build-native.sh"));
     let build = text(&root(), "scripts/build-native.sh");
     assert!(build.contains("done < scripts/rust-shipped-crates.txt"));
-    assert!(
-        build.contains(r#"cargo" build --release --locked --manifest-path "$crate/Cargo.toml""#)
-    );
+    assert!(build.contains(
+        r#"cargo" build --release --locked --manifest-path "$crate/Cargo.toml" --target "$host""#
+    ));
 }
 
 #[test]

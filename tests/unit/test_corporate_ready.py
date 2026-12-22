@@ -1,5 +1,6 @@
 """Corporate-machine readiness (2026-10-19)."""
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -82,9 +83,11 @@ def test_machine_ready_lists_what_is_missing_then_passes_with_a_real_plugin(home
     from careerbrew import plugins
 
     plugins.add(str(plugin))
-    built = tmp_path / "careerbrew-native"  # newer than every Rust source
+    built = tmp_path / "careerbrew-native"  # a program with the key of this source
     built.write_text("#!/bin/sh\n")
     built.chmod(0o755)
+    key = subprocess.run(["bash", "scripts/build-native.sh", "--key"], cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True, check=True)
+    Path(f"{built}.key").write_text(key.stdout)
     monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(built))
     store.write_text(home / "settings.yaml", store.read_text(home / "settings.yaml").replace("generic-swe", "acme-eng").replace("target_level: senior", "target_level: e5"))
     prof = home / "profile.yaml"
