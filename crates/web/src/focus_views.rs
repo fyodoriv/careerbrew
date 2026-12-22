@@ -157,7 +157,7 @@ impl Readers {
     }
 }
 
-/// `projects.local_file`: a `doc` source that is a file on this machine.
+/// Python's `local_file` in `projects.py`: a `doc` source that is a file on this machine.
 fn local_file(ctx: &Context, kind: &str, reference: &str) -> Option<bool> {
     if kind != "doc" || reference.is_empty() {
         return Some(false);
