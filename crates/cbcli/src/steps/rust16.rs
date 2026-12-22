@@ -290,6 +290,17 @@ fn local_now(root: &Path) -> Option<(String, String, i32)> {
     got
 }
 
+/// A pinned time without a zone is local time, as Python's `calendar.now()`
+/// reads it: write it back with the zone's offset. Other pins stay as they are.
+pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
+    let naive = std::env::var("CAREERBREW_NOW")
+        .is_ok_and(|pin| !pin.is_empty() && stamp_form(&pin) == Some(false));
+    if naive {
+        pin_clock(root)?;
+    }
+    Some(())
+}
+
 fn restore_now(pinned: Option<&str>) {
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),

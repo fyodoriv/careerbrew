@@ -1,0 +1,2035 @@
+{
+  "cases": {
+    "an_unknown_card_and_a_public_one#0": {
+      "args": [
+        "cards",
+        "grade",
+        "nope",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.grade\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: 'unknown card nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#1": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.unsuspend\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: 'unknown card nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#10": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "kb-b34d21ae5816"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.unsuspend\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "tutor/card-meta.json 69 f2ad637c4ae82037"
+        ],
+        "stdout": "kb-b34d21ae5816 is back in the queue\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#11": {
+      "args": [
+        "cards",
+        "grade",
+        "nope",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.grade\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#12": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.unsuspend\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#13": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "kb-b34d21ae5816"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.unsuspend\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "tutor/card-meta.json 69 f2ad637c4ae82037"
+        ],
+        "stdout": "kb-b34d21ae5816 is back in the queue\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#2": {
+      "args": [
+        "cards",
+        "grade",
+        "kb-b34d21ae5816",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cards.review\";status\": \"good\";v\": \"0.1.0\";",
+          "command\": \"cards.grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "tutor/card-reviews.jsonl 381",
+          "tutor/card-state.json 425"
+        ],
+        "stdout": "kb-b34d21ae5816: good; next review 2026-11-20\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#3": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "kb-b34d21ae5816"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.unsuspend\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "tutor/card-meta.json 189"
+        ],
+        "stdout": "kb-b34d21ae5816 is back in the queue\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#4": {
+      "args": [
+        "cards",
+        "grade",
+        "nope",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.grade\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#5": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.unsuspend\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#6": {
+      "args": [
+        "cards",
+        "grade",
+        "kb-b34d21ae5816",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"cards.review\";status\": \"good\";v\": \"0.1.0\";",
+          "command\": \"cards.grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "tutor/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "tutor/card-reviews.jsonl 381",
+          "tutor/card-state.json 425"
+        ],
+        "stdout": "kb-b34d21ae5816: good; next review 2026-11-20\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#7": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "kb-b34d21ae5816"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.unsuspend\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "tutor/card-meta.json 189"
+        ],
+        "stdout": "kb-b34d21ae5816 is back in the queue\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#8": {
+      "args": [
+        "cards",
+        "grade",
+        "nope",
+        "good"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.grade\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown card nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_card_and_a_public_one#9": {
+      "args": [
+        "cards",
+        "unsuspend",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"cards.unsuspend\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'unknown card nope'\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#0": {
+      "args": [
+        "library",
+        "show",
+        "zz"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"library.show\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100"
+        ],
+        "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#1": {
+      "args": [
+        "library",
+        "show",
+        "a1b2c3d4e5f6"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"library.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100"
+        ],
+        "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#2": {
+      "args": [
+        "library",
+        "show",
+        "zz"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"library.show\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#3": {
+      "args": [
+        "library",
+        "show",
+        "a1b2c3d4e5f6"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"library.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#4": {
+      "args": [
+        "library",
+        "show",
+        "zz"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"library.show\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100"
+        ],
+        "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#5": {
+      "args": [
+        "library",
+        "show",
+        "a1b2c3d4e5f6"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"library.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100"
+        ],
+        "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#6": {
+      "args": [
+        "library",
+        "show",
+        "zz"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"library.show\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
+      },
+      "served": true
+    },
+    "an_unknown_library_page_and_a_saved_one#7": {
+      "args": [
+        "library",
+        "show",
+        "a1b2c3d4e5f6"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"library.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "library/notion/graph.md 18 29cb06a960d3f4ce",
+          "library/notion/index.json 89 8be1da3278a90100",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#0": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#1": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "accept"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#10": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "accept"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#11": {
+      "args": [
+        "notify",
+        "act",
+        "n-0004",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 679 c87e0cccbceee499",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "n-0004: read\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#2": {
+      "args": [
+        "notify",
+        "act",
+        "n-0004",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 1001",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "n-0004: read\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#3": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#4": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "accept"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#5": {
+      "args": [
+        "notify",
+        "act",
+        "n-0004",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/notifications.json 1001",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "n-0004: read\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#6": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#7": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "accept"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#8": {
+      "args": [
+        "notify",
+        "act",
+        "n-0004",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"read\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 679 c87e0cccbceee499",
+          "day/notifications.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "n-0004: read\n"
+      },
+      "served": true
+    },
+    "an_unknown_notification_and_a_stored_one#9": {
+      "args": [
+        "notify",
+        "act",
+        "n-9999",
+        "read"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 495 c71d5d4b3acefe4c",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#0": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "nope",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#1": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "nope",
+        "Next."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#10": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "nope",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#11": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "nope",
+        "Next."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#12": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "sess-1",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 217 27a08b723f6bb5cc"
+        ],
+        "stdout": "session PR state recorded: ready\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#13": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#14": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "sess-1"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 349 2bd73b610a4f6018"
+        ],
+        "stdout": "claimed browser:sso for session sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --session sess-1\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#15": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "nope",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#16": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "nope",
+        "Next."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#17": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "sess-1",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 217 27a08b723f6bb5cc"
+        ],
+        "stdout": "[REDACTED] PR state recorded: ready\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#18": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#19": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "sess-1"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 349 2bd73b610a4f6018"
+        ],
+        "stdout": "claimed browser:sso for [REDACTED] sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --[REDACTED] sess-1\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#2": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "sess-1",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 381"
+        ],
+        "stdout": "session PR state recorded: ready\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#3": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#4": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "sess-1"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 553"
+        ],
+        "stdout": "claimed browser:sso for session sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --session sess-1\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#5": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "nope",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#6": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "nope",
+        "Next."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#7": {
+      "args": [
+        "work",
+        "session",
+        "pr-state",
+        "sess-1",
+        "ready"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 381"
+        ],
+        "stdout": "[REDACTED] PR state recorded: ready\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#8": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "nope"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
+      },
+      "served": true
+    },
+    "an_unknown_session_and_a_valid_one#9": {
+      "args": [
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "sess-1"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.claim\";minutes\": 30;status\": \"taken\";v\": \"0.1.0\";",
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 553"
+        ],
+        "stdout": "claimed browser:sso for [REDACTED] sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --[REDACTED] sess-1\n"
+      },
+      "served": true
+    },
+    "import_without_and_with_a_pairing_key#0": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "import_without_and_with_a_pairing_key#1": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "import_without_and_with_a_pairing_key#2": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "import_without_and_with_a_pairing_key#3": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.import\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in.cbsync 268",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "import_without_and_with_a_pairing_key#4": {
+      "args": [
+        "sync",
+        "import",
+        "<root>/live/data/in.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"sync.import\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"sync.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in.cbsync 268",
+          "machine.yaml 145",
+          "settings.yaml 145"
+        ],
+        "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#0": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "    0%  core  (1 left)\nalpha: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#1": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#10": {
+      "args": [
+        "learn",
+        "status",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#11": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#12": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "    0%  core  (1 left)\n[REDACTED]: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#13": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#14": {
+      "args": [
+        "learn",
+        "status",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#15": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#2": {
+      "args": [
+        "learn",
+        "status",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#3": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#4": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "    0%  core  (1 left)\n[REDACTED]: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#5": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#6": {
+      "args": [
+        "learn",
+        "status",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#7": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#8": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "    0%  core  (1 left)\nalpha: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_reads_a_time_without_a_zone#9": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "learn/alpha/concepts.yaml 160 153036519d708e8c",
+          "learn/alpha/manifest.json 16 d6c17b32612a7305",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#0": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ship it now?",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 593",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#1": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "sess-1",
+        "Next is review."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"handoff\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 297",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 553"
+        ],
+        "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#2": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ship it now?",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 593",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "question q-562b333d saved for [REDACTED]:sess-1 (url recheck); the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#3": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "sess-1",
+        "Next is review."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"handoff\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 297",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 553"
+        ],
+        "stdout": "handoff written for [REDACTED] sess-1 (Project [REDACTED]s in careerbrew day handoff show); end it: careerbrew work [REDACTED] end sess-1\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#4": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ship it now?",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 373 8f07fccec2ef9760",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#5": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "sess-1",
+        "Next is review."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"handoff\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 149 52507f690b65ee99",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 342 53a477f3a7950c11"
+        ],
+        "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#6": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ship it now?",
+        "--recheck",
+        "https://example.com/x"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 373 8f07fccec2ef9760",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 140 6874b227e10270b1"
+        ],
+        "stdout": "question q-562b333d saved for [REDACTED]:sess-1 (url recheck); the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "session_writes_read_a_time_without_a_zone#7": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "sess-1",
+        "Next is review."
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"handoff\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-20.json 149 52507f690b65ee99",
+          "sensitive-terms.txt 42 1f07aa2570c21d80",
+          "work/.sessions.json.lock 0 cbf29ce484222325",
+          "work/projects.yaml 188 abc19f767ea6f529",
+          "work/sessions.json 342 53a477f3a7950c11"
+        ],
+        "stdout": "handoff written for [REDACTED] sess-1 (Project [REDACTED]s in careerbrew day handoff show); end it: careerbrew work [REDACTED] end sess-1\n"
+      },
+      "served": true
+    },
+    "verify_without_a_backup#0": {
+      "args": [
+        "backup",
+        "verify"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"backup.verify\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no backup found (run `careerbrew backup create`)\n"
+      },
+      "served": true
+    },
+    "verify_without_a_backup#1": {
+      "args": [
+        "backup",
+        "verify"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"backup.verify\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "no [REDACTED] found (run `careerbrew [REDACTED] create`)\n"
+      },
+      "served": true
+    },
+    "verify_without_a_backup#2": {
+      "args": [
+        "backup",
+        "verify"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"backup.verify\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "no backup found (run `careerbrew backup create`)\n"
+      },
+      "served": true
+    },
+    "verify_without_a_backup#3": {
+      "args": [
+        "backup",
+        "verify"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"backup.verify\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "no [REDACTED] found (run `careerbrew [REDACTED] create`)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

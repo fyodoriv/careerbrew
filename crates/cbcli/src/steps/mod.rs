@@ -85,6 +85,29 @@ impl Ctx<'_> {
         crate::say_terms(&self.root)
     }
 
+    /// `cli.main` on an error it catches: `error: <message>` as `say` prints
+    /// it, one `cli.error` row, exit 2 and no `cli.run` row. None when the
+    /// terms could read differently from Python.
+    pub fn python_error(&self, command: &str, class: &str, message: &str) -> Option<Outcome> {
+        let terms = self.say_terms()?;
+        let line = careerbrew_policy::outputs::redact(&format!("error: {message}"), &terms);
+        let mut outcome = rust14::cli_error(self, command, class, "");
+        outcome.stdout = format!("{line}\n");
+        Some(outcome)
+    }
+
+    /// `python_error` for a `KeyError`: Python prints the message as a
+    /// `repr`. None for a text whose `repr` needs escapes.
+    pub fn python_key_error(&self, command: &str, message: &str) -> Option<Outcome> {
+        let plain = message
+            .chars()
+            .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\');
+        if !plain {
+            return None;
+        }
+        self.python_error(command, "keyerror", &format!("'{message}'"))
+    }
+
     /// True when a plugin lock exists. A module whose Python side reads
     /// plugin resources or plugin policy keeps this refusal after it
     /// redacts natively.
