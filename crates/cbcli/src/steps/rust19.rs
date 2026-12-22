@@ -476,6 +476,25 @@ fn scalar(text: &str) -> Option<String> {
     }
 }
 
+fn trim_story_text(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || PY_ASCII_SPACE.contains(&c))
+}
+
+fn normalize_competencies<'a>(labels: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut competencies = Vec::new();
+    for label in labels {
+        let label = trim_story_text(label);
+        if label.is_empty() {
+            continue;
+        }
+        let label = careerbrew_tutor::casefold(label);
+        if !competencies.contains(&label) {
+            competencies.push(label);
+        }
+    }
+    competencies
+}
+
 fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     let path = io.sub(&["prep", "stories.yaml"])?;
     // Only the first story is served: the YAML of stories already in the
@@ -487,13 +506,10 @@ fn prep_story(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if title == "''" {
         return None;
     }
-    let competencies: Vec<String> = args
-        .text("competencies")
-        .unwrap_or("")
-        .split(',')
-        .filter(|c| !c.is_empty())
-        .map(|c| plain_word(c).then(|| c.to_owned()))
-        .collect::<Option<_>>()?;
+    let competencies = normalize_competencies(args.text("competencies").unwrap_or("").split(','));
+    if competencies.iter().any(|label| !plain_word(label)) {
+        return None;
+    }
     let field = |name: &str| scalar(args.text(name).unwrap_or(""));
     let (situation, action, result) = (field("situation")?, field("action")?, field("result")?);
     let added = careerbrew_career::when::strftime(&py_now_utc(ctx)?, "%Y-%m-%d");
@@ -1933,23 +1949,24 @@ fn loop_for(io: &Io, company: &str, level: i64) -> Option<(String, bool, Vec<Pai
     }
 }
 
-/// A list of text items by reference; missing is empty, any other shape
-/// refuses.
-fn texts_ref(value: Option<&Canon>) -> Option<Vec<&str>> {
-    match value {
-        None => Some(Vec::new()),
+/// Read and normalize stored competency labels, as for a new story.
+pub(super) fn stored_story_competencies(value: Option<&Canon>) -> Option<Vec<String>> {
+    let labels: Vec<&str> = match value {
+        None => return Some(Vec::new()),
+        Some(value) if !truthy(value) => return Some(Vec::new()),
         Some(Canon::List(items)) => items
             .iter()
             .map(|item| match item {
                 Canon::Str(s) => Some(s.as_str()),
                 _ => None,
             })
-            .collect(),
-        _ => None,
-    }
+            .collect::<Option<_>>()?,
+        _ => return None,
+    };
+    Some(normalize_competencies(labels))
 }
 
-/// `len(prep.stories())` and the count of their distinct competencies.
+/// Count complete STAR stories and their distinct competencies.
 fn story_counts(io: &Io) -> Option<(usize, usize)> {
     let path = io.sub(&["prep", "stories.yaml"])?;
     let data = yaml_map(io, &path)?;
@@ -1958,7 +1975,8 @@ fn story_counts(io: &Io) -> Option<(usize, usize)> {
         Some(Canon::List(items)) => items,
         Some(_) => return None,
     };
-    let mut comps: Vec<&str> = Vec::new();
+    let mut complete = 0;
+    let mut comps = std::collections::BTreeSet::new();
     for story in stories {
         let Canon::Map(fields) = story else {
             return None;
@@ -1966,13 +1984,14 @@ fn story_counts(io: &Io) -> Option<(usize, usize)> {
         if !unique(fields) {
             return None;
         }
-        for c in texts_ref(get(fields, "competencies"))? {
-            if !comps.contains(&c) {
-                comps.push(c);
-            }
+        if ["situation", "action", "result"].iter().all(
+            |field| matches!(get(fields, field), Some(Canon::Str(text)) if !trim_story_text(text).is_empty()),
+        ) {
+            complete += 1;
+            comps.extend(stored_story_competencies(get(fields, "competencies"))?);
         }
     }
-    Some((stories.len(), comps.len()))
+    Some((complete, comps.len()))
 }
 
 /// `prep.history_path(company)`'s slug for printable ASCII.

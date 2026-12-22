@@ -360,7 +360,7 @@ def test_a_saved_plan_of_24_weeks_at_5_hours_sets_the_target_in_the_metric_json(
     assert cli.main(["jobs", "metric", "hours-per-offer", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)["baseline"]
     assert (got["target_hours"], got["target_weeks"], got["target_source"]) == (120, 24, "plan")
-    assert (got["pivot_hours"], got["pivot_weeks"]) == (117, 19.5), "the pivot stays 2x the baseline"
+    assert (got["pivot_hours"], got["pivot_weeks"]) == (120, 24), "the pivot never sits before the saved plan's target (issue 763)"
 
 
 def test_with_no_saved_plan_the_target_stays_3x_the_baseline(capsys):
@@ -401,6 +401,82 @@ def center_target_total():
     from careerbrew.jobs import center
 
     return center.build(date(2027, 3, 8))["hours"]["target_total"]
+
+
+def test_a_saved_plan_longer_than_the_pivot_never_reports_pivot_before_its_target():
+    """Issue 763: at week 22 of a 24-week plan with no offer, the candidate is still on the plan."""
+    search.start(START)
+    _switch_plan(24, 5)
+    search.log_hours(4, "prep", "2026-12-01")
+    got = search.compute(date(2027, 4, 26))  # week 22: past the 19.5-week 2x pivot, inside the 24-week plan
+    assert (got["baseline"]["target_weeks"], got["baseline"]["pivot_weeks"]) == (24.0, 24.0)
+    assert (got["baseline"]["target_hours"], got["baseline"]["pivot_hours"]) == (120, 120)
+    assert got["comparisons"]["weeks-to-offer"]["pivot"] == 24.0
+    assert got["comparisons"]["hours-per-offer"]["pivot"] == 120
+    lines = {x["id"]: x for x in got["lines"]}
+    assert lines["past-pivot"]["tripped"] is False and lines["past-target"]["tripped"] is False
+    assert lines["past-pivot-hours"]["tripped"] is False
+    assert got["status"] != "pivot"
+    page = runs.search_week(got)
+    [weeks] = [i for i in page.done if i.id == "weeks"]
+    assert "target 24 from the saved plan, pivot over 24" in weeks.label
+
+    past = search.compute(date(2027, 5, 17))  # the day after the plan's 24th week
+    past_lines = {x["id"]: x for x in past["lines"]}
+    assert past_lines["past-pivot"]["tripped"] is True and past_lines["past-target"]["tripped"] is True
+    assert past_lines["past-pivot"]["rule"] == "past week 24 with no offer: past the saved plan's pivot, pivot the approach"
+    assert past["status"] == "pivot"
+
+
+def test_a_34_week_study_first_plan_at_3_hours_moves_only_the_week_pivot():
+    """Issue 763 evidence: 34 x 3 h from 2026-07-20 at 2026-12-13 (week 21)."""
+    search.start("2026-07-20")
+    _switch_plan(34, 3, day="2026-07-20")
+    got = search.compute(date(2026, 12, 13))
+    assert got["weeks_elapsed"] > 19.5
+    assert (got["baseline"]["target_weeks"], got["baseline"]["pivot_weeks"]) == (34.0, 34.0)
+    assert (got["baseline"]["target_hours"], got["baseline"]["pivot_hours"]) == (102, 117)
+    lines = {x["id"]: x for x in got["lines"]}
+    assert lines["past-pivot"]["tripped"] is False and got["status"] != "pivot"
+
+    for i in range(8):
+        search.log_hours(15, "prep", date.fromordinal(date(2026, 12, 13).toordinal() + i).isoformat())
+    over = search.compute(date(2026, 12, 21))
+    assert over["values"]["hours-total"] == 120 and over["values"]["weeks-to-offer"] < 34
+    assert {x["id"]: x["tripped"] for x in over["lines"]}["past-pivot-hours"] is True
+    assert over["status"] == "pivot"
+
+
+def test_a_short_plan_keeps_the_2x_baseline_pivot():
+    search.start(START)
+    _switch_plan(12, 5)
+    got = search.compute(date(2027, 4, 26))  # week 22: past the 12-week plan and the 19.5-week pivot
+    assert (got["baseline"]["target_weeks"], got["baseline"]["pivot_weeks"]) == (12.0, 19.5)
+    assert (got["baseline"]["target_hours"], got["baseline"]["pivot_hours"]) == (60, 117)
+    lines = {x["id"]: x for x in got["lines"]}
+    assert lines["past-pivot"]["from_week"] == 20
+    assert lines["past-pivot"]["rule"] == "past week 19.5 with no offer: under 2x better, pivot the approach"
+    assert lines["past-pivot"]["tripped"] is True and got["status"] == "pivot"
+
+
+def test_a_plan_pivot_counts_from_the_plans_first_week_when_it_starts_later():
+    """Issue 763 + 765: a 20-week plan starting 3 weeks after the search start pivots when the plan ends, not at search week 21."""
+    search.start("2026-12-14")
+    _switch_plan(20, 6, day="2026-12-20")
+    from careerbrew import paths
+
+    page = paths.data_root() / "out" / "reports" / "job-switch-2026-12-20.json"
+    body = json.loads(page.read_text(encoding="utf-8"))
+    for i, w in enumerate(body["weeks"]):
+        w["date"] = date.fromordinal(date(2027, 1, 4).toordinal() + 7 * i).isoformat()
+    page.write_text(json.dumps(body), encoding="utf-8")
+    got = search.compute(date(2027, 5, 3))  # search week 21, plan week 18
+    line = {x["id"]: x for x in got["lines"]}["past-pivot"]
+    assert got["baseline"]["pivot_weeks"] == 20.0
+    assert line["tripped"] is False and got["status"] != "pivot"
+    assert line["from_week"] == 24
+    ended = search.compute(date(2027, 5, 24))
+    assert {x["id"]: x["tripped"] for x in ended["lines"]}["past-pivot"] is True and ended["status"] == "pivot"
 
 
 def test_weekly_hours_wait_for_seven_search_days():
