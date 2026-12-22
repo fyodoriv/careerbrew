@@ -96,6 +96,28 @@ fn metrics_field_matches_python() {
     same(&stale, &["metrics", "field"], "metrics.field stale");
 }
 
+/// Real run times seldom add up exactly. Python 3.12 corrects the rounding
+/// error of `sum`: these four give a mean of 0.2 s, a plain sum gives 0.21.
+#[test]
+fn metrics_field_adds_run_times_as_python_does() {
+    strict(NOW);
+    let home = field_home("field-inexact-sum", false);
+    let log: String = [350, 15, 144, 311]
+        .map(|ms| {
+            format!(
+                "{{\"event\": \"cli.run\", \"status\": \"ok\", \"ms\": {ms}, \"ts\": \"2026-11-17T10:00:00Z\"}}\n"
+            )
+        })
+        .concat();
+    plant(&home, "logs/events.jsonl", &log);
+    same(&home, &["metrics", "field"], "metrics.field inexact sum");
+    same(
+        &home,
+        &["metrics", "field", "--json"],
+        "metrics.field inexact sum json",
+    );
+}
+
 /// What a run with a new salt leaves behind, with the random label masked.
 fn new_salt(home: &Home, out: &Observed) -> serde_json::Value {
     use std::os::unix::fs::PermissionsExt;

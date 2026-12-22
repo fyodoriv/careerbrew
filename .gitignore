@@ -500,7 +500,6 @@ __pycache__/
 
 !/xtask/src/capture_data.rs
 
-!/xtask/tests/observer_deadline.rs
 
 !/xtask/tests/fixtures/capture/data_reference_v1.semantic.json
 !/xtask/tests/fixtures/capture/data_reference_v1.provenance.json
