@@ -1,5 +1,25 @@
 {
   "cases": {
+    "cut-8-inbox": {
+      "answer": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/inbox.json 873",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 168",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "start": "4e87901c7bf01f6b795d711e5e29617ac07cff38d9bd3edf6e66fa98b8b75234"
+    },
     "day-run": {
       "answer": {
         "code": 0,
@@ -529,7 +549,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "4d0c2e9a3e1e8c4127227021088facf192843810795b6d29e366742223aa9edf"
+      "start": "1cd0f055b4cf9e9531c51b93d1db04b5c49032b37b918477552e409a7238ceb9"
     },
     "day_commands_match_python_in_an_init_home#24": {
       "args": [
@@ -554,7 +574,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "dfc31cf491a61e46df0234ffb1a3665b7f30a9789b7c0e64980a46701746d4ba"
+      "start": "3b336a690a2c94d1240d4a7e4e2f3d664ad73d44bbe25e908ea7a99ca270cbe2"
     },
     "day_commands_match_python_in_an_init_home#25": {
       "args": [
@@ -579,7 +599,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "e0e75be88ee47b0d190e7037298194ed7b47276aed30d857eb85f5cfc9c953ff"
+      "start": "15c2568282daf0cc56b738fba98c53e616f931b72a9e7b6a2eedee9b57ddfd08"
     },
     "day_commands_match_python_in_an_init_home#26": {
       "args": [
@@ -604,7 +624,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "8218ec4916e1678ed32c01c2ac3b130dde04f157172f04db5ac64bf36a095d03"
+      "start": "76ff91234b7be2e38d258b09965e76c48c1b26ccd8d213a15c31949d91266eb0"
     },
     "day_commands_match_python_in_an_init_home#27": {
       "args": [
@@ -636,7 +656,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
       "served": true,
-      "start": "8b2e1c52bdc2a1b3575ccb54ef95b8f0c199e25d2348871045c466cd5e0d7088"
+      "start": "c4b6ac9a54de6e7fa3459618ebd9bef0cc8ca88c54c1e265f476a0778041ed3f"
     },
     "day_commands_match_python_in_an_init_home#28": {
       "args": [
@@ -669,7 +689,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "ff07b42c25066bc73eb906cfc78cb18ed19075bb179186959c02aacafce27173"
+      "start": "1846e3a1a4d0ec836065e9a4f6171fe4f52ceb6a40170c730c05992a1c9cc283"
     },
     "day_commands_match_python_in_an_init_home#29": {
       "args": [
@@ -702,7 +722,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true,
-      "start": "df03ef384f9ed35a886ab8fe027f9b7b14670432677777763115938f05a16c6c"
+      "start": "77c034eb47336c43fbdaca000ca3a931ec72209d256d2811d0f8970b0a3bd99f"
     },
     "day_commands_match_python_in_an_init_home#3": {
       "args": [
@@ -757,7 +777,7 @@
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
       "served": true,
-      "start": "a7a3b2fbfa231f1654551ef6887cb65813e518c5352081436bfb28468c82da31"
+      "start": "18d5a51ed24cbe81c8fd44aba8508adbb30d96b653ac051c308749a3198e8ac8"
     },
     "day_commands_match_python_in_an_init_home#31": {
       "args": [
@@ -790,7 +810,7 @@
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "c587639e4e3d7ed6b7a8706b8fde1d387981e4df3d3a8e6670b61f53971c1b54"
+      "start": "0fd2ac58b08646679f47485e77f790a6f3e5fa0ee6b2678dbcb812b067c18c47"
     },
     "day_commands_match_python_in_an_init_home#32": {
       "args": [
@@ -815,7 +835,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "26a68d195631f2deda6ee5aae289ed3691c6c7e270d190091acdf60998a54158"
+      "start": "6891a63e0ca6ef9f3715bc0013755d86875e40611e88650554ce47ae76b433f4"
     },
     "day_commands_match_python_in_an_init_home#33": {
       "args": [
@@ -847,7 +867,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
       "served": true,
-      "start": "1a57cbb77c424817ef5e889b6858beb4f415b5a36f2de880c6ab5f6eee051e2e"
+      "start": "77d5869f382ff0408a1ba3cdf167d08f07294d699ed09a61d295c76d8d8db676"
     },
     "day_commands_match_python_in_an_init_home#34": {
       "args": [
@@ -880,7 +900,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "24df5b17605a6b057c2544a177384d0501115e2bb9cc1131db6ff053fcc22e82"
+      "start": "406c14414551e9a7b5be56ba609b55eb6c09bd6d78208769266e219d4e7fb1fe"
     },
     "day_commands_match_python_in_an_init_home#35": {
       "args": [
@@ -913,7 +933,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true,
-      "start": "a3242635c338385db7a229f424451f1efe8e5c61d3fcac0f29057bdbb8115c80"
+      "start": "dd239790b7a9b6f375666cad070d882e8f93d1d11f610cd11d1a52dd2a0c7a5e"
     },
     "day_commands_match_python_in_an_init_home#36": {
       "args": [
@@ -944,7 +964,7 @@
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
       "served": true,
-      "start": "94bcbceda7ec918321f34136d7f2a3f5385731fd666beeaba2e94e6b19fd2105"
+      "start": "017feda197c5046d3b7b1a8c83b408c3dd1f86e6036a90ca7b36e900500c7147"
     },
     "day_commands_match_python_in_an_init_home#37": {
       "args": [
@@ -977,35 +997,9 @@
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "7a96d861bed026de13d574c95710f9793018b30ddbbfb3a52b61f47d4c28806a"
+      "start": "7c74f05b71dcd7f340589ae7eb0f441790e84e0b342361cd06485c8e18c08375"
     },
     "day_commands_match_python_in_an_init_home#38": {
-      "args": [
-        "day",
-        "inbox"
-      ],
-      "label": "day/plan-2026-11-20.json",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 105",
-          "day/inbox.json 873",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "day/work-2026-11-20.json 168",
-          "mail.yaml 105",
-          "settings.yaml 98 63cb0987bf5c49f8",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true,
-      "start": "27a1aca541b33c4fb70973a1c042f8e4d32253e532e88975a4baf328cb7d1f53"
-    },
-    "day_commands_match_python_in_an_init_home#39": {
       "args": [
         "day",
         "check"
@@ -1028,6 +1022,31 @@
       },
       "served": true,
       "start": "c2c09dc92f29f67699979cadd27e016fc2b090e9de28ebe4102688bc712e575c"
+    },
+    "day_commands_match_python_in_an_init_home#39": {
+      "args": [
+        "day",
+        "check",
+        "--json"
+      ],
+      "label": "paris",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
+      },
+      "served": true,
+      "start": "605221de988cbb518e8c19138dc43313d4a330062bd1074f7fd3c837d7cf891e"
     },
     "day_commands_match_python_in_an_init_home#4": {
       "args": [
@@ -1059,31 +1078,6 @@
       "start": "6521526e1e2e5bfb7b508729575f4397e7f0a948c7d69f7a4882392d3ec18079"
     },
     "day_commands_match_python_in_an_init_home#40": {
-      "args": [
-        "day",
-        "check",
-        "--json"
-      ],
-      "label": "paris",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"day.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
-      },
-      "served": true,
-      "start": "605221de988cbb518e8c19138dc43313d4a330062bd1074f7fd3c837d7cf891e"
-    },
-    "day_commands_match_python_in_an_init_home#41": {
       "args": [
         "day",
         "update",
@@ -1127,7 +1121,7 @@
       "served": true,
       "start": "51ee8703d52ae6547ee9769fa99dbc9d48f827d5bdc109a8b9be9a3fdb93184f"
     },
-    "day_commands_match_python_in_an_init_home#42": {
+    "day_commands_match_python_in_an_init_home#41": {
       "args": [
         "day",
         "next"
@@ -1151,7 +1145,7 @@
       "served": true,
       "start": "5cefddddbbd250d9a8ea9f37dfc207e52f3c3670d336c552d930f3d7ff3b1332"
     },
-    "day_commands_match_python_in_an_init_home#43": {
+    "day_commands_match_python_in_an_init_home#42": {
       "args": [
         "day",
         "plan"
@@ -1180,7 +1174,7 @@
       "served": true,
       "start": "910f55735e35b763c888a2dde2bbebe7c64f63c76d4922170496855ad9343a05"
     },
-    "day_commands_match_python_in_an_init_home#44": {
+    "day_commands_match_python_in_an_init_home#43": {
       "args": [
         "day",
         "plan",
@@ -1211,7 +1205,7 @@
       "served": false,
       "start": "619498fc2d84edda8972e7be3ee25593e970e208d21bb672d147aeee08d36b26"
     },
-    "day_commands_match_python_in_an_init_home#45": {
+    "day_commands_match_python_in_an_init_home#44": {
       "args": [
         "day",
         "question",
@@ -1238,7 +1232,7 @@
       "served": true,
       "start": "ced17c059035051ce83a53e7cf44c374cd97471547750d345fdc76db173479d7"
     },
-    "day_commands_match_python_in_an_init_home#46": {
+    "day_commands_match_python_in_an_init_home#45": {
       "args": [
         "day",
         "history"
@@ -1262,7 +1256,7 @@
       "served": true,
       "start": "1e6ffafea74cafd5efe3cdc0fee0ae6aeeafdb23c65899b5db38953ab79c0bc7"
     },
-    "day_commands_match_python_in_an_init_home#47": {
+    "day_commands_match_python_in_an_init_home#46": {
       "args": [
         "day",
         "history",
@@ -1289,7 +1283,7 @@
       "served": true,
       "start": "25262fb6ced2d290f2261a2f733282a53ac588af1f851fe23a1165d9ded8dacf"
     },
-    "day_commands_match_python_in_an_init_home#48": {
+    "day_commands_match_python_in_an_init_home#47": {
       "args": [
         "day",
         "inbox"
@@ -1314,7 +1308,7 @@
       "served": true,
       "start": "a71447a59e2945a86a80eaf21a3b2adb71b10272609133a3a9e381fbc04dc86a"
     },
-    "day_commands_match_python_in_an_init_home#49": {
+    "day_commands_match_python_in_an_init_home#48": {
       "args": [
         "day",
         "pm-grade"
@@ -1345,6 +1339,39 @@
       },
       "served": true,
       "start": "a5d5ee50a1294fd138e888eea0f7932644206af695cd807e17baddaabeec008d"
+    },
+    "day_commands_match_python_in_an_init_home#49": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "paris",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-24.md 509",
+          "day/plan-2026-10-24.json 361",
+          "day/pm-shown-2026-10-24.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true,
+      "start": "81b46229ff59798e6466939ceb7f258040f13fb0bb8587b6052b742ef95d200d"
     },
     "day_commands_match_python_in_an_init_home#5": {
       "args": [
@@ -1381,39 +1408,6 @@
       "args": [
         "day",
         "pm-grade",
-        "--json"
-      ],
-      "label": "paris",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-24.md 509",
-          "day/plan-2026-10-24.json 361",
-          "day/pm-shown-2026-10-24.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
-      },
-      "served": true,
-      "start": "81b46229ff59798e6466939ceb7f258040f13fb0bb8587b6052b742ef95d200d"
-    },
-    "day_commands_match_python_in_an_init_home#51": {
-      "args": [
-        "day",
-        "pm-grade",
         "--record"
       ],
       "label": "paris",
@@ -1443,7 +1437,7 @@
       "served": true,
       "start": "1c88cd12f2d1e4949433b9942c409039564be51286c807f0ca82ad5ff2051533"
     },
-    "day_commands_match_python_in_an_init_home#52": {
+    "day_commands_match_python_in_an_init_home#51": {
       "args": [
         "day",
         "send"
@@ -1474,7 +1468,7 @@
       "served": true,
       "start": "4be2fc13461f5237bbfe0689d2384800f9e1ef73dd6ca3daef474bae84b6db6a"
     },
-    "day_commands_match_python_in_an_init_home#53": {
+    "day_commands_match_python_in_an_init_home#52": {
       "args": [
         "day",
         "send",
@@ -1507,7 +1501,7 @@
       "served": true,
       "start": "93bbce8f4e9d036809a76c5b7e3c3748a9905e4e37389768f29b4921a3c53309"
     },
-    "day_commands_match_python_in_an_init_home#54": {
+    "day_commands_match_python_in_an_init_home#53": {
       "args": [
         "day",
         "question",
@@ -1540,7 +1534,7 @@
       "served": true,
       "start": "4a8e8664b751172d00462a33a024c104c7e7a694183725f7d107adbd5e08a790"
     },
-    "day_commands_match_python_in_an_init_home#55": {
+    "day_commands_match_python_in_an_init_home#54": {
       "args": [
         "day",
         "question",
@@ -1564,7 +1558,7 @@
       "served": true,
       "start": "96b7790fccb0381e28062af68cd6b72a1116c322b30f0a22ea8e0f32890ff82e"
     },
-    "day_commands_match_python_in_an_init_home#56": {
+    "day_commands_match_python_in_an_init_home#55": {
       "args": [
         "day",
         "question",
@@ -1589,7 +1583,7 @@
       "served": true,
       "start": "d1c884a561fa9dda4a429704b2bd896bba80b77fdf0c5a855bf49d194949c05a"
     },
-    "day_commands_match_python_in_an_init_home#57": {
+    "day_commands_match_python_in_an_init_home#56": {
       "args": [
         "day",
         "question",
@@ -1615,7 +1609,7 @@
       "served": true,
       "start": "bb2f5885874cbf87d7e1db1628659bcbac2baa946ae4b266f05b9d20cb34ed96"
     },
-    "day_commands_match_python_in_an_init_home#58": {
+    "day_commands_match_python_in_an_init_home#57": {
       "args": [
         "day",
         "question",
@@ -1639,7 +1633,7 @@
       "served": true,
       "start": "553c83779e787dc8966959b9de12ad346c924b20af0d77e7ddb69272625e7be8"
     },
-    "day_commands_match_python_in_an_init_home#59": {
+    "day_commands_match_python_in_an_init_home#58": {
       "args": [
         "day",
         "inbox"
@@ -1663,6 +1657,38 @@
       },
       "served": true,
       "start": "3da5fb56639ecb741f2e7f3df7a6d6b05095f3be0b734b90a3db0dab1ae3f792"
+    },
+    "day_commands_match_python_in_an_init_home#59": {
+      "args": [
+        "day",
+        "pm-grade"
+      ],
+      "label": "2026-10-25T09:00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-25.md 509",
+          "day/plan-2026-10-25.json 361",
+          "day/pm-shown-2026-10-25.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true,
+      "start": "5ee069ecde39e41200464360fd356e4e13d7d48acf0f267dd99ae8654d496d6f"
     },
     "day_commands_match_python_in_an_init_home#6": {
       "args": [
@@ -1695,38 +1721,6 @@
     "day_commands_match_python_in_an_init_home#60": {
       "args": [
         "day",
-        "pm-grade"
-      ],
-      "label": "2026-10-25T09:00:00",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-25.md 509",
-          "day/plan-2026-10-25.json 361",
-          "day/pm-shown-2026-10-25.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
-      },
-      "served": true,
-      "start": "5ee069ecde39e41200464360fd356e4e13d7d48acf0f267dd99ae8654d496d6f"
-    },
-    "day_commands_match_python_in_an_init_home#61": {
-      "args": [
-        "day",
         "pm-grade",
         "--json"
       ],
@@ -1757,7 +1751,7 @@
       "served": true,
       "start": "60b280cd81166214fe5a96e3357b190bae1f49a78beda932c403d4230e640c71"
     },
-    "day_commands_match_python_in_an_init_home#62": {
+    "day_commands_match_python_in_an_init_home#61": {
       "args": [
         "day",
         "pm-grade",
@@ -1790,7 +1784,7 @@
       "served": true,
       "start": "8304fef51e83f07680635d823c03efd68c56ba02e2962089570288cef06a20cc"
     },
-    "day_commands_match_python_in_an_init_home#63": {
+    "day_commands_match_python_in_an_init_home#62": {
       "args": [
         "day",
         "send"
@@ -1821,7 +1815,7 @@
       "served": true,
       "start": "ff4306594b44a59710952dd652e4e49903bfdee04c3775a2119a6b79e51312f9"
     },
-    "day_commands_match_python_in_an_init_home#64": {
+    "day_commands_match_python_in_an_init_home#63": {
       "args": [
         "day",
         "send",
@@ -1854,7 +1848,7 @@
       "served": true,
       "start": "6eb94f8e83ba885c27c9bfd68400e8bb26e8991c54a8049b664401bb6dfa8606"
     },
-    "day_commands_match_python_in_an_init_home#65": {
+    "day_commands_match_python_in_an_init_home#64": {
       "args": [
         "day",
         "question",
@@ -1880,7 +1874,7 @@
       "served": true,
       "start": "e75305e107a2175b9948f0e40133e657cbd8838bcdbf96b679da6e31c8d70436"
     },
-    "day_commands_match_python_in_an_init_home#66": {
+    "day_commands_match_python_in_an_init_home#65": {
       "args": [
         "day",
         "question",
@@ -2151,6 +2145,10 @@
         "work/sources.yaml": "sources: []\n"
       },
       "start": "e52a0b3bbb1c83ae12f30ff2bb0c2cbcf8fbe82fe5f6d2ce6b1efb71c9630872"
+    },
+    "sent-mark": {
+      "answer": true,
+      "start": "51016bb588b9055b40b0b82e9c1571fe6c5d9f356961188b0cdec2e3bbd6d837"
     },
     "text-0": {
       "answer": {

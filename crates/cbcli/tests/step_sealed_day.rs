@@ -361,9 +361,20 @@ fn unsupported_homes_are_left_alone() {
             }
             if never_reads(args, n) {
                 common::native_checkout(&mut h);
-                // Without the alias the comparison never opens the cut file.
-                h.aliases.pop();
-                oracle::assert_same(&h, args, true, file);
+                if matches!(changes, [Change::Cut(_)]) {
+                    // The bytes of a cut file are new in each run, so they
+                    // cannot sign the case. Without the alias the comparison
+                    // never opens the file.
+                    h.aliases.pop();
+                    let key = format!("cut-{n}-{}", args[1]);
+                    let want = oracle::answer(&key, serde_json::json!([NOW, args, file]), || {
+                        oracle::result(&common::observe(&h, args, &Side::Python))
+                    });
+                    let got = oracle::result(&common::observe(&h, args, &Side::Native));
+                    assert_eq!(got, want, "row {n}: {args:?}");
+                } else {
+                    oracle::assert_same(&h, args, true, file);
+                }
             } else {
                 assert_untouched(&h, args, &format!("row {n}"));
             }
