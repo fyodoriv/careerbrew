@@ -1106,6 +1106,78 @@
       }
     },
     {
+      "id": "pro-url-https",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://example.com/pro-data?from=careerbrew&x=1"
+      }
+    },
+    {
+      "id": "pro-url-http",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "http://localhost:8080/waitlist"
+      }
+    },
+    {
+      "id": "pro-url-empty",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": ""
+      }
+    },
+    {
+      "id": "pro-url-js",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "javascript:alert(1)"
+      }
+    },
+    {
+      "id": "pro-url-bare-scheme",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://"
+      }
+    },
+    {
+      "id": "pro-url-space",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://a b"
+      }
+    },
+    {
+      "id": "pro-url-quote",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://a\"b"
+      }
+    },
+    {
+      "id": "pro-url-angle",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://a<b>"
+      }
+    },
+    {
+      "id": "pro-url-nonascii",
+      "op": "set",
+      "input": {
+        "key": "pro_data_url",
+        "raw": "https://exämple.com"
+      }
+    },
+    {
       "id": "tools-ok",
       "op": "set",
       "input": {

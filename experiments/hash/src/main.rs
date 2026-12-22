@@ -126,11 +126,46 @@ fn serialize(value: &Value, depth: usize, output: &mut String) -> Result<(), &'s
     Ok(())
 }
 
+// With arbitrary_precision, deserialize_any can present a non-integer
+// number as a map. Check the numeric tokens first so ordinary map keys,
+// including Serde's own marker spelling, remain valid user strings.
+fn integer_tokens(mut input: &[u8]) -> bool {
+    while let Some((&first, rest)) = input.split_first() {
+        input = rest;
+        match first {
+            b'"' => {
+                while let Some((&ch, rest)) = input.split_first() {
+                    input = rest;
+                    match ch {
+                        b'"' => break,
+                        b'\\' => input = input.get(1..).unwrap_or_default(),
+                        _ => {}
+                    }
+                }
+            }
+            b'0'..=b'9' => {
+                let digits = input.iter().take_while(|c| c.is_ascii_digit()).count();
+                input = &input[digits..];
+                // Larger magnitudes cannot fit the supported 53-bit range.
+                // The visitor checks the exact endpoints and JSON syntax.
+                if digits >= 16 || matches!(input.first(), Some(b'.' | b'e' | b'E')) {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    true
+}
+
 fn run() -> Result<String, Box<dyn std::error::Error>> {
     let mut input = Vec::new();
     io::stdin().take(65_537).read_to_end(&mut input)?;
     if input.len() > 65_536 {
         return Err("input too large".into());
+    }
+    if !integer_tokens(&input) {
+        return Err("unsupported number".into());
     }
     let value: Value = serde_json::from_slice(&input)?;
     let mut serialized = String::new();

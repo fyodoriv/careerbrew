@@ -2925,44 +2925,118 @@ fn data_contract_structural_named_deferral() {
     capture_data::assert_contract_named_deferral();
 }
 
+/// Phase label of the control-groups test. Scope: this test binary's process; only
+/// `control_step!` and `guarded_by_progress` write it, and it lives until the process exits.
+static CONTROL_PHASE: std::sync::Mutex<&'static str> =
+    std::sync::Mutex::new("setup and fault groups 1 to 12");
+
+macro_rules! control_step {
+    ($step:path) => {{
+        *CONTROL_PHASE.lock().unwrap() = stringify!($step);
+        $step();
+    }};
+}
+
+/// The pid, parent, state, age and command of every process below this one, for a stall report.
+fn descendant_report() -> String {
+    let Ok(output) = Command::new("ps")
+        .args(["-axo", "pid=,ppid=,stat=,etime=,command="])
+        .output()
+    else {
+        return "ps unavailable".into();
+    };
+    let text = String::from_utf8_lossy(&output.stdout);
+    let rows: Vec<(u32, u32, &str)> = text
+        .lines()
+        .filter_map(|line| {
+            let mut parts = line.split_whitespace();
+            Some((
+                parts.next()?.parse().ok()?,
+                parts.next()?.parse().ok()?,
+                line,
+            ))
+        })
+        .collect();
+    let mut tree = std::collections::BTreeSet::from([std::process::id()]);
+    while let Some(next) = rows
+        .iter()
+        .find(|(pid, parent, _)| tree.contains(parent) && !tree.contains(pid))
+    {
+        tree.insert(next.0);
+    }
+    rows.iter()
+        .filter(|(pid, _, _)| tree.contains(pid) && *pid != std::process::id())
+        .map(|(_, _, line)| line.chars().take(200).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Run `work` on a worker thread and fail when `CONTROL_PHASE` stays the same for `guard`.
+/// The report names the phase and shows each child process state (`T` means stopped).
+fn guarded_by_progress(guard: std::time::Duration, work: impl FnOnce() + Send + 'static) {
+    let worker = std::thread::spawn(work);
+    let mut seen = *CONTROL_PHASE.lock().unwrap();
+    let mut since = std::time::Instant::now();
+    while !worker.is_finished() {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        let now = *CONTROL_PHASE.lock().unwrap();
+        if now != seen {
+            seen = now;
+            since = std::time::Instant::now();
+        } else if since.elapsed() > guard {
+            panic!(
+                "no progress for {guard:?} in phase `{seen}`; child processes:\n{}",
+                descendant_report()
+            );
+        }
+    }
+    if let Err(panic) = worker.join() {
+        std::panic::resume_unwind(panic);
+    }
+}
+
 #[test]
 fn data_contract_control_groups() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    capture_data::contract_control_groups(root,&root.join(".venv/bin/python"),&evidence_output(root,"data-contract-groups-v1"),||{
-        original_cli_controls::captures_real_reference_schema_and_module_provenance();
-        original_cli_controls::rejects_same_removed_action_in_both_real_children();
-        original_cli_controls::rejects_same_argument_and_delivery_changes_in_real_children();
-        original_cli_controls::rejects_malformed_action_and_argument_types_in_real_children();
-        original_cli_controls::rejects_actual_stdout_canary();
-        original_cli_controls::rejects_actual_stderr_canary();
-        original_cli_controls::scans_actual_retained_canary_content_before_hashing();
-        original_cli_controls::rejects_actual_extra_retained_file();
-        original_cli_controls::rejects_actual_skipped_cli_entry();
-        original_cli_controls::rejects_observed_nonzero_exit();
-        original_cli_controls::cleans_up_owned_descendant_process_group();
-        original_cli_controls::rejects_wrong_loader_root_and_modified_input_evidence();
-        original_cli_controls::retains_leader_ownership_until_group_cleanup();
-        original_cli_controls::distinguishes_owned_zombie_group_from_live_descendant();
-        original_http_controls::captures_actual_twenty_one_case_handler_corpus();
-        original_http_controls::rejects_real_catalog_removal_in_both_servers();
-        original_http_controls::rejects_real_weakened_header();
-        original_http_controls::rejects_real_authentication_bypass();
-        original_http_controls::rejects_real_wrong_loader_root();
-        original_http_controls::rejects_real_served_source_change();
-        original_http_controls::rejects_real_stdout_canary();
-        original_http_controls::rejects_real_stderr_canary();
-        original_http_controls::rejects_real_retained_canary();
-        original_http_controls::rejects_real_extra_write();
-        original_http_controls::retains_real_skipped_and_nonzero_exit_results();
-        original_http_controls::rejects_real_wire_defects_and_reaps_hanging_handler();
-        original_http_controls::preserves_shared_cli_capture_contract();
-        original_http_controls::publishes_complete_readiness_after_paused_real_write();
-        original_http_controls::rejects_fully_published_malformed_readiness();
-        original_owner_controls::invalid_budget_never_spawns();
-        original_owner_controls::positive_budget_preserves_actual_exit();
-        original_owner_controls::short_budget_kills_and_reaps_actual_child();
+    // A hang guard, not a speed limit: the run fails with the stalled phase and the child
+    // processes it waits on when no phase changes for this long (#794).
+    guarded_by_progress(std::time::Duration::from_secs(1800), || {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        capture_data::contract_control_groups(root,&root.join(".venv/bin/python"),&evidence_output(root,"data-contract-groups-v1"),||{
+        control_step!(original_cli_controls::captures_real_reference_schema_and_module_provenance);
+        control_step!(original_cli_controls::rejects_same_removed_action_in_both_real_children);
+        control_step!(original_cli_controls::rejects_same_argument_and_delivery_changes_in_real_children);
+        control_step!(original_cli_controls::rejects_malformed_action_and_argument_types_in_real_children);
+        control_step!(original_cli_controls::rejects_actual_stdout_canary);
+        control_step!(original_cli_controls::rejects_actual_stderr_canary);
+        control_step!(original_cli_controls::scans_actual_retained_canary_content_before_hashing);
+        control_step!(original_cli_controls::rejects_actual_extra_retained_file);
+        control_step!(original_cli_controls::rejects_actual_skipped_cli_entry);
+        control_step!(original_cli_controls::rejects_observed_nonzero_exit);
+        control_step!(original_cli_controls::cleans_up_owned_descendant_process_group);
+        control_step!(original_cli_controls::rejects_wrong_loader_root_and_modified_input_evidence);
+        control_step!(original_cli_controls::retains_leader_ownership_until_group_cleanup);
+        control_step!(original_cli_controls::distinguishes_owned_zombie_group_from_live_descendant);
+        control_step!(original_http_controls::captures_actual_twenty_one_case_handler_corpus);
+        control_step!(original_http_controls::rejects_real_catalog_removal_in_both_servers);
+        control_step!(original_http_controls::rejects_real_weakened_header);
+        control_step!(original_http_controls::rejects_real_authentication_bypass);
+        control_step!(original_http_controls::rejects_real_wrong_loader_root);
+        control_step!(original_http_controls::rejects_real_served_source_change);
+        control_step!(original_http_controls::rejects_real_stdout_canary);
+        control_step!(original_http_controls::rejects_real_stderr_canary);
+        control_step!(original_http_controls::rejects_real_retained_canary);
+        control_step!(original_http_controls::rejects_real_extra_write);
+        control_step!(original_http_controls::retains_real_skipped_and_nonzero_exit_results);
+        control_step!(original_http_controls::rejects_real_wire_defects_and_reaps_hanging_handler);
+        control_step!(original_http_controls::preserves_shared_cli_capture_contract);
+        control_step!(original_http_controls::publishes_complete_readiness_after_paused_real_write);
+        control_step!(original_http_controls::rejects_fully_published_malformed_readiness);
+        control_step!(original_owner_controls::invalid_budget_never_spawns);
+        control_step!(original_owner_controls::positive_budget_preserves_actual_exit);
+        control_step!(original_owner_controls::short_budget_kills_and_reaps_actual_child);
         Ok(serde_json::json!({"cli":14,"http":15,"owner":3,"scope":"unchanged shared original control bodies executed synchronously"}))
  }).unwrap();
+    });
 }
 
 #[test]
