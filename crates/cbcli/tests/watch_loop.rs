@@ -50,8 +50,11 @@ impl Home {
         fs::write(
             &script,
             "#!/bin/sh\necho \"$*\" >> \"$HOME/python.log\"\n\
+             while [ -f \"$HOME/hold\" ]; do sleep 0.05; done\n\
              n=$(wc -l < \"$HOME/python.log\")\n\
-             printf '{\"state\": \"on\", \"last_cycle\": {\"at\": \"%s\", \"added\": 0}}' \"$n\" > \"$CAREERBREW_HOME/day/watch.json\"\n",
+             a=$(cat \"$HOME/added\" 2>/dev/null || echo 0)\n\
+             printf '{\"state\": \"on\", \"last_cycle\": {\"at\": \"%s\", \"added\": %s}}' \"$n\" \"$a\" > \"$CAREERBREW_HOME/day/watch.json\"\n\
+             echo >> \"$HOME/done.log\"\n",
         )
         .unwrap();
         fs::set_permissions(script, fs::Permissions::from_mode(0o700)).unwrap();
@@ -69,8 +72,12 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
+        self.command_at(Path::new(BIN), args)
+    }
+
+    fn command_at(&self, program: &Path, args: &[&str]) -> Command {
         let record = record();
-        let mut cmd = Command::new(BIN);
+        let mut cmd = Command::new(program);
         cmd.args(args)
             .env_clear()
             .env("PATH", "/usr/bin:/bin")
@@ -110,6 +117,22 @@ impl Home {
             .ok()
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default()
+    }
+
+    fn cycles(&self) -> usize {
+        fs::read_to_string(self.data().join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .matches("\"day.cycle\"")
+            .count()
+    }
+
+    /// Change the state word under the watcher's state lock, as the CLI does.
+    fn set_state(&self, word: &str) {
+        let lock = fs::File::create(self.data().join("day/watch.state.lock")).unwrap();
+        lock.lock().unwrap();
+        let mut state = self.state();
+        state["state"] = word.into();
+        self.write("day/watch.json", &state.to_string());
     }
 
     /// The event rows without their clock and usage values.
@@ -329,4 +352,190 @@ fn day_watch_on_starts_the_native_loop_once() {
         format!("day watcher on (pid {pid}) \u{2014} already running. {pause}")
     );
     assert_eq!(home.python_starts(), Vec::<String>::new());
+}
+
+/// A home whose turns need Python, which waits while `hold` exists.
+fn held() -> Home {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    fs::write(home.dir.path().join("hold"), "").unwrap();
+    home
+}
+
+#[test]
+fn another_odd_setting_does_not_lose_the_saved_interval() {
+    let home = Home::new();
+    home.write("settings.yaml", "watch_interval_s: 1\nwork_start: 900\n");
+    fs::write(home.dir.path().join("added"), "1").unwrap();
+    let mut cmd = home.command(&["__day-watch", "--turns=2"]);
+    let mut watcher = Watcher(cmd.stdout(Stdio::null()).spawn().unwrap());
+    // With the default of 300 s the second turn would not come.
+    until("the second turn", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert_eq!(home.python_starts().len(), 2);
+}
+
+#[test]
+fn a_binary_without_the_watcher_is_not_started() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let binary = home.dir.path().join("native");
+    fs::copy(BIN, &binary).unwrap();
+    let mut cmd = home.command_at(&binary, &["__day-watch"]);
+    cmd.env("CAREERBREW_CODE_DIR", &code)
+        .env("CAREERBREW_RELOAD_PRECHECK", "true")
+        .stdout(Stdio::null());
+    let mut watcher = Watcher(cmd.spawn().unwrap());
+    let pid = u64::from(watcher.0.id());
+    until("the watcher starts", || {
+        home.state()["pid"].as_u64() == Some(pid)
+    });
+    let older = home.dir.path().join("older");
+    fs::write(&older, "#!/bin/sh\nexit 2\n").unwrap();
+    fs::set_permissions(&older, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::rename(older, &binary).unwrap();
+    watcher.signal("-USR1");
+    until("the refused reload", || {
+        home.state()["reload_error"].is_string()
+    });
+    assert_eq!(
+        home.state()["reload_error"],
+        "the updated binary cannot run the watcher; still running the previous version"
+    );
+    assert!(watcher.0.try_wait().unwrap().is_none());
+}
+
+#[test]
+fn an_install_without_python_takes_a_binary_update() {
+    let home = Home::new();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let code = home.dir.path().join("code");
+    fs::create_dir(&code).unwrap();
+    let watcher = start(
+        &home,
+        &[
+            ("CAREERBREW_CODE_DIR", code.to_str().unwrap()),
+            ("CAREERBREW_NATIVE_PYTHON", "none"),
+        ],
+    );
+    fs::write(code.join("b.py"), "b = 2\n").unwrap();
+    watcher.signal("-USR1");
+    until("the reload", || home.state()["reloads"] == 1);
+}
+
+#[test]
+fn a_turn_that_finds_no_python_says_so() {
+    let home = Home::new();
+    home.write("work/tasks.yaml", "tasks: []\n");
+    let log = home.dir.path().join("watcher.log");
+    let mut cmd = home.command(&["__day-watch", "--interval=1"]);
+    cmd.env("CAREERBREW_NATIVE_PYTHON", "none")
+        .stdout(fs::File::create(&log).unwrap());
+    let _watcher = Watcher(cmd.spawn().unwrap());
+    until("the log line", || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("needs Python and none was found")
+    });
+}
+
+#[test]
+fn a_killed_watcher_leaves_the_lock_to_its_python_turn() {
+    let home = held();
+    let mut first = start(&home, &[]);
+    until("the Python turn", || home.python_starts().len() == 1);
+    first.0.kill().unwrap();
+    first.0.wait().unwrap();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    let mut second = Watcher(
+        home.command(&["__day-watch"])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    until("the second watcher is refused", || {
+        second.0.try_wait().unwrap().is_some()
+    });
+    assert_eq!(second.0.wait().unwrap().code(), Some(1));
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the turn ends", || {
+        home.dir.path().join("done.log").exists()
+    });
+    let lock = fs::File::open(home.data().join("day/watch.lock")).unwrap();
+    until("the turn frees the lock", || lock.try_lock().is_ok());
+    lock.unlock().unwrap();
+    home.write("day/watch.json", "{\"state\": \"paused\"}");
+    start(&home, &[]);
+}
+
+#[test]
+fn sigterm_during_a_python_turn_lets_the_turn_end() {
+    let home = held();
+    let mut watcher = start(&home, &[]);
+    until("the Python turn", || home.python_starts().len() == 1);
+    watcher.signal("-TERM");
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(watcher.0.try_wait().unwrap().is_none());
+    fs::remove_file(home.dir.path().join("hold")).unwrap();
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+    assert!(home.dir.path().join("done.log").exists());
+    assert_eq!(home.state()["pid"], Value::Null);
+}
+
+#[test]
+fn a_stale_pid_does_not_block_a_start() {
+    let home = Home::new();
+    home.write(
+        "day/watch.json",
+        "{\"state\": \"paused\", \"pid\": 999999999}",
+    );
+    start(&home, &[]);
+}
+
+#[test]
+fn pause_and_off_take_effect_in_a_running_loop() {
+    let home = Home::new();
+    let mut watcher = start(&home, &[]);
+    let wake = |watcher: &Watcher| {
+        watcher.signal("-USR1");
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    until("the first cycle", || home.cycles() >= 1);
+    home.set_state("paused");
+    wake(&watcher);
+    let paused = home.cycles();
+    wake(&watcher);
+    assert_eq!(home.cycles(), paused);
+    home.set_state("on");
+    watcher.signal("-USR1");
+    until("a cycle after resume", || home.cycles() > paused);
+    home.set_state("off");
+    watcher.signal("-USR1");
+    until("the watcher stops", || {
+        watcher.0.try_wait().unwrap().is_some()
+    });
+    assert!(watcher.0.wait().unwrap().success());
+}
+
+#[test]
+fn a_broken_state_file_ends_the_watcher_without_a_write() {
+    // Python's `read_state` raises on it too.
+    let home = Home::new();
+    home.write("day/watch.json", "{");
+    let out = home.run(&["__day-watch"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "error: cannot read or write the watcher state (breaks US-26)\n"
+    );
+    assert_eq!(
+        fs::read_to_string(home.data().join("day/watch.json")).unwrap(),
+        "{"
+    );
 }

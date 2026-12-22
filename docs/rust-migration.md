@@ -3741,6 +3741,10 @@ cleanly on SIGINT. A turn runs in Rust in the homes the native start serves,
 with no planned task or goal and no result today. Any other turn is one
 `python -m careerbrew.day.watch --turn` process, and `logs/watcher.log`
 names its steps. The Monday-to-Friday rule stays as in Python (#819).
+That child keeps the watcher's lock, so a killed loop cannot leave two cycles
+running. A reload starts the binary on disk only when it answers
+`__day-watch --probe`. To go back to an older build, run
+`careerbrew day watch off`, change the build, then `careerbrew day watch on`.
 `day watch once`, the bare `careerbrew` start and the web app still start the
 Python loop. `tests/oracles/day_watch_loop.py` records the expected answers.
 2 of the 3 watcher rows are native; the signed-plugin home still starts

@@ -21,9 +21,10 @@ use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::fs::{File, OpenOptions};
+use std::os::fd::AsRawFd;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -110,9 +111,26 @@ fn now_stamp() -> String {
     chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
 }
 
-/// The settings a turn's rules read.
+/// `int(planner.settings().get("watch_interval_s", 300))`. Read alone, so no
+/// other setting can lose it; no team can default it.
+fn saved_interval(store: &Store<'_>) -> u64 {
+    let saved = careerbrew_vault::settings::read_settings(store).ok();
+    saved
+        .as_ref()
+        .and_then(
+            |saved| match crate::steps::rust28a::field(saved, "watch_interval_s")? {
+                Canon::Int(n) => n.to_string().parse().ok(),
+                Canon::Str(s) => s.trim().parse().ok(),
+                Canon::Float(f) => Some(*f as u64),
+                _ => None,
+            },
+        )
+        .filter(|every| *every > 0)
+        .unwrap_or(BASE_INTERVAL)
+}
+
+/// The work hours a turn's rules read.
 struct Settings {
-    every: u64,
     start: String,
     end: String,
     weekends: bool,
@@ -130,18 +148,12 @@ fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
         Some(Canon::Str(s)) => Some(s.clone()),
         Some(_) => None,
     };
-    let every = match crate::steps::rust28a::field(&saved, "watch_interval_s") {
-        None => BASE_INTERVAL,
-        Some(Canon::Int(n)) => n.to_string().parse().ok().filter(|n| *n > 0)?,
-        Some(_) => return None,
-    };
     let weekends = match crate::steps::rust28a::field(&saved, "watch_weekends") {
         None => false,
         Some(Canon::Bool(on)) => *on,
         Some(_) => return None,
     };
     Some(Settings {
-        every,
         start: text("work_start", "09:00")?,
         end: text("work_end", "17:30")?,
         weekends,
@@ -235,12 +247,31 @@ fn last_cycle(store: &Store<'_>, root: &Path) -> (String, u64) {
     (at, added)
 }
 
+/// The child keeps the watcher's lock: if this process is killed, no second
+/// watcher starts a cycle while the child still runs one.
+fn keep_lock(cmd: &mut Command, lock: &File) {
+    let fd = lock.as_raw_fd();
+    // SAFETY: fcntl is async-signal-safe; it clears close-on-exec on the
+    // child's copy of a descriptor that stays open until the child ends.
+    unsafe {
+        cmd.pre_exec(move || match libc::fcntl(fd, libc::F_SETFD, 0) {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+}
+
 /// One Python process runs the turn. Returns the new rows when a cycle ran.
-fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>) -> Option<u64> {
+fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>, lock: &File) -> Option<u64> {
+    let Some(python) = crate::steps::rust28a::checkout_python() else {
+        println!("watcher: a turn needs Python and none was found; steps skipped: {STEPS}");
+        return None;
+    };
     println!("watcher: a turn starts Python; steps not native here: {STEPS}");
     let before = last_cycle(store, root);
-    let mut cmd = Command::new(crate::steps::rust28a::checkout_python()?);
+    let mut cmd = Command::new(python);
     cmd.args(["-m", "careerbrew.day.watch", "--turn"]);
+    keep_lock(&mut cmd, lock);
     if let Some(every) = interval {
         cmd.arg(format!("--interval={every}"));
     }
@@ -253,23 +284,23 @@ fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>) -> Option<
 }
 
 /// `watch.turn(interval)`: the new rows when a cycle ran, else None.
-fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>) -> Option<u64> {
+fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>, lock: &File) -> Option<u64> {
     let state = read_state(store, &ctx.root)?;
     if get_pair(&state, "state") != Some(&key("on")) {
         return None;
     }
     if interval.is_none() {
         let Some(s) = settings(ctx, store) else {
-            return python_turn(store, &ctx.root, interval);
+            return python_turn(store, &ctx.root, interval, lock);
         };
         let now = crate::steps::rust18::py_now(ctx)?.naive_local();
         match in_work_hours(now, &s.start, &s.end, s.weekends) {
             Some(true) => {}
             Some(false) => return None,
-            None => return python_turn(store, &ctx.root, interval),
+            None => return python_turn(store, &ctx.root, interval, lock),
         }
     }
-    native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval))
+    native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval, lock))
 }
 
 /// `watch._hold_lock`: the exclusive lock of the one watcher.
@@ -341,20 +372,44 @@ fn code_stamp(binary: &Path) -> String {
     careerbrew_day::sha256_hex(&parts.join("\n"))
 }
 
+/// Run `cmd` for at most 60 s, as Python bounds its check.
+fn bounded(mut cmd: Command) -> Option<Output> {
+    let mut child = cmd
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let until = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < until {
+        match child.try_wait() {
+            Ok(Some(_)) => return child.wait_with_output().ok(),
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    None
+}
+
 /// `watch.precheck`: a broken update keeps the old code running.
 fn precheck() -> bool {
     const CHECK: &str = "import pathlib, sys\nfor p in pathlib.Path(sys.argv[1]).rglob('*.py'):\n    compile(p.read_text(encoding='utf-8'), str(p), 'exec')\nimport careerbrew.day.watch, careerbrew.cli\n";
     let custom = std::env::var("CAREERBREW_RELOAD_PRECHECK").unwrap_or_default();
     let mut words = custom.split_whitespace();
-    let mut cmd = match words.next() {
+    let cmd = match words.next() {
         Some(program) => {
             let mut cmd = Command::new(program);
             cmd.args(words);
             cmd
         }
         None => {
-            let (Some(python), Some(dir)) = (crate::steps::rust28a::checkout_python(), code_dir())
-            else {
+            // Without Python there is no Python code to break, and the
+            // binary has its own check.
+            let Some(python) = crate::steps::rust28a::checkout_python() else {
+                return true;
+            };
+            let Some(dir) = code_dir() else {
                 return false;
             };
             let mut cmd = Command::new(python);
@@ -362,22 +417,19 @@ fn precheck() -> bool {
             cmd
         }
     };
-    // Python stops the check after 60 s.
-    use std::process::Stdio;
-    let Ok(mut child) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
-        return false;
-    };
-    let until = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < until {
-        match child.try_wait() {
-            Ok(Some(status)) => return status.success(),
-            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
-            Err(_) => break,
-        }
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    false
+    bounded(cmd).is_some_and(|out| out.status.success())
+}
+
+/// What `__day-watch --probe` prints.
+const PROBE: &str = "day-watch";
+
+/// Whether the binary on disk has the watcher: an older build does not, and
+/// replacing this process with it would end the watcher.
+fn knows_watcher(binary: &Path) -> bool {
+    let mut cmd = Command::new(binary);
+    cmd.args(["__day-watch", "--probe"]);
+    bounded(cmd)
+        .is_some_and(|out| out.status.success() && out.stdout.trim_ascii() == PROBE.as_bytes())
 }
 
 fn emit_status(root: &Path, event: &str, status: &str) {
@@ -387,6 +439,10 @@ fn emit_status(root: &Path, event: &str, status: &str) {
 /// `careerbrew-native __day-watch [--interval=N] [--turns=N]`; `--turns` is
 /// `loop(max_cycles=N)`. Returns the exit code.
 pub fn run_watcher(args: &[String]) -> i32 {
+    if args.iter().any(|a| a == "--probe") {
+        println!("{PROBE}");
+        return 0;
+    }
     let number = |flag: &str| {
         args.iter()
             .find_map(|a| a.strip_prefix(flag))
@@ -424,7 +480,7 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
     // Lock first: a second watcher fails before any other side effect. After
     // a reload the old image's lock closes on exec.
     let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
-    let _lock = hold_lock(root, wait)
+    let lock = hold_lock(root, wait)
         .ok_or("another watcher is already running (see `careerbrew day watch status`)")?;
     // SAFETY: the handler only stores to atomics; getpriority and nice only
     // read and lower this process's own priority.
@@ -453,9 +509,7 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         "day.watch.start",
         if reloaded { "reloaded" } else { "ok" },
     );
-    let base = interval
-        .or_else(|| settings(ctx, &store).map(|s| s.every))
-        .unwrap_or(BASE_INTERVAL);
+    let base = interval.unwrap_or_else(|| saved_interval(&store));
     let mut every = base;
     let mut ran = 0;
     while !STOP.load(Ordering::SeqCst) {
@@ -469,7 +523,7 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
         if get_pair(&state, "state") == Some(&key("off")) {
             break;
         }
-        if let Some(added) = turn(ctx, &store, interval) {
+        if let Some(added) = turn(ctx, &store, interval, &lock) {
             every = next_wait(base, every, added);
             ran += 1;
             if turns == Some(ran) {
@@ -494,7 +548,11 @@ fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'
 /// Replace this process with the updated code when it passes the check:
 /// same pid, same state file, same results.
 fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
-    if precheck() {
+    let failed = if !precheck() {
+        "the updated code failed its import check; still running the previous version"
+    } else if !knows_watcher(binary) {
+        "the updated binary cannot run the watcher; still running the previous version"
+    } else {
         let reloads = match read_state(store, root)
             .as_deref()
             .and_then(|s| get_pair(s, "reloads"))
@@ -518,15 +576,9 @@ fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) 
             cmd.arg(format!("--interval={every}"));
         }
         let _ = cmd.exec();
-    }
-    update_state(
-        store,
-        root,
-        vec![(
-            "reload_error",
-            key("the updated code failed its import check; still running the previous version"),
-        )],
-    );
+        "the updated binary did not start; still running the previous version"
+    };
+    update_state(store, root, vec![("reload_error", key(failed))]);
     emit_status(root, "day.watch.reload", "failed");
     let _ = pop_up(
         "careerbrew update failed its check; the watcher keeps running the previous version",
