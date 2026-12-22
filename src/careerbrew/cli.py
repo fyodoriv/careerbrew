@@ -748,9 +748,29 @@ def cmd_teach_next(a: argparse.Namespace) -> int:
 
     step = teacher.next_step()
     if a.json:
-        print(json.dumps(step, indent=1, ensure_ascii=False, default=str))
+        print(json.dumps({**step, "id": teacher.step_id(step)}, indent=1, ensure_ascii=False, default=str))
     else:
         say(f"next: {step['title']}\nwhy: {step['why']}")
+    return 0
+
+
+def cmd_teach_complete(a: argparse.Namespace) -> int:
+    from . import teacher
+
+    files = {"code": a.code_file, "answer": a.answer_file, "explain": a.explain_file}
+    if sum(f == "-" for f in files.values()) > 1:
+        raise ValueError("read only one value from standard input")
+    given: dict[str, Any] = {k: v for k, v in (("confirm", a.confirm), ("rating", a.rating)) if v}
+    if a.met is not None:
+        given["met"] = [m.strip() for m in a.met.split(",") if m.strip()]
+    done = teacher.finish(a.step_id, given, a.seconds, skip=a.skip, files={k: f for k, f in files.items() if f})
+    if a.json:
+        print(json.dumps(done, indent=1, ensure_ascii=False, default=str))
+        return 0
+    say(done["message"])
+    if solution := (done.get("result") or {}).get("solution"):
+        say(f"solution:\n{solution}")
+    say(f"next: {done['next']['title']}\nid: {done['next']['id']}")
     return 0
 
 
@@ -2902,7 +2922,7 @@ def cmd_day_send(a: argparse.Namespace) -> int:
                 say("\n".join(f"  {c['fix']}: {c['line']}" for c in pm["checks"]))
         say("not sent: add --yes to post it to Slack (agents: only after the user says yes)")
         return 2
-    r = daylog.send_pm(f"*{pm['subject']}*\n{text}")
+    r = daylog.send_pm(f"*{pm['subject']}*\n{text}", again=a.again)
     say(f"sent to Slack {r['to']}")
     return 0
 
@@ -5058,6 +5078,17 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--note", default="")
     tc = sub.add_parser("teach", help="teacher mode: one step at a time (best in the web app)").add_subparsers(dest="sub", required=True)
     add(tc, "next", cmd_teach_next, "the next step and why").add_argument("--json", action="store_true")
+    sp = add(tc, "complete", cmd_teach_complete, "finish the current step and get the next one")
+    sp.add_argument("step_id", help="the `id` from `teach next --json`")
+    sp.add_argument("--confirm", choices=["yes", "not-yet"], help="a lesson, a card check, or a sent resume")
+    sp.add_argument("--rating", choices=["again", "hard", "good", "easy"], help="a flashcard")
+    sp.add_argument("--code-file", help="your solution for an exercise; - reads standard input")
+    sp.add_argument("--answer-file", help="your answer for a drill, or a card fix; - reads standard input")
+    sp.add_argument("--met", help="drill criteria you covered, as id,id (empty for none)")
+    sp.add_argument("--explain-file", help="your own words for a lesson; - reads standard input")
+    sp.add_argument("--skip", action="store_true", help="leave this step for now")
+    sp.add_argument("--seconds", type=int, required=True, help="the time you spent on the step")
+    sp.add_argument("--json", action="store_true")
     add(tc, "improvements", cmd_teach_improvements, "predicted and written feedback, with proposed fixes")
     sp = add(tc, "feedback", cmd_teach_feedback, "tell the teacher what to improve")
     sp.add_argument("text")
@@ -5606,6 +5637,7 @@ def build_parser() -> argparse.ArgumentParser:
     add(dy, "reopen", cmd_day_decide, "bring back a suggestion careerbrew hid as done elsewhere").add_argument("id")
     sp = add(dy, "send", cmd_day_send, "send today's PM update: Slack (default, needs --yes) or an email draft")
     sp.add_argument("--yes", action="store_true", help="really post it (Slack)")
+    sp.add_argument("--again", action="store_true", help="post an update that was already sent today, or may have been")
     sp.add_argument("--via", choices=("slack", "email"), help="override pm_send_via once")
     sp.add_argument("--text", help="send this text instead of the generated update")
     sp = add(dy, "pm-sent", cmd_day_pm_sent, "record the PM update you sent (a text file) so the next draft learns from it")

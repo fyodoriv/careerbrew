@@ -97,3 +97,50 @@ def test_issue375_pm_view_reports_connector_presence_without_reading_secrets(hom
     assert pm["slack_configured"] is configured
     assert pm["to"] == "#billing-pm"
     assert token_ref not in repr(pm)
+
+
+def test_a_changed_destination_is_refused_before_the_post(slack, monkeypatch):
+    posts = []
+    monkeypatch.setattr(connectors, "http_json", lambda *a, **k: posts.append(a) or {"ok": True})
+    with pytest.raises(daylog.SendError, match="destination is now #billing-pm"):
+        daylog.send_pm("synthetic", to="#old-channel")
+    assert posts == []
+    assert daylog.send_pm("synthetic", to="#billing-pm")["via"] == "slack"
+
+
+def test_the_same_update_needs_a_second_confirmation(slack, monkeypatch, capsys):
+    posts, answers = [], [OSError("synthetic timeout"), {"ok": True}, {"ok": False, "error": "synthetic"}, {"ok": True}]
+
+    def post(*args, **kwargs):
+        posts.append(args)
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(connectors, "http_json", post)
+    with pytest.raises(daylog.SendError, match="could not be reached"):
+        daylog.send_pm("synthetic")
+    with pytest.raises(daylog.AlreadySentError, match="may be sent already"):
+        daylog.send_pm("synthetic")
+    daylog.send_pm("synthetic", again=True)
+    with pytest.raises(daylog.AlreadySentError, match="already sent to #billing-pm"):
+        daylog.send_pm("synthetic")
+    assert len(posts) == 2
+    for _ in range(2):  # a refusal by Slack sent nothing, so the next try needs no confirmation
+        answers[:] = [{"ok": False, "error": "synthetic"}]
+        with pytest.raises(daylog.SendError, match="Slack refused"):
+            daylog.send_pm("another")
+    assert len(posts) == 4
+
+
+def test_the_web_route_answers_conflict_for_a_second_send(slack, monkeypatch):
+    from careerbrew import server
+
+    monkeypatch.setattr(connectors, "http_json", lambda *a, **k: {"ok": True})
+    body = {"text": "synthetic", "to": "#billing-pm"}
+    server.post("/api/pm/send", body)
+    with pytest.raises(server.ApiError) as caught:
+        server.post("/api/pm/send", body)
+    assert caught.value.status == 409
+    server.post("/api/pm/send", {**body, "again": True})

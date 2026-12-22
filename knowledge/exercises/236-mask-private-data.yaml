@@ -39,6 +39,14 @@ tests:
     counts: {email: 0, card: 0, phone: 0}}, note: look-alikes stay}
 - {args: [a.b+x@mail.co.uk;4242-4242-4242-4242], expected: {text: '[EMAIL];[CARD]', counts: {email: 1,
       card: 1, phone: 0}}}
+- {args: [5555 5555 5555 4444 and 6011000990139424], expected: {text: '[CARD] and [CARD]', counts: {email: 0,
+        card: 2, phone: 0}}, note: cards with many different digits}
+- {args: ['4012888888881881, 5105105105105100'], expected: {text: '[CARD], [CARD]', counts: {email: 0, card: 2,
+        phone: 0}}, note: cards without spaces}
+- {args: [Cards 4012345678909 and 4012345678901234565.], expected: {text: 'Cards [CARD] and [CARD].', counts: {
+        email: 0, card: 2, phone: 0}}, note: 13 and 19 digits are cards}
+- {args: [Ids 401234567899 and 40123456789012345673.], expected: {text: Ids 401234567899 and 40123456789012345673.,
+      counts: {email: 0, card: 0, phone: 0}}, note: 12 and 20 digits are not cards}
 hints:
 - re.sub accepts a function, which lets you return the match unchanged when Luhn fails.
 - Split a run of digits into groups with re.split, then try the longest stretch of groups first.

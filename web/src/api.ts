@@ -226,10 +226,11 @@ export interface Approval { id: string; title: string; detail: string; by: strin
 export interface Mistake { at: string; source: string; pattern: string; kind: string; detail: string; tip: string; repeat: boolean }
 export interface TeachSummary { steps: number; minutes: number; by_kind: Record<string, number>; mistake_repeat_rate: number | null }
 export interface Step {
-  kind: "approve" | "mistake" | "card" | "lesson" | "exercise" | "validate" | "resume" | "done" | "goal";
+  kind: "approve" | "mistake" | "card" | "lesson" | "exercise" | "drill" | "validate" | "resume" | "done" | "goal";
   title: string; why: string; started: string; setup?: string;
   approval?: Approval; mistake?: Mistake; card?: Flashcard; pattern?: string; lesson?: string; guides?: { title: string; url: string }[]; prompt?: string; example?: { title: string; statement: string; solution: string };
-  exercise?: Exercise; attempts?: number; job?: TierRow & { posting_id: string; skills?: string[] }; tier?: "dream" | "target" | "practice"; checklist?: string[]; summary?: TeachSummary;
+  exercise?: Exercise; attempts?: number;
+  drill?: { id: string; topic: string; teach: string; prompt: string; minutes: number; criteria: { id: string; text: string }[] }; job?: TierRow & { posting_id: string; skills?: string[] }; tier?: "dream" | "target" | "practice"; checklist?: string[]; summary?: TeachSummary;
 }
 export interface Grade { passed: number; total: number; correct: boolean; complexity: { expected: string; ratio: number | null; ok: boolean } | null; style: string[]; score: number }
 export interface SubmitResult { grade: Grade; error: string | null; failing: { i: number; args: unknown; expected: unknown; got?: string; error?: string; line?: number }[]; mistakes: Mistake[]; solution: string | null }
@@ -383,7 +384,7 @@ export const api = {
   closePromise: (name: string, how: "done" | "dropped") => call<Promises>(`/api/promises/${encodeURIComponent(name)}/${how}`, { method: "POST", body: "{}" }),
   timing: (saves: string, step: string, seconds: number) => call<{ logged: boolean }>("/api/timing", { method: "POST", body: JSON.stringify({ saves, step, seconds }) }),
   savePmDraft: (day: string, text: string) => call<{ saved: boolean; edited: boolean }>("/api/pm/draft", { method: "POST", body: JSON.stringify({ day, text }) }),
-  sendPm: (text: string) => call<{ sent: { via: string; to: string; ts: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text }) }),
+  sendPm: (text: string, to: string, again: boolean) => call<{ sent: { via: string; to: string; ts: string } }>("/api/pm/send", { method: "POST", body: JSON.stringify({ text, to, again }) }),
   actions: view<{ actions: Action[] }>("/api/actions"),
   runAction: (name: string, values: Record<string, unknown>, confirm = false) => call<ActionResult>(`/api/actions/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify({ values, confirm }) }),
   runActionOrThrow,

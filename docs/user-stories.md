@@ -780,6 +780,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my written feedback or signals the teacher sees (slow steps, stuck exercises, repeated mistakes), when I run `careerbrew teach improvements`, then each becomes a proposal with a fix.
   - Given my own or an imported Notion card to check, when I save a fix in Teach me, then the card is updated in place by its id (no second card, review schedule kept) and the fix survives a Notion re-import until the answer changes in Notion (issue #846, test: `test_issue_846.py`).
   - Given a lesson, when I explain it back in my own words and press "I understand it", then my explanation is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the teacher says so (issue #858, tests: `test_teacher.py`, `web/e2e/app.spec.ts` "Teach me: confirm a lesson").
+  - Given a step from `careerbrew teach next --json`, when an agent runs `careerbrew teach complete <id>` with the learner's answer and time, then the progress and hours match the web app, and a stale id writes nothing (#1310).
+  - Given a week whose plan names a drill, or one AI drill a week without a plan (always on a corporate machine), when I reach it in Teach me, then I answer, tick what I covered, and the score is saved once (#1330).
+  - Given the AI engineering topic, when I solve exercises, then all cards of each area are out by its last exercise, and design cards open with the first design drill (#1329).
 - **Metric**: `teacher_steps_done` per day (event `teach.step`). **Target**: >= 8.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me

@@ -703,7 +703,11 @@ class SendError(RuntimeError):
     pass
 
 
-def send_pm(text: str) -> dict[str, Any]:
+class AlreadySentError(SendError):
+    """The same update was posted today, or an earlier post of it did not finish."""
+
+
+def send_pm(text: str, *, to: str | None = None, again: bool = False) -> dict[str, Any]:
     """Post the PM update to Slack (`pm_send_via: slack`). Runs only on the owner's explicit Send (web) or `day send --yes`.
 
     Uses the Slack connector's token (needs the chat:write scope) under the connector host policy.
@@ -717,20 +721,30 @@ def send_pm(text: str) -> dict[str, Any]:
     target = str(config.get("pm_slack") or "").strip()
     if not target:
         raise SendError("no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)")
+    if to is not None and to.strip() != target:
+        raise SendError(f"the destination is now {target}, not {to.strip()}; reload and check it (nothing was sent)")
     conn = _slack_source()
     if conn is None:
         raise SendError("Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)")
+    from . import pm_learn
+
+    day = calendar.now().date().isoformat()
     try:
         token = secrets.resolve(conn["token"])
+        connectors.check_host("https://slack.com/api/chat.postMessage")
+        key, earlier = pm_learn.mark_send(day, target, text, again)
+        if earlier is not None:
+            done = f"this update was already sent to {target} today" if earlier else f"this update may be sent already: an earlier send did not finish, so check {target}"
+            raise AlreadySentError(f"{done}; confirm to send it again (nothing was sent now)")
         resp = connectors.http_json("https://slack.com/api/chat.postMessage", {"Authorization": f"Bearer {token}"}, {"channel": target, "text": text})
     except (connectors.ConnectorError, secrets.SecretError, OSError) as exc:
         raise SendError(f"Slack could not be reached: {exc}") from None
     if not resp.get("ok"):
+        pm_learn.settle_send(day, key, False)
         raise SendError(f"Slack refused the message: {resp.get('error', 'unknown')} (fix: check pm_slack and that the token has chat:write)")
+    pm_learn.settle_send(day, key, True)
     events.emit("day.pm.send", status="ok", source_kind="slack")
-    from . import pm_learn
-
-    day = calendar.now().date().isoformat()
+    day = calendar.now().date().isoformat()  # read again: a send across midnight belongs to the day it arrived
     try:  # issue #238: the sent text is the day's final text; a learning error never fails a send that worked
         pm_learn.save_sent(day, text, receipt={"channel": str(resp.get("channel") or ""), "ts": str(resp.get("ts") or "")})
         pm_learn.learn_sent(day)
