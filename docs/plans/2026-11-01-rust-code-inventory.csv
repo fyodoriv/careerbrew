@@ -767,9 +767,6 @@ web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary as
 web/src/useFeedHealth.ts,keep-ui,,Per-mounted-view visible source health refresh lifecycle
 tests/unit/test_issue_422.py,port,rust-27,Port stale connector credential detection controls with workday
 tests/unit/test_issue_423.py,port,rust-27,Port encryption and replay boundary controls with data storage
-tests/unit/test_issue_423_keys.py,port,rust-27,Port key placement boundary controls with encrypted storage
-tests/unit/test_issue_423_bundles.py,port,rust-27,Port backup and sync bundle placement controls with encrypted storage
-tests/unit/test_issue_423_missing_key.py,port,rust-27,Port missing backup key refusal controls with encrypted storage
 tests/unit/test_issue_355_owner_steps.py,port,rust-27,Port owner work-step settings and source boundary controls
 tests/unit/test_issue_412.py,port,rust-27,Port non-interactive encrypted profile update controls
 web/e2e/profile-update.spec.ts,keep-ui,,Keep browser action and comfort controls in TypeScript
