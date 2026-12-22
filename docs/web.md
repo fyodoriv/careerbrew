@@ -239,7 +239,7 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
   legacy archived records in Rust and uses the shared day-keyed response cache. Prep records and sources that need plugin
   policy still go to Python.
 
-- **Writes**: any POST clears every entry. Reading a view never writes a file that changed nothing: today's plan and the day log are written only when their content changes (`store.write_text_if_changed`), so a read does not move `/api/changes` and the live views do not refetch in a loop. A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
+- **Writes**: any POST clears every entry. The Day log writes only when its text changes. Today returns live minutes and task times on every rebuild. The first read saves a snapshot. Changes to ordered tasks, planned durations, unplaced tasks, meetings or calendar state update that snapshot. A clock-only shift leaves `/api/changes` unchanged (#1234). A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
 - **Not cached**: the watcher state (overview), keychain checks (Setup), the teacher's step timer, Review (it records history), Settings, the inbox (a fast file read), Getting started (`/api/checklist`: it reads the watcher state, which the change version skips, so the page reads it when Dashboard opens, not on each change), and `/api/changes`.
 - **Warm** (issue #142): `careerbrew serve` starts a warmer thread (`server.Warmer`, server-instance scope). At start, and whenever the data version moves (a watcher cycle, the CLI, a plugin; it looks every 2 s), it builds the work views a page opens first (`WARM_VIEWS`: the day log, Today, open asks, Week of 7 days, Work, and every Dashboard block), so the first open after a start or after new data answers from memory too. The day log and Today go first: their first rebuild can write a file, which moves the version the others are keyed by. Views keyed by the minute (Today's next step, open asks, Week, the day log, the first four Dashboard blocks, and Tomorrow) stay warm until the minute changes. `/api/ping` says `warm: done` once every warm view is built for the current data. With `web_cache_seconds 0` it does nothing. Each warm logs a content-free `web.warm` event (`status: fail` with a `failed` count when a warm view raised; that view's own request then answers 500, issue #840).
 - **Native open asks** (#1073) uses the same expiry, minute and data-root
@@ -251,6 +251,27 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
 - **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+
+### Today reads during work hours (#1234, 2026-12-21)
+
+The saved schedule records when the work last changed. The comparison keeps
+task order, titles, reasons, carry-over flags and block metadata. It compares
+the duration of each task and both timestamps of each meeting. Today uses
+the live plan for its next step, so a study block that is still open on
+screen stays eligible. Standalone `day next` uses the saved deadline so the
+block can expire (#811).
+
+- **Hypothesis**: Saving only meaningful plan changes keeps the live version stable when a minute passes without new work.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures today_read_keeps_version`. Read Today at 10:00 and 10:01, then add a task and read Today again.
+- **Success**: Both minute counts update with zero changes to `/api/changes` during the idle minute. After adding a task, the next read shows one new version and the saved schedule includes that task.
+- **Pivot**: If one view needs the saved minutes to be current, separate the live counters from the saved plan.
+- **Anchor**: PR 1233 (2026).
+
+**Scheduled-task prediction (PR #1235).** Repeat the same measurement with a
+one-hour task already scheduled at 10:00. At 10:01 the response should move
+both endpoints by one minute, with zero version changes. Adding another task
+at 10:01 must update the saved schedule once. If either check fails, inspect
+the ordered task fields and durations before changing the comparison.
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
