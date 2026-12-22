@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 283 registered actions, 18 web views, 125 user stories, 38 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 285 registered actions, 18 web views, 126 user stories, 39 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -347,6 +347,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`, `US-131`
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`, `careerbrew-profession-switch`
+- The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board. Before saving, the same helper names practice gaps, lines that send you to your employer, and job-search words in text for work.
 
 <a name="notice"></a>
 ### Actionable notifications
@@ -445,10 +446,10 @@ The scan reads later inbox pages and names each account where the scan stopped e
 
 **Setup (2/5)** — An owner-set goal and learning context.
 
-- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.improvements`, `teach.feedback`
+- **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
 - **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
-- **Skills** — `careerbrew-teacher`
+- **Skills** — `careerbrew-teacher`, `careerbrew-ai-lessons` (the AI lesson lane of `/work`, [start guide](ai-growth-at-work.md))
 
 <a name="sessions"></a>
 ### Project sessions and claims

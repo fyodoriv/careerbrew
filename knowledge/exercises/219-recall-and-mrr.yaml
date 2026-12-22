@@ -34,6 +34,7 @@ tests:
 - {args: [[[a, a, b]], [[a, b]], 2], expected: {recall: 0.5, mrr: 1.0}, note: a duplicate result takes
     a place}
 - {args: [[[]], [[a]], 3], expected: {recall: 0.0, mrr: 0.0}, note: search returned nothing}
+- {args: [[[a]], [[a, b, c]], 1], expected: {recall: 0.3333, mrr: 1.0}, note: recall is rounded to 4 decimals}
 hints:
 - Cut each result list to the first k items first.
 - Use sets for recall and a loop with enumerate for the first hit.

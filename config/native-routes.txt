@@ -65,6 +65,7 @@ approvals.guidance native
 approvals.show native
 approvals.decide native
 teach.next native
+teach.complete native
 teach.improvements native
 teach.feedback native
 exercises.check native

@@ -755,6 +755,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ));
         }
     }
+    rows.extend(machine_facts::native_problem());
     let mut checks = Vec::new();
     for row in &rows {
         checks.push((

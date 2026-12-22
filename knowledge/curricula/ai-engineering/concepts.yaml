@@ -362,6 +362,48 @@ concepts:
   - bloom: analyze
     prompt: After compaction the agent repeats work. What was lost?
     answer: The record of what was already done, so keep a short done list.
+- id: cx-memory
+  section: context
+  title: Short-term and long-term agent memory
+  prereqs:
+  - cx-compact
+  cites:
+  - repo:ai-agents-for-beginners/13-agent-memory/README.md:72
+  - repo:ai-agents-for-beginners/13-agent-memory/README.md:80
+  questions:
+  - bloom: remember
+    prompt: What are the two main kinds of agent memory?
+    answer: Short-term memory for the current conversation, and long-term memory that stays across sessions.
+  - bloom: understand
+    prompt: Why does short-term memory not survive a restart by itself?
+    answer: It lives with the running session. Only what you write to a persistent store stays.
+  - bloom: apply
+    prompt: A user states a diet rule that must hold next week. Where does it go?
+    answer: In long-term memory, saved in a persistent store under that user.
+  - bloom: analyze
+    prompt: An agent remembers too much and answers with old facts. What do you change?
+    answer: Save only facts that stay useful, update or delete them when they change, and fetch only what fits the question.
+- id: cx-memory-scope
+  section: context
+  title: Keep saved state apart per user and delete it on time
+  prereqs:
+  - cx-memory
+  cites:
+  - repo:ai-agents-for-beginners/14-microsoft-agent-framework/README.md:304
+  - repo:ai-agents-for-beginners/13-agent-memory/README.md:119
+  questions:
+  - bloom: remember
+    prompt: Which key does every saved session or memory need?
+    answer: The user it belongs to.
+  - bloom: understand
+    prompt: Why is a filter in the prompt not enough to keep users apart?
+    answer: The model can ignore it or be tricked. The code that reads the store must filter by the signed-in user.
+  - bloom: apply
+    prompt: A user asks you to forget them. What must your agent memory do?
+    answer: Delete their sessions and memories from every store that holds them, including search indexes, and check that nothing comes back.
+  - bloom: analyze
+    prompt: You keep every memory for ever. Which risks grow with time?
+    answer: More private data to leak and more stale facts to act on. Set how long each kind stays and delete it then.
 - id: rt-chunk
   section: retrieval
   title: Split documents into chunks
@@ -652,7 +694,7 @@ concepts:
     answer: Your code.
   - bloom: understand
     prompt: Why not let a framework hide the loop?
-    answer: You cannot add approval, limits or resume at the step you need.
+    answer: You cannot add approval, limits or a stop at the step you need.
   - bloom: apply
     prompt: Which call should pause for a person?
     answer: One that sends money, deletes data or messages people.
@@ -711,7 +753,7 @@ concepts:
     prompt: How can an agent ask a person for input?
     answer: With a structured request, like any other tool call.
   - bloom: understand
-    prompt: Why must the agent be able to pause and resume?
+    prompt: Why must the agent be able to pause and continue?
     answer: People answer minutes or hours later.
   - bloom: apply
     prompt: What state do you save before asking?
@@ -719,6 +761,72 @@ concepts:
   - bloom: analyze
     prompt: The person approves a plan, then the data changes. What happens?
     answer: Check the data again before acting, and ask again if it changed.
+- id: ag-mcp
+  section: agents
+  title: What an MCP server gives an agent
+  prereqs:
+  - ag-tool-schema
+  cites:
+  - repo:ai-agents-for-beginners/11-agentic-protocols/README.md:29
+  - repo:ai-agents-for-beginners/11-agentic-protocols/README.md:45
+  - repo:ai-agents-for-beginners/11-agentic-protocols/README.md:47
+  questions:
+  - bloom: remember
+    prompt: Which three things can an MCP server give a client?
+    answer: Tools it can call, resources it can read and prompt templates.
+  - bloom: understand
+    prompt: Why does an MCP server save work when many agents need the same system?
+    answer: The tools are described once in a standard way, and a client calls the ones it supports and is allowed to.
+  - bloom: apply
+    prompt: Your agent must read tickets and close them. What do you expose as a resource and what as a tool?
+    answer: The ticket text as a resource, because it only reads. Closing as a tool, because it changes something.
+  - bloom: analyze
+    prompt: A server adds a new tool overnight. Why can that be a problem?
+    answer: The agent can discover and call it before anyone reviewed it. Pin the server version and allow tools by name.
+- id: ag-tool-permissions
+  section: agents
+  title: Decide who may call a tool and what happens on failure
+  prereqs:
+  - ag-mcp
+  cites:
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:183
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:185
+  - repo:ai-agents-for-beginners/06-building-trustworthy-agents/README.md:154
+  questions:
+  - bloom: remember
+    prompt: What should happen before an agent runs an action that is hard to undo?
+    answer: A person approves it.
+  - bloom: understand
+    prompt: Why does the MCP server or tool check permissions itself?
+    answer: The model only asks. Code that knows the user must decide whether the call is allowed.
+  - bloom: apply
+    prompt: A refund tool times out. What does the agent do?
+    answer: Treat the result as unknown, check what happened, and only then retry or tell a person.
+  - bloom: analyze
+    prompt: One service account serves every user of your agent. What can go wrong?
+    answer: A user can reach data or actions that only others may use. Give each call the rights of the user, and no more.
+- id: ag-resume
+  section: agents
+  title: Continue after a crash without doing a step twice
+  prereqs:
+  - ag-control-flow
+  cites:
+  - repo:12-factor-agents/content/factor-05-unify-execution-state.md:36
+  - repo:12-factor-agents/content/factor-06-launch-pause-resume.md:19
+  - repo:ai-agents-for-beginners/18-securing-ai-agents/README.md:290
+  questions:
+  - bloom: remember
+    prompt: What must an agent save so that it can continue after a crash?
+    answer: The history of the run, with each step and its result, in a store outside the process.
+  - bloom: understand
+    prompt: Why is a saved history not enough for an action such as a payment?
+    answer: The crash can come after the payment and before the result was saved.
+  - bloom: apply
+    prompt: How do you stop a resumed run from sending the same message twice?
+    answer: Save a unique id for the step before you act, send that id with the action, and let the receiver refuse a repeat.
+  - bloom: analyze
+    prompt: After a restart you do not know whether a call succeeded. Why not just retry?
+    answer: A retry can do it twice. Look up the outcome first, and keep it as unknown until you can.
 - id: sf-injection
   section: safety
   title: Prompt injection through outside text
@@ -957,6 +1065,50 @@ concepts:
   - bloom: analyze
     prompt: A limit hits real users. How do you choose the number?
     answer: From real usage percentiles, then add room and watch refusals.
+- id: pr-gateway
+  section: production
+  title: What an LLM gateway does
+  prereqs:
+  - pr-fallback
+  cites:
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:132
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:136
+  - repo:ai-agents-for-beginners/10-ai-agents-production/README.md:51
+  questions:
+  - bloom: remember
+    prompt: What is an LLM gateway?
+    answer: One service between your apps and the model providers that every model call goes through.
+  - bloom: understand
+    prompt: Why route some requests to a small model?
+    answer: Simple work does not need the largest model, so routing lowers cost and waiting time.
+  - bloom: apply
+    prompt: Your main model provider returns rate limit errors. What can the gateway do?
+    answer: Cap calls at once and requests or tokens per minute, retry with a set number of growing random waits, then switch to a backup model.
+  - bloom: analyze
+    prompt: A backup model takes over and answers get worse. What did you miss?
+    answer: Run the same evals on the backup model before you rely on it, and record which model answered each call.
+- id: pr-host
+  section: production
+  title: What a cloud AI host gives an agent, and what stays your job
+  prereqs:
+  - pr-trace
+  cites:
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:79
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:82
+  - repo:ai-agents-for-beginners/16-deploying-scalable-agents/README.md:130
+  questions:
+  - bloom: remember
+    prompt: What can a cloud AI host run for you?
+    answer: The runtime and its address, an identity for the agent, scaling, request logs and sometimes sampled traces.
+  - bloom: understand
+    prompt: Why keep conversation state outside the agent process?
+    answer: Any copy can then serve any request, and a restart loses nothing.
+  - bloom: apply
+    prompt: You move a prototype to a hosted service. What do you check first?
+    answer: Where state is saved, which identity and rights the agent has, and whether you can read a trace of one request.
+  - bloom: analyze
+    prompt: The host is managed. Why can your agent still do harm?
+    answer: The host runs your code. Your prompts, tools, permissions, evals and dependencies stay your job.
 - id: md-next-token
   section: models
   title: A model predicts the next token
@@ -1113,7 +1265,7 @@ concepts:
     prompt: Ask three questions for "design a support bot".
     answer: Who asks, may it act or only answer, and what error is worst.
   - bloom: analyze
-    prompt: The interviewer gives no numbers. What do you do?
+    prompt: The request gives no numbers. What do you do?
     answer: State an assumption, say it out loud and continue.
 - id: sd-mode
   section: system-design

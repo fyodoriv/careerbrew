@@ -21,6 +21,31 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::path::{Path, PathBuf};
 
+/// The last row of `machine.readiness()`, present only when it fails: the
+/// native program must be as new as the source. `scripts/build-native.sh`
+/// owns the rule; here it checks the program that runs now. A debug build is
+/// not the shipped program, so it has no row (developers and tests run those).
+pub(super) fn native_problem() -> Option<Value> {
+    let program = std::env::current_exe().ok()?;
+    let script = repo_root()?.join("scripts/build-native.sh");
+    if cfg!(debug_assertions) || !script.is_file() {
+        return None;
+    }
+    let fresh = std::process::Command::new("bash")
+        .arg(script)
+        .arg("--check")
+        .env("CAREERBREW_NATIVE_BIN", program)
+        .output()
+        .is_ok_and(|done| done.status.success());
+    (!fresh).then(|| {
+        json!({
+            "ok": false,
+            "check": "the native program is built and as new as the source",
+            "fix": "scripts/build-native.sh",
+        })
+    })
+}
+
 /// A data file as `machine._data_files` sees it; None for a symlink.
 fn has_data(dir: &Path) -> Option<bool> {
     let Ok(entries) = std::fs::read_dir(dir) else {

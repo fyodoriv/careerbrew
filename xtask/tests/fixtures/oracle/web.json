@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "14c7c8f6baf51a178f5b936c1b01daa7c2ad06421251057a458f8101ccbfdada",
-      "on": "db0ea45c77c9332578a5d1075730d2272bd8b76dc377614f11b95cc006dada14"
+      "off": "cb52e8a6580888ec81b34a3fd088ccb84d84b9438967d1919a1ac3038c7fffc8",
+      "on": "219dd2df5eef22261daa3434b83e35e3b6bce1b3cd031605707fdf352ddfef0d"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -22,8 +22,8 @@
     },
     "actions-run-config-show": {
       "input": "bb219a12808968bc36aa8e64e21e4749180d0f4b92bc7146e08171be967f48d5",
-      "off": "4891e0c312f193ab0d52cb1a859037911db36a6c8114c79c19da4728e0b462f6",
-      "on": "ccf52744a88ffc38c8a0d40e779a24c86b4861b50b7d9097b60b28b032d4e88b"
+      "off": "77eee3ce15a5e858a0ea559b390cfd28ea09b8301a8273b495f92dc0365b3521",
+      "on": "c9dfbab6736697b9e96e4ec3148f5f946c857f628fae75b599615cd3a128d961"
     },
     "actions-run-dash-positional": {
       "input": "61f3f31da25db26630c254023972e78d80fa53291273df69f01da97a3a52c1d5",
@@ -82,8 +82,8 @@
     },
     "actions-run-values-falsy": {
       "input": "5a54bb0d50c3739445e456dc7803bff8ca8b44630583ab14c8ab8d14eeebbb8b",
-      "off": "972d43c3d73d975e9d745857a62bf85399587540c5bf1b13f8bfc05484117c31",
-      "on": "e6639d9a87f6124d196e168fad4e3104c601bb29958850adfe42a500a9f01a0a"
+      "off": "6309b57a6a2db2465215ae7e06f5b207d19b399ba5bb77689f48160e0e3a3185",
+      "on": "ea8273b4decc0a7812e1dd78bd36b6dc3c91f131667a916edbe7ccd50d625d33"
     },
     "actions-run-values-not-object": {
       "input": "02ff7038f9cc1ee6cc97da65793ff8f1efac2e16bf979fe6cd6ec4368960bf93",
@@ -252,13 +252,13 @@
     },
     "config-get": {
       "input": "73897e85d852b936c65fbc768a2afea5b7c03ae2868112985c7257f81ee7d6ed",
-      "off": "6751413f7f85484176b19b1a7d3af265205985453709b8d400c5e3a4d291a89e",
-      "on": "7a439af45879a7c6ce2c983c0adb32ff4ab3fe2012a3ac9d9fbba2272e42bcfe"
+      "off": "c8cd1fc0d2c0aedac30b82e7f1026fc8d704de5ab27997a056b0b8045170cf1e",
+      "on": "dbee96600e46dff6c38b0102cc0ced4f3b9da86bb0da48af1f936f09fed7a3c0"
     },
     "config-get-stored": {
       "input": "0602c0b4417e3cde63bcae07a8f889cdb9f9f41a9b4441a620377ec3962191a0",
-      "off": "1c92bbc8521306191bcff9d1c827df19ea20bb25c8f601285ebd6ecad02c96c5",
-      "on": "3713cb52e451daedbd0a794f7f7db3379ad7f47f4be4c0e39f905cd8c0ba1fde"
+      "off": "a9c99fb6683518ce4da40dddd7050ca27a609fc039bb94e96b14d3c0cc90866c",
+      "on": "d8ff46ddd0352f45aff68e6d5b6369ee84ea4930767dadc5c8ecaa40ddcd0857"
     },
     "config-post-bad-value": {
       "input": "72516de3c4ecf8fbfb416e1e0c77850e439578570a4cf8564c71336d27e80041",
@@ -267,13 +267,13 @@
     },
     "config-post-bool": {
       "input": "6bbddeba84a406adc0c84946db783a9ea70d27d9f5ac7ec6fa63a9d8feb3d790",
-      "off": "36097a9e9c4181663866dd20e4319ca25c406141f057942173700133e8fd39d9",
-      "on": "34284d88b5bbd80417fcd8db2ca7e20093c755cf9a2b6c93318b57b6e9dcdb52"
+      "off": "378e592c5a35da45277fa04f4a94a6ae3819cbcd116bd09245e423090f529867",
+      "on": "2581ef9efde6cb789c2580180b85f28dc3818b3e3867cbd603fad1c69441ec66"
     },
     "config-post-empty-body": {
       "input": "6792c32585633eb8a9b1d3827cb8ea926ce3c6e6db194599602075968a45f666",
-      "off": "6701321c17af82473ba6f79badc1e6fb0992900a82ebdf4a388227b3a64509ff",
-      "on": "0337a3ed729e332d55c40cd5d12894e905261f139169c9efaff245ffb575f951"
+      "off": "a7ae37feb3e2a9cb1086144acae3972398e4b09ab44cd7d61935aa5e4ba063f7",
+      "on": "f7e0974054c454f867df7d3412b345dd38f5056c4ec35a4d169b80c62d5b7028"
     },
     "config-post-no-token": {
       "input": "f26366b001b7a4da68d619c8f8813daf804d61de2a58d6711b3dd3937b1a66ce",
@@ -282,13 +282,13 @@
     },
     "config-post-ok": {
       "input": "f6b3541c4d6c675114307d69cd3f60337506365de9f72dc223950def24b3b48c",
-      "off": "2c481f4af437566c6a2e5fb2baeb3e09576a3b3a250943374fdd11eff039ad6c",
-      "on": "e8b737d92ce6fcbd852026f9b5878bfdc2908f276435ad13e54893cb900ad9ec"
+      "off": "b35925c68680869c27bef1faedebe8307438f3d51f6b0b60fb8928b0ce32eabb",
+      "on": "773d1f8fe191b4232d857a6d905f93d36fd120343d4c5e7010170582077751da"
     },
     "config-post-unknown-key": {
       "input": "d88b482137608f612b3a84fb1e56ea269aea0b9acda9945c6e91e3460855fec2",
-      "off": "1b45524577872e271fbae6465bf5a0f7b9246704bc539573fddd80a0bd9100d1",
-      "on": "69582746a457d4da2f3fa2fb5176af1e2aeb64d50f6fbf0f413d8e7731303d26"
+      "off": "b4e46b0a8a7f47d4254cee2dd058f4b7a4c4a730572341ae9380f13dd33f4943",
+      "on": "85478f31eed43c606697f257ceb341aa40dc508b8c7d619678ffe3593c4eb13e"
     },
     "daylog-day-bad": {
       "input": "eb8f2bbb8b232f4f889e2196b7ae8a14a485c2976c5a0a03727fd9435b08ae06",
@@ -457,28 +457,28 @@
     },
     "goals-empty": {
       "input": "e0125464f59b89653e56e973cb3228c7d5670057d572c4b361dbb7ae622bbdd0",
-      "off": "93f770eba74a39b133397a1b6c54137550f41704cd09a3a8311368208fb63043",
-      "on": "75e21c21f22c9ef527144c793beb874021e0f05bff46a23ef64ade3b54d91b91"
+      "off": "44f61294f97db956327f47e9d9b2d5ad5d7ba3d0fee7f24763cf18fcc101a3c2",
+      "on": "3966f15bf9a03494b35a3d49f8f4f729da45a6ac746d1a26ae8cd4ae4898dca6"
     },
     "goals-interview-no-company": {
       "input": "20f9f62b7b48aed40c8634a283b260352182458183a5a4ff5461392e01bcdeac",
-      "off": "43796cf5a3dfd817fb009c4b8e1d0810a0c9fc861653471c3f41acacd9165bcc",
-      "on": "6d6359fedf4cc99301be67b10e0b91d811084054855fa3714a7a84038e01b4e7"
+      "off": "e943eeffd7913c8a36e120b558cf0ad7a290f0194241e6ae6ec7c8d2e3d8a810",
+      "on": "9171fa456b4f92f143ed24f38226777a9051901d58da495ca49ea0e4b70e8b3c"
     },
     "goals-legacy-promotion": {
       "input": "8fbe9d0dc168d79879f84c666c56da32749b57b4be481126b0887cd8e1f6191a",
-      "off": "7970a76454b5bf3663d849762c63182119082e2a6c6ca6a582e8a03b67caa006",
-      "on": "daabc45fb9b104bc2c763a1420d53dd0ca565f8d5ac907376fef9f011d299181"
+      "off": "a34687154f784098da381717298dafd3bbb161f11922d245bda1832903386aeb",
+      "on": "3bc02d935796f04c4f3c7441a34cb0ba5e2a82071af528aa8218af7bb786d1f5"
     },
     "goals-stored": {
       "input": "b5ae41b8dd539b2d326c848af118ccf7e4424d350530282fa89ee18e3c6966d7",
-      "off": "e828d8211619fc674ba88d2dda98843c7f42f0b46921b6e0434d1d79c148cb94",
-      "on": "64c0b3ee3c154c9fdf6ec238a88227a31f51327995e3f750b837c4181e73575a"
+      "off": "5cf21882fb88881d365b658dc038b89b443ed64747431c395e50286051bc3837",
+      "on": "2c245205ff15e8f0b768d76a5b71499bfdcc15a77ee723742bd635deb1074b07"
     },
     "goals-undated-custom": {
       "input": "aefaeb45b1b158167b1f702043d780d4a0ee4d49c9f2f9e96b97e6267e2da0c8",
-      "off": "251416773152d643b7eb81c914e024dd753b938b484bde5300a3e788eba47f93",
-      "on": "9ae2614fb88eb4b854fc70afe52dcb2832faceb06fe2afd0a756d6da7a71ab0f"
+      "off": "68945a975ecea35892a7728a2b97a6845bfbd2d6f244274ae58d8992bcad308e",
+      "on": "84e9202e6238dbdfabe64346a410b725cce44a06ba427d0a77d9849bbbd9fdd4"
     },
     "header-cr-blank-ends": {
       "input": "7f8630995146f1f7eb325cfd478300f1e32f4d0df1a5d8d117d9874f69d45360",
@@ -626,8 +626,8 @@
     },
     "library-list": {
       "input": "6c142e52d6302dd677ab3125bc2785f79ad9eba0fee7af961112efa922a217ee",
-      "off": "acbf69ecbdb87237db9f1787b9cd667f271191e3ee7d243ff3f35765fedae772",
-      "on": "b9ab901785a5790985c708b2b2c39fc3d35459fb1e785917ffc84849c3a13eb2"
+      "off": "dfacc7e744f0e692f39cf45dff4529a8e156f543bc26bd64f9cabe46247f073c",
+      "on": "e82ca54f5579ef6b96814c1178640eb6da1fb9ae070a882b82fcac8892908d83"
     },
     "library-page-missing": {
       "input": "fdf706cc1f8024f67e6171ca0ef577a90af9c8035cd07cd02ccdd6fedd6c1613",
@@ -1092,8 +1092,8 @@
     },
     "short-body-config": {
       "input": "238a3117203b457b2912c3b76269815e4bc9d61e1d70a3068e83bf115b1c077f",
-      "off": "e1d0f1e432958bb982bdcbada5d7e293f89ddb958e2df73e6d48840685b5e6dd",
-      "on": "f985de99016182ec6680a6209cfbd2e0f7ca5e76c260f6c208d30a389139db75"
+      "off": "17a5c2cf5576b6a9a82e3199546301a6da8f13d1ab1181c305dd85fabeee71fa",
+      "on": "bf1b53aeb2a8f0f44f49195a0df2f1e8abb3c2a53102abe9359f7f250b5fccdd"
     },
     "short-body-empty": {
       "input": "08517c104a56d6e0220b478ec832cf7b8e59f1d3befdbae854b4f6625c890b60",
@@ -1456,10 +1456,10 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "177914bad8c32cd79dd2a278636e46964082ba41",
+  "revision": "7363a3d4d85b62670c01dbb6e08377a82ee50a29",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
-    "src/careerbrew/server.py": "8084c995cf370cb0c4ddfd198eb253ca33c3d057fd05f8816f20ac3171242d9d",
+    "src/careerbrew/server.py": "e4f8fd9ce91211677920a6e759a5f4f274dfc9159080c220a0ab26fed9b12900",
     "tests/oracles/rust25.py": "927c522f20e539b24a669bd2b160655b912baf8aeb264d77e6a4ecbf0b9c1083"
   },
   "version": "0.1.0"

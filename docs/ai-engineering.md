@@ -23,11 +23,41 @@ The text is our own. No guide is copied.
 
 ## What is in it
 
-- **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), 6 per area, tagged `ai-<area id>`.
+- **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), at least 6 per area, tagged `ai-<area id>`.
+  Context and agents have 8 and production has 10: the extra cards teach MCP servers, agent memory, LLM gateways and cloud AI hosting.
   With the topic `ai engineering` on your goal, Teach me shows one new card after each exercise you solve.
 - **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
   The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
 - **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).
+  It has 68 concepts. Seven of them teach the platform around an agent:
+
+| Topic | Concepts |
+|---|---|
+| MCP server and tool permissions | `ag-mcp`, `ag-tool-permissions` |
+| Agent memory, per user and deleted on time | `cx-memory`, `cx-memory-scope` |
+| LLM gateway: routing, limits, cost, backup model | `pr-gateway` |
+| Cloud AI host: what it runs and what stays your job | `pr-host` |
+| Continue after a crash without doing a step twice | `ag-resume` |
+
+## The text is also read at work
+
+The course text does not talk about interviews or a job hunt.
+`tests/unit/test_ai_course.py` scans the cards, concepts, AI drills, their rubrics and the AI exercises.
+The card heading `## In the interview` is the one exception: every deck shares it.
+
+## Exercise tests refuse a nearly right answer
+
+`scripts/mutate-exercises.py` makes small changes to each reference solution and runs the exercise's tests on each one.
+It changes comparisons, whole numbers, `and` and `or`, `not`, `min` and `max`.
+
+```
+uv run python scripts/mutate-exercises.py                # all AI exercises
+uv run python scripts/mutate-exercises.py fuse-rankings  # one exercise
+```
+
+The hosted tests run the same check on every AI exercise, and no change may pass.
+When one passes, add a test.
+If the change answers like the reference, list it with one line of why in `scripts/mutate-exercises-equivalent.yaml`.
 
 ## How to start
 
@@ -54,6 +84,10 @@ Do not add `--consume` to `learn concepts`: it deletes the course file.
 | Apache-2.0 | huggingface/agents-course, huggingface/course, amitshekhariitbhu/ai-engineering-interview-questions |
 | CC BY-SA 4.0 | humanlayer/12-factor-agents (code is Apache-2.0), OWASP Top 10 for LLM applications |
 | Link only: no open licence | [chiphuyen/aie-book](https://github.com/chiphuyen/aie-book), [hamel.dev](https://hamel.dev) |
+
+`links` in the same file gives the licence and check date of each site the exercises link to.
+An exercise link with no entry fails `cargo xtask ai-coverage`.
+An entry is a cloned guide, a checked site under `links`, or a `link_only` address.
 
 We cite a line and explain it in our own words.
 If you copy text from a CC BY-SA guide, you must keep its licence and name its authors.

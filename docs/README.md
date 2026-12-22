@@ -30,6 +30,7 @@ One row per doc: the question it answers and who reads it.
 | [migrate-to-public-history.md](migrate-to-public-history.md) | My old checkout says `diverged`: how do I move it to the new history without losing work? | both |
 | [learn.md](learn.md) | How do I learn a project so it sticks, and how does careerbrew measure that it stuck? | both |
 | [ai-engineering.md](ai-engineering.md) | What does the AI engineering track teach, in what order, how do I start, and which guides and licences does it use? | both |
+| [ai-growth-at-work.md](ai-growth-at-work.md) | How do I set a goal to grow into AI engineering on my work machine, and what does `/work` then do? | both |
 | [indie.md](indie.md) | How do I run my own projects as income bets with `/work indie`, and how do the indie and work-day tracks of `/work` improve each other? | personal |
 | [proofs.md](proofs.md) | How do I keep judged proofs of my work in one durable store, and how do I save, import, query and correct them? | both |
 | [practice.md](practice.md) | How do flashcards work, and which learning research backs each step? | both |

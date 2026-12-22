@@ -198,6 +198,7 @@ fn installed() -> tempfile::TempDir {
         "scripts/telemetry-install.sh",
         "scripts/setup.sh",
         "scripts/rust-readiness.sh",
+        "scripts/build-native.sh",
         "src/careerbrew/jobs/node_runtime.py",
         "rust-toolchain.toml",
     ] {
@@ -205,7 +206,8 @@ fn installed() -> tempfile::TempDir {
     }
     let bin = root.join("bin");
     for name in [
-        "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date",
+        "dirname", "basename", "sed", "grep", "awk", "readlink", "mkdir", "chmod", "date", "find",
+        "mv", "cp", "rm", "bash", "cat", "touch", "shasum",
     ] {
         let found = Command::new("/bin/sh")
             .env("PATH", "/usr/bin:/bin")
@@ -235,7 +237,10 @@ fn installed() -> tempfile::TempDir {
     stub(&bin.join("node"), "echo v22.13.0");
     stub(&bin.join("curl"), "exit 1");
     for (name, version) in [
-        ("rustc", "rustc 1.100.1\nrelease: 1.100.1"),
+        (
+            "rustc",
+            "rustc 1.100.1\nrelease: 1.100.1\nhost: fixture-host",
+        ),
         ("rustfmt", "rustfmt 1.10.0"),
         ("clippy-driver", "clippy 0.1.100"),
     ] {
@@ -252,7 +257,11 @@ fn installed() -> tempfile::TempDir {
 case "$*" in
   --version) echo 'cargo 1.100.1 (fixture)' ;;
   fetch) [ "$#" = 1 ] ;;
-  'build --release --locked --manifest-path crates/example/Cargo.toml') ;;
+  'build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host')
+    made="$CARGO_TARGET_DIR/fixture-host/release"
+    mkdir -p "$made"
+    printf '#!/bin/sh\\nexit 0\\n' >"$made/careerbrew-native"
+    chmod +x "$made/careerbrew-native" ;;
   'metadata --locked --offline --no-deps --format-version 1')
     [ "$#" = 6 ] && [ "$1" = metadata ] && [ "$2" = --locked ] &&
       [ "$3" = --offline ] && [ "$4" = --no-deps ] &&
@@ -433,6 +442,16 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
         }
         assert_eq!(calls.lines().collect::<Vec<_>>(), expected);
     }
+    // What the build reads: a fixed content key, and each listed input.
+    stub(&root.join("scripts/input-key.sh"), "echo fixture-key");
+    let script = fs::read_to_string(root.join("scripts/build-native.sh")).unwrap();
+    let listed = script.split_once("sources=(").unwrap().1;
+    for input in listed.split_once(')').unwrap().0.split_whitespace() {
+        let path = root.join(input);
+        if !path.exists() {
+            fs::create_dir_all(&path).unwrap();
+        }
+    }
     fs::write(
         root.join("scripts/rust-shipped-crates.txt"),
         "# synthetic shipped crate\ncrates/example\n",
@@ -446,7 +465,7 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
     assert_eq!(
         default_calls,
         format!(
-            "{skip_calls}cargo build --release --locked --manifest-path crates/example/Cargo.toml auto=0\n"
+            "{skip_calls}rustc -Vv\ncargo --version auto=0\nrustfmt --version\nclippy-driver --version\nrustc -vV\ncargo build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host auto=0\n"
         )
     );
     stub(&root.join("bin/rustc"), "echo 'release: 1.98.0'");
@@ -457,6 +476,8 @@ fn setup_fetches_only_after_verification_and_obeys_skip() {
 fn doctor_dispatches_exactly_one_locked_offline_metadata_call_after_verification() {
     let dir = installed();
     let root = dir.path();
+    // The doctor's native program check passes (tests/unit/test_native_build.py covers it).
+    stub(&root.join("scripts/build-native.sh"), "exit 0");
     for case in [
         "good",
         "wrong-version",

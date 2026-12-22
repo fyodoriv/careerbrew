@@ -853,8 +853,161 @@ pub fn screen(r: &Canon) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{area_of, capped};
-    use serde_json::json;
+    use super::{area_of, capped, get, lane, list, moves, shown, text, yaml_file, AI_TOPIC};
+    use serde_json::{json, Value};
+    use std::path::{Path, PathBuf};
+
+    fn repo() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn file(path: &str) -> String {
+        std::fs::read_to_string(repo().join(path)).unwrap_or_else(|_| panic!("{path} is missing"))
+    }
+
+    #[test]
+    fn the_lane_names_files_and_commands_that_exist() {
+        let lane = lane(&json!({"topics": [AI_TOPIC]}), 0);
+        let named = |key| shown(get(&lane, key));
+        let skill = file(&named("skill"));
+        let routes = file("config/native-routes.txt");
+        let course = "careerbrew learn next".to_owned();
+        for command in [named("start"), named("finish"), course] {
+            let words = command.split_whitespace().collect::<Vec<_>>();
+            let route = format!("{}.{} ", words[1], words[2]);
+            assert!(routes.lines().any(|l| l.starts_with(&route)), "{command}");
+        }
+        // Every file and command the lane's skill sends the agent to.
+        assert!(skill.contains("careerbrew learn next ai-engineering"));
+        for path in [
+            "skills/careerbrew-best-practices/SKILL.md",
+            "skills/careerbrew-learn-project/SKILL.md",
+            "knowledge/curricula/ai-engineering/areas.yaml",
+            "knowledge/curricula/ai-engineering/concepts.yaml",
+        ] {
+            file(path);
+        }
+    }
+
+    #[test]
+    fn each_agent_platform_topic_has_a_lesson_and_a_work_move() {
+        let course = repo().join("knowledge/curricula/ai-engineering");
+        let concepts = yaml_file(&course.join("concepts.yaml")).unwrap();
+        let work = yaml_file(&course.join("work.yaml")).unwrap();
+        let deck = yaml_file(&repo().join("knowledge/cards/ai-engineering.yaml")).unwrap();
+        // (two daily cards, concept, area, words its work move holds)
+        for (cards, concept, area, marker) in [
+            (
+                ["kb-9e90c2b5a941", "kb-ec9098a653f9"],
+                "ag-mcp",
+                "agents",
+                "MCP server",
+            ),
+            (
+                ["kb-ba3005064a10", "kb-fe1dae29eca6"],
+                "cx-memory",
+                "context",
+                "agent's state",
+            ),
+            (
+                ["kb-734216741da7", "kb-d258de8c7c3c"],
+                "pr-gateway",
+                "production",
+                "gateway",
+            ),
+            (
+                ["kb-0265a6339e2d", "kb-1082d215bf99"],
+                "pr-host",
+                "production",
+                "cloud AI",
+            ),
+        ] {
+            let tag = format!("ai-{area}");
+            for id in cards {
+                let daily = list(deck.get("cards")).iter().any(|card| {
+                    text(card.get("id")) == id
+                        && list(card.get("tags")).iter().any(|t| text(Some(t)) == tag)
+                });
+                assert!(daily, "{id}");
+            }
+            let sourced = list(concepts.get("concepts")).iter().any(|c| {
+                text(c.get("id")) == concept
+                    && text(c.get("section")) == area
+                    && !list(c.get("cites")).is_empty()
+            });
+            assert!(sourced, "{concept}");
+            // A move shows once the earlier moves of its area are tasks.
+            let state = [(area.to_owned(), true, 0)];
+            let mut tasks: Vec<Value> = Vec::new();
+            loop {
+                let offered = moves(&state, &tasks, &work);
+                let next = offered.first().map(|(_, offer)| text(offer.get("move")));
+                let next = next.unwrap_or_else(|| panic!("no move for {concept}"));
+                if next.contains(marker) {
+                    break;
+                }
+                tasks.push(json!({"title": next}));
+            }
+        }
+    }
+
+    #[test]
+    fn titles_nobody_tuned_the_words_for_stay_apart() {
+        // Written without looking at the word lists; `tests/unit/test_growth.py` has the same ones.
+        let ordinary = [
+            "Migrate the settings page to the new design system",
+            "Fix flaky checkout test on Safari",
+            "Add retry to the webhook sender",
+            "Upgrade React Router to version 7",
+            "Split the monolith's billing module",
+            "Fix the memory leak in the event listener",
+            "Add rate limits to the public API gateway",
+            "Write a runbook for the database failover",
+            "Tune the search box debounce",
+            "Improve prompt text in the delete dialog",
+            "Agents page: fix sorting of support agents",
+            "Evaluate a new date picker library",
+            "Train new hires on the release process",
+            "Fix token refresh in the login flow",
+            "Add an index to speed up order search",
+            "Log latency percentiles for the checkout API",
+            "Reduce bundle size of the dashboard",
+            "Update the model layer after the schema change",
+            "Fix context menu position on small screens",
+            "Add tracing to the payments service",
+            "Clean up unused feature flags",
+            "Move the MCP folder to the archive drive",
+            "Set up a sandbox account for the tax form",
+            "Review the accessibility audit",
+            "Fix the claude-monet theme colours",
+        ];
+        let ai = [
+            "Build a RAG prototype over the help articles",
+            "Write evals for the summary feature",
+            "Add an LLM judge to the nightly test run",
+            "Reduce hallucinations in the help assistant",
+            "Ship an AI assistant for form filling",
+            "Add guardrails against prompt injection",
+            "Fine-tune a small model for ticket labels",
+            "Expose our API through an MCP server",
+            "Compare Claude and Gemini for extraction",
+            "Cache LLM answers to cut token cost",
+            "Add semantic search to the docs site",
+            "Build a multi-agent workflow for refunds",
+            "Stream chatbot replies in the web app",
+            "Create a golden dataset for the classifier prompts",
+            "Add tool calling to the copilot",
+        ];
+        let work = yaml_file(&repo().join("knowledge/curricula/ai-engineering/work.yaml")).unwrap();
+        let found = |titles: &[&str]| {
+            titles
+                .iter()
+                .filter(|title| area_of(&json!({"title": title}), &work).is_some())
+                .count()
+        };
+        assert!(found(&ordinary) <= 1);
+        assert!(found(&ai) >= 13);
+    }
 
     #[test]
     fn a_word_can_need_or_refuse_a_neighbour() {

@@ -780,6 +780,9 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given my written feedback or signals the teacher sees (slow steps, stuck exercises, repeated mistakes), when I run `careerbrew teach improvements`, then each becomes a proposal with a fix.
   - Given my own or an imported Notion card to check, when I save a fix in Teach me, then the card is updated in place by its id (no second card, review schedule kept) and the fix survives a Notion re-import until the answer changes in Notion (issue #846, test: `test_issue_846.py`).
   - Given a lesson, when I explain it back in my own words and press "I understand it", then my explanation is saved encrypted in `teach/explanations.jsonl` with the lesson's pattern and the teacher says so (issue #858, tests: `test_teacher.py`, `web/e2e/app.spec.ts` "Teach me: confirm a lesson").
+  - Given a step from `careerbrew teach next --json`, when an agent runs `careerbrew teach complete <id>` with the learner's answer and time, then the progress and hours match the web app, and a stale id writes nothing (#1310).
+  - Given a week whose plan names a drill, or one AI drill a week without a plan (always on a corporate machine), when I reach it in Teach me, then I answer, tick what I covered, and the score is saved once (#1330).
+  - Given the AI engineering topic, when I solve exercises, then all cards of each area are out by its last exercise, and design cards open with the first design drill (#1329).
 - **Metric**: `teacher_steps_done` per day (event `teach.step`). **Target**: >= 8.
 - **Skill**: `skills/careerbrew-teacher`
 - **Web views**: Teach me
@@ -2212,6 +2215,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a job-switch file with study weeks and a job-search goal, when the study plan's last week ends after the offer date, then Target and timeline warns that the plan ends late, counted from that last week and not from the generic `jobs plan` weeks, and Next 3 actions shows no generic plan step beside Study week N (issue 825).
   - Given a job-switch file 7 days old or more, or an ask-by or open-question date that has passed, when I open it, then Next 3 actions includes "Re-check the shortlist" with how many dates passed and how old the file is (issue 831).
   - Given any data folder, even an empty one, when I open it, then every block shows, an empty block names the command that fills it, and Next 3 actions lists at most 3 actions, most urgent first, each with why and its command.
+  - Given a saved job-switch plan with more than 4 weeks in a row without a behavioral drill, no mock or practice interview before the last top-pick application, a Day 1 line that names no lesson command, or an undated drill-score baseline, when the switch-strategy skill runs `switch-report gaps` on it, then each gap is a line that names the next step; `employer` refuses a line that sends me to my employer, and `work-words` names job-search words in a text for work (issue 1331; `crates/reports/src/plan_checks.rs`). Command center shows these gaps only after its page moves to Rust.
   - Given the page is open, when it loads, then it changes no file and sends no write: `/api/changes` does not move.
   - Given a corporate-role machine, when the page or `/api/jobs/search` is asked for, then it is refused like every job-hunt view.
 - **Metric**: views the owner opens per day to decide the next job-search action (Command center alone, against Job hunt, Interviews, Goals, and the CLI pages). **Target**: 1 (from `web.view` events with route `jobs.search`); the pivot line is under 3 opens a week after 4 weeks.
@@ -2353,6 +2357,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+  - Given an open lane in the day plan (`growth.lane`, US-133), when `/work` runs, then it opens that one session beside the day's tracks and does not wait for it (evals: `evals/cases/038-ai-lessons.yaml`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
@@ -2536,8 +2541,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a `grow` goal, when `day end` runs, then the day's AI hours, all hours and target are kept, with no titles, and the report shows the last 4 weeks (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`, `tests/e2e/us-133-corporate-growth.sh`).
   - Given `growth_share_max` set from 10 to 100, when the target climbs, then it stops there (default 50).
   - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given an open lesson lane, when `/work` runs, then it opens one lesson session after the day plan, the session teaches one step, waits for my own answer and records it, and it never blocks a work step or a deadline (evals: `evals/cases/038-ai-lessons.yaml`; test: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given the lane, when its files and commands are looked up, then each one exists (test: `the_lane_names_files_and_commands_that_exist`).
+  - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I take my daily lessons, then their cards come without my asking and their minutes count; the reading course goes deeper, and a work move matches each one (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `test_the_whole_course_on_a_corporate_machine`, `tests/e2e/us-133-corporate-growth.sh`).
+  - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-133-corporate-growth.sh`).
 - **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
-- **Skill**: `skills/careerbrew-work-day`
+- **Skill**: `skills/careerbrew-work-day`, `skills/careerbrew-ai-lessons` (the lesson lane)
 - **Web views**: Goals
 
 | Case | Test | Log event |

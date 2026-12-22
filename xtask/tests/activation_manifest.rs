@@ -444,7 +444,7 @@ fn binding<'a>(target: &'a str, source: &str) -> Option<&'a str> {
         }
         "jobs.strategy" => "from .jobs import strategy",
         "tutor.engine" => "from ..tutor import engine as tutor",
-        "tutor.exercises" => "from .tutor import cards, exercises, mistakes",
+        "tutor.exercises" => "from .tutor import cards, engine, exercises, mistakes",
         "tutor.mistakes" => "from . import mistakes",
         _ if !target.contains('.') => return Some(target),
         _ => return None,
