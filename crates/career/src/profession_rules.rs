@@ -63,7 +63,6 @@ struct Patterns {
     province_name: Regex,
     segments: Regex,
     place_words: Regex,
-    words: Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -97,7 +96,6 @@ fn patterns() -> &'static Patterns {
             province_name: re(&format!(r"(?i)\b(?:{PROVINCE_NAMES})\b")),
             segments: re(r"[;|·•\n]|\s/\s"),
             place_words: re(&words.join("|")),
-            words: re(r"[\w+#]+"),
         }
     })
 }
@@ -201,9 +199,10 @@ pub fn title_key(title: &str) -> String {
     });
     // Python casefolds: a final sigma is the same letter as any other.
     let bare = careerbrew_tutor::casefold(&bare);
-    p.words
-        .find_iter(&bare)
-        .map(|m| m.as_str())
+    // Python's `[\w+#]+`: unlike Rust's `\w`, no combining mark is a letter.
+    let apart = |c: char| !(matches!(c, '_' | '+' | '#') || careerbrew_policy::text::is_alnum(c));
+    bare.split(apart)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
 }

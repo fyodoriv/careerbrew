@@ -10670,7 +10670,7 @@ The census counts both rows as native, because it sends no `check`.
 
 **Measurement.** `uv run python tests/oracles/profession_web.py`, then `crates/web/tests/profession.rs` on hosted Linux.
 It compares 10 made-up homes: new, inputs only, filled, two reports, assumed rates, encrypted, plugin, far time zone, team plugin and damaged.
-The test also damages one home 13 ways and checks that each mark goes to Python with the files and the log unchanged.
+The test also damages one home 16 ways and checks that each mark goes to Python with the files and the log unchanged.
 
 **Success.** Zero differences in the body, status, cache header, saved report and event rows.
 

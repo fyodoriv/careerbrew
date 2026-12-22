@@ -290,7 +290,11 @@ fn report(value: Canon) -> Option<Report> {
     let samples = pairs_of(field(&value, "samples")?)?
         .iter()
         .map(|(rule, rows)| {
-            let rows = list_of(rows)?.iter().map(row).collect::<Option<Vec<_>>>()?;
+            // Python reads `r["label"]` of every sample row.
+            let rows = list_of(rows)?
+                .iter()
+                .map(|r| field(r, "label").and_then(|_| row(r)))
+                .collect::<Option<Vec<_>>>()?;
             Some((str_of(rule)?.to_owned(), rows))
         })
         .collect::<Option<Vec<_>>>()?;
@@ -1951,7 +1955,8 @@ pub enum Marked {
     /// A `ProfessionError`: the message of the 400, with nothing written.
     Refused(String),
     Saved {
-        view: Canon,
+        /// None when the files cannot be read again after the write.
+        view: Option<Canon>,
         rows: usize,
         meanings: usize,
         checked: usize,
@@ -1960,13 +1965,27 @@ pub enum Marked {
 }
 
 /// `profession.mark()` and the view after it. `marks` maps row ids to
-/// `r`, `w` or `-`. The whole answer is built before the one write.
+/// `r`, `w` or `-`. The answer is built once before the one write, so every
+/// None comes first.
 pub fn mark(
     root: &Path,
     vault: &Context,
     reference: &str,
     rule: &str,
     marks: &BTreeMap<String, String>,
+) -> Option<Marked> {
+    mark_then(root, vault, reference, rule, marks, || {})
+}
+
+/// `mark`, with a step between the write and the second read, where a test
+/// saves another report.
+pub fn mark_then(
+    root: &Path,
+    vault: &Context,
+    reference: &str,
+    rule: &str,
+    marks: &BTreeMap<String, String>,
+    after_write: impl FnOnce(),
 ) -> Option<Marked> {
     let refused = |message: &str| Some(Marked::Refused(message.to_owned()));
     let me = my_inputs(root, vault)?;
@@ -2063,10 +2082,17 @@ pub fn mark(
     let written = Canon::Map(labeled.stored.clone());
     let path = folder.join(format!("{}.json", labeled.id));
     reports[target] = labeled;
-    let view = view_of(me, latest(&reports).map(|i| &reports[i]))?;
+    // The view must build before the write: nothing forwards after it.
+    view_of(me, latest(&reports).map(|i| &reports[i]))?;
+    // A failed write cannot forward, so Python reports a read-only folder.
+    if std::fs::metadata(&folder).ok()?.permissions().readonly() {
+        return None;
+    }
     vault.store().write_json(&path, &written).ok()?;
+    after_write();
     Some(Marked::Saved {
-        view,
+        // Python reads the files again, so a report saved meanwhile shows.
+        view: view(root, vault),
         rows,
         meanings,
         checked,

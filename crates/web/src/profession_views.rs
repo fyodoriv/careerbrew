@@ -75,7 +75,8 @@ pub fn post(ctx: &Context, body: &Value) -> Option<Answer> {
                 ],
             );
             // The report is written, so a value with no JSON form is an error.
-            Some(answer(&view).ok_or_else(|| (500, "server error: the mark is saved".to_owned())))
+            let shown = view.as_ref().and_then(answer);
+            Some(shown.ok_or_else(|| (500, "server error: the mark is saved".to_owned())))
         }
     }
 }

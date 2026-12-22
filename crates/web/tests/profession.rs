@@ -3,12 +3,14 @@
 //! Record `fixtures/profession.json` again:
 //! `uv run python tests/oracles/profession_web.py`. Every home is made up.
 
+use careerbrew_career::profession::{self, Marked};
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 const PATH: &str = "/api/jobs/profession";
@@ -261,6 +263,10 @@ fn hands_over(now: &str, case: &Value) {
     let leap = changed("at", json!("2026-11-20T23:59:60+00:00"));
     let zulu = changed("at", json!("2026-11-20T09:00:00z"));
     let broken = || "{".to_owned();
+    let mut samples = saved["samples"].clone();
+    samples["pay"][0].as_object_mut().unwrap().remove("label");
+    let unlabelled = changed("samples", samples);
+    let skills = "skills: 1\n".to_owned();
     // The name, the file to write, its text and whether the view forwards too.
     let damage = [
         ("a one-item label", report, one_item, false),
@@ -285,6 +291,8 @@ fn hands_over(now: &str, case: &Value) {
         ("a damaged application log", log, broken(), true),
         ("a huge current pay", preferences, huge, true),
         ("a huge search setting", "jobs/search.json", setting, true),
+        ("a sample row without a label", report, unlabelled, true),
+        ("skills that are a number", "profile.yaml", skills, true),
     ];
     for (name, file, text, view) in damage {
         let home = home(now, case);
@@ -313,6 +321,46 @@ fn hands_over(now: &str, case: &Value) {
         panic!("the whole home forwards the mark");
     };
     assert_eq!(response.status, 200);
+
+    keeps_a_read_only_folder(now, case, &mark);
+    shows_a_report_saved_meanwhile(now, case, report, row);
+}
+
+/// A mark that cannot be written is Python's to report.
+fn keeps_a_read_only_folder(now: &str, case: &Value, mark: &str) {
+    let home = home(now, case);
+    let state = server(&home);
+    let folder = home.data.join("jobs/profession");
+    let mode = |bits| std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(bits));
+    mode(0o500).unwrap();
+    let before = snapshot(&home);
+    let outcome = send(&state, "POST", mark);
+    mode(0o700).unwrap();
+    assert!(matches!(outcome, Outcome::Forward(_)), "a read-only folder");
+    assert_eq!(snapshot(&home), before, "a read-only folder");
+}
+
+/// The answer to a mark reads the files again, as Python does.
+fn shows_a_report_saved_meanwhile(now: &str, case: &Value, report: &str, row: &str) {
+    let home = home(now, case);
+    let ctx = Context::from_env().unwrap();
+    let mut newer: Value = serde_json::from_str(str_of(&case["files"][report])).unwrap();
+    newer["id"] = json!("zz-newer");
+    newer["at"] = json!("2027-01-01T00:00:00+00:00");
+    let marks = BTreeMap::from([(row.to_owned(), "r".to_owned())]);
+    let save = || {
+        let path = home.data.join("jobs/profession/zz-newer.json");
+        std::fs::write(path, newer.to_string()).unwrap();
+    };
+    let marked = profession::mark_then(&ctx.root, &ctx, "latest", "pay", &marks, save);
+    let Some(Marked::Saved {
+        view: Some(view), ..
+    }) = marked
+    else {
+        panic!("the mark is not saved");
+    };
+    let text = careerbrew_vault::json_yaml::json_write(&view).unwrap();
+    assert!(text.contains("zz-newer"), "the older report is shown");
 }
 
 /// One test: the process environment names the home.

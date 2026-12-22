@@ -78,6 +78,9 @@ REPLY = {
         job(11, "Sigma Sample", title="AI Engineer οσ", text="Bachelor's degree. Docker."),
         job(12, "ΟΔΟΣ Sample", text="Bachelor's degree. Kafka."),
         job(13, "οδοσ Sample", text="Bachelor's degree. Kafka."),
+        # Python's \w drops a combining accent, so this pair is one job too.
+        job(14, "Accent Sample", title="AI Engineer De\u0301veloppement", text="Bachelor's degree. Docker."),
+        job(15, "Accent Sample", title="AI Engineer De veloppement", text="Bachelor's degree. Docker."),
     ],
     "hn": [{"company": "Orange Sample", "text": "Orange Sample | AI Engineer | Remote (Canada) | CA$140,000 - CA$170,000", "url": "https://news.example.com/1", "month": "2026-11"}],
     "hn_months": ["2026-11"],
