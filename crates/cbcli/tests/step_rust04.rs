@@ -447,6 +447,25 @@ fn approvals_request_blank_title_matches_python() {
     );
 }
 
+/// The blank title error goes through the privacy filter: a private word in
+/// the line is hidden on both sides.
+#[test]
+fn approvals_request_blank_title_hides_a_private_term() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "blank-title-term",
+        cli: &[],
+        files: &[(".plaintext", ""), ("sensitive-terms.txt", "approval\n")],
+    });
+    let args = ["approvals", "request", " "];
+    assert_same(&home, &args, true, "blank title with a term");
+    let native = observe(&home, &args, &Side::Native);
+    assert_eq!(
+        native.stdout,
+        "error: an [REDACTED] request needs a title\n"
+    );
+}
+
 /// "data.edit": a missing file, a folder, a file under a file, and an
 /// existing file with no terminal; odd names must refuse.
 #[test]
