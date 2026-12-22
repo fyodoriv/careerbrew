@@ -3347,16 +3347,15 @@ const SYNC_OFF: &str =
 const SYNC_IDLE: &str = concat!(
     "memory in: 0 changed file(s): 0 new source(s), 0 proposed, 0 link(s), 0 status line(s)\n",
     "memory out: 0 new note(s) in 0 project(s)\n",
-    "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n",
 );
 
+const SYNC_NOTES_OFF: &str = "note: business reading is off here: no notes written (run it in your terminal, or a plugin sets agent_may_read_business)\n";
+
 /// `work project sync` when it changes nothing: every project has no
-/// source and no memory file, no feed event exists, and stdout is not a
-/// terminal (so no note may be written).
+/// source and no memory file, and no feed event exists. On the owner's
+/// terminal Python may write notes, so no evidence may exist either.
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+    let show = ctx.shows_business()?;
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -3373,6 +3372,17 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
     // `feed.personal_ids()` reads every feed event: none here.
     if !absent(&work.join("feed").join("events.jsonl")) {
+        return None;
+    }
+    // Python reads the evidence and the priority list before it writes
+    // notes; neither is ported here.
+    if show
+        && (!absent(&work.join("evidence.jsonl"))
+            || !matches!(
+                get(&settings, "project_priority"),
+                None | Some(Canon::List(_))
+            ))
+    {
         return None;
     }
     let every = load_projects(&store, &ctx.root)?;
@@ -3402,7 +3412,8 @@ fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     }
     make_dirs(&ctx.root, &["work", "feed"])?;
     if enabled {
-        said(SYNC_IDLE.to_owned(), 0)
+        let note = if show { "" } else { SYNC_NOTES_OFF };
+        said(format!("{SYNC_IDLE}{note}"), 0)
     } else {
         said(format!("{SYNC_OFF}\n"), 0)
     }

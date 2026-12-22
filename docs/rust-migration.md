@@ -10672,6 +10672,8 @@ with rows still refuses.
 claims, projects and links. Their live comparisons are in the same file.
 `work project show` adds the title, the status notes and each next step's
 title, with live comparisons in `crates/cbcli/tests/step_rust24.rs`.
+`work project sync` answers there too when there is nothing to sync and no
+evidence file.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 

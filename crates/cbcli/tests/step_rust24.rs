@@ -1700,6 +1700,16 @@ fn work_project_sync_matches_python() {
 }
 
 #[test]
+fn work_project_sync_on_a_terminal_matches_python() {
+    strict(NOW);
+    let home = projects_home("sync-tty");
+    assert_same_tty(&home, &["work", "project", "sync"], "nothing to sync");
+    // Evidence may become a note there, so that stays with Python.
+    plant(&home, "work/evidence.jsonl", "");
+    assert_refused_tty(&home, &["work", "project", "sync"], "evidence");
+}
+
+#[test]
 fn work_project_sync_refuses_what_it_cannot_prove() {
     strict(NOW);
     refused(
