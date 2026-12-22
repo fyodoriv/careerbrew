@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_web_setup.rs,keep-native,rust-00,Compare the native setup view with the recorded Python answers
+crates/web/src/setup_views.rs,keep-native,rust-00,Answer GET /api/setup through the setup and sources libraries

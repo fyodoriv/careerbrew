@@ -242,7 +242,7 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[(&str, &str, u16)]) {
         }
     };
     let key = oracle::next_case();
-    let saved = oracle::answer(&key, || {
+    let saved = oracle::answer(&key, json!([zone, sealed, requests]), || {
         prepare();
         let steps: Vec<Value> = requests
             .iter()

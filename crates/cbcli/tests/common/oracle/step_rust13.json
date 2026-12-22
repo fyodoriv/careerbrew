@@ -1,46 +1,52 @@
 {
   "cases": {
     "a_different_home_gives_a_different_observation#1": {
-      "args": [
-        "work",
-        "team",
-        "list"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      "answer": {
+        "args": [
+          "work",
+          "team",
+          "list"
         ],
-        "files": [
-          "work/.team.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/team.yaml 145"
-        ],
-        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
-      }
+        "control": {
+          "code": 0,
+          "events": [
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 145"
+          ],
+          "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+        }
+      },
+      "start": "cab518aa8b3f02f909fb111ff18fee22fb6860c10043c3de33698e16331038c7"
     },
     "a_different_roster_gives_a_different_removal#1": {
-      "args": [
-        "work",
-        "team",
-        "remove",
-        "Sam Lee"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
-          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      "answer": {
+        "args": [
+          "work",
+          "team",
+          "remove",
+          "Sam Lee"
         ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "work/.team.lock 0 cbf29ce484222325",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/team.yaml 9 37dedf2b8b27884c"
-        ],
-        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
-      }
+        "control": {
+          "code": 0,
+          "events": [
+            "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+            "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "work/.team.lock 0 cbf29ce484222325",
+            "work/feed/.lock 0 cbf29ce484222325",
+            "work/team.yaml 9 37dedf2b8b27884c"
+          ],
+          "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+        }
+      },
+      "start": "130ac6a03cd5b3dd8f24eceb72ba7c9917f44976df02f40e45e15a5ae351ea52"
     },
     "a_group_with_failing_members_matches_python#1": {
       "args": [
@@ -66,7 +72,8 @@
         ],
         "stdout": "grp-dbe437a0e9: 0 accepted, 3 failed (still open)\n  source-a: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n  source-b: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n  source-c: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c58822bcaceeb9356749147ddeb03081614c735ac820bdc0ed4ebdcbecc71f31"
     },
     "a_group_with_failing_members_matches_python#3": {
       "args": [
@@ -96,64 +103,74 @@
         ],
         "stdout": "grp-bac108cb4b: 2 accepted, 1 failed (still open)\n  source-c: source link has kind repo, not tracker; use work project source <name> repo <ref>\n"
       },
-      "served": true
+      "served": true,
+      "start": "4c1839a8af86e0d0cea76a4ffe3577fcb3e261397b5f293e9ec5cedb98d8c328"
     },
     "a_not_json_line_gives_a_different_add_error#0": {
-      "args": [
-        "work",
-        "feed",
-        "add",
-        "<home>/in/words.jsonl"
-      ],
-      "control": {
-        "code": 2,
-        "events": [
-          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+      "answer": {
+        "args": [
+          "work",
+          "feed",
+          "add",
+          "<home>/in/words.jsonl"
         ],
-        "files": [],
-        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
-      }
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+        }
+      },
+      "start": "1bc4a73a2786ceacc75b020ead285a6272a9de7c0d0e678b021897c5956f72de"
     },
     "a_second_task_gets_another_id#1": {
-      "args": [
-        "work",
-        "task",
-        "Next",
-        "--why",
-        "x"
-      ],
-      "control": {
-        "code": 0,
-        "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      "answer": {
+        "args": [
+          "work",
+          "task",
+          "Next",
+          "--why",
+          "x"
         ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 834 8eb2e9255e3bfe76",
-          "day/inbox.lock 0 cbf29ce484222325",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 418 a4389567befbcc27"
-        ],
-        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
-      }
+        "control": {
+          "code": 0,
+          "events": [
+            "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+            "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+            "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "day/inbox.json 834 8eb2e9255e3bfe76",
+            "day/inbox.lock 0 cbf29ce484222325",
+            "work/.tasks.yaml.lock 0 cbf29ce484222325",
+            "work/tasks.yaml 418 a4389567befbcc27"
+          ],
+          "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+        }
+      },
+      "start": "f3cfbd07e0c62740dd3fc77df15ba57579400ab1f2fa619993dcce86f844882d"
     },
     "another_level_gives_another_ladder_error#0": {
-      "args": [
-        "work",
-        "promo",
-        "--level",
-        "sorcerer"
-      ],
-      "control": {
-        "code": 2,
-        "events": [
-          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+      "answer": {
+        "args": [
+          "work",
+          "promo",
+          "--level",
+          "sorcerer"
         ],
-        "files": [],
-        "stdout": "error: level sorcerer not in ['mid', 'senior', 'staff']\n"
-      }
+        "control": {
+          "code": 2,
+          "events": [
+            "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [],
+          "stdout": "error: level sorcerer not in ['mid', 'senior', 'staff']\n"
+        }
+      },
+      "start": "8eee16617eb97ccf4fa5ec66da08e03ba6b8895a1e01ff4b60eb7809296be527"
     },
     "day_decisions_hide_terms_as_python_does#1": {
       "args": [
@@ -180,7 +197,8 @@
         ],
         "stdout": "[REDACTED]-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "f18deee08defc7163f5b8929b67127c0dc57f366e990808fae8b0b440602f2f5"
     },
     "day_decisions_hide_terms_as_python_does#2": {
       "args": [
@@ -205,7 +223,8 @@
         ],
         "stdout": "error: unknown item [REDACTED]-gone (see `careerbrew day inbox`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "aacc2942265a4305eeca0689c86302dbaecb4fb2ae84a10a6d7391792e258bee"
     },
     "day_decisions_hide_terms_as_python_does#3": {
       "args": [
@@ -229,7 +248,8 @@
         ],
         "stdout": "not done: add --yes --count 3 to accept all 3 (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7efbb051e841fefcc212bba1fcac8e8a0c02b37d53eef14adc47ed639b9af078"
     },
     "day_decisions_match_python#0": {
       "args": [
@@ -255,7 +275,8 @@
         ],
         "stdout": "agent-task-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "90e86aabff07eade6c7066ff66e9df2a15e7449844734a82bc126a4a1a958b50"
     },
     "day_decisions_match_python#1": {
       "args": [
@@ -282,7 +303,8 @@
         ],
         "stdout": "plugin-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "01c7bac668ad2338cb670230e6382b22deb0dbef7666ce1b5b51d02a1f79f2c3"
     },
     "day_decisions_match_python#10": {
       "args": [
@@ -307,7 +329,8 @@
         ],
         "stdout": "agent-task-2 dismissed\n"
       },
-      "served": true
+      "served": true,
+      "start": "223c24715c6c29f9bfc14c38ad298f469c88c6ce30d51677fb8f82d68dc8e9dc"
     },
     "day_decisions_match_python#11": {
       "args": [
@@ -331,7 +354,8 @@
         ],
         "stdout": "memory-1 dismissed\n"
       },
-      "served": true
+      "served": true,
+      "start": "ea66bc1ba145bab9bd9a145bfc30d20691d78b10dee368a8ed0b194bcb4c41eb"
     },
     "day_decisions_match_python#12": {
       "args": [
@@ -356,7 +380,8 @@
         ],
         "stdout": "expired-1 open\n"
       },
-      "served": true
+      "served": true,
+      "start": "6c38b50ca1b7adb7fcb8854795614166a69e335005373ab83c57e27b4353809d"
     },
     "day_decisions_match_python#13": {
       "args": [
@@ -380,7 +405,8 @@
         ],
         "stdout": "error: goal-1 is open: only a suggestion careerbrew hid as done elsewhere comes back\n"
       },
-      "served": true
+      "served": true,
+      "start": "431d3bd31b680a98c59e408c1aead62686102582409935be8eb5d881ba4b0b08"
     },
     "day_decisions_match_python#14": {
       "args": [
@@ -409,7 +435,8 @@
         ],
         "stdout": "impact-1 answered\n"
       },
-      "served": true
+      "served": true,
+      "start": "af47585d78c5f63ddbfd6beec31a884b171d2de409fac2d7325b905cab7112d2"
     },
     "day_decisions_match_python#15": {
       "args": [
@@ -437,7 +464,8 @@
         ],
         "stdout": "project-1 answered\n"
       },
-      "served": true
+      "served": true,
+      "start": "3f00d077f1b2c8c523304dd993e52430416289f5f3cfeac4d2dd841bc1c4fe91"
     },
     "day_decisions_match_python#16": {
       "args": [
@@ -463,7 +491,8 @@
         ],
         "stdout": "error: unknown project nope (fix: `careerbrew work project add nope`; have: synth)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f193aa99558ffcae4d987638bd32be61e4ea0116058b6955b964b4cac9159c4f"
     },
     "day_decisions_match_python#17": {
       "args": [
@@ -488,7 +517,8 @@
         ],
         "stdout": "error: unknown competencies ['nope']; use collaboration, delivery, design, impact, leadership, ownership, quality\n"
       },
-      "served": true
+      "served": true,
+      "start": "a81fa803628bb34025bc0fc5108de9f70a9eebfc2e802aa58784ffffb475e011"
     },
     "day_decisions_match_python#18": {
       "args": [
@@ -515,7 +545,8 @@
         ],
         "stdout": "memory-1 answered\n"
       },
-      "served": true
+      "served": true,
+      "start": "4876cbfaf5bac282414eafe801548a6a5dea997d153a03ef04ec39f7cb22dff8"
     },
     "day_decisions_match_python#19": {
       "args": [
@@ -539,7 +570,8 @@
         ],
         "stdout": "error: give an answer\n"
       },
-      "served": true
+      "served": true,
+      "start": "353b442512e36989e5f5d2fc0ba72b0337223be16091003fb6237d81b525eeca"
     },
     "day_decisions_match_python#2": {
       "args": [
@@ -564,7 +596,8 @@
         ],
         "stdout": "plugin-2 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "fc307c5d13b0901dfe57efd88e7b70e4c809a4773bb05243a918f1545b5708c6"
     },
     "day_decisions_match_python#20": {
       "args": [
@@ -589,7 +622,8 @@
         ],
         "stdout": "error: goal-1 is a proposal: accept or dismiss it\n"
       },
-      "served": true
+      "served": true,
+      "start": "421d9b1235283e3dc9b8a20272446bc77edbce924318470d622d31cf02c6f9db"
     },
     "day_decisions_match_python#3": {
       "args": [
@@ -616,7 +650,8 @@
         ],
         "stdout": "source-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "5e2fef70baca3e7be8e5ec94838ec21ff688497442a41e25a825e62deb1dd808"
     },
     "day_decisions_match_python#4": {
       "args": [
@@ -643,7 +678,8 @@
         ],
         "stdout": "new-task-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "7fe63ee626d7bc02a62bf0b14e3da002c757f6a350e413c4eef8fb20e5bc3844"
     },
     "day_decisions_match_python#5": {
       "args": [
@@ -669,7 +705,8 @@
         ],
         "stdout": "task-done-1 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "add44806d3d203897bb13e9d2c0324cbd196321238927c8514ee7fccd965d5d2"
     },
     "day_decisions_match_python#6": {
       "args": [
@@ -693,7 +730,8 @@
         ],
         "stdout": "error: goal suggestions are approved in the web app only (careerbrew, then the Today view)\n"
       },
-      "served": true
+      "served": true,
+      "start": "654e1c1d84f77b2d7f87b64a89fc55b8b06c0c631b8da397e33292f034cce2fa"
     },
     "day_decisions_match_python#7": {
       "args": [
@@ -717,7 +755,8 @@
         ],
         "stdout": "error: impact-1 is a question: answer it with `careerbrew day answer impact-1 \"...\"`\n"
       },
-      "served": true
+      "served": true,
+      "start": "425da65f2177b7badb187c7998cf1d5fe58f9df11a67bb9ace8670eb7a3e4734"
     },
     "day_decisions_match_python#8": {
       "args": [
@@ -741,7 +780,8 @@
         ],
         "stdout": "error: unknown item nothing-1 (see `careerbrew day inbox`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1ff5a49953b6b5decd1bed9c72beccc2f5655beb8711f9c24de7ab33fedda7e5"
     },
     "day_decisions_match_python#9": {
       "args": [
@@ -765,7 +805,8 @@
         ],
         "stdout": "error: dismissed-1 is already dismissed\n"
       },
-      "served": true
+      "served": true,
+      "start": "8dd9ea24c83baabef84e60ba2f4b857656df9040d29263bf0abe876b2ee4f292"
     },
     "day_group_decisions_match_python#1": {
       "args": [
@@ -788,7 +829,8 @@
         ],
         "stdout": "not done: add --yes --count 3 to accept all 3 (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7cdea4b8ac97008f8fc08046f5f1d4a198e08fca52794f1a452d32f120d99563"
     },
     "day_group_decisions_match_python#2": {
       "args": [
@@ -814,7 +856,8 @@
         ],
         "stdout": "not done: group grp-830cc545a6 now holds 3 suggestions, not 2; look again (careerbrew day accept-all grp-830cc545a6)\n"
       },
-      "served": true
+      "served": true,
+      "start": "606937be77713d623e4365f1e102a024f0aff04f41f71dbb00200ecf1156ce66"
     },
     "day_group_decisions_match_python#3": {
       "args": [
@@ -846,7 +889,8 @@
         ],
         "stdout": "grp-830cc545a6: 3 accepted\n"
       },
-      "served": true
+      "served": true,
+      "start": "9424c1fa5fc41c12e76abd79cf0db46729755df701b1a7809d3058b6d520a9c4"
     },
     "day_group_decisions_match_python#4": {
       "args": [
@@ -869,7 +913,8 @@
         ],
         "stdout": "no open group grp-nothing (see: careerbrew day inbox)\n"
       },
-      "served": true
+      "served": true,
+      "start": "bea44c65649685008c03be3962fa01ef0e2ccf11626ecd3d3d15e007900002b2"
     },
     "day_group_decisions_match_python#5": {
       "args": [
@@ -892,7 +937,8 @@
         ],
         "stdout": "not done: add --yes --count 3 to dismiss all 3 (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ad671cf6a43d5d6cf026cdc64644386f9512a9453b882973b492459f72aa2374"
     },
     "day_group_decisions_match_python#6": {
       "args": [
@@ -918,7 +964,8 @@
         ],
         "stdout": "not done: group grp-830cc545a6 now holds 3 suggestions, not 2; look again (careerbrew day dismiss-all grp-830cc545a6)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2b1a35b09a2ad3915d76131f301cf7d3042f960a70ee7b28f15e6903ff0ed10a"
     },
     "day_group_decisions_match_python#7": {
       "args": [
@@ -947,7 +994,8 @@
         ],
         "stdout": "grp-830cc545a6: 3 dismissed\n"
       },
-      "served": true
+      "served": true,
+      "start": "ef9a6bb702ce5ecd748fb5d9d69e13e2c135610386cf6e51110132e87b793b5a"
     },
     "day_group_decisions_match_python#8": {
       "args": [
@@ -970,7 +1018,8 @@
         ],
         "stdout": "no open group grp-nothing (see: careerbrew day inbox)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f07ef4c135fc9d7fbc2f9503474aa1d7df2f11432ff0664bd5d8e87b6c91e487"
     },
     "day_inbox_matches_python#0": {
       "args": [
@@ -990,7 +1039,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "524ae7b7cbdfcc90aa7e93c4751dd91af42a3374e0387ae89571f255fd3f0de9"
     },
     "day_inbox_matches_python#1": {
       "args": [
@@ -1011,7 +1061,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "49edc976719c5ce806260e9b53755b5284403347f7a3743bee0f6703073f3670"
     },
     "day_inbox_matches_python#2": {
       "args": [
@@ -1034,7 +1085,8 @@
         ],
         "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
       },
-      "served": true
+      "served": true,
+      "start": "598d9a6eacd51f6110a30e81c07fe2e66b08905854939afe4bf335aa3b144c5f"
     },
     "day_inbox_matches_python#4": {
       "args": [
@@ -1055,7 +1107,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7549d146598637c909ffe6f102192079534e6ae10d6c031e8b5f365b74ff8fb4"
     },
     "day_inbox_matches_python#6": {
       "args": [
@@ -1076,7 +1129,8 @@
         ],
         "stdout": "nothing to decide or answer\n"
       },
-      "served": true
+      "served": true,
+      "start": "4e43e5ddced28f3af5a5bfbd145d46a750c6cea4ed8de5cffefcd60ce2baa503"
     },
     "day_inbox_matches_python#7": {
       "args": [
@@ -1097,7 +1151,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8f4833077d647b8a2e726fe1450a814b0aee54dff3fe999b3714355799ebd1d6"
     },
     "day_inbox_matches_python#8": {
       "args": [
@@ -1120,7 +1175,8 @@
         ],
         "stdout": "no open group grp-x (see: careerbrew day inbox)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fbca0a1e608354c19b8725fa19cb5a816987dd7180967cda2692ab2ff531f58a"
     },
     "day_inbox_matches_python#9": {
       "args": [
@@ -1142,7 +1198,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2a58eb7f8e27bf9ae907bc65ae2601cd5cb4356145992fc9bbf6e26074d2f0e2"
     },
     "day_inbox_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -1164,7 +1221,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\n"
       },
-      "served": false
+      "served": false,
+      "start": "07592802e8fa913ecbae5392187024eaf2a9c5b07f51adaf8d4a189fd15daf43"
     },
     "day_inbox_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -1186,7 +1244,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false
+      "served": false,
+      "start": "0c4010c9a1a443772477bbff83b703fdc231c425089febf8bdf866efc1ee24df"
     },
     "day_inbox_refuses_what_it_cannot_repeat#2": {
       "args": [
@@ -1208,7 +1267,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": false
+      "served": false,
+      "start": "aaf0f421f58a2ce5cd8a654e4fc02e6bb93fb98c42a76c9014f719d2ea5d0f9c"
     },
     "day_inbox_refuses_what_it_cannot_repeat#3": {
       "args": [
@@ -1230,7 +1290,8 @@
         ],
         "stdout": "nothing to decide or answer\n"
       },
-      "served": false
+      "served": false,
+      "start": "e25819710af98f3df287cb1d15f42f3f33bb13ab9b9f3ccfc37827fd5aea7996"
     },
     "day_inbox_refuses_what_it_cannot_repeat#4": {
       "args": [
@@ -1251,7 +1312,8 @@
         ],
         "stdout": "group    grp-1                goal  (1 alike: day accept-all or dismiss-all grp-1 --yes --count 1)\n"
       },
-      "served": false
+      "served": false,
+      "start": "d22cbc6ea71780137e2370939e1f52cf0514b62b45b73c4915d2eb6d05bb4019"
     },
     "feed_add_errors_match_python#0": {
       "args": [
@@ -1269,7 +1331,8 @@
         "files": [],
         "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "72d4ff7dfc4029d14a6d7c8252f002fbe5a2636423c3401a7a476164ba880749"
     },
     "feed_add_errors_match_python#1": {
       "args": [
@@ -1287,7 +1350,8 @@
         "files": [],
         "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4bba75edc719f21d9519b793dfb71c850335214354ef302604b4dc903a7f3e33"
     },
     "feed_add_errors_match_python#2": {
       "args": [
@@ -1305,7 +1369,8 @@
         "files": [],
         "stdout": "error: line 3: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ec8a9b780797eb2a79ec6e2a55fd23c082c44f92250577a8ba210e66cedf7eeb"
     },
     "feed_add_errors_match_python#3": {
       "args": [
@@ -1323,7 +1388,8 @@
         "files": [],
         "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cd4c4cc21c498a3f385a61a8e6f4179091e60ff05a633ddeea82a1313abf0b98"
     },
     "feed_add_errors_match_python#4": {
       "args": [
@@ -1343,7 +1409,8 @@
         "files": [],
         "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cc4684e1c1044014cd6f2dfd52e7424f58be12a531af8ca8ff27d03a14dca466"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#0": {
       "args": [
@@ -1368,7 +1435,8 @@
         ],
         "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false
+      "served": false,
+      "start": "e7cdfa9b9edbfba8acd868f1634278f83ce37d41e24b0a06da4a5b375072b14a"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#1": {
       "args": [
@@ -1391,7 +1459,8 @@
         ],
         "stdout": "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
       },
-      "served": false
+      "served": false,
+      "start": "3d6363b040b97d14ca16d4347d9ed4c5693977295ef8e73b854d9308d1874e9e"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#10": {
       "args": [
@@ -1411,7 +1480,8 @@
         ],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
-      "served": false
+      "served": false,
+      "start": "bf6491b985401c9879aa885c17e4fa630d248d8424a1baf80fd2b6a29c2475e4"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#11": {
       "args": [
@@ -1430,7 +1500,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "cc10aade4613642582382f62ff0779d7084e9615327105f5a75b122d785d6d48"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#2": {
       "args": [
@@ -1450,7 +1521,8 @@
         ],
         "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": false
+      "served": false,
+      "start": "b6f1f03178f01d52611334ab33673e2c39b0fac9e8acc50e65fbfcfaf3255ac7"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#3": {
       "args": [
@@ -1474,7 +1546,8 @@
         ],
         "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
-      "served": false
+      "served": false,
+      "start": "4ef03d98938aa0fd8c4b92f24fc6cfd1ccea2428a8a592961fb58df8d89c2d60"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#4": {
       "args": [
@@ -1496,7 +1569,8 @@
         ],
         "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
       },
-      "served": false
+      "served": false,
+      "start": "48e1f99555a59c4fa07efd8ebd46ceeb6cbbc61a870e1f01dc4d40945acad854"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#5": {
       "args": [
@@ -1516,7 +1590,8 @@
         ],
         "stdout": "error: [Errno 2] No such file or directory: '/nonexistent/x.jsonl'\n"
       },
-      "served": false
+      "served": false,
+      "start": "aa783ae45b803bc7463d4b77dfa167d80fcb4052f1eab2b109834474fcaa7559"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#6": {
       "args": [
@@ -1542,7 +1617,8 @@
         ],
         "stdout": "cycle: stored 0 of 1 required source(s); coverage 0 of 1\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false
+      "served": false,
+      "start": "4528517288a6d8dafc672b7d6a220927d1428650d8508ac64a4a8afc5bf531ac"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#8": {
       "args": [
@@ -1564,7 +1640,8 @@
         ],
         "stdout": "error: unsupported transcript format (use Claude/native JSONL, or careerbrew work feed add)\n"
       },
-      "served": false
+      "served": false,
+      "start": "25e3d82ed8101ce41378a6ba8692519cfa6b73099dcd6b6f0026d2354c1ca5a6"
     },
     "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#9": {
       "args": [
@@ -1590,7 +1667,8 @@
         ],
         "stdout": "cycle: stored 0 of 2 required source(s); coverage 0 of 2\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  tickets: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
       },
-      "served": false
+      "served": false,
+      "start": "2ea8df1f728752033a81a7cc7ab15a51b8d184ddfc7464448129aef10bfcac8e"
     },
     "feed_commands_refuse_what_they_cannot_repeat#0": {
       "args": [
@@ -1609,7 +1687,8 @@
         ],
         "stdout": "yours     alerts           when source=slack -> triage=noise\nbuilt-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
-      "served": false
+      "served": false,
+      "start": "fb9ccbdac09b38ba84626ff6c743153445cafbebd0aba1c885f7ab008be208e3"
     },
     "feed_commands_refuse_what_they_cannot_repeat#1": {
       "args": [
@@ -1628,7 +1707,8 @@
         ],
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
-      "served": false
+      "served": false,
+      "start": "49b62483294e4bbc53d9b9ef522ccc0023914e18e6f03d054cd82e2b548ee2cf"
     },
     "feed_commands_refuse_what_they_cannot_repeat#2": {
       "args": [
@@ -1647,7 +1727,8 @@
         ],
         "stdout": "no kept event has links\n"
       },
-      "served": false
+      "served": false,
+      "start": "f702129da2c18b55c338676cc2198d0793d31a6d142d41eb866b8a5faa9e3aed"
     },
     "feed_commands_refuse_what_they_cannot_repeat#3": {
       "args": [
@@ -1666,7 +1747,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "0708fa8e44838623aab6befca8a2bf631ad352ef35f22e4b73f714cb7d719215"
     },
     "feed_commands_refuse_what_they_cannot_repeat#4": {
       "args": [
@@ -1686,7 +1768,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "e030546d6931e8b5f0a82342ae6f66a308d39154629edb48ecf42feb20e7ed85"
     },
     "feed_cycle_errors_match_python#0": {
       "args": [
@@ -1703,7 +1786,8 @@
         "files": [],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c99bd6ea6cf062fd48003d137e72a87cde46ada548d4bb085ad1a4d3e1c67334"
     },
     "feed_cycle_errors_match_python#1": {
       "args": [
@@ -1721,7 +1805,8 @@
         "files": [],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
-      "served": true
+      "served": true,
+      "start": "32d75701ec15e27e5468836b09af229e25c1a9e80cbd72ed7895697842820974"
     },
     "feed_cycle_errors_match_python#2": {
       "args": [
@@ -1740,7 +1825,8 @@
         "files": [],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a3d902781a00dae45455c710cc926d5c05a0e4108f1f2ad9c628d9f0b45bd443"
     },
     "feed_cycle_errors_match_python#3": {
       "args": [
@@ -1759,7 +1845,8 @@
         "files": [],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8749a0f77c2b19ea2bde236fd2a30f608c44ecb549e0481bf9b6ba6830df006e"
     },
     "feed_mark_and_research_match_python#0": {
       "args": [
@@ -1784,7 +1871,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cbcefeb7cecdf463e9c08d1b269760c6f1a79b16c773ebb20df1e7c3fbedcf4a"
     },
     "feed_mark_and_research_match_python#1": {
       "args": [
@@ -1809,7 +1897,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d913d5e2125ebf72f33915956a590e3219c42df9aec0e35df7a7d98c59eb1363"
     },
     "feed_mark_and_research_match_python#10": {
       "args": [
@@ -1831,7 +1920,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": false
+      "served": false,
+      "start": "4741d5007edddf2dbb24bb56419182338baacca9eb9afd4469730bb080623021"
     },
     "feed_mark_and_research_match_python#2": {
       "args": [
@@ -1856,7 +1946,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4f1ad601882af1dd76c900fd7b746baf82e8fa6c7929329e0b2b7e816e33a0dc"
     },
     "feed_mark_and_research_match_python#3": {
       "args": [
@@ -1881,7 +1972,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a1b5b3ed6407486f4964f3155fd9c12a8bb8d8858f7a418ce27757815461c2be"
     },
     "feed_mark_and_research_match_python#4": {
       "args": [
@@ -1906,7 +1998,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "524990b5e760aaf8efd25c372a2746f82f6647d03c3be436347978a941301628"
     },
     "feed_mark_and_research_match_python#5": {
       "args": [
@@ -1931,7 +2024,8 @@
         ],
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed links)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c44e4d7a6e67515e88aa2af167c969c534553b4cbf79746aa3433ec7715c2556"
     },
     "feed_mark_and_research_match_python#6": {
       "args": [
@@ -1955,7 +2049,8 @@
         ],
         "stdout": "error: research is a JSON list: one {url, summary} or {url, opened: false, reason} per link\n"
       },
-      "served": true
+      "served": true,
+      "start": "3f36166df8df69997465c72240c4dd64a8f45bd76f1f96322fed259aa0758327"
     },
     "feed_mark_and_research_match_python#7": {
       "args": [
@@ -1979,7 +2074,8 @@
         ],
         "stdout": "error: research is a JSON list: one {url, summary} or {url, opened: false, reason} per link\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a3bec5d096ada17cd7a153b2f063a2f724db7016c0970bae9a5e541fd0edf90"
     },
     "feed_mark_and_research_match_python#8": {
       "args": [
@@ -2003,7 +2099,8 @@
         ],
         "stdout": "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n"
       },
-      "served": false
+      "served": false,
+      "start": "cd937c00cb57bedd2d0378380fd4845e11f5a2b65af4ea7cdaceb21833f67385"
     },
     "feed_mark_and_research_match_python#9": {
       "args": [
@@ -2027,7 +2124,8 @@
         ],
         "stdout": "error: [Errno 2] No such file or directory: '<root>/live/data/in/missing.json'\n"
       },
-      "served": false
+      "served": false,
+      "start": "28e9be72c1c911cc90234a845c3492747f5eee37587cdac6d2a5fc9ad2d9a7e1"
     },
     "feed_rules_show_links_and_open_match_python#0": {
       "args": [
@@ -2044,7 +2142,8 @@
         "files": [],
         "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
-      "served": true
+      "served": true,
+      "start": "a809d05b33e4b8e7769f9cc983b16a98e09b051e998811388cce16c3450f0e3d"
     },
     "feed_rules_show_links_and_open_match_python#1": {
       "args": [
@@ -2061,7 +2160,8 @@
         "files": [],
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "6bc8d4ca2f28387f7932035f3531661915b3cb6e2219895c5ea27d1e8c6d1c9c"
     },
     "feed_rules_show_links_and_open_match_python#2": {
       "args": [
@@ -2080,7 +2180,8 @@
         "files": [],
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "51e973282628275320471246a9eba8da931ca3b3839b9c162af928deeb7a1b03"
     },
     "feed_rules_show_links_and_open_match_python#3": {
       "args": [
@@ -2097,7 +2198,8 @@
         "files": [],
         "stdout": "no kept event has links\n"
       },
-      "served": true
+      "served": true,
+      "start": "7362b631df4e585b8e9431db5ff27f0e81bce4684a2ecff36c15b4193808f6cb"
     },
     "feed_rules_show_links_and_open_match_python#4": {
       "args": [
@@ -2115,7 +2217,8 @@
         "files": [],
         "stdout": "no kept event with links to research\n"
       },
-      "served": true
+      "served": true,
+      "start": "a3de215c9ca9dd407457e561f0510ed38477c223c058201265faf5122ab43b9c"
     },
     "feed_rules_show_links_and_open_match_python#5": {
       "args": [
@@ -2133,7 +2236,8 @@
         "files": [],
         "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": true
+      "served": true,
+      "start": "f3c995dedb827f556add112ad29de683153c6b0910328224994a0c501fd62129"
     },
     "feed_transcript_errors_match_python#0": {
       "args": [
@@ -2151,7 +2255,8 @@
         "files": [],
         "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
       },
-      "served": true
+      "served": true,
+      "start": "b6e9a10833a4b9cc5edf985a78ba5b76f7c35c7bea36451e94db30d53c75f427"
     },
     "feed_transcript_errors_match_python#1": {
       "args": [
@@ -2171,7 +2276,8 @@
         "files": [],
         "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
       },
-      "served": true
+      "served": true,
+      "start": "6ad2a651ac80adb3537cdc7b2f87a8c760363e57534946d2830337ed54afd94e"
     },
     "feed_transcript_errors_match_python#3": {
       "args": [
@@ -2193,31 +2299,50 @@
         ],
         "stdout": "error: the transcript file does not exist (fix: pass the session's .jsonl file)\n"
       },
-      "served": true
+      "served": true,
+      "start": "40388228e65c58c48be6ec7d7c0078fbd6a7b76b79f06af305a1ec2cea72a3b2"
     },
     "group/a_group_keeps_the_members_saved_before_a_failed_write#0": {
-      "group": "grp-c6dbc3f608",
-      "inputs": "4b60006db6783eb84a9a8b144baf4794993b52ab428c7b0bb14ca099810a6b08"
+      "answer": {
+        "group": "grp-c6dbc3f608",
+        "inputs": "4b60006db6783eb84a9a8b144baf4794993b52ab428c7b0bb14ca099810a6b08"
+      },
+      "start": "bdb42d899abe69d34f176a21e262905b1ea33d11e86675a58cdaffb632428034"
     },
     "group/a_group_saves_each_task_before_the_inbox_write_fails#0": {
-      "group": "grp-65d863be50",
-      "inputs": "7553f9dbde6248b64d5c1e7413a2e1f623ceab22623db6eb69358e3079bfd075"
+      "answer": {
+        "group": "grp-65d863be50",
+        "inputs": "7553f9dbde6248b64d5c1e7413a2e1f623ceab22623db6eb69358e3079bfd075"
+      },
+      "start": "f6dabf1816fed9eff8459216126491a1852e375b9de8e2c72d3b37b1f0dcb653"
     },
     "group/a_group_with_failing_members_matches_python#0": {
-      "group": "grp-dbe437a0e9",
-      "inputs": "d3914a7de3bf3079924c5f3ac65480b8c392899f3c670bfa50c0fd901dfe70f8"
+      "answer": {
+        "group": "grp-dbe437a0e9",
+        "inputs": "d3914a7de3bf3079924c5f3ac65480b8c392899f3c670bfa50c0fd901dfe70f8"
+      },
+      "start": "72b3bd04d36f0b52f9de2fd631e6ed6c3037eda43b983ff84549d9d4625b6cf2"
     },
     "group/a_group_with_failing_members_matches_python#2": {
-      "group": "grp-bac108cb4b",
-      "inputs": "a1f52950780d7f2441679d72e25bd700942af626fe760979a72686676cda9ae3"
+      "answer": {
+        "group": "grp-bac108cb4b",
+        "inputs": "a1f52950780d7f2441679d72e25bd700942af626fe760979a72686676cda9ae3"
+      },
+      "start": "6db41a779ee0ac3132acda4326bb4221cfc54daa594be37b590871a31003f401"
     },
     "group/day_decisions_hide_terms_as_python_does#0": {
-      "group": "grp-830cc545a6",
-      "inputs": "d0952054efee585be7efb7f3acea259574d11c83fa6bd14629a18d392230c58b"
+      "answer": {
+        "group": "grp-830cc545a6",
+        "inputs": "d0952054efee585be7efb7f3acea259574d11c83fa6bd14629a18d392230c58b"
+      },
+      "start": "cf19aa848ead303f72dfbcfb9b358517d5f8b1204436a4e6507115320055f77b"
     },
     "group/day_group_decisions_match_python#0": {
-      "group": "grp-830cc545a6",
-      "inputs": "9883160ccf8d85d3e5cc9658be545f556fcf1a36bb2b2becbf9d5e16f351a29b"
+      "answer": {
+        "group": "grp-830cc545a6",
+        "inputs": "9883160ccf8d85d3e5cc9658be545f556fcf1a36bb2b2becbf9d5e16f351a29b"
+      },
+      "start": "0c571e1aefd24f4a1dd5c4439f69f82c0f30e66947579d2c232c882fa876c634"
     },
     "latest_check_for_the_same_pull_request_wins#1": {
       "args": [
@@ -2242,7 +2367,8 @@
         ],
         "stdout": "proposal agent-task-91bd8eea  agent-task t001  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e52f106f4888af0aff4ddc89c7a94f9136aafcc0e7ae0a720d5032fd0720e670"
     },
     "lines_are_redacted_as_say_does#0": {
       "args": [
@@ -2262,7 +2388,8 @@
         ],
         "stdout": "no [REDACTED] yet: [REDACTED] connect slack | pagerduty | outlook, then [REDACTED] work [REDACTED] pull (plugins: [REDACTED] work [REDACTED] add <file.jsonl> --plugin <name>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9c462228592c09b691af049a6e153f073c1515371cd28584948814cb4d282809"
     },
     "lines_are_redacted_as_say_does#1": {
       "args": [
@@ -2283,7 +2410,8 @@
         ],
         "stdout": "hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n"
       },
-      "served": true
+      "served": true,
+      "start": "70d0300c289ce078b5c6129f915d110dc074acfc9366a5f6d5a56b02b64e53f5"
     },
     "lines_are_redacted_as_say_does#10": {
       "args": [
@@ -2311,7 +2439,8 @@
         ],
         "stdout": "[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d29ddaba81f6a635e28062488ea67c9cc4ecea055d51807274042b4382a10cf2"
     },
     "lines_are_redacted_as_say_does#11": {
       "args": [
@@ -2341,7 +2470,8 @@
         ],
         "stdout": "warning: --link 'plain-note' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d9e3c768b479ea4353b551b6923b3bd382cfaf308591a4a919339d8682bde734"
     },
     "lines_are_redacted_as_say_does#12": {
       "args": [
@@ -2363,7 +2493,8 @@
         ],
         "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "f1e0e29554619f381684badba917a20e0138d9461a9f02ca10242cab9d8fc67b"
     },
     "lines_are_redacted_as_say_does#13": {
       "args": [
@@ -2383,7 +2514,8 @@
         ],
         "stdout": "[REDACTED]  own-action       when actor=me -> triage=mine\n[REDACTED]  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\n[REDACTED]  bot              when actor=bot -> triage=noise\n[REDACTED]  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\n[REDACTED]  important-mail   when kind=mail, importance=high -> triage=act\n[REDACTED]  flagged-mail     when kind=mail, status=flagged -> triage=act\n[REDACTED]  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\n[REDACTED]  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\n[REDACTED]  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): [REDACTED] data edit work/[REDACTED]-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: [REDACTED] work [REDACTED] retriage\n"
       },
-      "served": true
+      "served": true,
+      "start": "976121b56e8a47256690395c7703d3a1d43dd64324ed669563f8d4ff6d84f723"
     },
     "lines_are_redacted_as_say_does#14": {
       "args": [
@@ -2405,7 +2537,8 @@
         ],
         "stdout": "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done ([REDACTED] day reopen <id> brings one back)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5bfdf085a01f33dc1a3dc0b7dd6b6f370f6c9460c2c83f9ebb4420d0b4db0e38"
     },
     "lines_are_redacted_as_say_does#16": {
       "args": [
@@ -2427,7 +2560,8 @@
         ],
         "stdout": "3 [REDACTED](s)\n- ([REDACTED]): chat\n- ([REDACTED]): email, [REDACTED]\n- ([REDACTED]): name only\nnames hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n"
       },
-      "served": true
+      "served": true,
+      "start": "34beb1b6751cfea866e8f9825267269133cb7b59b851c844ce7d33ea9e43e88a"
     },
     "lines_are_redacted_as_say_does#17": {
       "args": [
@@ -2450,7 +2584,8 @@
         ],
         "stdout": "[\n  {\n    \"name\": true,\n    \"chat\": true,\n    \"email\": false,\n    \"[REDACTED]\": false\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": true,\n    \"[REDACTED]\": true\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": false,\n    \"[REDACTED]\": false\n  }\n]\n"
       },
-      "served": true
+      "served": true,
+      "start": "3aec9706610c1edcb942718fc26bcacd59a2f4a10d9990205883a6ad1e1a5136"
     },
     "lines_are_redacted_as_say_does#2": {
       "args": [
@@ -2470,7 +2605,8 @@
         ],
         "stdout": "no [REDACTED]s yet: [REDACTED] work [REDACTED] add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
       },
-      "served": true
+      "served": true,
+      "start": "c2627501432278853c8933d63fa32ad0a1a2665ef020f9d50567f2780edf621e"
     },
     "lines_are_redacted_as_say_does#3": {
       "args": [
@@ -2496,7 +2632,8 @@
         ],
         "stdout": "on your [REDACTED]: a [REDACTED] (a name only); [REDACTED] [REDACTED] retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "a997a7723e15f7af0509ed57e19a227a6b3f77155164452d7e7f4e466669bc9c"
     },
     "lines_are_redacted_as_say_does#4": {
       "args": [
@@ -2518,7 +2655,8 @@
         ],
         "stdout": "error: that name is not on your [REDACTED] (0 [REDACTED](s); see: [REDACTED] work [REDACTED] list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c39475c76c0d86b7c5b73ffeb5b8408ff7c356913eec5138c8aef5a95c9f9a9c"
     },
     "lines_are_redacted_as_say_does#5": {
       "args": [
@@ -2538,7 +2676,8 @@
         ],
         "stdout": "no kept [REDACTED] [REDACTED] in the last 7 day(s) (add [REDACTED]s: [REDACTED] work [REDACTED] add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1edd363d415c1e5d8f5a589a3bc8a62a56a667a75b5b55a012cc260cd309fc27"
     },
     "lines_are_redacted_as_say_does#6": {
       "args": [
@@ -2561,7 +2700,8 @@
         ],
         "stdout": "error: no [REDACTED] event ev-1 (see: [REDACTED] work [REDACTED] show --show)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c33d35a4458526db634bc7ee4ba197ec6451454e0e6394dc1d336d8513aec451"
     },
     "lines_are_redacted_as_say_does#7": {
       "args": [
@@ -2581,7 +2721,8 @@
         ],
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or [REDACTED] config set [REDACTED]_tool_sources)\n"
       },
-      "served": true
+      "served": true,
+      "start": "07b8523f0b0ddc489a78cd017df83fbd11d58e896829b243d83e75dba65e3ec4"
     },
     "lines_are_redacted_as_say_does#8": {
       "args": [
@@ -2603,7 +2744,8 @@
         ],
         "stdout": "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1138ba500d891ee59d8f8b4ca039655e3de9c1dbfdb7370ffdc3be7f64bb3a0c"
     },
     "lines_are_redacted_as_say_does#9": {
       "args": [
@@ -2627,132 +2769,141 @@
         ],
         "stdout": "no open group grp-0000000000 (see: [REDACTED] day [REDACTED])\n"
       },
-      "served": true
+      "served": true,
+      "start": "dcd5b5c0bbb118c6b71621edb85faab0522c74888c989f612dc3d6d7358f3107"
     },
     "locked/a_group_keeps_the_members_saved_before_a_failed_write#1": {
-      "inputs": [
-        "work",
-        [
-          "day",
-          "accept-all",
-          "grp-c6dbc3f608",
-          "--yes",
-          "--count",
-          "4"
+      "answer": {
+        "inputs": [
+          "work",
+          365,
+          [
+            "day",
+            "accept-all",
+            "grp-c6dbc3f608",
+            "--yes",
+            "--count",
+            "4"
+          ],
+          [
+            "day",
+            "accept-all",
+            "grp-c6dbc3f608",
+            "--yes",
+            "--count",
+            "3"
+          ]
         ],
-        [
-          "day",
-          "accept-all",
-          "grp-c6dbc3f608",
-          "--yes",
-          "--count",
-          "3"
-        ]
-      ],
-      "result": {
-        "failed": {
-          "code": 2,
-          "events": [
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "day/inbox.json 997 1a15b839f97ac609",
-            "day/inbox.lock 0 cbf29ce484222325",
-            "work/.tasks.yaml.lock 0 cbf29ce484222325",
-            "work/feed/keep 0 cbf29ce484222325"
-          ]
-        },
-        "inbox": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"a\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic b\"\n      },\n      \"id\": \"b\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic c\"\n      },\n      \"id\": \"c\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic d\"\n      },\n      \"id\": \"d\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    }\n  ]\n}",
-        "retry": {
-          "code": 0,
-          "events": [
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"plugin\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
-            "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "day/inbox.json 1357 1fdd495148a941c5",
-            "day/inbox.lock 0 cbf29ce484222325",
-            "work/.tasks.yaml.lock 0 cbf29ce484222325",
-            "work/feed/keep 0 cbf29ce484222325",
-            "work/tasks.yaml 649 d4f74c9d76e226e1"
-          ]
-        },
-        "tasks": "tasks:\n- id: t001\n  title: synthetic b\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t002\n  title: synthetic c\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t003\n  title: synthetic d\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n"
-      }
+        "result": {
+          "failed": {
+            "code": 2,
+            "events": [
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+            ],
+            "files": [
+              ".plaintext 0 cbf29ce484222325",
+              "day/inbox.json 997 1a15b839f97ac609",
+              "day/inbox.lock 0 cbf29ce484222325",
+              "work/.tasks.yaml.lock 0 cbf29ce484222325",
+              "work/feed/keep 0 cbf29ce484222325"
+            ]
+          },
+          "inbox": "{\n  \"items\": [\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"a\",\n      \"kind\": \"plugin\",\n      \"status\": \"accepted\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic b\"\n      },\n      \"id\": \"b\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic c\"\n      },\n      \"id\": \"c\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    },\n    {\n      \"data\": {\n        \"accept\": \"Do it.\",\n        \"plugin\": \"acme\",\n        \"task\": \"synthetic d\"\n      },\n      \"id\": \"d\",\n      \"kind\": \"plugin\",\n      \"status\": \"open\",\n      \"text\": \"synthetic\",\n      \"type\": \"proposal\"\n    }\n  ]\n}",
+          "retry": {
+            "code": 0,
+            "events": [
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"plugin\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+              "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            ],
+            "files": [
+              ".plaintext 0 cbf29ce484222325",
+              "day/inbox.json 1357 1fdd495148a941c5",
+              "day/inbox.lock 0 cbf29ce484222325",
+              "work/.tasks.yaml.lock 0 cbf29ce484222325",
+              "work/feed/keep 0 cbf29ce484222325",
+              "work/tasks.yaml 649 d4f74c9d76e226e1"
+            ]
+          },
+          "tasks": "tasks:\n- id: t001\n  title: synthetic b\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t002\n  title: synthetic c\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t003\n  title: synthetic d\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n"
+        }
+      },
+      "start": "4b45f1d8dc9b14d464999302e40047349195e434600973dc3a893e4ceccecfca"
     },
     "locked/a_group_saves_each_task_before_the_inbox_write_fails#1": {
-      "inputs": [
-        "day",
-        [
+      "answer": {
+        "inputs": [
           "day",
-          "accept-all",
-          "grp-65d863be50",
-          "--yes",
-          "--count",
-          "3"
+          365,
+          [
+            "day",
+            "accept-all",
+            "grp-65d863be50",
+            "--yes",
+            "--count",
+            "3"
+          ],
+          [
+            "day",
+            "accept-all",
+            "grp-65d863be50",
+            "--yes",
+            "--count",
+            "3"
+          ]
         ],
-        [
-          "day",
-          "accept-all",
-          "grp-65d863be50",
-          "--yes",
-          "--count",
-          "3"
-        ]
-      ],
-      "result": {
-        "failed": {
-          "code": 2,
-          "events": [
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "day/inbox.json 387 cfd79c68adb4748d",
-            "day/inbox.lock 0 cbf29ce484222325",
-            "work/.tasks.yaml.lock 0 cbf29ce484222325",
-            "work/feed/keep 0 cbf29ce484222325",
-            "work/tasks.yaml 229 2898b713e60b6932"
-          ]
-        },
-        "inbox": "{\"items\": [\n{\"id\": \"a\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-1 one\"}},\n{\"id\": \"b\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-2 two\"}},\n{\"id\": \"c\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-3 three\"}}\n]}",
-        "retry": {
-          "code": 0,
-          "events": [
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-            "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-            "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"new-task\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
-            "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-          ],
-          "files": [
-            ".plaintext 0 cbf29ce484222325",
-            "day/inbox.json 939 7df4260f0f04ea8c",
-            "day/inbox.lock 0 cbf29ce484222325",
-            "work/.tasks.yaml.lock 0 cbf29ce484222325",
-            "work/feed/keep 0 cbf29ce484222325",
-            "work/tasks.yaml 897 bd5d980d2264c11e"
-          ]
-        },
-        "tasks": "tasks:\n- id: t001\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t002\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t003\n  title: SYN-2 two\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t004\n  title: SYN-3 three\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n"
-      }
+        "result": {
+          "failed": {
+            "code": 2,
+            "events": [
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+            ],
+            "files": [
+              ".plaintext 0 cbf29ce484222325",
+              "day/inbox.json 387 cfd79c68adb4748d",
+              "day/inbox.lock 0 cbf29ce484222325",
+              "work/.tasks.yaml.lock 0 cbf29ce484222325",
+              "work/feed/keep 0 cbf29ce484222325",
+              "work/tasks.yaml 229 2898b713e60b6932"
+            ]
+          },
+          "inbox": "{\"items\": [\n{\"id\": \"a\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-1 one\"}},\n{\"id\": \"b\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-2 two\"}},\n{\"id\": \"c\", \"type\": \"proposal\", \"kind\": \"new-task\", \"status\": \"open\", \"text\": \"synthetic\", \"data\": {\"title\": \"SYN-3 three\"}}\n]}",
+          "retry": {
+            "code": 0,
+            "events": [
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "command\": \"day.accept-all\";error\": \"permissionerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+              "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+              "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"new-task\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+              "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+            ],
+            "files": [
+              ".plaintext 0 cbf29ce484222325",
+              "day/inbox.json 939 7df4260f0f04ea8c",
+              "day/inbox.lock 0 cbf29ce484222325",
+              "work/.tasks.yaml.lock 0 cbf29ce484222325",
+              "work/feed/keep 0 cbf29ce484222325",
+              "work/tasks.yaml 897 bd5d980d2264c11e"
+            ]
+          },
+          "tasks": "tasks:\n- id: t001\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t002\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t003\n  title: SYN-2 two\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t004\n  title: SYN-3 three\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n"
+        }
+      },
+      "start": "5816da89c34101fb081f66930bd6841527c08725723d45f4bef350cb70950c88"
     },
     "route302_feed_review#0": {
       "args": [
@@ -2772,7 +2923,8 @@
         ],
         "stdout": "2 pending event(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9ef5f303db0dcc03f4cb25f503524739548542ff8659ce0d170bddbe4f36296e"
     },
     "route302_feed_review#2": {
       "args": [
@@ -2795,7 +2947,8 @@
         ],
         "stdout": "analysis stored\n"
       },
-      "served": true
+      "served": true,
+      "start": "f7e92bd370a07cf7ac3b5dd767b0450b3db1539fca424de5dafb3a5c36bd9077"
     },
     "route302_feed_review#3": {
       "args": [
@@ -2819,7 +2972,8 @@
         ],
         "stdout": "analysis stored\n"
       },
-      "served": true
+      "served": true,
+      "start": "16edc9e697f2643e8a489245fa64f63fb3f2049d58ef3506aca500d5edee5112"
     },
     "route302_feed_review#4": {
       "args": [
@@ -2843,7 +2997,8 @@
         ],
         "stdout": "analysis stored\n"
       },
-      "served": true
+      "served": true,
+      "start": "abbaf077162bb85dff3ab02a20bb2343fa51f77144dc630a903f028ab8725154"
     },
     "route302_feed_review#5": {
       "args": [
@@ -2867,7 +3022,8 @@
         ],
         "stdout": "error: unknown feed event\n"
       },
-      "served": true
+      "served": true,
+      "start": "46b37fa150a32fc0423eb804ca7e8176890390e4ed1115960190f48fce0fb982"
     },
     "route302_feed_review#6": {
       "args": [
@@ -2890,7 +3046,8 @@
         ],
         "stdout": "error: analysis requires exactly summary, project and needs_user\n"
       },
-      "served": false
+      "served": false,
+      "start": "79d47290c115caa535d0e9412e08e219c07c92313472bfeb5553b33b566d19fc"
     },
     "route302_feed_review#7": {
       "args": [
@@ -2913,728 +3070,914 @@
         ],
         "stdout": "error: project must be text of at most 120 characters and needs_user must be a boolean\n"
       },
-      "served": false
+      "served": false,
+      "start": "5da4671b37b867cae14183b615cea16671617752a009c57e87c7299824e9b889"
     },
     "setup/a_different_home_gives_a_different_observation#0": {
-      "files": {
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "4fa48ac5c4937cef6d0eb2addce9f22a8a2aa2389a4a350e2289bd65cf1259b2"
     },
     "setup/a_different_roster_gives_a_different_removal#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": false,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": false,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "f299a094dc9cb232bb6eb91eab0f4550feb0084521bde60478c02c95867596a4"
     },
     "setup/a_second_task_gets_another_id#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/tasks.yaml": {
+            "sealed": false,
+            "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/.tasks.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/tasks.yaml": {
-          "sealed": false,
-          "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "task",
+              "First synthetic task",
+              "--why",
+              "seeded"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "task",
-            "First synthetic task",
-            "--why",
-            "seeded"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "3bf1a5f7a81091ec21d6aaee8e0b4bb93970063b44a0e97113cc9bd313e03e61"
     },
     "setup/day_inbox_matches_python#3": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
+        "inputs": {
+          "args": [
+            [
+              "day",
+              "inbox"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "day",
-            "inbox"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "60db646da6a815e7fe2ae257c3b9553cb42ce27c2cb618e843e739300baee671"
     },
     "setup/day_inbox_matches_python#5": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"dismissed\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"dismissed\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
+        "inputs": {
+          "args": [
+            [
+              "day",
+              "inbox"
+            ],
+            [
+              "day",
+              "dismiss",
+              "goal-c0a5abd6"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "day",
-            "inbox"
-          ],
-          [
-            "day",
-            "dismiss",
-            "goal-c0a5abd6"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "f1d27f66779a649f0f14897559fa37d3921e1da495c5add647256e4968ff9fb1"
     },
     "setup/feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#7": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
         },
-        ".settings.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "settings.yaml": {
-          "sealed": false,
-          "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "config",
-            "set",
-            "feed_tool_sources",
-            "mcp__chat__*=chat, mcp__tickets__*=tickets"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "f95a759926a0711edb4c966e8d0c6ab84ae5cfe921144a1ea2aed53e7b942497"
     },
     "setup/feed_transcript_errors_match_python#2": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          ".settings.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+          }
         },
-        ".settings.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "settings.yaml": {
-          "sealed": false,
-          "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+        "inputs": {
+          "args": [
+            [
+              "config",
+              "set",
+              "feed_tool_sources",
+              "mcp__chat__*=chat, mcp__tickets__*=tickets"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "config",
-            "set",
-            "feed_tool_sources",
-            "mcp__chat__*=chat, mcp__tickets__*=tickets"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "74a0bb277c9bd76822231bb5f7fefb557368afaaf21485fc4ce3fd671b341e35"
     },
     "setup/latest_check_for_the_same_pull_request_wins#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Fix CI sample/demo#4\",\n        \"why\": \"flaky\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Fix CI sample/demo#4 (added by agent: flaky)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: flaky\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Fix CI sample/demo#5\",\n        \"why\": \"broken\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Fix CI sample/demo#5 (added by agent: broken)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: broken\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/events.jsonl": {
+            "sealed": false,
+            "text": "{\"id\":\"a\",\"at\":\"2026-11-21T10:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"green\"}\n{\"id\":\"b\",\"at\":\"2026-11-21T11:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"failed\"}\n{\"id\":\"c\",\"at\":\"2026-11-21T12:00:00+00:00\",\"title\":\"sample/demo#5\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"success\"}\n"
+          },
+          "work/tasks.yaml": {
+            "sealed": false,
+            "text": "tasks:\n- id: t001\n  title: Fix CI sample/demo#4\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: flaky\n  links: []\n- id: t002\n  title: Fix CI sample/demo#5\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: broken\n  links: []\n"
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Fix CI sample/demo#4\",\n        \"why\": \"flaky\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Fix CI sample/demo#4 (added by agent: flaky)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: flaky\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Fix CI sample/demo#5\",\n        \"why\": \"broken\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Fix CI sample/demo#5 (added by agent: broken)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: broken\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/.tasks.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/events.jsonl": {
-          "sealed": false,
-          "text": "{\"id\":\"a\",\"at\":\"2026-11-21T10:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"green\"}\n{\"id\":\"b\",\"at\":\"2026-11-21T11:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"failed\"}\n{\"id\":\"c\",\"at\":\"2026-11-21T12:00:00+00:00\",\"title\":\"sample/demo#5\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"success\"}\n"
-        },
-        "work/tasks.yaml": {
-          "sealed": false,
-          "text": "tasks:\n- id: t001\n  title: Fix CI sample/demo#4\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: flaky\n  links: []\n- id: t002\n  title: Fix CI sample/demo#5\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: broken\n  links: []\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "task",
+              "Fix CI sample/demo#4",
+              "--why",
+              "flaky"
+            ],
+            [
+              "work",
+              "task",
+              "Fix CI sample/demo#5",
+              "--why",
+              "broken"
+            ]
+          ],
+          "start": "80ca4f483addf6031823b7749edca73494117ff8882cc868b7a1fd052d3cd8ff"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "task",
-            "Fix CI sample/demo#4",
-            "--why",
-            "flaky"
-          ],
-          [
-            "work",
-            "task",
-            "Fix CI sample/demo#5",
-            "--why",
-            "broken"
-          ]
-        ],
-        "start": "80ca4f483addf6031823b7749edca73494117ff8882cc868b7a1fd052d3cd8ff"
-      }
+      "start": "a904c26dd960d96dfbe89049079467e814378b97f4d3409111155fcea3f43946"
     },
     "setup/lines_are_redacted_as_say_does#15": {
-      "files": {
-        "sensitive-terms.txt": {
-          "sealed": false,
-          "text": "teammate\nlogin\nname hidden\nterminal\n"
+      "answer": {
+        "files": {
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "teammate\nlogin\nname hidden\nterminal\n"
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Alex Kim",
+              "--email",
+              "alex@example.com",
+              "--login",
+              "alexk"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Pat Doe"
+            ]
+          ],
+          "start": "5d882e4d1df859e36bed1f07ae33c615507244e24e2e42c7fb53d393805c790d"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Alex Kim",
-            "--email",
-            "alex@example.com",
-            "--login",
-            "alexk"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Pat Doe"
-          ]
-        ],
-        "start": "5d882e4d1df859e36bed1f07ae33c615507244e24e2e42c7fb53d393805c790d"
-      }
+      "start": "4566cddd186cc439b2f689edc8c68dd44d45dd29354aa1d8ea19e5524ae175b9"
     },
     "setup/task_proposals_survive_refresh_and_only_strong_evidence_expires_them#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/tasks.yaml": {
+            "sealed": false,
+            "text": "tasks:\n- id: t001\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n"
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/.tasks.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/tasks.yaml": {
-          "sealed": false,
-          "text": "tasks:\n- id: t001\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "task",
+              "Review sample/demo#7",
+              "--why",
+              "requested"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "task",
-            "Review sample/demo#7",
-            "--why",
-            "requested"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "7fa0ef358df239fdf10f00fa11e2a37da15f7cd25ff2d196ce0751ab7bc97274"
     },
     "setup/task_proposals_survive_refresh_and_only_strong_evidence_expires_them#2": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Land sample/demo#7\",\n        \"why\": \"ready\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Land sample/demo#7 (added by agent: ready)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: ready\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"Merge another change\",\n        \"why\": \"like sample/demo#7\"\n      },\n      \"id\": \"agent-task-b1ae4c40\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t003: Merge another change (added by agent: like sample/demo#7)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: like sample/demo#7\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/evidence.jsonl": {
+            "sealed": false,
+            "text": "{\"kind\":\"pr\",\"id\":\"pr:sample/demo#7\",\"at\":\"2026-11-19T09:00:00+00:00\",\"title\":\"Synthetic change\",\"tags\":[],\"state\":\"merged\"}\n"
+          },
+          "work/tasks.yaml": {
+            "sealed": false,
+            "text": "tasks:\n- id: t001\n  title: Land sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: ready\n  links: []\n- id: t002\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n- id: t003\n  title: Merge another change\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: like sample/demo#7\n  links: []\n"
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Land sample/demo#7\",\n        \"why\": \"ready\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Land sample/demo#7 (added by agent: ready)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: ready\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"Merge another change\",\n        \"why\": \"like sample/demo#7\"\n      },\n      \"id\": \"agent-task-b1ae4c40\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t003: Merge another change (added by agent: like sample/demo#7)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: like sample/demo#7\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/.tasks.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/evidence.jsonl": {
-          "sealed": false,
-          "text": "{\"kind\":\"pr\",\"id\":\"pr:sample/demo#7\",\"at\":\"2026-11-19T09:00:00+00:00\",\"title\":\"Synthetic change\",\"tags\":[],\"state\":\"merged\"}\n"
-        },
-        "work/tasks.yaml": {
-          "sealed": false,
-          "text": "tasks:\n- id: t001\n  title: Land sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: ready\n  links: []\n- id: t002\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n- id: t003\n  title: Merge another change\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: like sample/demo#7\n  links: []\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "task",
+              "Land sample/demo#7",
+              "--why",
+              "ready"
+            ],
+            [
+              "work",
+              "task",
+              "Review sample/demo#7",
+              "--why",
+              "requested"
+            ],
+            [
+              "work",
+              "task",
+              "Merge another change",
+              "--why",
+              "like sample/demo#7"
+            ]
+          ],
+          "start": "e16ad31bbfe914958182ca328067375ad509f07e23ccdf166404e7ca1632b3ad"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "task",
-            "Land sample/demo#7",
-            "--why",
-            "ready"
-          ],
-          [
-            "work",
-            "task",
-            "Review sample/demo#7",
-            "--why",
-            "requested"
-          ],
-          [
-            "work",
-            "task",
-            "Merge another change",
-            "--why",
-            "like sample/demo#7"
-          ]
-        ],
-        "start": "e16ad31bbfe914958182ca328067375ad509f07e23ccdf166404e7ca1632b3ad"
-      }
+      "start": "df7a7a0dc1de9fe7e92aadb046263031c5aa131e6f766b6f565554d77ebdcfab"
     },
     "setup/team_add_matches_python#14": {
-      "files": {
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "db38c41482df10561ea3284f9c3db80dc6cb0efbf2a0146a932e6996d6f73d31"
     },
     "setup/team_add_matches_python#3": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": false,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": false,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Pat Doe"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Pat Doe"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "93977dc529afac2f052d52f45a18ee33880c2b0284df15f318d072546330ceaf"
     },
     "setup/team_feed_and_feed_retriage_match_python#4": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": false,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": false,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Pat Doe"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
+      "start": "c7221648963e37bec8a802427565ce6b858087cbb40b6797e887bd4f7d5b4e84"
+    },
+    "setup/team_feed_matches_python_in_an_initialized_home#0": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
           ],
-          [
-            "work",
-            "team",
-            "add",
-            "Pat Doe"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+        }
+      },
+      "start": "6d403ee7c504f8866f2001aa03f7da5b1437b360f744bb1812f819c521bc1383"
+    },
+    "setup/team_feed_matches_python_in_an_initialized_home#2": {
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/calendars.yaml": {
+            "sealed": false,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": false,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": false,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": false,
+            "text": "PROJECTZEBRA\n"
+          },
+          "settings.yaml": {
+            "sealed": false,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": false,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "282c56a2083c3afd2b3f46b33d2117d2eb1f1cb5fe317c952e0477d79e5fed43"
+        }
+      },
+      "start": "9503bdb8f868f68c1212042cddd7346813dd281eb45f4e5f59fcee66d14bfc5c"
+    },
+    "setup/team_feed_matches_python_in_an_initialized_home#4": {
+      "answer": {
+        "files": {
+          "day/calendars.yaml": {
+            "sealed": true,
+            "text": "# Calendars careerbrew reads (read-only) to plan your day. Links are secrets: store them with\n# `careerbrew secret set careerbrew.ics.personal` and reference them as keychain:...\ncalendars: []\n#  - {kind: ics, url: keychain:careerbrew.ics.personal, me: [you@example.com]}   # Google/Fastmail/Proton/iCloud private ICS link; `me`: your addresses, so a meeting you organized is one you led\n#  - {kind: graph, token: keychain:careerbrew.graph}      # Outlook / Microsoft 365, Calendars.ReadBasic\n"
+          },
+          "mail.yaml": {
+            "sealed": true,
+            "text": "# Mail accounts careerbrew reads (metadata only: sender, subject, date; never bodies; never sends).\n# Outlook: run `careerbrew connect outlook`. The connector adds the inbox automatically.\naccounts: []\n#  - {name: personal, kind: jmap, token: keychain:careerbrew.fastmail}                  # Fastmail API token (read-only mail)\n#  - {name: proton, kind: imap, host: 127.0.0.1, port: 1143, starttls: true, user: env:PROTON_USER, password: keychain:careerbrew.proton-bridge}\n"
+          },
+          "profile.yaml": {
+            "sealed": true,
+            "text": "# Your profile. Lives only in the data root (private/). Synthetic example values.\nname: Your Name               # also treated as a sensitive term\nemployer: Your Employer       # also treated as a sensitive term\ncurrent_level: 3              # 1 junior, 2 mid, 3 senior, 4 staff, 5 principal\ntarget_salary: 180000\nremote_preference: remote     # remote | any | office\nskills:                       # 1-5 self-rating\n  python: 4\n  typescript: 3\n  sql: 3\n  system design: 2\nwant_to_learn: [rust, llm]\nsensitive: []                 # extra words that must never leave this folder (project codenames, people)\n"
+          },
+          "sensitive-terms.txt": {
+            "sealed": true,
+            "text": "# One term per line: names, codenames, customers. careerbrew blocks them from leaving this folder.\n"
+          },
+          "settings.yaml": {
+            "sealed": true,
+            "text": "ladder: generic-swe\ntarget_level: senior\nbackup_targets: [~/Backups/careerbrew]\n"
+          },
+          "work/sources.yaml": {
+            "sealed": true,
+            "text": "# Evidence sources for your current job.\nsources: []\n#  - {kind: git, path: ~/work/service-repo, authors: [you@example.com]}\n#  - {kind: gh, author: \"@me\"}                   # add host: github.example.com for Enterprise\n"
+          }
+        },
+        "inputs": {
+          "args": [
+            [
+              "init"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+        }
+      },
+      "start": "0b7c8af29c4cd8ac7fd9f9c99abe76a5c95b9161d3659c8a90a2e20257b5f8de"
     },
     "setup/team_list_matches_python#2": {
-      "files": {
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+          }
         },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Alex Kim",
+              "--email",
+              "alex@example.com",
+              "--login",
+              "alexk"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Pat Doe"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Alex Kim",
-            "--email",
-            "alex@example.com",
-            "--login",
-            "alexk"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Pat Doe"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "302eb61ef6e96bb51fc32f897278ab5c06d487b4982ceaa3dd1c6b58e53f0938"
     },
     "setup/team_list_refuses_what_it_cannot_repeat#0": {
-      "files": {
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "c59ff4c87c10f9b4162641df4dd225961d80bf412b16ef7dd24c679b97c1a599"
     },
     "setup/team_list_refuses_what_it_cannot_repeat#2": {
-      "files": {
-        "plugins.lock.json": {
-          "sealed": false,
-          "text": "{\"plugins\": {}}\n"
+      "answer": {
+        "files": {
+          "plugins.lock.json": {
+            "sealed": false,
+            "text": "{\"plugins\": {}}\n"
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "c5eb1c33c76f3b05b181631ec4b72cde9f76491d3cc3e7e6e088233ad1aba6fd"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "c5eb1c33c76f3b05b181631ec4b72cde9f76491d3cc3e7e6e088233ad1aba6fd"
-      }
+      "start": "03b4747d9896b854d7bc8c772ef818bfb16a0eed692afdf2263ade6f922da85b"
     },
     "setup/team_remove_matches_python#0": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": false,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+          }
         },
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": false,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Alex Kim",
+              "--email",
+              "alex@example.com",
+              "--login",
+              "alexk"
+            ],
+            [
+              "work",
+              "team",
+              "add",
+              "Pat Doe"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Alex Kim",
-            "--email",
-            "alex@example.com",
-            "--login",
-            "alexk"
-          ],
-          [
-            "work",
-            "team",
-            "add",
-            "Pat Doe"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "607a51afa892d345ec84e2fd86e252a697add087163a711ff369b2bef0229b8f"
     },
     "setup/team_remove_matches_python#5": {
-      "files": {
-        "work/.team.lock": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          "work/.team.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/feed/.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/team.yaml": {
+            "sealed": true,
+            "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+          }
         },
-        "work/feed/.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/team.yaml": {
-          "sealed": true,
-          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "team",
+              "add",
+              "Sam Lee",
+              "--chat",
+              "U0SAM"
+            ]
+          ],
+          "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "team",
-            "add",
-            "Sam Lee",
-            "--chat",
-            "U0SAM"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
+      "start": "fd9a155c0da56c5dad9b761edd4e0920e60018ae70151854e3f6b370c8da5389"
     },
     "setup/work_task_matches_python#7": {
-      "files": {
-        ".plaintext": {
-          "sealed": false,
-          "text": ""
+      "answer": {
+        "files": {
+          ".plaintext": {
+            "sealed": false,
+            "text": ""
+          },
+          "day/inbox.json": {
+            "sealed": false,
+            "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
+          },
+          "day/inbox.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/.tasks.yaml.lock": {
+            "sealed": false,
+            "text": ""
+          },
+          "work/tasks.yaml": {
+            "sealed": false,
+            "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+          }
         },
-        "day/inbox.json": {
-          "sealed": false,
-          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
-        },
-        "day/inbox.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/.tasks.yaml.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "work/tasks.yaml": {
-          "sealed": false,
-          "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+        "inputs": {
+          "args": [
+            [
+              "work",
+              "task",
+              "First synthetic task",
+              "--why",
+              "seeded"
+            ]
+          ],
+          "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
         }
       },
-      "inputs": {
-        "args": [
-          [
-            "work",
-            "task",
-            "First synthetic task",
-            "--why",
-            "seeded"
-          ]
-        ],
-        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
-      }
+      "start": "d9e377e1ff176e14bf592d04250266cc855f8f2e6704343ecff4ee6354c7c475"
     },
     "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#1": {
       "args": [
@@ -3657,7 +4000,8 @@
         ],
         "stdout": "proposal agent-task-91bd8eea  agent-task t001  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ee07429b4519fd8b6d1a9aa27db75037cc97ea38179bd135ad135a3bcdce438c"
     },
     "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#3": {
       "args": [
@@ -3682,7 +4026,8 @@
         ],
         "stdout": "proposal agent-task-89a0d86d  agent-task t002  (accept or dismiss)\nproposal agent-task-b1ae4c40  agent-task t003  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2d012f2a23723295d23fd1414c289033c1eee335fc6c3e3c0c41435414cdfda0"
     },
     "team_add_matches_python#0": {
       "args": [
@@ -3713,7 +4058,8 @@
         ],
         "stdout": "on your team: a teammate (chat, email, login); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "567d5c58c1528243e9d2f197260de5991fb2fa32556715e5fbd94bdda8d38c18"
     },
     "team_add_matches_python#1": {
       "args": [
@@ -3738,7 +4084,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "0539f39b190e41f0000344cccfc870d7cb925192be906fc170ff09e8457c1481"
     },
     "team_add_matches_python#10": {
       "args": [
@@ -3760,7 +4107,8 @@
         ],
         "stdout": "error: --chat is a Slack user id such as U0SAM (Slack: the person's profile, More, Copy member ID)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cbf5fdd6d68899de80f08ae7c15dc1555b2108b54adfeb8c7ab795e94418e984"
     },
     "team_add_matches_python#11": {
       "args": [
@@ -3782,7 +4130,8 @@
         ],
         "stdout": "error: --chat is at most 120 characters\n"
       },
-      "served": true
+      "served": true,
+      "start": "146e070e904369318ef801b8af156556d7557c2c53fbd98cc88501d8659c50bf"
     },
     "team_add_matches_python#12": {
       "args": [
@@ -3804,7 +4153,8 @@
         ],
         "stdout": "error: --email 'nope.example' is not an email address\n"
       },
-      "served": true
+      "served": true,
+      "start": "94dc8efb6023be43b4581ec61320dcd11bde9e4babebdd789ce4bebb2f2933db"
     },
     "team_add_matches_python#13": {
       "args": [
@@ -3824,7 +4174,8 @@
         "files": [],
         "stdout": "error: --chat is a Slack user id such as U0SAM (Slack: the person's profile, More, Copy member ID)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0500ef475908f36e5b2997d11d304dd3f86355a45413b13c63cc6db82abfcdcb"
     },
     "team_add_matches_python#15": {
       "args": [
@@ -3849,7 +4200,8 @@
         ],
         "stdout": "on your team: a teammate (chat); no change\n"
       },
-      "served": true
+      "served": true,
+      "start": "1972ebd3571dcea52861d494aaf220d26ef71e1cd1e94ee0b54d4c500e17f6db"
     },
     "team_add_matches_python#2": {
       "args": [
@@ -3876,7 +4228,8 @@
         ],
         "stdout": "on your team: a teammate (chat); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "35cb4af25c8d5bd878348fd5f568d10de555f0e26c7c684db830cea547bc6d4f"
     },
     "team_add_matches_python#4": {
       "args": [
@@ -3902,7 +4255,8 @@
         ],
         "stdout": "on your team: a teammate (chat); no change\n"
       },
-      "served": true
+      "served": true,
+      "start": "cace4b1aa95d31bb10aa0a8148cea35d22c02798352601c96b8b060072fe9584"
     },
     "team_add_matches_python#5": {
       "args": [
@@ -3929,7 +4283,8 @@
         ],
         "stdout": "on your team: a teammate (chat, login); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "bf84d3209c65002c8b8fba0a8d44f7b91d860d71d6e6c4d6dd652db8f93b1707"
     },
     "team_add_matches_python#6": {
       "args": [
@@ -3956,7 +4311,8 @@
         ],
         "stdout": "on your team: a teammate (email); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "d8cdc94fa243e3540501e73119b75b90423396bcdde606347789edd6b8240c77"
     },
     "team_add_matches_python#7": {
       "args": [
@@ -3976,7 +4332,8 @@
         ],
         "stdout": "error: a teammate needs a name (fix: careerbrew work team add \"Sam Lee\" --chat U0SAM)\n"
       },
-      "served": true
+      "served": true,
+      "start": "07bb4257aa955789fb15fc9ba0d37332676f9204c6edce2b5b468f4898aad91c"
     },
     "team_add_matches_python#8": {
       "args": [
@@ -3996,7 +4353,8 @@
         ],
         "stdout": "error: a teammate needs a name (fix: careerbrew work team add \"Sam Lee\" --chat U0SAM)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fbcc582abb245bb854b555260b2f962fe1578923b2db420c77662de7651a20b8"
     },
     "team_add_matches_python#9": {
       "args": [
@@ -4016,7 +4374,8 @@
         ],
         "stdout": "error: a name is at most 80 characters\n"
       },
-      "served": true
+      "served": true,
+      "start": "58df0be7d6e803656389b292eb3875fcdc410a746e65f718b302fdadecf46545"
     },
     "team_add_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -4040,7 +4399,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "10571ee104ec630293fc1cd13a42728a9493ca3e2f1a50167a6835674502469e"
     },
     "team_add_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -4066,7 +4426,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": false
+      "served": false,
+      "start": "4921d980eced86f548da24c26641544b404eddd1c08ce3f30a5b66f7c73cc0f6"
     },
     "team_add_refuses_what_it_cannot_repeat#2": {
       "args": [
@@ -4088,7 +4449,8 @@
         ],
         "stdout": "error: --email \"o'x\" is not an email address\n"
       },
-      "served": false
+      "served": false,
+      "start": "808f94b0c959c32cda215d4bccde1afcf4e069ff435d19ea13d0ca40f8652e10"
     },
     "team_add_refuses_what_it_cannot_repeat#3": {
       "args": [
@@ -4113,7 +4475,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": false
+      "served": false,
+      "start": "6e58848ae2a86984167e232246053d4102b5224fe60e75989990589ed6c93a9b"
     },
     "team_feed_and_feed_retriage_match_python#0": {
       "args": [
@@ -4130,7 +4493,8 @@
         "files": [],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b27663c45ea80caa580ea84c825790d17162d8e9aa9ce6eff19d2aa473ef31aa"
     },
     "team_feed_and_feed_retriage_match_python#1": {
       "args": [
@@ -4149,7 +4513,8 @@
         "files": [],
         "stdout": "no kept teammate events in the last 3 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "515b580e98b97f2c74e195d923b36dd31c74c5df38c8b0fc3eaf4bbeda65d7b4"
     },
     "team_feed_and_feed_retriage_match_python#2": {
       "args": [
@@ -4170,7 +4535,8 @@
         "files": [],
         "stdout": "no kept teammate events in the last 0 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fed2f92d862ef0364cc0d71a57a4438ad98b81ea8e591c5228515aa3e3b7522f"
     },
     "team_feed_and_feed_retriage_match_python#3": {
       "args": [
@@ -4190,7 +4556,8 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca62162ef94044cfba1b1e68e4fc164d1790caf03fe26291bd2880ffea1cf1f8"
     },
     "team_feed_and_feed_retriage_match_python#5": {
       "args": [
@@ -4213,7 +4580,8 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "6a2462a760ff88e10ae3fbbc5ffb87e02cb6b33096f35cd98d7793b62ceca3bd"
     },
     "team_feed_and_feed_retriage_match_python#6": {
       "args": [
@@ -4232,7 +4600,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": false
+      "served": false,
+      "start": "9c165fa13f056d27b18bac541079db16b3da5b6c2ccfa08f864b7ae8ea5f39ec"
     },
     "team_feed_and_feed_retriage_match_python#7": {
       "args": [
@@ -4251,7 +4620,8 @@
         ],
         "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
       },
-      "served": false
+      "served": false,
+      "start": "1e70c15df26c5596a4f33d4ac987c853c661f39c7e830125a32d98ceba02d442"
     },
     "team_feed_and_feed_retriage_match_python#8": {
       "args": [
@@ -4272,7 +4642,8 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false
+      "served": false,
+      "start": "580af85a12ba595613b8f07d97faa3b4c67d477110aa730fd7c57bd7c5beca0a"
     },
     "team_feed_and_feed_retriage_match_python#9": {
       "args": [
@@ -4293,7 +4664,127 @@
         ],
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
-      "served": false
+      "served": false,
+      "start": "b7e8ccec97f7991461e519742358895fc303044c32fefb4c845e060fc792c03e"
+    },
+    "team_feed_matches_python_in_an_initialized_home#1": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "team feed after init",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "1b4c3e295609b90f2016ad2e7da8234b75dedd0c5cc149232e637f5683a6ca2a"
+    },
+    "team_feed_matches_python_in_an_initialized_home#3": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "team-feed-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 13 65c52cf90cee614c",
+          "settings.yaml 80 92eefb5498c0435a",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "e57ce99084cda63f7bf2a54c058e3740137bcaa92ae7b12311830c84985eccff"
+    },
+    "team_feed_matches_python_in_an_initialized_home#5": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "team-feed-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 745",
+          "mail.yaml 721",
+          "profile.yaml 893",
+          "sensitive-terms.txt 233",
+          "settings.yaml 209",
+          "work/sources.yaml 381"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "c7b58808f3c3f511d0585fc93afedb9fc5a45fac27ab70f00fe596953f5100fe"
+    },
+    "team_feed_reads_the_zone_as_python_does#0": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "team-feed-naive-zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 23 45d0e59e440b7394"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "4b1fcb7a31612a14425996dece8e15f5d03428407c29e1e4300c2fbc1a0a4e1e"
+    },
+    "team_feed_reads_the_zone_as_python_does#1": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "team-feed-naive-bad-zone",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"zoneinfonotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 20 4c84911a46ed291b"
+        ],
+        "stdout": "error: 'No time zone found with key Not/AZone'\n"
+      },
+      "served": false,
+      "start": "465ef600275d6959a7803db4b77369b2e9650d2597aff66c7cf5abe2a16e9d44"
     },
     "team_list_matches_python#0": {
       "args": [
@@ -4310,7 +4801,8 @@
         "files": [],
         "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
       },
-      "served": true
+      "served": true,
+      "start": "cd0ca78339c3465854591dabd9836cafe91a1a24280ff589aac93d74d3522679"
     },
     "team_list_matches_python#1": {
       "args": [
@@ -4328,7 +4820,8 @@
         "files": [],
         "stdout": "[]\n"
       },
-      "served": true
+      "served": true,
+      "start": "b12aee3c3bd561ee886023fcfef13db6b05fc9a56b80dc03ae38778549edcfab"
     },
     "team_list_matches_python#3": {
       "args": [
@@ -4349,7 +4842,8 @@
         ],
         "stdout": "3 teammate(s)\n- (name hidden): chat\n- (name hidden): email, login\n- (name hidden): name only\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": true
+      "served": true,
+      "start": "7bac38c3612722bf623857ce3ffd56240368c6f87dd87478cad719a1c07ce208"
     },
     "team_list_matches_python#4": {
       "args": [
@@ -4371,7 +4865,8 @@
         ],
         "stdout": "[\n  {\n    \"name\": true,\n    \"chat\": true,\n    \"email\": false,\n    \"login\": false\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": true,\n    \"login\": true\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": false,\n    \"login\": false\n  }\n]\n"
       },
-      "served": true
+      "served": true,
+      "start": "4da612b9029879af74e89fbf29c21e126ac374f90f1ced4778fee765a3ecb8d6"
     },
     "team_list_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -4390,7 +4885,8 @@
         ],
         "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": false
+      "served": false,
+      "start": "6f8a826342ac226f9e846c83de4da3056fb867323796bad1f2f158db856d3109"
     },
     "team_list_refuses_what_it_cannot_repeat#3": {
       "args": [
@@ -4412,7 +4908,8 @@
         ],
         "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": false
+      "served": false,
+      "start": "06bcc259c47182f3362207d3b74f7f430551d5e69e5cebeb3e41409f4da280a8"
     },
     "team_list_refuses_what_it_cannot_repeat#4": {
       "args": [
@@ -4433,7 +4930,8 @@
         ],
         "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
-      "served": true
+      "served": true,
+      "start": "083e87ebcf6fa30e332fff5fbacd2f84aba6557619f63c047455abe81d5c160b"
     },
     "team_remove_matches_python#1": {
       "args": [
@@ -4458,7 +4956,8 @@
         ],
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "80e8a2409a1d6fdd616da399fb840e8fc1fbdd0721f99152e413d3f23b5463cf"
     },
     "team_remove_matches_python#2": {
       "args": [
@@ -4483,7 +4982,8 @@
         ],
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "a27adfffa406943f745c50f2698465e4391a92af98d9e2a1b356d555c69c6be0"
     },
     "team_remove_matches_python#3": {
       "args": [
@@ -4506,7 +5006,8 @@
         ],
         "stdout": "error: that name is not on your team (3 teammate(s); see: careerbrew work team list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e1273c37dae2804cacb24ef22732e6425a7fbb05f4f9316fcaebc15b5b17ac96"
     },
     "team_remove_matches_python#4": {
       "args": [
@@ -4526,7 +5027,8 @@
         ],
         "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "567f2764e9ac692aa9282ebaa9748923af649059f71226ae52522fc55d5aeadc"
     },
     "team_remove_matches_python#6": {
       "args": [
@@ -4548,7 +5050,8 @@
         ],
         "stdout": "error: that name is not on your team (1 teammate(s); see: careerbrew work team list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c03096b4755aa0aa4ec955d9fedd1fa524822357e542169bc0b25c809e5def76"
     },
     "team_remove_matches_python#7": {
       "args": [
@@ -4572,28 +5075,32 @@
         ],
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "d711ef646fd36422f327420819c19457849ad57db88e4d2d6b52b10fae668e5f"
     },
     "terminal/route302_feed_review#1": {
-      "inputs": [
-        [
-          "work",
-          "feed",
-          "pending"
+      "answer": {
+        "inputs": [
+          [
+            "work",
+            "feed",
+            "pending"
+          ],
+          "work.feed.pending"
         ],
-        "work.feed.pending"
-      ],
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
-        ],
-        "stdout": "[{\"id\": \"a\", \"at\": \"09\", \"source\": \"test\", \"title\": \"alpha\"}, {\"id\": \"b\", \"at\": \"09\", \"source\": \"test\", \"title\": \"beta\"}]\n"
-      }
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+          ],
+          "stdout": "[{\"id\": \"a\", \"at\": \"09\", \"source\": \"test\", \"title\": \"alpha\"}, {\"id\": \"b\", \"at\": \"09\", \"source\": \"test\", \"title\": \"beta\"}]\n"
+        }
+      },
+      "start": "d716b3b55902849cab7fcc7a7891b84295b655101579eb1e8806963e03069811"
     },
     "work_promo_ladder_errors_match_python#0": {
       "args": [
@@ -4611,7 +5118,8 @@
         "files": [],
         "stdout": "error: unknown ladder no-such-ladder; have ['generic-swe']\n"
       },
-      "served": true
+      "served": true,
+      "start": "777ab1f02e8e6991f929c4dfddb255fdfcc8b9139c2265eb58e4c63ea5c131e3"
     },
     "work_promo_ladder_errors_match_python#1": {
       "args": [
@@ -4629,7 +5137,8 @@
         "files": [],
         "stdout": "error: level wizard not in ['mid', 'senior', 'staff']\n"
       },
-      "served": true
+      "served": true,
+      "start": "8d9a8a72cb7e880bfa58fe8feebc83c462a1fe8785e60c0dedf0f3b59be2a034"
     },
     "work_promo_ladder_errors_match_python#2": {
       "args": [
@@ -4650,7 +5159,8 @@
         "files": [],
         "stdout": "error: level wizard not in ['mid', 'senior', 'staff']\n"
       },
-      "served": true
+      "served": true,
+      "start": "4f8c50c986724dbf1b3506dd92b1c8aec5a336ee5997b94dbb25622be37bd657"
     },
     "work_promo_ladder_errors_match_python#3": {
       "args": [
@@ -4670,7 +5180,8 @@
         "files": [],
         "stdout": "error: level principal-wizard not in ['mid', 'senior', 'staff']\n"
       },
-      "served": true
+      "served": true,
+      "start": "119884f09ada2c0d38b2f0ef0a27e7f42f50800059911837f7b1ac857a80b71f"
     },
     "work_promo_ladder_errors_match_python#4": {
       "args": [
@@ -4688,7 +5199,8 @@
         ],
         "stdout": "error: unknown ladder synthetic-missing; have ['generic-swe']\n"
       },
-      "served": true
+      "served": true,
+      "start": "7a41ae8a031aeeeec2ea0c9861f7938d27373cb8315311bf85b52f61eb9467be"
     },
     "work_promo_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -4712,7 +5224,8 @@
         ],
         "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
       },
-      "served": false
+      "served": false,
+      "start": "c0ba3c77243eb7827839013fcf66fa26ea7201c85d7bddde699126bface7e03d"
     },
     "work_promo_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -4730,7 +5243,8 @@
         ],
         "stdout": "error: unknown ladder 5; have ['generic-swe']\n"
       },
-      "served": false
+      "served": false,
+      "start": "767976b839ea5163e8c3d1ab7b3e7ba88c95a8d31b09bfc4a8e9771072a6e687"
     },
     "work_task_keeps_sparse_ids_unique#0": {
       "args": [
@@ -4757,7 +5271,8 @@
         ],
         "stdout": "proposed t1001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-e5e60205; owner: careerbrew day accept agent-task-e5e60205)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d9c1ca2767c1c19cbe008b2d6a33fb32c7f35f82771fd0517d666325e75ac7d"
     },
     "work_task_matches_python#0": {
       "args": [
@@ -4784,7 +5299,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "73e62e9ad75292797c253054360f4b2c61c34f8022d755ba7f537ad53489d0c3"
     },
     "work_task_matches_python#1": {
       "args": [
@@ -4829,7 +5345,8 @@
         ],
         "stdout": "warning: --link 'notes.txt' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "35452977386b094e5dd76a4ac9662c8343b39ff904dd9480dd14645e0d0bc08a"
     },
     "work_task_matches_python#10": {
       "args": [
@@ -4856,7 +5373,8 @@
         ],
         "stdout": "proposed t001 (added by agent): inbox agent-task-91bd8eea was already decided\n"
       },
-      "served": true
+      "served": true,
+      "start": "0a8b348b262810af098aa67c901251c8a4706f31bdba1d710ef4520cedb06859"
     },
     "work_task_matches_python#11": {
       "args": [
@@ -4875,7 +5393,8 @@
         "files": [],
         "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n"
       },
-      "served": true
+      "served": true,
+      "start": "72536fa60c25bf65177ee73a9f5f5216d466d06c723f99ce6e5dc395159c26c2"
     },
     "work_task_matches_python#2": {
       "args": [
@@ -4896,7 +5415,8 @@
         ],
         "stdout": "error: an agent-added task needs --why (what made you add it)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c1a0ef273878fe7de2da4cbd68e2b5d8cd7ab67fca88ce4b0f6483ad3693435b"
     },
     "work_task_matches_python#3": {
       "args": [
@@ -4917,7 +5437,8 @@
         ],
         "stdout": "warning: --link 'plain-note' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nerror: an agent-added task needs --why (what made you add it)\n"
       },
-      "served": true
+      "served": true,
+      "start": "461953d3bcf4c819319dc6add2406fd7f496f99acbc80d9fb1fa46f2c327e669"
     },
     "work_task_matches_python#4": {
       "args": [
@@ -4938,7 +5459,8 @@
         ],
         "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n"
       },
-      "served": true
+      "served": true,
+      "start": "e2e51c5117fd11cdf47aee72195f4126b0f76a5b21a5e7c5968daa95aae169be"
     },
     "work_task_matches_python#5": {
       "args": [
@@ -4967,7 +5489,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9374e04e37f258a643e9ee2dce9d9186349ffe87b31f86572c77cc5cd51ab32b"
     },
     "work_task_matches_python#6": {
       "args": [
@@ -5012,7 +5535,8 @@
         ],
         "stdout": "warning: a task keeps 8 links; the last 1 were left out\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c057f80d17cce5d24e0673dc4d9803c0c834c8c3a2b11188f86b032489700c8"
     },
     "work_task_matches_python#8": {
       "args": [
@@ -5039,7 +5563,8 @@
         ],
         "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5faf95d6841608c250ab47433538d71cce52e75c5e725a85d79badfed6d8cd81"
     },
     "work_task_matches_python#9": {
       "args": [
@@ -5066,7 +5591,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2cdeffea0bc1fee0474bc6ce5a1a83092ea80d49513e7a254ddc6d79a25084ee"
     },
     "work_task_refuses_what_it_cannot_repeat#0": {
       "args": [
@@ -5092,7 +5618,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b355b5bbcbba253295d5f3e2265e5716c537f5f51c0b57f707ef8ca7d29ff1c9"
     },
     "work_task_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -5121,7 +5648,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false
+      "served": false,
+      "start": "008422ab07e71eaeec821e5cff04b51a62de17fbc73db7b1524d815d4a35696e"
     },
     "work_task_refuses_what_it_cannot_repeat#2": {
       "args": [
@@ -5144,7 +5672,8 @@
         ],
         "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
       },
-      "served": false
+      "served": false,
+      "start": "58bfe51f9807a4e40655b65e1436933b4ac3b46554e90ca4d7c084fd47cb7373"
     },
     "work_task_refuses_what_it_cannot_repeat#3": {
       "args": [
@@ -5173,7 +5702,8 @@
         ],
         "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false
+      "served": false,
+      "start": "34b05298079ec9f00c40c9cf62767580d84f1ba1a2ec36e617f0af562c9ed45f"
     },
     "work_task_refuses_what_it_cannot_repeat#4": {
       "args": [
@@ -5196,7 +5726,8 @@
         ],
         "stdout": "error: hours must be a number from 0.05 to 200, not 500.0\n"
       },
-      "served": false
+      "served": false,
+      "start": "907c100a6e1cc8fbd9d7e60b6cedb4cbb891eda61e2ff50d05325c896e3e7f19"
     },
     "work_task_refuses_what_it_cannot_repeat#5": {
       "args": [
@@ -5223,7 +5754,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false
+      "served": false,
+      "start": "837f00730286f8ccd901b25521eb30129000c9a8dfdeba12931350acc706f3bb"
     },
     "work_task_refuses_what_it_cannot_repeat#6": {
       "args": [
@@ -5251,7 +5783,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "a8545fb2d408505aa8c67a54b6b52a0c1029fd2d4bc7972d822242b8d5ec88c4"
     },
     "work_task_refuses_what_it_cannot_repeat#7": {
       "args": [
@@ -5278,7 +5811,8 @@
         ],
         "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
       },
-      "served": false
+      "served": false,
+      "start": "2caad9a808bfcf7d1f67903bd13f35efe87f72ffc438115b2105a2ce69881aed"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

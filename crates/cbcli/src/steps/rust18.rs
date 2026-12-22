@@ -108,8 +108,21 @@ pub(super) fn same_repo() -> bool {
     }
 }
 
+/// `read_map_yaml` for a check before a refusal: it never creates a key.
+pub(super) fn peek_map_yaml(path: &Path) -> Option<Map> {
+    let value = careerbrew_career::peek_yaml(path, Map::new().into()).ok()?;
+    careerbrew_career::clock::as_map(&value)
+}
+
 pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
     careerbrew_career::clock::zone_name(&ctx.root)
+}
+
+/// `zone_name` for a zone this machine also has a file for, so Python's
+/// `ZoneInfo` loads it.
+pub(super) fn zone_file_name(ctx: &Ctx) -> Option<String> {
+    let name = zone_name(ctx)?;
+    super::rust20::zone_ok(&name, &name).then_some(name)
 }
 
 pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {

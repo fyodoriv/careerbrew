@@ -1,6 +1,9 @@
 //! Personal job commands use synthetic checkouts and no live services.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
     strict("2026-11-20T09:00:00+00:00");
@@ -9,6 +12,7 @@ fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
         cli: &[],
         files,
     });
+    native_checkout(&mut home);
     let checkout = home.data.join("checkout");
     with_env(
         &mut home,
@@ -33,7 +37,7 @@ fn route302_cached_bands() {
         r#"{"other":false,"demo":{"location":"here","family":"engineering","levels":[{"level":"2","name":"senior","median":123456.5},{"level":"1","median":98765}]}}"#,
     )]);
     for args in [&["jobs", "levels"][..], &["jobs", "levels", "--json"]] {
-        assert_same(&h, args, true, "jobs.levels");
+        oracle::job_case(&h, args, true, "jobs.levels");
     }
     assert_refused(&h, &["jobs", "levels", "demo"], "live lookup");
     let corp = setup(&[("machine.yaml", "role: corporate\n")]);
@@ -80,7 +84,9 @@ fn levels_redacts_each_python_say_call() {
             r#"{"demo":{"location":"here","family":"engi\nneering","levels":[]}}"#,
         ),
     ]);
-    let (text, _) = compare_live(&h, &["jobs", "levels"], true, "levels text");
+    let args = &["jobs", "levels"];
+    oracle::job_case(&h, args, true, "levels text");
+    let text = common::observe(&h, args, &common::Side::Native);
     assert_eq!(
         text.stdout,
         "1 company with levels.fyi pay bands\ndemo (here, [REDACTED])\n"
@@ -152,5 +158,98 @@ fn route302_install_at_pin() {
                 code == 0
             );
         }
+    }
+}
+
+/// `ops status` reads the pinned tool version of this checkout.
+fn checkout_setup(setup: &Setup) -> Home {
+    let mut home = prepare_setup(setup);
+    native_checkout(&mut home);
+    home
+}
+
+#[test]
+fn ops_status_matches_python_in_an_initialized_home() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = checkout_setup(&Setup {
+        id: "ops-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    assert!(assert_same(&home, &["ops", "status"], true, "after init"));
+    let all: &[&[&str]] = &[&["ops", "status"]];
+    assert_parity_after_init_with(
+        checkout_setup,
+        assert_same,
+        ["ops-terms", "ops-sealed"],
+        all,
+        all,
+    );
+    let daily = checkout_setup(&Setup {
+        id: "ops-daily",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "jobs_scan_daily: true\n"),
+        ],
+    });
+    assert_refused_unwritten(&daily, &["ops", "status"], "the scan reader is Python's");
+    // Python stops on a zone it does not know.
+    let zones: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "ops-zone-name",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Not/AZone\n"),
+            ],
+        ),
+        (
+            "ops-zone-number",
+            &[(".plaintext", ""), ("settings.yaml", "timezone: 5\n")],
+        ),
+    ];
+    for (id, files) in zones {
+        let home = checkout_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, &["ops", "status"], id);
+    }
+}
+
+/// A scenario id, its files, and whether native serves it.
+type ZoneCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// A pin without a zone makes Python read the `timezone` setting.
+#[test]
+fn ops_status_reads_the_zone_as_python_does() {
+    strict("2026-11-20T09:00:00+00:00");
+    let cases: [ZoneCase; 2] = [
+        (
+            "ops-naive-zone",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Europe/Paris\n"),
+            ],
+            true,
+        ),
+        (
+            "ops-naive-bad-zone",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Not/AZone\n"),
+            ],
+            false,
+        ),
+    ];
+    for (id, files, served) in cases {
+        let mut home = checkout_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+        assert_eq!(assert_same(&home, &["ops", "status"], served, id), served);
     }
 }

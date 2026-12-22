@@ -1,0 +1,1 @@
+crates/cbcli/tests/common/server.rs,keep-native,rust-00,Serve a synthetic local health response and hold the day watcher lock for native replay

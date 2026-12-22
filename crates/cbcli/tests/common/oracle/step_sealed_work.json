@@ -22,7 +22,8 @@
         ],
         "stdout": "done t001 (1.5h vs 1.0h planned)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ed794f8711af69b2ee65affa524cbc0ae1cef491fcd3d51acb36d1c5960e96c2"
     },
     "work_and_day_writes_match_python#1": {
       "args": [
@@ -47,7 +48,8 @@
         ],
         "stdout": "[REDACTED] t001 (1.5h vs 1.0h [REDACTED]ned)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8c1685c35964cf0e2c927d1fc31808ecda6b55dc3c4d96c1037455634b1041b8"
     },
     "work_and_day_writes_match_python#10": {
       "args": [
@@ -71,7 +73,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c6999e9658257226ce3bac6462777a97701108fa5105ae3732bf37b4a1671e5"
     },
     "work_and_day_writes_match_python#11": {
       "args": [
@@ -96,7 +99,8 @@
         ],
         "stdout": "on your [REDACTED]: a [REDACTED]mate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "f1ed21e4fe71c4fd9d5d04ddd51f0ae550c6ac4564eb28f8151541b34f094138"
     },
     "work_and_day_writes_match_python#12": {
       "args": [
@@ -123,7 +127,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7103f2604c6c9d7d63284bf2d3a9c2a6e28ed6ee54c740383f78531ffa55346d"
     },
     "work_and_day_writes_match_python#13": {
       "args": [
@@ -151,7 +156,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "689ef728a0cb27b2fa42bd21bd8d664ce93da14b5208cb41c70841a9c51e6e3c"
     },
     "work_and_day_writes_match_python#14": {
       "args": [
@@ -177,7 +183,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d2a645a85cf1e26911c3c7e7d348a5464eebd7086a1f9c2a9800934636c247db"
     },
     "work_and_day_writes_match_python#15": {
       "args": [
@@ -204,7 +211,8 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b43a60ffe09936e0c88c6a030ce72a85befac572c2193b9a1f30af6404f3699f"
     },
     "work_and_day_writes_match_python#16": {
       "args": [
@@ -233,7 +241,8 @@
         ],
         "stdout": "question q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "30eaefba72c7eb160e4e150b92ae446a69c08e6f8d625da12a15113e9240af35"
     },
     "work_and_day_writes_match_python#17": {
       "args": [
@@ -263,7 +272,8 @@
         ],
         "stdout": "[REDACTED] q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day [REDACTED] recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "b28512380b65d78688e585953e341c5a990564377c632db2b8df9479d663e183"
     },
     "work_and_day_writes_match_python#18": {
       "args": [
@@ -291,7 +301,8 @@
         ],
         "stdout": "question q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca239e420de83408d456ed4bfce4d352823dd796391e4cea2bfaf2fcbecef84a"
     },
     "work_and_day_writes_match_python#19": {
       "args": [
@@ -320,7 +331,8 @@
         ],
         "stdout": "[REDACTED] q-f20ad645 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day [REDACTED] recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "7c735174c11a99ddf0b745d823c4db268429705345a59e895ddaf41c50129c62"
     },
     "work_and_day_writes_match_python#2": {
       "args": [
@@ -343,7 +355,8 @@
         ],
         "stdout": "done t001 (1.5h vs 1.0h planned)\n"
       },
-      "served": true
+      "served": true,
+      "start": "611a7392ec06f2752a43e6a767b2643fc2c5949f247afaabb47236a4c77f4d7d"
     },
     "work_and_day_writes_match_python#20": {
       "args": [
@@ -363,7 +376,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "4a3e9b4849dc1515b67d4cc6e6295da09464e0ccd422d03cc7338d6f838caa59"
     },
     "work_and_day_writes_match_python#21": {
       "args": [
@@ -384,7 +398,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "09dee6f5a92309528d46c057a6c959f9046f33961edeffa858b616d085529989"
     },
     "work_and_day_writes_match_python#22": {
       "args": [
@@ -403,7 +418,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "444131d7b27be232d4328f13e82e93a17e8f004edf2a27a8ca28aecb2afafdd8"
     },
     "work_and_day_writes_match_python#23": {
       "args": [
@@ -423,7 +439,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "84b546488670b526f957f6c19c59993d24d04f6419b684e51b17fbd9dbe5f461"
     },
     "work_and_day_writes_match_python#3": {
       "args": [
@@ -447,7 +464,8 @@
         ],
         "stdout": "[REDACTED] t001 (1.5h vs 1.0h [REDACTED]ned)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7c3b27de53f66d4dad940e93f2bfba3e2d4326061e5a012387c163f4b0395c69"
     },
     "work_and_day_writes_match_python#4": {
       "args": [
@@ -471,7 +489,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "e8d677c14c8e835013eb214502837435be331df9778efe2f9909b91579feb455"
     },
     "work_and_day_writes_match_python#5": {
       "args": [
@@ -496,7 +515,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved [REDACTED] for `day next` with: careerbrew day [REDACTED]\nproject priority, rank 1 first (the PM update, the [REDACTED], and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "f38559457f25709388f54f78e20aaf32e138999f98117a64242c734623afec91"
     },
     "work_and_day_writes_match_python#6": {
       "args": [
@@ -519,7 +539,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "4805c3e65be2a42a9dde86788f60eaeaa5079e8fc21a6df1257f31f656e0bc5a"
     },
     "work_and_day_writes_match_python#7": {
       "args": [
@@ -543,7 +564,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved [REDACTED] for `day next` with: careerbrew day [REDACTED]\nproject priority, rank 1 first (the PM update, the [REDACTED], and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "60bba9b0992ec2f29057f582e759295ad7b6a0a859a7acad6c5d92cf4e0459f1"
     },
     "work_and_day_writes_match_python#8": {
       "args": [
@@ -568,7 +590,8 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "8bce3123aca6980cf6a6b40d4ebe9786c5c35f73535f1941bbbfa2d50f32dcb4"
     },
     "work_and_day_writes_match_python#9": {
       "args": [
@@ -594,7 +617,8 @@
         ],
         "stdout": "on your [REDACTED]: a [REDACTED]mate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "1d680d9afe78cfa6c9b4dfaf9fc7378146b0d8a058623a048ea44d660cff05ab"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
