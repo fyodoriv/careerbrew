@@ -399,7 +399,8 @@ def test_an_ask_first_job_widens_the_count_and_a_wrong_one_is_open_again(home, s
     v = verdict(profession.label(rep["id"], "ask-first", "w"))
     assert (v["inputs"]["jobs_low"], v["inputs"]["jobs_high"]) == (3, 3)
     assert "ask first" not in v["openings_text"]
-    assert not any(t.title.startswith("Ask first") for t in runs.profession_switch(profession.load()).tables)
+    table = next(t for t in runs.profession_switch(profession.load()).tables if t.title.startswith("Ask first"))
+    assert [r[0][0] for r in table.rows] == ["Sample Two"], "the marked job left the table; the other company's job was not marked"
 
 
 def test_only_ask_first_jobs_give_a_range_from_zero(home, sources, monkeypatch):
@@ -514,7 +515,7 @@ def test_a_corporate_machine_refuses_the_command(home, sources, capsys, monkeypa
 
 def test_catalog_adds_only_the_profession_report():
     fixtures = Path(__file__).resolve().parents[2] / "xtask/tests/fixtures/capture"
-    old = json.loads((fixtures / "actions-reference-study-hours.json").read_text())
+    old = json.loads((fixtures / "actions-reference-job-market-v24.json").read_text())
     new = json.loads((fixtures / "actions-reference-profession-switch-v24.json").read_text())
     assert [a for a in new if a["name"] != "jobs.profession"] == old
     assert len(new) == len(old) + 1
@@ -534,7 +535,7 @@ def test_the_web_page_asks_and_labels_and_shows_the_report_pages_numbers(home, s
     assert d["me"] == {"education": "bachelor", "pay_floor": 150000.0}
     assert d["report"]["question"]["meanings"] == ["AI engineer=ai engineer@15-2051.00"], "the form gets back what it can send again"
     assert d["report"]["verdicts"][0]["estimate"] is None
-    for s in d["report"]["samples"]:
+    for s in [s for s in d["report"]["samples"] if s["rows"]]:  # the page shows no form for an empty sample
         d = server.post(path, {"action": "label", "id": d["report"]["id"], "rule": s["rule"], "marks": {r["id"]: "r" for r in s["rows"]}})
     shown = d["report"]["verdicts"][0]
     saved = verdict(profession.load())

@@ -99,6 +99,37 @@ def test_a_place_code_is_read_beside_its_city(location, countries):
         ("You must live in one of the following:\n- United States\n- Canada", True),
         ("Must be located in one of the following places:\nUnited States\nCanada", True),
         ("Canada or US residents only", True),
+        # Other ways to say the same limit.
+        ("We are looking for candidates based in the US", False),
+        ("We are looking to speak to candidates who are based in India", False),
+        ("Remote location for candidates to be based in the Germany region only", False),
+        ("We can only consider candidates residing in the US.", False),
+        ("Candidates based in the US only.", False),
+        ("Only residents of the United States can apply.", False),
+        ("This position is restricted to candidates located in the United States.", False),
+        ("We are only able to hire in the United States.", False),
+        ("We are only able to hire in the United States and Canada.", True),
+        # A region that does not hold the asked country is a limit too.
+        ("You must be based in Europe.", False),
+        ("You must be based in the EU.", False),
+        ("You must be based in North America.", True),
+        ("You must be in or near Atlanta", False),
+        # Pay, moving help and wishes are not limits.
+        ("For candidates located in the US: $125,000-205,000 USD", True),
+        ("For candidates based in the United States, the pay range for this position is expected to be wide", True),
+        ("The pay range is for candidates based in the US only.", True),
+        ("Relocation assistance is available for candidates currently based in the U.S.", True),
+        ("The range provided applies to candidates located in the United Kingdom", True),
+        ("We prefer candidates based in GMT to GMT+3 or UK", True),
+        ("We are prioritizing candidates located in the U.S.", True),
+        ("Ideally, we are looking for candidates based in the US", True),
+        ("This role is open to candidates based in North America and Europe", True),
+        # A time zone, a meeting and a duty are not a place to live.
+        ("You must be on call for US customers.", True),
+        ("You must be in a timezone that overlaps with US Eastern time.", True),
+        ("You must be present in US team meetings.", True),
+        ("We are looking for someone in Poland, Sweden, or Eastern US time zones", True),
+        ("You must be on call for US customers, and you must be authorized to work in the US.", False),
         ("", True),
     ],
 )
@@ -255,6 +286,40 @@ def test_pay_converts_through_one_rates_table():
         ("A strong record in high school and university", 0),
         ("You write audit files (POA&Ms, control lists)", 0),
         ("J.D. and an active license", 3),
+        # "MS" is a master's only beside a degree word.
+        ("We hire in these states: MN, MS, MO, MT", 0),
+        ("Experience with MX, MS, and MR devices", 0),
+        ("You know MS, SQL and Python", 0),
+        ("Office tools (Word, MS)", 0),
+        ("Scrum Master or similar certification", 0),
+        ("MS, PhD in Statistics", 3),
+        ("MS/PhD in Statistics", 3),
+        ("BS, MS, or PhD in Statistics", 2),
+        ("MS in Statistics", 3),
+        # Wishes, and help with a degree.
+        *(
+            (f"{h}\n- Master's degree in Statistics", 0)
+            for h in (
+                "While it's not required, it's an added plus if you also have:",
+                "Ideally you'd have:",
+                "Strong candidates may also have:",
+                "What we'd love to see:",
+            )
+        ),
+        ("Benefits:\n- Support for a master's degree", 0),
+        ("Benefits:\n- Master's degree in Statistics", 3),  # some boards put every line under one heading
+        ("Desirable skills:\n- You know our tools and the main parts of the field (and want to learn more):\n- Master's degree in Statistics", 0),
+        ("BA/BS in Statistics, or a related degree, MS a strong plus", 2),
+        ("A master's degree is a strong plus", 0),
+        ("PhD in Statistics is a big plus", 0),
+        ("We don't require a bachelor's degree.", 0),
+        ("You don't need a college degree to apply.", 0),
+        ("Tuition reimbursement for a bachelor's or master's degree", 0),
+        ("Rust is a plus\nMaster's degree in Statistics", 3),
+        ("A bachelor's degree plus 5 years of experience", 2),
+        # One line can deny one degree and ask for another.
+        ("No PhD required, but a bachelor's degree is required.", 2),
+        ("We don't require a PhD, but you need a bachelor's degree", 2),
     ],
 )
 def test_education_is_the_lowest_level_that_is_really_required(text, level):

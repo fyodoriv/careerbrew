@@ -85,6 +85,20 @@ test("Job hunt: marks made elsewhere show at once, and a save sends only the row
   expect(posts.map((p) => p.marks)).toEqual([{ "row-2": "r" }, { "row-2": "w" }]);
 });
 
+test("Job hunt: Save marks with no mark sends nothing and says what to do", async ({ page }) => {
+  const posts: Record<string, unknown>[] = [];
+  await serve(page, () => profession(false), posts, () => undefined);
+  await page.goto(`/#/jobs&token=${TOKEN}`);
+  const b = block(page);
+  const name = "Openings for product ai engineer";
+  await b.getByText(`${name}: 0 of 2 rows marked`).click();
+  await b.getByRole("button", { name: `Save marks: ${name}` }).click();
+  await expect(b.getByText("Mark at least one row first.")).toBeVisible();
+  await b.getByRole("button", { name: `${name} row 1: right` }).click();
+  await expect(b.getByText("Mark at least one row first.")).toBeHidden();
+  expect(posts).toEqual([]);
+});
+
 test("Job hunt: a withheld count says not shown, and nothing that depends on it shows", async ({ page }) => {
   const d = profession(false);
   Object.assign(d.report!.verdicts[0], { state: "not shown", first_step: "", stop_after: null, text: "Product AI engineer: not shown. 6 or more sample rows were wrong for openings:product-ai-engineer." });
