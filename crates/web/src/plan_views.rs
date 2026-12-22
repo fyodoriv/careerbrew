@@ -192,6 +192,7 @@ fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Op
     let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
     day_plan.days = days;
     day_plan.next_step = false;
+    day_plan.calendar_notes = false;
     let exists = |rel: &str| root.join(rel).try_exists().ok();
     let yesterday = format!("day/plan-{}.json", day_plan.day.plus(-1));
     let files = Files {
@@ -213,9 +214,7 @@ fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Op
         cfg.inputs,
         at,
     )?;
-    if !planner.inputs.calendar.errors.is_empty()
-        || (exists(PROJECTS)? && !loader::week_gates_read(root, &day_plan, &planner))
-    {
+    if exists(PROJECTS)? && !loader::week_gates_read(root, &day_plan, &planner) {
         return None;
     }
     Some(Loaded { planner, day_plan })
