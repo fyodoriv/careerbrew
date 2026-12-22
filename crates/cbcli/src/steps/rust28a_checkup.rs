@@ -486,7 +486,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let plugins = redaction::installed()?;
     let terms = redaction::sensitive_terms(&ctx.root, &plugins)?;
-    let scan_terms = redaction::plugin_terms(&plugins)?;
+    let scan_terms = redaction::plugin_terms(&plugins, 1)?;
     let changed = redaction::verify(&plugins)?
         .iter()
         .filter(|(_, same)| !same)

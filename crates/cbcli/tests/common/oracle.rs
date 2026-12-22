@@ -73,24 +73,23 @@ fn record(key: &str, value: Value) {
 
 // Several suites plant additional files after setup. Read the snapshot
 // restored before each command, even if the live tree already changed.
-fn snapshot(
-    home: &Home,
+pub fn snapshot(
+    root: &std::path::Path,
+    key: &std::path::Path,
     normalize: impl Fn(&str) -> String,
     mask: fn(&str, String) -> String,
 ) -> Value {
-    let snap = home._dir.path().join("snap");
-    let root = snap.join("data");
     let mut files = std::collections::BTreeMap::new();
     if !root.try_exists().unwrap() {
         return json!({});
     }
-    let mut pending = vec![root.clone()];
+    let mut pending = vec![root.to_owned()];
     while let Some(dir) = pending.pop() {
         for entry in fs::read_dir(dir).unwrap() {
             let entry = entry.unwrap();
             let path = entry.path();
             let kind = entry.file_type().unwrap();
-            let name = normalize(path.strip_prefix(&root).unwrap().to_str().unwrap());
+            let name = normalize(path.strip_prefix(root).unwrap().to_str().unwrap());
             // Running setup can leave an empty logs folder after the harness
             // removes setup events. Only files and links are fixture inputs.
             if kind.is_dir() {
@@ -109,7 +108,7 @@ fn snapshot(
                 // the sealed flag, and hash malformed inputs as raw bytes.
                 let plain =
                     if raw.starts_with(careerbrew_vault::MAGIC) || raw.starts_with(b"gAAAAA") {
-                        fs::read_to_string(snap.join("home/backup.key"))
+                        fs::read_to_string(key)
                             .ok()
                             .and_then(|key| careerbrew_vault::open(Some(key.trim()), &raw).ok())
                     } else {
@@ -165,9 +164,15 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             (key.to_str().unwrap(), normalize(&value))
         })
         .collect();
+    let snap = home._dir.path().join("snap");
     digest(&json!([
         normalize(&home.fixture),
-        snapshot(home, normalize, mask),
+        snapshot(
+            &snap.join("data"),
+            &snap.join("home/backup.key"),
+            normalize,
+            mask
+        ),
         env,
         portable_args(home, args)
     ]))

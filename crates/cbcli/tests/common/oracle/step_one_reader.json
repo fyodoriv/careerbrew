@@ -1,0 +1,29 @@
+{
+  "cases": {
+    "reader": {
+      "answer": {
+        "shown": [
+          "[REDACTED] left",
+          "[REDACTED] left",
+          "[REDACTED] left",
+          "[REDACTED] left",
+          "[REDACTED] left",
+          "[REDACTED] left"
+        ],
+        "terms": [
+          "Brindlemoss",
+          "Cinderholt",
+          "Fennimore",
+          "Hollowmere",
+          "Marrowgate",
+          "Orla Vantrell",
+          "Quillfeather",
+          "Ravenscar",
+          "Thistlewick"
+        ]
+      },
+      "start": "1c5fb81250f7ea7ac04c2bdf62c3f7dc80ec2eea5026adde721eada8ab3a81ee"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

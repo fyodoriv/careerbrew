@@ -740,8 +740,10 @@ fn source_failures(base: &Path) -> Result<Value> {
     write_yaml(
         &absent_plugin,
         "careerbrew-plugin.yaml",
-        &json!({"name": "feedplug", "version": "0.1.0", "sensitive_terms": "missing.txt"}),
+        &json!({"name": "feedplug", "version": "0.1.0", "sensitive_terms": "none.txt"}),
     )?;
+    // A plugin with no term of its own. A file that is gone stops the pull (#1290).
+    crate::write_text(&absent_plugin, "none.txt", "")?;
     write_json(
         absent_root,
         "plugins.lock.json",
