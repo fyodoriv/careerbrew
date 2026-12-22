@@ -467,7 +467,7 @@ def test_the_whole_course_on_a_corporate_machine(monkeypatch):
 
 def test_at_work_an_approval_and_the_goals_title_stay_out_of_the_lesson():
     _corporate()
-    goals.set_upcoming({"kind": "grow", "title": "Canary goal title", "topics": ["ai engineering"], "minutes_per_day": 5})
+    goals.set_upcoming({"kind": "grow", "title": "Canary goal title", "topics": ["ai engineering"], "minutes_per_day": 10})
     approvals.request("Canary approval", "canary detail")
     lesson = teacher.next_step()
     assert lesson["kind"] not in ("approve", "done") and "anary" not in json.dumps(lesson)

@@ -269,7 +269,7 @@ fn an_approval_and_the_goal_title_stay_out_of_a_lesson_at_work() {
     let repo = repo();
     let ctx = Ctx::from_env(&repo, Seams::synthetic(&repo).unwrap()).unwrap();
     let goal = json!({"kind": "grow", "title": "Canary goal title",
-        "topics": ["ai engineering"], "minutes_per_day": 5});
+        "topics": ["ai engineering"], "minutes_per_day": 10});
     goals::set_upcoming(&ctx, Some(&goal)).unwrap();
     let mut lesson = teacher::next_step(&ctx).unwrap();
     assert!(
