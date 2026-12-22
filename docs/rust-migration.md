@@ -5079,6 +5079,12 @@ with redaction inputs or unsupported YAML.
 - **Pivot** — Keep a case on Python if a message, row or event differs, or if a refusal writes an update.
 - **Anchor** — [Project update writer](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
+The CLI saves printable ASCII project updates through the same locked
+writer as project source checks. It keeps the latest 20 changes and reports
+the update kind and UTC time. The event excludes the project name and
+update text. Non-ASCII labels, unsupported records and a changed write plan
+still go to Python before Rust saves the record.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
