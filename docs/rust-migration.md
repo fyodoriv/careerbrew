@@ -2974,6 +2974,11 @@ the #223 document rules, skill links, public hosts, deep explanations and
 requirements outlines. Rust reads documents in the data folder through the
 vault. It forwards projects with multiple sources or a check timestamp so
 Python can sort the reading list by reference status and age.
+The launcher comparisons exercise the Python fallback for these cases,
+unprintable locators, unsupported output paths, unusual slot precision
+and documents with symlinks, non-ASCII text or control characters.
+Only tabs and newlines are accepted as controls. The positive cases
+include a sealed document under the data root.
 
 ### rust-13: Port feed ingestion and transcript normalization
 
@@ -5097,7 +5102,8 @@ The CLI saves printable ASCII project updates through the same locked
 writer as project source checks. It keeps the latest 20 changes and reports
 the update kind and UTC time. The event excludes the project name and
 update text. Non-ASCII labels, unsupported records and a changed write plan
-still go to Python before Rust saves the record.
+still go to Python before Rust saves the record. The writer takes its
+timestamp after acquiring the project lock and rechecking the snapshot.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 

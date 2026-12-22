@@ -3319,3 +3319,204 @@ fn requirements_need_estimates_decisions_and_sources() {
     );
     expect(doc.replace(" [S2]", " [S1]"), "S2: unused");
 }
+
+#[test]
+fn unsupported_documents_and_outlines_reach_python_without_a_native_write() {
+    use std::{fs, os::unix::fs::symlink};
+    strict(NOW);
+    for case in [
+        "checked",
+        "ref-control",
+        "out-link",
+        "out-directory",
+        "slot",
+        "non-ascii",
+        "cr",
+        "vertical-tab",
+        "form-feed",
+        "separator",
+        "escape",
+        "doc-link",
+        "explain-control",
+        "explain-inside",
+        "explain-short",
+    ] {
+        let home = prepare_step(
+            &Setup {
+                id: case,
+                cli: &[&["work", "project", "add", "alpha"]],
+                files: &[ZONE, PLAIN],
+            },
+            tempfile::tempdir().unwrap(),
+            |home, setup| {
+                python_setup(home, setup);
+                let root = &home.data;
+                let doc = root.join("draft.md");
+                let out = root.join("out");
+                match case {
+                    "checked" | "ref-control" => {
+                        let (reference, checked) = if case == "checked" {
+                            ("PROJ-1", "'2026-11-01T10:00:00+00:00'")
+                        } else {
+                            ("PROJ-\\t1", "null")
+                        };
+                        fs::write(root.join("work/projects.yaml"),format!(
+                            "projects:\n  alpha:\n    tasks: []\n    sources:\n    - kind: tracker\n      ref: \"{reference}\"\n      checked_at: {checked}\n"
+                        )).unwrap();
+                    }
+                    "out-link" => {
+                        if out.exists() {
+                            fs::rename(&out, root.join("export")).unwrap();
+                        } else {
+                            fs::create_dir(root.join("export")).unwrap();
+                        }
+                        symlink("export", out).unwrap();
+                    }
+                    "out-directory" => fs::create_dir_all(out.join("prd-alpha.md")).unwrap(),
+                    "doc-link" => {
+                        fs::write(root.join("real.md"), "## Problem\n- TODO\n").unwrap();
+                        symlink("real.md", doc).unwrap();
+                    }
+                    "slot" => {}
+                    _ => {
+                        let split = match case {
+                            "non-ascii" => "é",
+                            "cr" => "\r\n",
+                            "vertical-tab" => "\x0b",
+                            "form-feed" => "\x0c",
+                            "separator" => "\x1e",
+                            "escape" => "\x1b",
+                            "explain-inside" | "explain-short" => "\n",
+                            "explain-control" => "\x0c",
+                            _ => unreachable!(),
+                        };
+                        fs::write(doc, format!("## Problem{split}- TODO\n")).unwrap();
+                    }
+                }
+            },
+        );
+        let inside = home.data.join("draft.md");
+        let command = if case.starts_with("explain") {
+            "explain"
+        } else {
+            "prd"
+        };
+        let mut args = vec!["work", "project", command, "alpha"];
+        match case {
+            "checked" | "ref-control" | "out-link" | "out-directory" => {}
+            "slot" => args.extend(["--slot", "1.2345678"]),
+            "explain-control" => {
+                let path = home._dir.path().join("outside.md");
+                std::fs::write(&path, "## Problem\x0c- TODO\n").unwrap();
+                let args = [
+                    "work",
+                    "project",
+                    "explain",
+                    "alpha",
+                    "--check",
+                    path.to_str().unwrap(),
+                    "--deep",
+                ];
+                refused(&home, &args, case);
+                continue;
+            }
+            _ => args.extend(["--check", inside.to_str().unwrap()]),
+        }
+        if case == "explain-short" {
+            args.push("--short");
+        }
+        assert_refused_unwritten(&home, &args, case);
+        refused(&home, &args, case);
+    }
+}
+
+#[test]
+fn checking_a_sealed_document_reads_the_plaintext_only_through_the_store() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "sealed-requirements",
+            cli: &[],
+            files: &[ZONE],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let doc = skill_file("references/example-prd.md");
+            let key = careerbrew_vault::synthetic::key_for_data(
+                &home.data,
+                std::path::Path::new(&home.key),
+                true,
+            )
+            .unwrap();
+            let bytes = careerbrew_vault::seal(&key, doc.as_bytes()).unwrap();
+            std::fs::write(home.data.join("draft.md"), bytes).unwrap();
+        },
+    );
+    let file = home.data.join("draft.md");
+    let command = [
+        "work",
+        "project",
+        "prd",
+        "alpha",
+        "--check",
+        file.to_str().unwrap(),
+    ];
+    let (answer, _) = compare_live(&home, &command, true, "sealed requirements");
+    assert_eq!(answer.code, Some(0));
+    assert!(answer.stdout.contains("prd check: pass"));
+    assert!(std::fs::read(file)
+        .unwrap()
+        .starts_with(careerbrew_vault::MAGIC));
+}
+
+#[test]
+fn an_update_waiting_for_the_lock_uses_the_commit_time() {
+    use std::{
+        process::{Command, Stdio},
+        time::Duration,
+    };
+    use wait_timeout::ChildExt;
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "queued-update",
+        cli: &[&["work", "project", "add", "alpha"]],
+        files: &[ZONE, PLAIN],
+    });
+    let lock =
+        careerbrew_vault::lock::acquire_exact(&home.data.join("work/.projects.yaml.lock")).unwrap();
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, &home);
+    let mut child = cmd
+        .env_remove("CAREERBREW_NOW")
+        .args(["work", "project", "update", "alpha", "team", "Ready"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // The saved stamp has one-second resolution. Hold the writer across a tick.
+    std::thread::sleep(Duration::from_millis(1100));
+    let released = chrono::Utc::now().timestamp();
+    drop(lock);
+    if child
+        .wait_timeout(Duration::from_secs(20))
+        .unwrap()
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        panic!("project update still waiting after release");
+    }
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&saved).unwrap();
+    let at = saved["projects"]["alpha"]["updates"][0]["at"]
+        .as_str()
+        .unwrap();
+    assert!(
+        chrono::DateTime::parse_from_rfc3339(at)
+            .unwrap()
+            .timestamp()
+            >= released
+    );
+    assert!(String::from_utf8(result.stdout).unwrap().contains(at));
+}

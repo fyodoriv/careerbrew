@@ -742,35 +742,56 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         Ok(value) => value,
     };
-    super::rust16::pin_clock(&ctx.root)?;
-    let stamp = careerbrew_teacher::now_local(&ctx.root)
-        .to_utc()
-        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        if let Some(message) = unknown_text(&every, name)? {
-            return Some(Change::Error(message));
+    // Validate explicit clocks before creating a lock file. With no pin,
+    // pin_clock would freeze the wall time while this writer waits.
+    if std::env::var_os("CAREERBREW_NOW").is_some() {
+        super::rust16::pin_clock(&ctx.root)?;
+    } else {
+        super::rust16::zone_settings(&ctx.root)?;
+    }
+    let vault = vault_context()?;
+    let store = vault.store();
+    let mut every = load_projects(&store, &ctx.root)?;
+    if unknown_text(&every, name)?.is_some() {
+        return writer_error(ctx, |every| unknown(every, name));
+    }
+    // projects.UPDATES_KEPT includes the new row.
+    const KEPT: usize = 20;
+    let mut updates = match get(record_mut(&mut every, name)?, "updates") {
+        None | Some(Canon::Null) => Vec::new(),
+        Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
+        _ => return None,
+    };
+    save_yaml(&every)?;
+    store.prepare_write_key().ok()?;
+    let stamp = under_lock(ctx, || {
+        if load_projects(&store, &ctx.root)? != every {
+            return None;
         }
-        let record = record_mut(&mut every, name)?;
-        // projects.UPDATES_KEPT includes the new row.
-        const KEPT: usize = 20;
-        let mut updates = match get(record, "updates") {
-            None | Some(Canon::Null) => Vec::new(),
-            Some(Canon::List(rows)) => rows[rows.len().saturating_sub(KEPT - 1)..].to_vec(),
-            _ => return None,
-        };
+        let stamp = careerbrew_teacher::now_local(&ctx.root)
+            .to_utc()
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
         updates.push(Canon::Map(vec![
             (Canon::Str("at".into()), Canon::Str(stamp.clone())),
             (Canon::Str("kind".into()), Canon::Str(kind.into())),
-            (Canon::Str("text".into()), Canon::Str(value.clone())),
+            (Canon::Str("text".into()), Canon::Str(value)),
         ]));
-        put(record, "updates", Canon::List(updates));
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"),
-            event: Some(vec![("action", quoted("update")), ("status", quoted("ok"))]),
-        })
-    })
+        put(
+            record_mut(&mut every, name)?,
+            "updates",
+            Canon::List(updates),
+        );
+        store
+            .write_text(&ctx.root.join("work/projects.yaml"), &save_yaml(&every)?)
+            .ok()?;
+        Some(stamp)
+    })??;
+    emit(
+        ctx,
+        "work.project",
+        &[("action", "update"), ("status", "ok")],
+    );
+    said(format!("{name}: {kind} update noted at {stamp} (latest change in the Work view and `work project list --json`)\n"), 0)
 }
 
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
@@ -1499,7 +1520,11 @@ fn check_document(ctx: &Ctx, check: &str, doc: Document) -> Option<Outcome> {
     } else {
         std::fs::read_to_string(real).ok()?
     };
-    if !text.is_ascii() || text.contains('\r') {
+    // Python splitlines and strip recognize more separators than Rust.
+    if text
+        .bytes()
+        .any(|b| !matches!(b, b'\n' | b'\t' | b' '..=b'~'))
+    {
         return None;
     }
     let problems = match doc {
