@@ -10587,7 +10587,7 @@ because a record is not there yet:
 - **Hypothesis**: the four commands leave the exit-64 group in all three homes of
   the Python-need table when Rust writes the records Python writes.
 - **Measurement**: `cargo xtask python-need --write`, and
-  `scripts/step-oracle.sh record step_rust19 step_rust28a step_rust28e`.
+  `scripts/step-oracle.sh record step_rust19 step_rust28a step_rust28e_salt`.
 - **Success**: 12 rows leave `exit-64` (four commands in three homes) and every
   recorded case matches.
 - **Pivot**: leave a command with Python when its record cannot match.
