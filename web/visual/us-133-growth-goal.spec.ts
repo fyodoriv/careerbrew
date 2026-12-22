@@ -11,7 +11,7 @@ const REPORT = {
     { id: "retrieval", title: "Retrieval and search", lesson: true, solved: 2, exercises: 4, done_tasks: 1 },
     { id: "evals", title: "Evaluation", lesson: false, solved: 0, exercises: 4, done_tasks: 0 },
   ],
-  moves: [{ area: "evals", move: "Write a script that checks the answers of our AI feature", benefit: "The team sees a worse answer before users do.", first_step: "Collect ten real questions." }],
+  moves: [{ area: "evals", move: "Write a script that checks the answers of our AI feature", benefit: "The team sees a worse answer before users do", first_step: "Collect ten real questions." }],
 };
 
 test("US-133: a corporate machine is offered the growth goal", async ({ page }) => {
