@@ -99,8 +99,9 @@ It collapses whitespace, redacts, then limits summary fields to 300 characters.
 
 Day results and promise views use the native business-reading policy.
 The native tutor reads the plugin's knowledge and rubrics in the same order
-as Python. Cards and goals continue to read terms. Drill routing checks team
-settings before it chooses a drill or reads speech-to-text settings.
+as Python, including a plugin rubric that overrides a built-in rubric.
+Cards and goals continue to read terms. Drill routing checks team settings
+before it chooses an item.
 
 ## Contents
 

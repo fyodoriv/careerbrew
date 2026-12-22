@@ -82,9 +82,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let reads_team = name == "drill.session"
-        || (name == "drill.speak" && args.text("audio").is_some_and(|path| !path.is_empty()));
-    if reads_team && ctx.team_defaults_present() {
+    if name == "drill.session" && ctx.team_defaults_present() {
         return None;
     }
     // Every line prints through `say`. The terms are read before any write.
