@@ -175,6 +175,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -405,6 +406,7 @@ dependencies = [
 name = "careerbrew-reports"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-career",
  "careerbrew-policy",
  "careerbrew-projects",
  "careerbrew-setup",

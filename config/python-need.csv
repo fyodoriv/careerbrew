@@ -306,7 +306,7 @@ GET /api/feed/asks,init,native,ported
 GET /api/feed/health,init,native,ported
 GET /api/notifications,init,native,ported
 GET /api/checklist,init,native,ported
-GET /api/review,init,python,forwarded
+GET /api/review,init,native,ported
 GET /api/reports,init,native,ported
 GET /api/reports/*,init,native,ported
 GET /api/time-saved,init,native,ported
@@ -654,7 +654,7 @@ GET /api/feed/asks,plugin,native,ported
 GET /api/feed/health,plugin,native,ported
 GET /api/notifications,plugin,native,ported
 GET /api/checklist,plugin,native,ported
-GET /api/review,plugin,python,forwarded
+GET /api/review,plugin,native,ported
 GET /api/reports,plugin,native,ported
 GET /api/reports/*,plugin,native,ported
 GET /api/time-saved,plugin,native,ported
@@ -1002,7 +1002,7 @@ GET /api/feed/asks,tty,native,ported
 GET /api/feed/health,tty,native,ported
 GET /api/notifications,tty,native,ported
 GET /api/checklist,tty,native,ported
-GET /api/review,tty,python,forwarded
+GET /api/review,tty,native,ported
 GET /api/reports,tty,native,ported
 GET /api/reports/*,tty,native,ported
 GET /api/time-saved,tty,native,ported

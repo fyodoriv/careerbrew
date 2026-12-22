@@ -134,7 +134,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Ported("rust-24")),
-    get("/api/review", Python("rust-24")),
+    get("/api/review", Ported("rust-24")),
     get("/api/reports", Ported("rust-24")),
     get_prefix("/api/reports/", Ported("rust-24")),
     get("/api/time-saved", Ported("rust-24")),
@@ -784,6 +784,11 @@ impl State {
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             "/api/standup" => crate::standup_view::read(&self.ctx),
+            // This GET writes, so it gets the panic guard of a POST.
+            "/api/review" => {
+                let repo = crate::tutor_views::repo(&self.dist)?;
+                once(|| crate::review_view::read(&self.ctx, &repo))
+            }
             _ => self.native_get(path).map(Ok),
         }
     }
@@ -1429,6 +1434,54 @@ mod tests {
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
             .env_remove("CAREERBREW_PUBLIC_CARDS")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// The child of the test below, with its own data root and key.
+    #[test]
+    #[ignore = "runs in the child process of the next test"]
+    fn review_guard_child() {
+        use careerbrew_reports::review::{Clock, Reader};
+        use careerbrew_reports::run::{record, Review};
+        let ctx = careerbrew_vault::transfer::Context::from_env().unwrap();
+        let reader = Reader {
+            store: ctx.store(),
+            root: ctx.root.clone(),
+        };
+        let clock = Clock::now(&ctx.root).unwrap();
+        let rows = || reader.rows(&reader.path("review.jsonl")).unwrap().len();
+        let early = once(|| -> Option<crate::views::Answer> { panic!("before the write") });
+        assert!(early.is_none(), "a panic before the write forwards");
+        assert_eq!(rows(), 0);
+        let review = Review {
+            values: Vec::new(),
+            rows: Vec::new(),
+        };
+        let late = once(|| -> Option<crate::views::Answer> {
+            record(&reader, &clock, &review).unwrap();
+            panic!("after the row")
+        });
+        assert!(matches!(late, Some(Err((500, _)))));
+        assert_eq!(rows(), 1);
+    }
+
+    #[test]
+    fn a_review_that_wrote_answers_500_and_is_not_forwarded() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "server::tests::review_guard_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);

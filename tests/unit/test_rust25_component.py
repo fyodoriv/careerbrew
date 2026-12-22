@@ -1377,3 +1377,87 @@ def test_header_lines_answer_like_python(candidate: Path, tmp_path: Path) -> Non
     folded = answer["header-folded-length"]
     assert (folded["status"], folded["body"]) == (400, {"error": "bad request: invalid literal for int() with base 10: '0\\r\\n 1'"})
     assert answer["header-folded-length-spaces"]["opened"] == ["http://127.0.0.1:<port>/#/today&token=<token>"]
+
+
+_REVIEW_FILES = {
+    "goals.yaml": "metrics:\n  score_separation:\n    success: 20\n    pivot: 5\n    question: Do the scores separate?\n",
+    "jobs/strategy.json": json.dumps({"tiers": {"dream": [{"company": "gitlab"}], "target": [{"company": "Example Widgets"}]}}),
+    "jobs/applications.jsonl": '{"company": "Example Shop", "tier": "practice", "stage": "screen", "at": "2026-11-01"}\n',
+    "jobs/chosen.json": '{"1": "practice"}\n',
+    "metrics.jsonl": '{"metric": "promo_coverage", "value": 0.5, "at": "2026-11-10T09:00:00+00:00"}\n{"metric": "promo_coverage", "value": 0.75, "at": "2026-11-19T09:00:00+00:00"}\n',
+    "work/evidence.jsonl": '{"id": "e1", "at": "2026-11-18T09:00:00+00:00"}\n',
+    # `glob("*.json")` reads a dot file too, and a time without a zone is UTC.
+    "prep/gitlab.json": '{"runs": [{"at": "2026-11-19T09:00:00", "score": 0.5}]}\n',
+    "prep/.hidden.json": '{"runs": [{"at": "2026-11-19T09:00:00+00:00", "score": 1.0}]}\n',
+}
+_CAREER_OPS = {
+    "data/applications.md": "| # | Date | Company | Role | Score | Status | Report |\n|---|---|---|---|---|---|---|\n| 1 | 2026-11-02 | Acme | Engineer | 4/5 | Interview | [1](reports/1-acme.md) |\n",
+    "data/status-log.tsv": "1\t2026-11-05\tApplied\tInterview\tmanual\t\n",
+    "reports/1-acme.md": "# Evaluation: Acme Inc. — Engineer\n",
+}
+_CALIBRATE = "console.log(JSON.stringify({verdict: {kind: 'separates'}, bands: [{interviewRate: 10}, {interviewRate: 35.5}]}))\n"
+
+
+def _review_home(root: Path) -> dict[str, str]:
+    node = shutil.which("node")
+    assert node, "node runs calibrate.mjs"
+    env = synthetic_env(root)
+    env |= {"PATH": f"{Path(node).parent}:/usr/bin:/bin", "CAREERBREW_EVENTS": "on", "CAREERBREW_CAREER_OPS_DIR": str(root / "career-ops")}
+    (root / "career-ops").mkdir()
+    (root / "career-ops" / "calibrate.mjs").write_text(_CALIBRATE)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, _REVIEW_FILES)
+    for name, text in _CAREER_OPS.items():
+        path = Path(env["CAREERBREW_HOME"]) / "career-ops" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    return env
+
+
+def _review_native(candidate: Path, env: dict[str, str]) -> tuple[str, str]:
+    """The status and raw body of `GET /api/review` from a server with no Python to forward to."""
+    oracle = _oracle_module()
+    token = "synthetic-review-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            case = {"method": "GET", "path": "/api/review", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return head.split()[1].decode(), body.decode()
+
+
+def _review_rows(env: dict[str, str]) -> list[str]:
+    code = "import sys; from careerbrew import paths, store; sys.stdout.write(store.read_text(paths.sub('review.jsonl')) or '')"
+    return run([sys.executable, "-B", "-c", code], env).splitlines()
+
+
+def test_the_review_view_answers_and_records_as_python_does(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the same bytes, `review.jsonl` row and `review.run` event, with career-ops and company loops."""
+    env = _review_home(tmp_path)
+    code = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.review()).decode())"
+    python = run([sys.executable, "-B", "-c", code], env)
+    events = _done_events(env, web=False)
+    status, native = _review_native(candidate, env)
+    assert (status, native) == ("200", python)
+    values = {row["metric"]: row["value"] for row in json.loads(native)["metrics"]}
+    assert (values["score_separation"], values["prep_score"]) == (25.5, 0.75)
+    assert values["practice_pass_rate"] is not None and values["loops_sourced"] is not None
+    first, second = _review_rows(env)
+    assert first == second
+    ran = [row for row in events if row["event"] == "review.run"]
+    assert [row for row in _done_events(env, web=False) if row["event"] == "review.run"] == ran * 2
+
+
+def test_a_review_rust_cannot_measure_is_forwarded_with_nothing_written(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the gap list stays Python's, and the refusal comes before the row."""
+    env = _review_home(tmp_path)
+    _teach_files(env, {"tutor/gap-items.yaml": "items: []\n"})
+    assert _review_native(candidate, env)[0] != "200"
+    assert _review_rows(env) == []
