@@ -113,6 +113,54 @@
         ],
         "path": "/api/jobs/unchoose",
         "status": 200
+      },
+      {
+        "answer": "{\"error\": \"unknown career-ops report 0 (evaluate the job first: `careerbrew ops mode oferta`)\"}",
+        "body": "{\"posting_id\": -0, \"tier\": \"dream\"}",
+        "events": [
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+          "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";"
+        ],
+        "files": [
+          "jobs/chosen.json 105",
+          "jobs/strategy.json 1981",
+          "out/strategy.md 1412 e665449f243764a9"
+        ],
+        "path": "/api/jobs/choose",
+        "status": 404
+      },
+      {
+        "answer": "{\"chosen\": {}}",
+        "body": "{\"posting_id\": -0}",
+        "events": [
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"refused\";",
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+          "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";",
+          "event\": \"web.act\";route\": \"jobs.choose\";status\": \"refused\";",
+          "event\": \"jobs.strategy\";status\": \"ok\";tier\": \"learn\";",
+          "event\": \"web.act\";route\": \"jobs.unchoose\";status\": \"ok\";"
+        ],
+        "files": [
+          "jobs/chosen.json 105",
+          "jobs/strategy.json 1981",
+          "out/strategy.md 1412 e665449f243764a9"
+        ],
+        "path": "/api/jobs/unchoose",
+        "status": 200
       }
     ],
     "choose_and_unchoose_match_the_python_handler#1": [
@@ -873,7 +921,34 @@
         "status": 200
       }
     ],
-    "plugin/web-choose-filled": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+    "choose_and_unchoose_match_the_python_handler#5": [
+      {
+        "answer": "{\"error\": \"job-hunt views are personal-only; this is a corporate machine\"}",
+        "body": "{\"posting_id\": \"1\", \"tier\": \"dream\"}",
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "path": "/api/jobs/choose",
+        "status": 403
+      },
+      {
+        "answer": "{\"error\": \"job-hunt views are personal-only; this is a corporate machine\"}",
+        "body": "{\"posting_id\": \"1\"}",
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "career-ops/reports/001-zorblatt.md 113 844464deff8baedb",
+          "machine.yaml 16 e1724df6f39d0a08"
+        ],
+        "path": "/api/jobs/unchoose",
+        "status": 403
+      }
+    ],
+    "plugin/web-choose-filled": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+    "plugin/web-choose-team": "{\n  \"plugins\": {\n    \"demo-team\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"installed_at\": \"2026-11-20T23:30:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-team\",\n      \"name\": \"demo-team\",\n      \"origin\": \"plugin:demo-team\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"72136dbfc7a7a16ddf0ef9ad547b582d7fefd834a8c4c5d764e01750aef955c6\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

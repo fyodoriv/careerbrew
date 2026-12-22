@@ -35,6 +35,7 @@ use careerbrew_vault::transfer::Context;
 use serde_json::Value;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 type Pairs = Vec<(Canon, Canon)>;
 
@@ -67,6 +68,10 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         _ => None,
     }
 }
+
+/// The server runs one thread for each connection, and a pick reads, plans
+/// and writes `jobs/chosen.json`: one at a time, or a pick is lost.
+static PICKS: Mutex<()> = Mutex::new(());
 
 /// The `choose` and `unchoose` branch of `server.post`; None forwards.
 pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
@@ -103,6 +108,8 @@ pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answ
         None
     };
     let root = &ctx.root;
+    // Held until the plan is saved. A panic leaves no state behind the lock.
+    let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
     let (file, picks) = match tier {
         Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
             Choice::Unknown(message) => return Some(Err((404, message))),

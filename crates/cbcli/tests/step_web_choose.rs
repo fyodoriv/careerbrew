@@ -18,6 +18,7 @@ use std::process::{Command, Stdio};
 /// No offset: `generated_at` depends on the zone of the case.
 const NOW: &str = "2026-11-20T23:30:00";
 const TOKEN: &str = "synthetic-token";
+const PORT: u16 = 4173;
 const SERVE: &str = "import sys\nfrom careerbrew import server\ns = server.make_server(0, sys.argv[1])\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n";
 
 const CHOOSE: &str = "/api/jobs/choose";
@@ -156,9 +157,9 @@ fn python_post(home: &Home, zone: &str, path: &str, body: &str) -> (u16, String)
     (status, body)
 }
 
-/// The native front's answer; None when it forwards the request.
-/// The variables are process-wide, so one test runs every case.
-fn native_post(home: &Home, zone: &str, path: &str, body: &str) -> Option<(u16, String)> {
+/// The native front on this home. The variables are process-wide, so one
+/// test runs every case.
+fn front(home: &Home, zone: &str) -> State {
     for (name, value) in [
         ("HOME", home.home.as_os_str()),
         ("CAREERBREW_HOME", home.data.as_os_str()),
@@ -171,19 +172,22 @@ fn native_post(home: &Home, zone: &str, path: &str, body: &str) -> Option<(u16, 
         std::env::set_var(name, value);
     }
     std::env::remove_var("CAREERBREW_NATIVE_REPO");
-    let port = 4173;
-    let state = State::new(
+    State::new(
         Context::from_env().unwrap(),
-        port,
+        PORT,
         Some(TOKEN.into()),
         // The knowledge files of this checkout, not of the recording tree.
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
-    );
+    )
+}
+
+/// The front's answer; None when it forwards the request.
+fn ask(state: &State, path: &str, body: &str) -> Option<(u16, String)> {
     let request = Request {
         method: "POST".into(),
         target: path.into(),
         headers: vec![
-            ("Host".into(), format!("127.0.0.1:{port}")),
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
             ("X-Careerbrew-Token".into(), TOKEN.into()),
             ("Content-Length".into(), body.len().to_string()),
         ],
@@ -194,6 +198,38 @@ fn native_post(home: &Home, zone: &str, path: &str, body: &str) -> Option<(u16, 
             Some((response.status, String::from_utf8(response.body).unwrap()))
         }
         Outcome::Forward(_) => None,
+    }
+}
+
+fn native_post(home: &Home, zone: &str, path: &str, body: &str) -> Option<(u16, String)> {
+    ask(&front(home, zone), path, body)
+}
+
+/// Two picks sent at once both stay: the server runs one thread for each
+/// connection.
+fn at_once(home: &Home) {
+    restore(home);
+    let state = front(home, "UTC");
+    let chosen = home.data.join("jobs/chosen.json");
+    for round in 0..10 {
+        std::fs::write(&chosen, PICKS.1).unwrap();
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for body in [
+                r#"{"posting_id": "1", "tier": "dream"}"#,
+                r#"{"posting_id": "3", "tier": "target"}"#,
+            ] {
+                let (state, start) = (&state, &start);
+                scope.spawn(move || {
+                    start.wait();
+                    let (status, answer) = ask(state, CHOOSE, body).expect("served");
+                    assert_eq!(status, 200, "{answer}");
+                });
+            }
+        });
+        let saved: Value = serde_json::from_slice(&std::fs::read(&chosen).unwrap()).unwrap();
+        assert_eq!(saved["1"], "dream", "round {round}: {saved}");
+        assert_eq!(saved["3"], "target", "round {round}: {saved}");
     }
 }
 
@@ -260,6 +296,7 @@ fn home(
 #[test]
 fn choose_and_unchoose_match_the_python_handler() {
     strict(NOW);
+    at_once(&home("web-choose-at-once", &[], FILLED));
     let empty = home("web-choose-empty", &[], &[]);
     same(
         &empty,
@@ -274,6 +311,9 @@ fn choose_and_unchoose_match_the_python_handler() {
             (CHOOSE, "", 404),
             (UNCHOOSE, "{}", 404),
             (UNCHOOSE, r##"{"posting_id": "#007"}"##, 200),
+            // `json.loads` reads -0 as the integer 0.
+            (CHOOSE, r#"{"posting_id": -0, "tier": "dream"}"#, 404),
+            (UNCHOOSE, r#"{"posting_id": -0}"#, 200),
         ],
     );
 
@@ -309,13 +349,37 @@ fn choose_and_unchoose_match_the_python_handler() {
     let sealed = home("web-choose-sealed", &[], FILLED);
     same(&sealed, "UTC", true, many);
 
+    let corporate = home(
+        "web-choose-corporate",
+        &[],
+        &[PLAIN, ("machine.yaml", "role: corporate\n"), FIRST],
+    );
+    same(
+        &corporate,
+        "UTC",
+        false,
+        &[
+            (CHOOSE, r#"{"posting_id": "1", "tier": "dream"}"#, 403),
+            (UNCHOOSE, r#"{"posting_id": "1"}"#, 403),
+        ],
+    );
+
     // Python must answer these, so the front writes nothing first.
     forwards(
         &filled,
         &[
             (CHOOSE, r#"{"posting_id": "1", "tier": "dream", "n": 1.5}"#),
             (CHOOSE, "[]"),
+            (CHOOSE, r#"{"posting_id": "1'", "tier": "dream"}"#),
+            (UNCHOOSE, r#"{"posting_id": "1\""}"#),
+            (CHOOSE, r#"{"posting_id": "é", "tier": "dream"}"#),
+            (UNCHOOSE, r#"{"posting_id": "é"}"#),
         ],
+    );
+    let team = home(
+        "web-choose-team",
+        &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        FILLED,
     );
     let damaged = home(
         "web-choose-damaged",
@@ -345,7 +409,7 @@ fn choose_and_unchoose_match_the_python_handler() {
             ("settings.yaml", "target_level: staff\n"),
         ],
     );
-    for home in [&damaged, &accented, &staff] {
+    for home in [&damaged, &accented, &staff, &team] {
         forwards(
             home,
             &[

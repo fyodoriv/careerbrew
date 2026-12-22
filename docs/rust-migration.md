@@ -9070,6 +9070,7 @@ web server. The CLI and the server share `crates/career/src/strategy.rs`.
 The server builds the new strategy before the first write. It forwards to
 Python when it cannot build that strategy as Python would, for example a
 non-ASCII company name, a staff target level or a damaged picks file.
+The server handles one pick at a time, so two requests sent at once both stay.
 
 **Hypothesis.** Both routes can answer and write as the Python handler does.
 
