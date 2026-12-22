@@ -431,3 +431,6 @@ fn project_session_evals_cover_each_instruction() {
         assert!(!case["expect"].as_array().unwrap().is_empty(), "{id}");
     }
 }
+
+#[path = "common/dispatch.rs"]
+mod dispatch;
