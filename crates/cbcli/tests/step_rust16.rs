@@ -947,7 +947,11 @@ fn native_refuses(home: &Home, args: &[&str], label: &str) {
         got.stdout.is_empty() && got.events.is_empty(),
         "{label}: {args:?}"
     );
-    assert_eq!(got.files, before, "{label}: {args:?} wrote");
+    // The inbox lock is taken before the items are read, as Python does.
+    let mut after = got.files;
+    after.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    before.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    assert_eq!(after, before, "{label}: {args:?} wrote");
 }
 
 #[test]

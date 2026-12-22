@@ -36,6 +36,7 @@ use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_day::inbox;
+use std::io::ErrorKind;
 use std::path::Path;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -2167,26 +2168,20 @@ fn local_stamp() -> String {
         .to_string()
 }
 
-/// Writes the plan and its events; false when a write failed.
-fn inbox_commit(ctx: &Ctx, plan: &inbox::Plan<'_>) -> Option<bool> {
-    if plan.commit().ok()?.is_err() {
-        return Some(false);
-    }
-    for event in &plan.events {
-        let fields = event
-            .fields
-            .iter()
-            .map(|(key, value)| {
-                let value = match value {
-                    inbox::Field::Text(text) => Canon::Str(text.clone()),
-                    inbox::Field::Int(n) => Canon::Int((*n as u64).into()),
-                };
-                (*key, value)
-            })
-            .collect();
-        let _ = careerbrew_feed::emit(&ctx.root, event.name, fields);
-    }
-    Some(true)
+/// One event of a written inbox decision.
+fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
+    let fields = event
+        .fields
+        .iter()
+        .map(|(key, value)| {
+            let value = match value {
+                inbox::Field::Text(text) => Canon::Str(text.clone()),
+                inbox::Field::Int(n) => Canon::Int((*n as u64).into()),
+            };
+            (*key, value)
+        })
+        .collect();
+    let _ = careerbrew_feed::emit(&ctx.root, event.name, fields);
 }
 
 /// One `say` call.
@@ -2205,15 +2200,26 @@ fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) 
     }
 }
 
-fn inbox_not_saved(terms: &[String]) -> Option<Outcome> {
-    super::said(
-        out(
-            "error: could not update the inbox (breaks US-74)\n".into(),
-            1,
-        ),
-        terms,
-        Said::One,
-    )
+/// A write failed after the first one could have happened, so Python must not
+/// run the command again. The exit code and the event row are Python's.
+fn inbox_not_saved(
+    ctx: &Ctx,
+    command: &str,
+    kind: ErrorKind,
+    terms: &[String],
+) -> Option<Outcome> {
+    let class = match kind {
+        ErrorKind::PermissionDenied => "permissionerror",
+        ErrorKind::NotFound => "filenotfounderror",
+        _ => "oserror",
+    };
+    let message = "could not update the inbox (breaks US-74)";
+    let mut outcome = super::rust14::cli_error(ctx, command, class, message);
+    // Python re-raises any other `OSError`.
+    if class == "oserror" {
+        outcome.code = 1;
+    }
+    super::said(outcome, terms, Said::One)
 }
 
 /// The local time and the same instant in UTC, after `pin_clock`.
@@ -2245,13 +2251,13 @@ fn day_decide(
     let (now, _) = inbox_now(root)?;
     let context = inbox_vault()?;
     let store = context.store();
-    let plan = match inbox::decide(&store, root, &now, id, action) {
+    let mut plan = match inbox::decide(&store, root, &now, id, action) {
         Ok(plan) => plan,
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
     let status = cstr(plan.item(id)?, "status")?.to_owned();
-    if !inbox_commit(ctx, &plan)? {
-        return inbox_not_saved(terms);
+    if let Err(kind) = plan.commit(&mut |event| inbox_event(ctx, event)).ok()? {
+        return inbox_not_saved(ctx, command, kind, terms);
     }
     let outcome = out(say_one(&format!("{id} {status}"), terms)?, 0);
     if command != "day.accept" {
@@ -2332,12 +2338,14 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         );
         return Some(out(say_one(&line, terms)?, 1));
     }
-    let (plan, result) = match inbox::decide_group(&store, root, &now, utc, group, accept, &ids) {
+    let mut emit = |event: &inbox::Event| inbox_event(ctx, event);
+    let done = inbox::decide_group(&store, root, &now, utc, group, accept, &ids, &mut emit);
+    let (result, saved) = match done {
         Ok(done) => done,
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
-    if !inbox_commit(ctx, &plan)? {
-        return inbox_not_saved(terms);
+    if let Err(kind) = saved {
+        return inbox_not_saved(ctx, command, kind, terms);
     }
     let mut line = format!("{group}: {} {action}ed", result.decided);
     if !result.failed.is_empty() {
