@@ -1,0 +1,103 @@
+//! Corporate readiness in a synthetic home before and after encryption.
+mod common;
+
+use careerbrew_setup::{machine, plugins};
+use common::{Home, Setup};
+use std::{env, fs, process::Command};
+
+fn run(h: &Home, args: &[&str], expected: i32) -> String {
+    let mut cmd = Command::new(common::BIN);
+    common::base(&mut cmd, h);
+    let out = cmd
+        .args(args)
+        .env("TZ", "UTC")
+        .env("CAREERBREW_EVENTS", "off")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(expected), "{args:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+fn check(h: &Home, name: &str, ok: bool) {
+    // Other readiness rows fail on this deliberately incomplete home.
+    let out = run(h, &["machine", "ready"], 1);
+    let mut rows = out.lines().filter(|line| line.contains(name));
+    let row = rows.next().unwrap_or_else(|| panic!("missing {name}"));
+    assert_eq!(
+        row.split_whitespace().next(),
+        Some(if ok { "ok" } else { "FAIL" }),
+        "{name}"
+    );
+    assert!(rows.next().is_none(), "duplicate {name}");
+}
+
+fn reader_leftovers(h: &Home) {
+    let name = "no job-hunt folders on this machine";
+    let folder = h.data.join("tutor");
+    fs::create_dir_all(&folder).unwrap();
+    check(h, name, true);
+    for file in ["readiness.jsonl", ".readiness.jsonl.123.abc.tmp"] {
+        let path = folder.join(file);
+        fs::write(&path, "{}\n").unwrap();
+        check(h, name, false);
+        fs::remove_file(path).unwrap();
+    }
+    fs::write(folder.join(".DS_Store"), [0]).unwrap();
+    fs::write(folder.join(".readiness.jsonl.lock"), "").unwrap();
+    check(h, name, true);
+    machine::set_role("corporate", "").unwrap();
+    assert!(!folder.exists());
+}
+
+fn plugin_after_encryption(h: &Home) {
+    let source = h._dir.path().join("source");
+    fs::create_dir_all(source.join("ladders")).unwrap();
+    fs::write(source.join("ladders/fixture.yaml"),
+        "id: fixture-eng\nlevels: [senior]\ncompetencies:\n  - {id: d, name: D, weight: 1, signals: {}, expect: {senior: 1}}\n").unwrap();
+    let suffix = h._dir.path().file_name().unwrap().to_str().unwrap();
+    let terms = format!("SampleOne{suffix}\nSampleTwo{suffix}\n");
+    fs::write(source.join("terms.txt"), &terms).unwrap();
+    fs::write(source.join(plugins::MANIFEST),
+        "name: fixture\nversion: 0.1.0\nprovides: {ladders: ladders/*.yaml}\nsensitive_terms: terms.txt\n").unwrap();
+    run(h, &["plugin", "add", source.to_str().unwrap()], 0);
+    // The native encrypt command requires an existing key outside the home.
+    careerbrew_vault::backup::load_key(&h.data, h.key.as_ref(), true).unwrap();
+    run(h, &["data", "encrypt"], 0);
+    assert!(!h.data.join(".plaintext").exists());
+    assert_eq!(plugins::verify().unwrap(), [("fixture".to_owned(), true)]);
+    let installed = fs::read(h.data.join("plugins/fixture/terms.txt")).unwrap();
+    assert!(!installed.starts_with(careerbrew_vault::MAGIC));
+    assert_eq!(installed, terms.as_bytes());
+    check(h, "installed plugins match their lock hashes", true);
+    check(h, "the careerbrew repo has no company terms", true);
+    assert!(!run(h, &["data", "status"], 0).contains("still plaintext"));
+}
+
+// This binary has a single test because the setup library uses the process
+// environment and reads the example profile from the checkout.
+#[test]
+fn readiness_uses_file_contents_and_preserves_installed_plugins() {
+    common::strict("2026-11-30T09:00:00");
+    let mut h = common::prepare_step(
+        &Setup {
+            id: "machine-readiness",
+            cli: &[],
+            files: &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            ],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    common::synthetic_index(&mut h);
+    env::set_current_dir(common::repo()).unwrap();
+    env::set_var("HOME", &h.home);
+    env::set_var("CAREERBREW_HOME", &h.data);
+    env::set_var("CAREERBREW_KEY_FILE", &h.key);
+    env::set_var("CAREERBREW_EVENTS", "off");
+    env::remove_var("CAREERBREW_ENCRYPT");
+    machine::set_role("corporate", "").unwrap();
+    reader_leftovers(&h);
+    plugin_after_encryption(&h);
+}
