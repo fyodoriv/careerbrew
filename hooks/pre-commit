@@ -9,3 +9,4 @@ gitleaks git --staged --no-banner --redact -l warn
 scripts/leak-check.sh --staged
 scripts/check-docs.sh
 scripts/check-xtask-sources.py
+scripts/check-commit-files.sh

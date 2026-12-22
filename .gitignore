@@ -149,6 +149,7 @@ __pycache__/
 !/crates/vault/src/sync.rs
 !/crates/vault/src/transfer.rs
 !/crates/vault/src/synthetic_transfer.rs
+!/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
 !/crates/depvec/
 /crates/depvec/*
@@ -339,6 +340,7 @@ __pycache__/
 !/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
+!/xtask/tests/commit_files.rs
 !/xtask/tests/baseline.rs
 !/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs

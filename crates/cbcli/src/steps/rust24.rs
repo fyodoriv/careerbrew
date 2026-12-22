@@ -1580,10 +1580,6 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         SetPlan::Raised(..) => return None,
         SetPlan::Write(..) => {}
     }
-    // Require a sealed-home parity case before enabling sealed writes.
-    if store.encryption_enabled() {
-        return None;
-    }
     let plan = |store: &Store| -> Option<(Canon, String)> {
         let settings = stored_settings(store)?;
         match set_plan(&settings, &key, raw)? {
@@ -4238,10 +4234,6 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
-    // A sealed write differs on every run.
-    if store.encryption_enabled() {
-        return None;
-    }
     let stored = stored_settings(&store)?;
     let settings = plain_map(&stored)?.clone();
     if !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes") {

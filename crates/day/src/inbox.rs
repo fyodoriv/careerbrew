@@ -1780,6 +1780,7 @@ pub struct Group {
 
 /// `inbox.decide_group(group, action, ids=shown)`, written: each decided
 /// member is saved, and its events handed to `emit`, before the next.
+#[allow(clippy::too_many_arguments)]
 pub fn decide_group<'s>(
     store: &'s Store<'s>,
     root: &Path,

@@ -33,6 +33,7 @@ pub fn snapshot(plugin: bool) -> Home {
         key: live.join("home/key").to_str().unwrap().to_owned(),
         path: bin.to_str().unwrap().to_owned(),
         env: Vec::new(),
+        aliases: Vec::new(),
         _dir: dir,
     };
     fs::create_dir_all(&home.home).unwrap();

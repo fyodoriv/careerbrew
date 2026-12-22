@@ -2083,9 +2083,6 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     let level = args.int("level")?;
     let top = args.int("top")?;
     let json = args.flag("json");
-    if io.store().encryption_enabled() {
-        return None;
-    }
     let mut answers = load_answers(args)?;
     // `sys.stdin` is None when descriptor 0 is closed; a terminal with no
     // answers asks each item with `input()`. Both stay Python.
