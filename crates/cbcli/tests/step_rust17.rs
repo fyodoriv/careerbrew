@@ -1751,3 +1751,84 @@ fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
         ]
     );
 }
+
+#[test]
+fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
+    strict(NOW);
+    for (zone, at) in [
+        ("America/Toronto", "2026-11-01T01:30:00"),
+        ("America/Toronto", "2026-03-08T02:30:00"),
+        ("Etc/GMT-14", "9999-12-30T23:30:00-23:59"),
+        ("Etc/GMT+12", "0001-01-02T00:30:00+23:59"),
+    ] {
+        let day = &at[..10];
+        let row = serde_json::json!({"id":"note","kind":"note","title":"Synthetic title","at":at});
+        let home = result_home(zone, day, &format!("{row}\n"));
+        let seen = native_terminal(&home, &["day", "results", "--date", day, "--show"]);
+        assert_eq!(seen.code, Some(64), "{zone} {at} {seen:?}");
+        assert!(seen.stdout.is_empty() && seen.events.is_empty(), "{seen:?}");
+    }
+}
+
+#[test]
+fn results_sort_the_repeated_hour_by_instant() {
+    strict(NOW);
+    let home = result_home(
+        "America/Toronto",
+        "2026-11-01",
+        r#"{"kind":"note","title":"Later","at":"2026-11-01T01:15:00-05:00"}
+{"kind":"note","title":"Earlier","at":"2026-11-01T01:45:00-04:00"}
+"#,
+    );
+    let seen = native_terminal(&home, &["day", "results", "--date", "2026-11-01", "--show"]);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert_eq!(
+        seen.stdout.lines().skip(1).collect::<Vec<_>>(),
+        ["- 01:45 [note] Earlier", "- 01:15 [note] Later"]
+    );
+}
+
+#[test]
+fn results_resolve_colon_like_empty_tz_and_warn_once_on_a_bad_zone() {
+    strict(NOW);
+    let run = |tz: &str| {
+        let mut home = result_home(
+            "''",
+            "2026-11-20",
+            r#"{"kind":"note","title":"Synthetic","at":"2026-11-20T08:00:00Z"}
+"#,
+        );
+        with_env(&mut home, "TZ", tz);
+        let seen = native_terminal(&home, &["day", "results", "--show"]);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        seen.stdout
+    };
+    assert_eq!(run(":"), run(""));
+    let invalid = run("Invalid/Zone");
+    assert_eq!(
+        invalid
+            .matches("cannot read this machine's time zone")
+            .count(),
+        1,
+        "{invalid}"
+    );
+    assert!(invalid.contains("- 08:00 [note] Synthetic"));
+}
+
+#[test]
+fn successful_results_create_the_day_folder() {
+    strict(NOW);
+    let home = prepare_step(
+        &Setup {
+            id: "no-day-dir",
+            cli: &[],
+            files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |_, _| {},
+    );
+    assert!(!home.data.join("day").exists());
+    let seen = observe(&home, &["day", "results"], &Side::Native);
+    assert_eq!(seen.code, Some(0), "{seen:?}");
+    assert!(home.data.join("day").is_dir());
+}

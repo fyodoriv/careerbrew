@@ -66,7 +66,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
-        "day.results" => super::said(results(args, ctx)?, &terms, Said::Unknown),
+        "day.results" => {
+            let result = super::said(results(args, ctx)?, &terms, Said::Unknown)?;
+            super::rust24::make_dirs(&ctx.root, &["day"])?;
+            Some(result)
+        }
         "work.promise.list" => logged(
             "work.promise",
             printed(promise_list(args, ctx)?, &terms, json, Said::Unknown)?,
@@ -203,7 +207,7 @@ fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Option<()> {
-    use chrono::{DateTime, NaiveDateTime};
+    use chrono::{DateTime, Datelike, NaiveDateTime};
     let mut timed = Vec::with_capacity(rows.len());
     for row in rows {
         let Canon::Map(pairs) = row else { return None };
@@ -231,6 +235,9 @@ fn result_titles(rows: &[Canon], zone: chrono_tz::Tz, stdout: &mut String) -> Op
                     .single()?,
             )
         };
+        if at.is_some_and(|local| !(1..=9999).contains(&local.year())) {
+            return None;
+        }
         let kind = match lookup(pairs, "kind").ok()? {
             None => "None",
             Some(Canon::Str(kind)) => kind.as_str(),
