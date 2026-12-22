@@ -92,3 +92,37 @@ def test_any_upcoming_goal_can_change_and_the_nearest_drives_the_plan(home, monk
     assert r["upcoming"]["title"] == "Learn hashing"
     with pytest.raises(goals.GoalError, match="same title"):
         goals.set_queue([{"kind": "learn", "title": "A"}, {"kind": "learn", "title": "A"}])
+
+
+@pytest.mark.parametrize(
+    "args,code,reason",
+    [
+        (["goals", "set", "Synthetic", "--kind", "learn"], 1, "only you set goals"),
+        (["goals", "add-long-term", "Synthetic", "--by", "2028-10-01"], 1, "only you set goals"),
+        (["approvals", "decide", "aaaa0001", "approved"], 1, "only you set goals"),
+        (["work", "task", "Synthetic", "--source", "user"], 3, "only you add tasks directly"),
+        (["connect", "outlook", "--client-id", "synthetic"], 3, "Outlook sign-in shows a one-time code"),
+    ],
+)
+def test_piped_owner_switch_cannot_authorize_an_unmarked_home(home, monkeypatch, capsys, args, code, reason):
+    from careerbrew import msauth
+
+    root = home.with_name("ordinary")
+    root.mkdir()
+    monkeypatch.setenv("CAREERBREW_HOME", str(root))
+    monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-20T09:00:00")
+    monkeypatch.setattr(msauth, "start", lambda *_: pytest.fail("unexpected device sign-in"))
+    (root / ".plaintext").touch()
+    (root / "goals.yaml").write_text("long_term: []\n")
+    (root / "approvals.json").write_text('[{"id":"aaaa0001","status":"pending","title":"Synthetic"}]')
+
+    def records():
+        return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+    before = records()
+    assert cli.main(args) == code
+    out = capsys.readouterr().out
+    assert reason in out and "TEST_OWNER" not in out and "test-owner" not in out
+    assert records() == before
+    assert not root.with_name(".ordinary.careerbrew-test-owner").exists()
