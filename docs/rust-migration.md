@@ -9916,3 +9916,18 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Access directories and draft decisions (#303)
+
+**Hypothesis.** The native policy and draft handlers can reject each
+malformed directory with the fixed Python message and preserve the
+routing and draft checks of #314.
+**Measurement.** Compare `tests/unit/test_access_validate.py` and
+`tests/unit/test_issue_314.py` on the parent with
+`cargo test --locked -p careerbrew-cli --lib access_contracts`.
+Check the inventory and the tracked Python count.
+**Success.** Cover 30 original cases. Match all 11 refusals at validation,
+load, route and judge. Leak no input text. Remove two Python files.
+**Pivot.** Keep a suite if a refusal differs, a draft passes in the wrong
+channel or a valid ask loses its owning channel or thread.
+**Anchor.** [Python 3.12 unittest comparisons](https://docs.python.org/3.12/library/unittest.html#unittest.TestCase.assertEqual) (2023).
