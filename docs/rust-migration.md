@@ -12,6 +12,12 @@ five minutes on hosted Linux. One planted regression must fail the check.
 and reasons and count them until an offline test proves otherwise.
 **Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
 
+**Parallel port check (#1246).** A reduction should pass without a table
+edit. Run `cargo xtask python-need` and check the planted comparisons in
+the hosted CLI job. Expect one improvement to pass and a new refusal, a
+swap or missing coverage to fail. Any misclassification means the guard
+must change. Issue #1237 (2026) defines the limit.
+
 Run `cargo xtask python-need` to compare with `config/python-need.csv`.
 Use the `init` total for S15. The other two totals show the cost of a
 signed plugin and terminal output separately. Each home starts with native
