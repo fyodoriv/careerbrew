@@ -18,6 +18,12 @@ the hosted CLI job. Expect one improvement to pass and a new refusal, a
 swap or missing coverage to fail. Any misclassification means the guard
 must change. Issue #1237 (2026) defines the limit.
 
+**Command changes (#1246).** The current checkout must cover both sides.
+The merge base and the previous file during a refresh must accept one new
+native row and one removed row, and reject one new Python row. Run
+`cargo xtask python-need` and revise the comparison for any wrong outcome.
+Issue #1237 (2026) defines the regression rule.
+
 Run `cargo xtask python-need` to compare with `config/python-need.csv`.
 Use the `init` total for S15. The other two totals show the cost of a
 signed plugin and terminal output separately. Each home starts with native
