@@ -107,6 +107,28 @@
       },
       "served": true,
       "start": "ba514f602c90e6647355a94a69dc8efb792f4760246020e774a51523a07784c7"
+    },
+    "route302_import#3": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        "<root>/transfer.txt"
+      ],
+      "label": "malformed",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 15 792977e1bf551cc3",
+          "repo/skills/careerbrew-work-day/LESSONS.md 60 2a53f1e2778e7f0f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "ba514f602c90e6647355a94a69dc8efb792f4760246020e774a51523a07784c7"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

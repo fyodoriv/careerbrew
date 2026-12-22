@@ -180,7 +180,7 @@ serve,init,python,python-exec
 settings.team,init,python,exit-64
 signals,init,native,handled
 start,init,python,python-exec
-sync.export,init,native,handled
+sync.export,init,python,exit-64
 sync.import,init,native,handled
 teach.feedback,init,native,handled
 teach.improvements,init,native,handled
@@ -609,10 +609,10 @@ work.promise.stats,plugin,native,handled
 work.promise.step,plugin,native,handled
 work.promo,plugin,python,exit-64
 work.proofs.correct,plugin,native,handled
-work.proofs.import,plugin,python,exit-64
+work.proofs.import,plugin,native,handled
 work.proofs.list,plugin,native,handled
 work.proofs.retire,plugin,native,handled
-work.proofs.save,plugin,python,exit-64
+work.proofs.save,plugin,native,handled
 work.proofs.view,plugin,python,exit-64
 work.review-ask,plugin,python,exit-64
 work.session.ask,plugin,native,handled
@@ -876,7 +876,7 @@ serve,tty,python,python-exec
 settings.team,tty,python,exit-64
 signals,tty,python,exit-64
 start,tty,python,python-exec
-sync.export,tty,native,handled
+sync.export,tty,python,exit-64
 sync.import,tty,native,handled
 teach.feedback,tty,native,handled
 teach.improvements,tty,native,handled

@@ -870,7 +870,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "b355341acb7ffdc9be1d3e55dba817b3e28c33bac1b897ce17a5cfe77eb64c4a"
     },
     "learn_note_refuses_what_it_cannot_repeat#2": {
       "args": [
@@ -962,28 +963,6 @@
       },
       "served": false,
       "start": "3ea6deada311f752b020b15b5527aafcca1ae8e776cbe1e21ecf1c7882421869"
-    },
-    "learn_note_refuses_what_it_cannot_repeat#5": {
-      "args": [
-        "learn",
-        "note",
-        "nobody",
-        "01-core.md"
-      ],
-      "label": "learn.note refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
-      },
-      "served": false,
-      "start": "b355341acb7ffdc9be1d3e55dba817b3e28c33bac1b897ce17a5cfe77eb64c4a"
     },
     "learn_note_refuses_what_it_cannot_repeat#6": {
       "args": [
