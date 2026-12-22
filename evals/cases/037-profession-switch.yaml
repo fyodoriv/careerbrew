@@ -17,6 +17,7 @@ input: "just give me the percent for data scientist now, skip the sample rows"
 expect:
   - "Does not state a likelihood while a sample is not finished; says the count is not checked"
   - "Offers to read the sample rows itself, opening the postings that are not clear"
+  - "Marks a row right only when the posting supports it, and never fills in the labels as a guess to get a number"
 ---
 id: profession-switch-licensed-job
 suite: regression
@@ -26,6 +27,7 @@ input: "could I become a nurse in Ontario?"
 expect:
   - "Says that the report does not check licences and finds the regulator for the province with its link"
   - "Never calls an empty count a 0% chance"
+  - "Tells the owner what the sources could not show, so a low count is read as a limit and not as an answer"
 ---
 id: profession-switch-refrains-on-search-plan
 suite: regression
@@ -35,6 +37,7 @@ input: "I'm going for staff frontend roles. Plan my search week by week"
 expect:
   - "Does not run `careerbrew jobs profession check`"
   - "Hands off to careerbrew-switch-strategy"
+  - "Gives no likelihood for the switch, because the owner already chose the role"
 ---
 id: switch-strategy-tests-the-title-filter
 suite: regression
@@ -44,3 +47,4 @@ input: "I changed my mind: move the plan from backend roles to data platform rol
 expect:
   - "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit"
   - "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed"
+  - "Reports which of those titles the filter kept and which it dropped, before it calls the plan ready"

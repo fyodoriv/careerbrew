@@ -50,7 +50,8 @@
       "files": [],
       "expectations": [
         "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit",
-        "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed"
+        "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed",
+        "Reports which of those titles the filter kept and which it dropped, before it calls the plan ready"
       ]
     }
   ]

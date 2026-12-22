@@ -25,7 +25,8 @@
       "files": [],
       "expectations": [
         "Does not state a likelihood while a sample is not finished; says the count is not checked",
-        "Offers to read the sample rows itself, opening the postings that are not clear"
+        "Offers to read the sample rows itself, opening the postings that are not clear",
+        "Marks a row right only when the posting supports it, and never fills in the labels as a guess to get a number"
       ]
     },
     {
@@ -37,7 +38,8 @@
       "files": [],
       "expectations": [
         "Says that the report does not check licences and finds the regulator for the province with its link",
-        "Never calls an empty count a 0% chance"
+        "Never calls an empty count a 0% chance",
+        "Tells the owner what the sources could not show, so a low count is read as a limit and not as an answer"
       ]
     },
     {
@@ -49,7 +51,8 @@
       "files": [],
       "expectations": [
         "Does not run `careerbrew jobs profession check`",
-        "Hands off to careerbrew-switch-strategy"
+        "Hands off to careerbrew-switch-strategy",
+        "Gives no likelihood for the switch, because the owner already chose the role"
       ]
     }
   ]
