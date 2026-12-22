@@ -92,6 +92,98 @@
       "served": true,
       "start": "b81bfc137728a09739bcd2e9518550504b09eba19e0b604d202dab7dd8fd1d1a"
     },
+    "analyze_refuses_bad_json_as_python_does#12": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "﻿{}"
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "23cb2190ae0a3164605109a819fde81aa79c8a781c44422d7b5f921ba0cd3dc7"
+    },
+    "analyze_refuses_bad_json_as_python_does#13": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "1."
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "5fad99135bf7a52bb331d2f0f605f216e3fd419dd028520bd5ea1180daa8f352"
+    },
+    "analyze_refuses_bad_json_as_python_does#14": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"\\x\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "7c12704c824884c6d647c171e8b7577fa7372a7fcb5af5e6e12970275bceca07"
+    },
+    "analyze_refuses_bad_json_as_python_does#15": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "\"a\u0001b\""
+      ],
+      "label": "work.feed.analyze bad json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: analysis must be a valid JSON object\n"
+      },
+      "served": true,
+      "start": "76bf31beed9b1cca1f4ca57d4758f38e34df851dadbbc87c70b897e2aab2b78e"
+    },
     "analyze_refuses_bad_json_as_python_does#2": {
       "args": [
         "work",
@@ -293,7 +385,7 @@
             ".approvals.json.lock 0 cbf29ce484222325",
             "approvals.json 317"
           ],
-          "stdout": "approval c18906ea is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show c18906ea` and act only if approved.\n"
+          "stdout": "approval 8d79f6a3 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 8d79f6a3` and act only if approved.\n"
         }
       },
       "start": "20cd1afc32c209464308ff72caa776a595170efcb41da3089408464427fc05cb"
@@ -319,7 +411,7 @@
             ".approvals.json.lock 0 cbf29ce484222325",
             "approvals.json 657"
           ],
-          "stdout": "approval d28aaae3 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show d28aaae3` and act only if approved.\nthe owner's notes on past requests (follow them):\n  - rejected: Synthetic deploy · ask later\n"
+          "stdout": "approval 6351bde2 is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show 6351bde2` and act only if approved.\nthe owner's notes on past requests (follow them):\n  - rejected: Synthetic deploy · ask later\n"
         }
       },
       "start": "48a691f61c67863944b4b4983ec008693bc380b9e228b9561dc107577a43b3a7"
@@ -338,8 +430,11 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
           "in/null.yaml 7 21642bc5b45442b0",
           "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
           "in/text.yaml 10 e3a9b307e58c3ab6",
           "in/words.yaml 12 ffdf90ad809ba4bb",
           "settings.yaml 18 6f8db3eef937ab3b"
@@ -347,7 +442,7 @@
         "stdout": ""
       },
       "served": true,
-      "start": "7bfab1610832ee6b4bd1530f157e0605173acc2b2d67efd58d57eca72fdaa5ea"
+      "start": "a1f163dcb4b8e038962d0a8a8b85ef351502a7fc9f449fbbf9dc373d9fc7abb7"
     },
     "cards_with_no_card_list_matches_python#1": {
       "args": [
@@ -363,8 +458,11 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
           "in/null.yaml 7 21642bc5b45442b0",
           "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
           "in/text.yaml 10 e3a9b307e58c3ab6",
           "in/words.yaml 12 ffdf90ad809ba4bb",
           "settings.yaml 18 6f8db3eef937ab3b"
@@ -372,7 +470,7 @@
         "stdout": ""
       },
       "served": true,
-      "start": "2ad2f2d565f219543bf7bc5b3c792fdedafadb64c041d4d861e54c8b5679ed32"
+      "start": "b4dbef226be276036672d4512c27485d984bac6053980c5e1f73cc2b7bd722de"
     },
     "cards_with_no_card_list_matches_python#2": {
       "args": [
@@ -388,8 +486,11 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
           "in/null.yaml 7 21642bc5b45442b0",
           "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
           "in/text.yaml 10 e3a9b307e58c3ab6",
           "in/words.yaml 12 ffdf90ad809ba4bb",
           "settings.yaml 18 6f8db3eef937ab3b"
@@ -397,7 +498,7 @@
         "stdout": ""
       },
       "served": true,
-      "start": "e7052545b573f6dcc1d708b4fe48170e6a2128ad7060aabea56db167301a3c1e"
+      "start": "554c4dd85e6826580eb889506e2cea710b124be4406c327e20fc248857007047"
     },
     "cards_with_no_card_list_matches_python#3": {
       "args": [
@@ -413,8 +514,11 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
           "in/null.yaml 7 21642bc5b45442b0",
           "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
           "in/text.yaml 10 e3a9b307e58c3ab6",
           "in/words.yaml 12 ffdf90ad809ba4bb",
           "settings.yaml 18 6f8db3eef937ab3b"
@@ -422,9 +526,180 @@
         "stdout": ""
       },
       "served": true,
-      "start": "3c58d43ee966b6d17f32de19e7aaac632379759acea60429644198985a68f42a"
+      "start": "d8f098cfead9e24996fb27130610e8cf08378ff9e17b662817b6ace7172d542e"
+    },
+    "cards_with_no_card_list_matches_python#4": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/ones.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "aecaa2b6562c7295f26e230b80aa009a1b49be1a2e2bddbe36dec5139ac957bb"
+    },
+    "cards_with_no_card_list_matches_python#5": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/cards-text.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "4c8510bc6225813863e298d71c5e39218b08810e70f1599c6c04908c38fe5231"
+    },
+    "cards_with_no_card_list_matches_python#6": {
+      "args": [
+        "cards",
+        "publish",
+        "<root>/live/data/in/cards-number.yaml"
+      ],
+      "label": "cards.publish no card list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"cards.publish\";error\": \"typeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/cards-number.yaml 9 4a692039ec8c9d23",
+          "in/cards-text.yaml 9 4b387e39ed3cd918",
+          "in/null.yaml 7 21642bc5b45442b0",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/ones.yaml 4 42bc558e768c2c83",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/words.yaml 12 ffdf90ad809ba4bb",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e4be677bdc3f733cf3bd93a7ef6f19dcc762517ceed6f8ea98a25f631146b6ff"
     },
     "concepts_with_no_mapping_matches_python#0": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/zero.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "f8489bceab2dea9d15fec31b908e37087fefba18824ca144038e14e20d960344"
+    },
+    "concepts_with_no_mapping_matches_python#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/empty.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "d4a8ade02d015a01855a240f8915914ee3b12949b50094059b007e82fb55fcb3"
+    },
+    "concepts_with_no_mapping_matches_python#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/false.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts falsy",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true,
+      "start": "6c5bc6234ae77a8d2a98abd9639a8fe7a063805a1d20a9d8dd76fd18d0c4ce86"
+    },
+    "concepts_with_no_mapping_matches_python#3": {
       "args": [
         "learn",
         "concepts",
@@ -439,16 +714,20 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
           "in/list.yaml 12 ffdf90ad809ba4bb",
           "in/number.yaml 2 07f1fc07b4b49e14",
-          "in/text.yaml 10 e3a9b307e58c3ab6"
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
         ],
         "stdout": ""
       },
       "served": true,
-      "start": "3e1c9913a16b5400384a2ee3ea8e532a8f5b131d996fd2b7c4499e7863417e4c"
+      "start": "4a108c048cfc9b188c56569b508e26cb425cd45c3631a61756df8ce3df0f26c3"
     },
-    "concepts_with_no_mapping_matches_python#1": {
+    "concepts_with_no_mapping_matches_python#4": {
       "args": [
         "learn",
         "concepts",
@@ -463,16 +742,20 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
           "in/list.yaml 12 ffdf90ad809ba4bb",
           "in/number.yaml 2 07f1fc07b4b49e14",
-          "in/text.yaml 10 e3a9b307e58c3ab6"
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
         ],
         "stdout": ""
       },
       "served": true,
-      "start": "87a34a05e65c872a8705b9bef856e5b6d5d6bff75c0c7d2fb21a4163d2c497a6"
+      "start": "0700280a772321acbb335a89cf41d3457c2c87f36848cb931418d0d88cb90dcb"
     },
-    "concepts_with_no_mapping_matches_python#2": {
+    "concepts_with_no_mapping_matches_python#5": {
       "args": [
         "learn",
         "concepts",
@@ -487,14 +770,72 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
           "in/list.yaml 12 ffdf90ad809ba4bb",
           "in/number.yaml 2 07f1fc07b4b49e14",
-          "in/text.yaml 10 e3a9b307e58c3ab6"
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
         ],
         "stdout": ""
       },
       "served": true,
-      "start": "076537dfe8e9b5050b5c32f1e9ce5e0e02e1580a8c9645499b48f60dc41e6584"
+      "start": "bf7a56412776896e4f6f6154f40c3dd722f9e0c418e4be42ecbec6a4091d2737"
+    },
+    "concepts_with_no_mapping_matches_python#6": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<root>/live/data/in/true.yaml"
+      ],
+      "label": "learn.concepts no mapping",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "in/empty.yaml 3 dcd1cd1a2138b85d",
+          "in/false.yaml 6 7208c06386631cb6",
+          "in/list.yaml 12 ffdf90ad809ba4bb",
+          "in/number.yaml 2 07f1fc07b4b49e14",
+          "in/text.yaml 10 e3a9b307e58c3ab6",
+          "in/true.yaml 5 8c178da7271cb65d",
+          "in/zero.yaml 2 07fc1e07b4bd2c5f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "e23f99212f20c68227dd066349560ba94b896679482517b73133035c4512d7ae"
+    },
+    "publish": {
+      "answer": {
+        "deck": [
+          [
+            "backend-dev.yaml",
+            "# Public study cards. Generated by the card-explainer skill; edit through `careerbrew cards publish`.\ncards:\n- id: kb-7ba75f26f07e\n  question: What does a synthetic queue widget do?\n  answer: It holds synthetic items until a synthetic worker takes them.\n  topic: backend dev\n  tags:\n  - queues\n  explanation: \"## In plain words\\n\\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic \\n\\n## How it works\\n\\nsynthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic \\n\\n##\\\n    \\ Example\\n\\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic \\n\\n## Common mistakes\\n\\nsynthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic \\n\\n## In the interview\\n\\\n    \\nsynthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic synthetic\\\n    \\ synthetic synthetic\\n\"\n  match:\n  - 0123456789ab\n  prompt: 1f344914\n"
+          ]
+        ],
+        "input": false,
+        "result": {
+          "code": 0,
+          "events": [
+            "event\": \"cards.publish\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"cards.publish\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            "settings.yaml 18 6f8db3eef937ab3b",
+            "tutor/public-skipped.json 61 5ddcee896eaa127d"
+          ],
+          "stdout": "published 1 card(s), skipped 2 as personal, 0 private explanation(s) saved; public deck: 1 card(s) in knowledge/cards/\n"
+        },
+        "skips": "{\n  \"aaaa00000000\": \"a story\",\n  \"ffff00000000\": \"personal\"\n}"
+      },
+      "start": "bed53a1ad6cb35f6d1b15d158dd89c4ef4760242ee2c00318ca30840e82499df"
     },
     "replay_outside_a_repo_matches_python#0": {
       "args": [
@@ -567,6 +908,52 @@
       },
       "served": true,
       "start": "8d3b25004a0b2b6685b889a6c2ed4846f25b8139774b28ca3518c4c403e49cc8"
+    },
+    "replay_with_a_failing_git_matches_python#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "learn.replay.measure failing git",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in home: fatal: not a git repository\n"
+      },
+      "served": true,
+      "start": "a6a76aef904af2169d23501ddfdfbcf18b9c6864981727554843a7a6aa4c0312"
+    },
+    "replay_with_a_failing_git_matches_python#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>/no-such-folder"
+      ],
+      "label": "learn.replay.measure failing git",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.replay\";error\": \"runtimeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: git log --first-parent failed in no-such-folder: fatal: not a git repository\n"
+      },
+      "served": true,
+      "start": "10ed3eaa262e03297017a6813e3523aea52109d7277ddd6363d9f7dd9c539af3"
     },
     "research_matches_python#0": {
       "args": [

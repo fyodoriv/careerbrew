@@ -7552,7 +7552,11 @@ a sample input. Each answer matches the recorded Python one
 - `approvals request` with a title stores the request and prints the owner's
   past notes. The request id is random, as in Python.
 - `learn concepts` and `cards publish` exit 1 on a file that is no mapping or
-  card list, before any write. A real publish still goes to Python.
+  card list, before any write.
+- `cards publish` also writes the deck and the skips for good public cards.
+  It still hands over, before any write, a private card, a question that asks
+  why one company, an application log, a reader flag, and a deck file with
+  an unknown key.
 - `learn replay measure` prints git's error when the first `git log` fails.
   This replaces "a git failure, a missing repo" in the refusals named above.
 - `work feed analyze` and `work feed research` print Python's error on text
