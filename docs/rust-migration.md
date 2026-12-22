@@ -9916,3 +9916,17 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Job choices and strategy reports (#303)
+
+**Hypothesis.** The native job commands preserve report parsing, stale
+choices, choice refusals and tier selection when imported rows move.
+**Measurement.** Run the #677, #833, #836 and #838 suites on the parent.
+Run `cargo test --locked -p careerbrew-cli --test strategy_contracts`
+in UTC and Asia/Tokyo, then `cargo xtask migration inventory --check`.
+**Success.** Cover 37 original examples including 23 pinned headings.
+Preserve all decisions and expose zero report names in the summary.
+Retire four Python suites.
+**Pivot.** Keep a suite if a report disappears, a refused choice writes
+a pick, or a different input order changes the winning tier.
+**Anchor.** [The pinned report templates](../config/career-ops.yaml) (2026).
