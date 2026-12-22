@@ -1058,6 +1058,18 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
         assert_eq!(row["latest_update"]["kind"], "change");
         assert!(row["latest_update"].get("text").is_none());
     }
+    let all = ["work", "project", "list", "--all", "--json"];
+    assert_refused_unwritten(&home, &all, "all projects");
+    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+}
+
+#[test]
+fn inactive_watch_list_leaves_the_active_project_out() {
+    strict(NOW);
+    let home=prepare_setup(&Setup{
+        id:"inactive-watch", cli:&[],
+        files:&[ZONE,PLAIN,("work/projects.yaml","projects:\n  waiting: {status: inactive, sources: []}\n  demo: {status: active, sources: []}\n")],
+    });
     let inactive = ["work", "project", "list", "--status", "inactive", "--json"];
     assert_refused_unwritten(&home, &inactive, "inactive projects");
     let (seen, served) = compare_live(&home, &inactive, false, "inactive projects");
@@ -1066,9 +1078,6 @@ fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
     let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["name"], "waiting");
-    let all = ["work", "project", "list", "--all", "--json"];
-    assert_refused_unwritten(&home, &all, "all projects");
-    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
 }
 
 #[test]
