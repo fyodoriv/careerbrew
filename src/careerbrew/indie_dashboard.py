@@ -246,7 +246,7 @@ def _revenue(ident: str, at: datetime) -> dict[str, Any]:
         if r.get("bet") == ident:
             by_month[r["month"]] = by_month.get(r["month"], 0.0) + float(r["amount"])
     if last_month not in by_month:
-        return fact(why=f"no income recorded for {last_month}: careerbrew indie income --month {last_month} --amount N --bet {ident}", month=last_month)
+        return fact(why=f"no income recorded for {last_month}: careerbrew indie income --yes --month {last_month} --amount N --bet {ident}", month=last_month)
     return fact(round(by_month[last_month], 2), "indie income", month=last_month, change_pct=change_pct(by_month[last_month], by_month.get(prev_month)))
 
 
