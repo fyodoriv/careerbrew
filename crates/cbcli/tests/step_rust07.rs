@@ -6,6 +6,8 @@
 //! native binary and the console script with Python (stdout, exit code,
 //! data-root files with content digests, event rows).
 mod common;
+#[path = "python_need/home.rs"]
+mod signed_home;
 
 use common::*;
 
@@ -407,6 +409,94 @@ fn split_plugin_evidence_counts_private_sources_and_connectors() {
     assert!(split(&empty, false, true));
 }
 
+#[test]
+fn signed_terms_only_plugin_allows_replay_and_evidence_counts() {
+    strict(NOW);
+    let mut h = signed_home::snapshot(true);
+    fake_tools(&mut h, &[("git", "test \"$3\" = log")]);
+    let repo = h.home.to_str().unwrap();
+    let args = ["learn", "replay", "measure", "--repo", repo];
+    assert_same(&h, &args, true, "signed plugin replay");
+    assert!(split(&h, false, true));
+    assert!(split(&h, true, true));
+}
+
+#[test]
+fn replay_and_evidence_counts_redact_existing_plugin_terms() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "replay-evidence-terms",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("work/sources.yaml", "sources:\n- kind: git\n"),
+            (concat!("../ho", "me/src/careerbrew-plugin.yaml"),
+                "name: samplekit\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n"),
+            (concat!("../ho", "me/src/terms.txt"), "nothing to move\nreplay coverage\nrunnable\nsynthetic failure\n"),
+        ],
+    });
+    fake_tools(&mut h, &[("git", "test \"$3\" = log")]);
+    let repo = h.home.to_str().unwrap();
+    for (args, term) in [
+        (
+            &["learn", "replay", "measure", "--repo", repo][..],
+            "replay coverage",
+        ),
+        (
+            &["learn", "replay", "measure", "--repo", repo, "--json"],
+            "runnable",
+        ),
+        (&["machine", "split-plugin-evidence"], "nothing to move"),
+        (
+            &["machine", "split-plugin-evidence", "--dry-run"],
+            "nothing to move",
+        ),
+    ] {
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(0), "{}", out.stdout);
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
+    }
+    let repo = h.home.display().to_string();
+    fake_tools(&mut h, &[("git", "echo 'synthetic failure' >&2; exit 1")]);
+    let args = ["learn", "replay", "measure", "--repo", &repo];
+    let (out, _) = compare_live(&h, &args, true, "redacted Git failure");
+    assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("[REDACTED]"));
+    assert!(!out.stdout.contains("synthetic failure"));
+}
+
+#[test]
+fn split_leaves_plugin_evidence_and_private_files_to_python() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "split-plugin-file",
+        cli: &[&["plugin", "add", "~/src"]],
+        files: &[
+            (".plaintext", ""),
+            (
+                concat!("../ho", "me/src/careerbrew-plugin.yaml"),
+                "name: samplekit\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\n",
+            ),
+            (
+                concat!("../ho", "me/src/sources.yaml"),
+                "sources:\n- kind: git\n  path: ~/example\n",
+            ),
+        ],
+    });
+    let source = h.home.join("src/sources.yaml");
+    restore(&h);
+    let before = std::fs::read(&source).unwrap();
+    for args in [
+        &["machine", "split-plugin-evidence"][..],
+        &["machine", "split-plugin-evidence", "--dry-run"],
+    ] {
+        assert_refused_unwritten(&h, args, "plugin evidence");
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+    }
+}
+
 /// Every case where Python could install, deploy, fail or count otherwise
 /// refuses natively, and the console script prints Python's result.
 #[test]
@@ -429,6 +519,17 @@ fn plugin_refresh_and_split_refuse_what_python_must_run() {
         "plugin.refresh"
     ));
     assert!(!split(&lock, true, false));
+    assert_refused_unwritten(
+        &lock,
+        &[
+            "learn",
+            "replay",
+            "measure",
+            "--repo",
+            lock.home.to_str().unwrap(),
+        ],
+        "missing plugin folder",
+    );
     let fragment = prepare_setup(&Setup {
         id: "refresh-fragment",
         cli: &[],
@@ -1090,4 +1191,9 @@ fn init_and_machine_set_match_python_in_a_plugin_home() {
         let native = observe(&home, args, &Side::Native);
         assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
     }
+    assert_refused_unwritten(
+        &home,
+        &["machine", "split-plugin-evidence"],
+        "no origin in lock",
+    );
 }

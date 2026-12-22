@@ -45,7 +45,15 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    if !inputs_ok(ctx) || !event_version_ok() {
+    // Replay reads no plugin resources. Only say() uses the terms. Do
+    // not let the manifest reader create a missing installation folder.
+    let readable = if name == "learn.replay.measure" {
+        (!ctx.plugins_present() || ctx.root.join("plugins").is_dir())
+            && super::rust14::context_ok(ctx)
+    } else {
+        inputs_ok(ctx)
+    };
+    if !readable || !event_version_ok() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -536,8 +544,9 @@ fn share_repr(x: f64) -> Option<String> {
 }
 
 /// `learn replay measure`: `replay.measure`, with every git step, clone and
-/// test run done here. Refuses (exit 64) a `~` repo, a git failure, no
-/// interpreter, or test output that is not UTF-8, each before any event.
+/// test run done here. The first git log error is printed with plugin terms
+/// redacted. A `~` repo, later git failure, missing interpreter or invalid
+/// UTF-8 in test output hands off before any event.
 fn replay_measure(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let repo = args.text("repo")?;
     if repo.starts_with('~') {

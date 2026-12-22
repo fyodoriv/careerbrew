@@ -13,13 +13,9 @@
 //! and anything else go to Python.
 //!
 //! `plugin refresh` also handles one local plugin through `plugin_install`.
-//! The empty refresh and `machine split-plugin-evidence [--dry-run]` are
-//! served only with no plugin installed: no `plugins.lock.json` (which is
-//! also a redaction input) and no agent command fragment. Python then
-//! reinstalls nothing, runs no deployer and edits no plugin file; the
-//! split only counts the entries of `work/sources.yaml` and
-//! `work/connectors.yaml`. Any plugin, base evidence folder or entry shape
-//! Python could fail on goes to Python.
+//! An empty refresh needs no installed plugin or agent command fragment.
+//! Evidence splitting counts local sources and connectors when no plugin
+//! supplies evidence. Python handles shared files and any reinstall.
 //!
 //! `plugin add <folder> [--allow-exec]` takes the narrow path below in a
 //! plaintext home with no `profile.yaml`, else `plugin_install`. A missing
@@ -534,10 +530,25 @@ fn split_row(dry_run: bool) -> String {
     out
 }
 
-/// `machine.split_plugin_evidence` with no plugin installed: nothing moves
+/// `machine.split_plugin_evidence` with no plugin evidence: nothing moves
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
-    no_plugins(ctx)?;
+    if ctx.plugins_present() {
+        use careerbrew_setup::redaction::{installed, origin, plugin_resources};
+        if !ctx.root.join("plugins").is_dir() {
+            return None;
+        }
+        // Python builds its origin index even with no evidence files.
+        let plugins = installed()?;
+        for plugin in &plugins {
+            origin(plugin)?;
+        }
+        if !plugin_resources(&plugins, "evidence_sources")?.is_empty() {
+            return None;
+        }
+    } else {
+        no_plugins(ctx)?;
+    }
     let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {

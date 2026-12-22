@@ -7713,11 +7713,11 @@ does: `draft route` and `draft judge` (not `draft route --json`, a plain
 `machine set personal`, the empty `plugin refresh` and
 `machine split-plugin-evidence`, the `work` task, priority, impact, feed pull
 and review-ask commands, `day render` (with `run_pages` off) and `day end`
-on an ended day. What still goes to Python: terms Python could read another
-way, any plugin lock, and `privacy scan --show` with a term match (it writes
-the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
-redaction input for `rust28b2` and `rust28b_day`, which do not redact these
-runs yet.
+on an ended day. Python handles ambiguous terms and `privacy scan --show`
+with a term match (it writes the matched text to `/dev/tty`). The plugin
+guards below depend on each command. Replay measurement can use plugin
+terms, and the evidence split can count local files without a reinstall
+when no plugin supplies evidence (#1518).
 
 **Bad and unknown input shapes (#1278).** Six commands no longer exit 64 on
 a sample input. Each answer matches the recorded Python one
