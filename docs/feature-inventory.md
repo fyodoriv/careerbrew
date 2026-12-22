@@ -169,6 +169,9 @@ On a permitted terminal, `day results --show` lists titles in chronological orde
 
 **Setup (3/5)** — Repositories or approved work sources and watcher setup.
 
+If a linked day folder holds a sealed results log, restore the original
+key before reading it. The native results reader does not create a key.
+
 - **Actions** — `work.collect`, `work.note`, `day.watch`, `day.results`, `day.log`, `work.proofs.save`, `work.proofs.import`, `work.proofs.list`, `work.proofs.view`, `work.proofs.correct`, `work.proofs.retire`
 - **Stories** — `US-07`, `US-23`, `US-129`
 - **Skills** — `careerbrew-day-watch`

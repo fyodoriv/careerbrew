@@ -1882,3 +1882,46 @@ fn a_terminal_defers_full_question_json_and_repeated_pm_labels() {
         assert!(seen.events.is_empty(), "{seen:?}");
     }
 }
+
+#[test]
+fn a_linked_sealed_day_log_never_creates_a_replacement_key() {
+    use std::{fs, os::unix::fs::symlink, path::Path};
+
+    strict(NOW);
+    // Keep the sole sealed file outside the scanned tree. Any other
+    // sealed file gives the key provider a separate reason to refuse.
+    let disk = tempfile::tempdir().unwrap();
+    let original = disk.path().join("original.key");
+    let folder = disk.path().join("results");
+    fs::create_dir(&folder).unwrap();
+    let log = folder.join("2026-11-20.jsonl");
+    let mut home = prepare_step(
+        &Setup {
+            id: "linked-results",
+            cli: &[],
+            files: &[("settings.yaml", "timezone: Etc/UTC\n")],
+        },
+        tempfile::tempdir().unwrap(),
+        |h, _| {
+            let key = careerbrew_vault::synthetic::key_for_data(&h.data, &original, true).unwrap();
+            let sealed = careerbrew_vault::seal(&key, RESULTS.as_bytes()).unwrap();
+            fs::write(&log, sealed).unwrap();
+            symlink(&folder, h.data.join("day")).unwrap();
+        },
+    );
+    let before = fs::read(&log).unwrap();
+    let args = ["day", "results", "--date", "2026-11-20", "--show"];
+    let missing = native_terminal(&home, &args);
+    assert!(!Path::new(&home.key).exists(), "a read created a new key");
+    assert_eq!(missing.code, Some(2));
+    assert!(missing.stdout.contains("restore the key"));
+    assert!(!missing.stdout.contains("Synthetic"));
+    assert!(fs::read(&log).unwrap() == before);
+
+    with_env(&mut home, "CAREERBREW_KEY_FILE", original.to_str().unwrap());
+    let restored = native_terminal(&home, &args);
+    assert_eq!(restored.code, Some(0));
+    assert!(restored.stdout.contains("Synthetic one"));
+    assert!(!Path::new(&home.key).exists());
+    assert!(fs::read(&log).unwrap() == before);
+}
