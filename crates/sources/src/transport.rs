@@ -646,8 +646,57 @@ pub fn outlook_bearer(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::TcpListener;
+    use std::io::ErrorKind;
+    use std::net::{TcpListener, TcpStream};
     use std::thread;
+    use std::time::Instant;
+
+    /// How long a test server waits for a client before the test fails.
+    const PATIENCE: Duration = Duration::from_secs(30);
+
+    /// The next connection within `wait`, with a time limit on its reads and
+    /// writes.
+    fn accept_within(listener: &TcpListener, wait: Duration) -> Option<TcpStream> {
+        listener.set_nonblocking(true).unwrap();
+        let end = Instant::now() + wait;
+        while Instant::now() < end {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    stream.set_nonblocking(false).unwrap();
+                    stream.set_read_timeout(Some(PATIENCE)).unwrap();
+                    stream.set_write_timeout(Some(PATIENCE)).unwrap();
+                    return Some(stream);
+                }
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                    thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => panic!("accept: {error}"),
+            }
+        }
+        None
+    }
+
+    fn accept(listener: &TcpListener) -> TcpStream {
+        accept_within(listener, PATIENCE).expect("no client connected")
+    }
+
+    /// Reads the whole request and returns its head in lower case. A server
+    /// that closes with unread bytes can reset the connection, and then the
+    /// client does not see the answer.
+    fn request(stream: &mut TcpStream) -> String {
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
+            head.push(byte[0]);
+        }
+        let head = String::from_utf8(head).unwrap().to_ascii_lowercase();
+        let length = head
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .map_or(0, |value| value.trim().parse().unwrap());
+        stream.read_exact(&mut vec![0; length]).unwrap();
+        head
+    }
 
     /// A loopback server that gives one answer per connection and returns
     /// each request head.
@@ -658,14 +707,10 @@ mod tests {
             answers
                 .into_iter()
                 .map(|answer| {
-                    let (mut stream, _) = listener.accept().unwrap();
-                    let mut head = Vec::new();
-                    let mut byte = [0u8; 1];
-                    while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap() == 1 {
-                        head.push(byte[0]);
-                    }
+                    let mut stream = accept(&listener);
+                    let head = request(&mut stream);
                     stream.write_all(answer.as_bytes()).unwrap();
-                    String::from_utf8(head).unwrap().to_ascii_lowercase()
+                    head
                 })
                 .collect()
         });
@@ -867,9 +912,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut head = [0u8; 4096];
-            let _ = stream.read(&mut head).unwrap();
+            let mut stream = accept(&listener);
+            request(&mut stream);
             let length = http::MAX_RESPONSE_BYTES + 1;
             // The client stops at the bound, so a later write can fail.
             let _ = write!(
@@ -890,11 +934,11 @@ mod tests {
         // Each hop takes less than the limit; together they take more.
         let server = thread::spawn(move || {
             for _ in 0..3 {
-                let Ok((mut stream, _)) = listener.accept() else {
+                // A client that gave up early sends no further hop.
+                let Some(mut stream) = accept_within(&listener, Duration::from_secs(5)) else {
                     return;
                 };
-                let mut head = [0u8; 4096];
-                let _ = stream.read(&mut head);
+                request(&mut stream);
                 thread::sleep(Duration::from_millis(400));
                 if stream
                     .write_all(answer("302 Found", "Location: /again\r\n", "").as_bytes())
