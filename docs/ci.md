@@ -1507,3 +1507,14 @@ source with `GIT_LITERAL_PATHSPECS=1`. No extra Python processes in replay.
 cannot be reproduced or a genuine service regression goes undetected.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Release replay checks the arguments, generated fixture source, work tree,
+index, hook configuration and committed tree history. The comparison omits
+Git timestamps and machine-specific tool prefixes. A changed input fails
+before replay restores files. Regenerate the synthetic answers with
+`heavy-run scripts/release-oracle.sh record`. Full replay also rejects
+unused records. A filtered Cargo run only needs the keys it exercises.
+
+The ignored-source hook lists both xtask source directories and filters
+NUL-delimited names. It also checks nested Rust files when Git takes all
+pathspecs literally.
