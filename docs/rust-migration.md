@@ -342,6 +342,10 @@ report that nothing moves when no plugin contributes evidence files. It
 checks each origin and counts local sources and connectors. Python handles
 plugin evidence files before any folder, event or source change.
 
+Each replay test has one 300-second deadline. It covers the process and
+both output pipes, including a pipe held open by a background process
+after the test exits. A timeout discards partial output, as Python does.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the
