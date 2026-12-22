@@ -45,15 +45,23 @@ batch_size() {
 }
 
 portable_suite() {
-    local name=$1 file
+    local name=$1 file platform
     shift
     for file in "$@"; do
-        if grep -Eiq 'darwin|macos|target_os' "$file"; then
+        if [[ $file == *.rs ]]; then
+            # A cfg expression can span lines. Ignore comments about host parity.
+            platform=$(jq -Rs '
+                gsub("(^|\n)[ \t]*//[^\n]*|/\\*[\\s\\S]*?\\*/"; " ")
+                | test("\\bcfg(_attr)?\\s*!?\\s*\\([^;\\]{}]*\\btarget_os\\b")
+            ' "$file") || return 1
+        else
+            platform=$(jq 'tojson | test("darwin|macos|target_os"; "i")' "$file") || return 1
+        fi
+        if [[ $platform == true ]]; then
             echo "$name: platform-specific suite. Linux recording could discard Mac answers." >&2
             return 2
-        else
-            [[ $? == 1 ]] || return 1
         fi
+        [[ $platform == false ]] || return 1
     done
 }
 
@@ -63,7 +71,7 @@ check_answer() {
     local file=$1 count
     count=$(jq -e --arg tmp "${RUNNER_TEMP:?}" '
         [.. | (strings, (objects | keys[]))
-         | select(contains("/home/runner") or contains($tmp) or
+         | select(contains("/home/") or contains($tmp) or
                   contains("/Users/") or contains("/var/folders"))] | length
     ' "$file") || return 1
     if [[ $count != 0 ]]; then
@@ -74,28 +82,37 @@ check_answer() {
 
 hosted_controls() {
     local dir="$scratch/controls" path status
+    local fixtures="$scratch/controls" RUNNER_TEMP GITHUB_OUTPUT
+    local suites=(step_demo)
     mkdir "$dir"
     status=0
     batch_size 6 2>/dev/null || status=$?
     [[ $status == 2 ]] || return 1
-    echo 'mod oracle;' > "$dir/demo.rs"
-    echo '{"label":"Darwin"}' > "$dir/demo.json"
+    echo step_demo > "$dir/names"
+    echo 'mod oracle; // Same rows on macOS and Linux.' > "$dir/step_demo.rs"
+    echo '{"label":"Darwin"}' > "$dir/step_demo.json"
     status=0
-    portable_suite step_demo "$dir/demo.rs" "$dir/demo.json" 2>/dev/null || status=$?
-    [[ $status == 2 ]] || return 1
-    echo '#[cfg(target_os = "macos")]' >> "$dir/demo.rs"
+    validate_suites "$dir" "$dir" "$dir/names" 2>"$dir/error" || status=$?
+    [[ $status == 2 && $(<"$dir/error") == 'step_demo: platform-specific suite.'* ]] || return 1
+    echo '{}' > "$dir/step_demo.json"
+    validate_suites "$dir" "$dir" "$dir/names" || return 1
+    echo '#[cfg(target_os = "macos")]' >> "$dir/step_demo.rs"
     status=0
-    portable_suite step_demo "$dir/demo.rs" 2>/dev/null || status=$?
-    [[ $status == 2 ]] || return 1
-    for path in /home/runner /synthetic-temp /Users/ /var/folders; do
-        printf '{"cases":{"entry":"hidden%s"}}\n' "$path" > "$dir/demo.json"
-        if RUNNER_TEMP=/synthetic-temp check_answer "$dir/demo.json" 2>"$dir/error"; then
-            return 1
-        fi
-        [[ $(<"$dir/error") == 'demo.json: 1 machine path(s)' ]] || return 1
+    validate_suites "$dir" "$dir" "$dir/names" 2>"$dir/error" || status=$?
+    [[ $status == 2 && $(<"$dir/error") == 'step_demo: platform-specific suite.'* ]] || return 1
+
+    GITHUB_OUTPUT="$dir/result"
+    for path in /home/ temp /Users/ /var/folders; do
+        RUNNER_TEMP=$(mktemp -d "$dir/stage.XXXXXX")
+        if [[ $path == temp ]]; then path=$RUNNER_TEMP; fi
+        printf '{"cases":{"entry":"hidden%s"}}\n' "$path" > "$dir/step_demo.json"
+        if stage_answers > /dev/null 2>"$dir/error"; then return 1; fi
+        [[ ! -e $GITHUB_OUTPUT && $(<"$dir/error") == 'step_demo.json: 1 machine path(s)' ]] || return 1
     done
-    echo '{"cases":{"entry":"<home>"}}' > "$dir/demo.json"
-    check_answer "$dir/demo.json" || return 1
+    RUNNER_TEMP=$(mktemp -d "$dir/stage.XXXXXX")
+    echo '{"cases":{"entry":"<home>"}}' > "$dir/step_demo.json"
+    stage_answers > /dev/null || return 1
+    [[ $(<"$GITHUB_OUTPUT") == changed=true ]] || return 1
     echo 'Recorder controls passed: batch limit, platform source and recording, four machine paths'
 }
 
@@ -128,23 +145,27 @@ suites=("$@")
 if (( $# == 0 )); then
     while read -r suite; do suites+=("$suite"); done < "$scratch/names"
 fi
-for suite in "${suites[@]}"; do
-    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]]; then
-        echo 'Invalid suite name. Expected ^step_[a-zA-Z0-9_]+$' >&2
-        exit 2
-    fi
-    if ! grep -Fxq "$suite" "$scratch/names"; then
-        echo "missing oracle test for $suite" >&2
-        exit 1
-    fi
-    if [[ $mode == hosted ]]; then
-        inputs=("$tests/$suite.rs")
-        if [[ -f "$fixtures/$suite.json" ]]; then
-            inputs+=("$fixtures/$suite.json")
+validate_suites() {
+    local tests=$1 fixtures=$2 names=$3 suite inputs
+    for suite in "${suites[@]}"; do
+        if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]]; then
+            echo 'Invalid suite name. Expected ^step_[a-zA-Z0-9_]+$' >&2
+            return 2
         fi
-        portable_suite "$suite" "${inputs[@]}"
-    fi
-done
+        if ! grep -Fxq "$suite" "$names"; then
+            echo "missing oracle test for $suite" >&2
+            return 1
+        fi
+        if [[ $mode == hosted ]]; then
+            inputs=("$tests/$suite.rs")
+            if [[ -f "$fixtures/$suite.json" ]]; then
+                inputs+=("$fixtures/$suite.json")
+            fi
+            portable_suite "$suite" "${inputs[@]}" || return $?
+        fi
+    done
+}
+validate_suites "$tests" "$fixtures" "$scratch/names"
 
 record_twice() {
     local suite
@@ -165,15 +186,15 @@ record_twice() {
 
 stage_answers() {
     local out="${RUNNER_TEMP:?}/step-answers" suite file changed=false
-    mkdir "$out"
+    mkdir "$out" || return 1
     for suite in "${suites[@]}"; do
         file="$fixtures/$suite.json"
         if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1 && git diff --quiet HEAD -- "$file"; then
             echo "$suite: unchanged"
         else
             echo "$suite: changed"
-            cp "$file" "$out/"
-            check_answer "$out/$suite.json"
+            cp "$file" "$out/" || return 1
+            check_answer "$out/$suite.json" || return 1
             changed=true
         fi
     done
@@ -183,12 +204,13 @@ stage_answers() {
 # A test may construct a Python command inside an oracle callback. Reject
 # execution during replay, including absolute paths and ignored failures.
 without_python() {
-    local trace="$scratch/exec" status=0
+    local label=$1 trace="$scratch/exec" status=0
+    shift
     if [[ $trace_replay == true ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
         [[ -s $trace ]] || return 1
         if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
-            echo "$suite: live Python during replay. Move that test to a separate file." >&2
+            echo "$label: live Python during replay. Move that test to a separate file." >&2
             return 64
         else
             [[ $? == 1 ]] || return 1
@@ -220,8 +242,11 @@ replay|hosted)
         # Prove the tracer sees an absolute path even if the parent ignores the result.
         ln -s /bin/true "$scratch/python3.12"
         control=0
-        without_python bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
-        [[ $control == 64 ]] || { echo 'Live Python replay control failed' >&2; exit 1; }
+        without_python control bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
+        if [[ $control != 64 || $(<"$scratch/control.err") != 'control: live Python during replay.'* ]]; then
+            echo 'Live Python replay control failed' >&2
+            exit 1
+        fi
         echo 'Replay control detected a Python child whose parent returned success'
     fi
     if [[ $mode == hosted ]]; then
@@ -244,7 +269,7 @@ replay|hosted)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! without_python env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        if ! without_python "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
