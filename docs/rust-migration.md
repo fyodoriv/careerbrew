@@ -6995,7 +6995,7 @@ are **component parity only** and switch nothing:
   the planted control.
 - **Pivot**: If the traced story run takes more than 3 times the untraced
   story run, trace only US-04, US-13 and US-25. Label that result partial.
-- **Anchor**: [Issue #316](https://github.com/fyodoriv/careerbrew/issues/316),
+- **Anchor**: Issue #316,
   [strace(1)](https://man7.org/linux/man-pages/man1/strace.1.html),
   Basili, Caldiera and Rombach (1994), Goal Question Metric.
 
