@@ -1831,6 +1831,10 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             return None;
         }
     }
+    // A goal with the AI engineering topic picks its drill topics in Python.
+    if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
+        return None;
+    }
     let plan = files.json("jobs/strategy.json")?;
     // Python resolves configured targets, including team settings.
     let settings = files.yaml("settings.yaml")?;

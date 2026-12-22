@@ -94,6 +94,20 @@ const PATTERNS: &[&str] = &[
     "bit manipulation",
 ];
 
+/// `exercises.AI_TOPIC` and `exercises.AI_PATTERNS`.
+const AI_TOPIC: &str = "ai engineering";
+const AI_PATTERNS: &[&str] = &[
+    "python for ai work",
+    "calling a model",
+    "prompts and context",
+    "search and retrieval",
+    "evals",
+    "agents and tools",
+    "safety",
+    "cost speed and logs",
+    "how models work",
+];
+
 /// A served GET view, or None to forward. `dist` is the `--dist` folder,
 /// `REPO_ROOT/web/dist` when Python starts the front.
 pub fn read(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
@@ -681,7 +695,8 @@ fn focus(goal: Option<&Canon>) -> Option<J> {
     let Canon::Str(kind) = field(goal, "kind")? else {
         return None;
     };
-    Some(match kind.as_str() {
+    let ai = kind != "promotion" && topics.iter().any(|t| t == AI_TOPIC);
+    let focused = match kind.as_str() {
         "interview" => {
             if is_true(field(goal, "company")) {
                 return None;
@@ -756,7 +771,28 @@ fn focus(goal: Option<&Canon>) -> Option<J> {
             ("activities", pats_j(&["exercise", "cards", "lesson"])),
             ("why", json::s("your goal")),
         ]),
-    })
+    };
+    Some(if ai { with_ai_track(focused) } else { focused })
+}
+
+/// The AI patterns first, and an exercise step when the kind had none.
+fn with_ai_track(focused: J) -> J {
+    let J::Obj(mut pairs) = focused else {
+        return focused;
+    };
+    for (key, value) in &mut pairs {
+        let J::List(items) = value else { continue };
+        if key == "patterns" {
+            items.splice(0..0, AI_PATTERNS.iter().map(|p| json::s(*p)));
+        } else if key == "activities"
+            && !items
+                .iter()
+                .any(|a| matches!(a, J::Str(a) if a == "exercise"))
+        {
+            items.insert(0, json::s("exercise"));
+        }
+    }
+    J::Obj(pairs)
 }
 
 fn goals_view(ctx: &Context) -> Option<J> {

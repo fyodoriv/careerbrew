@@ -1,0 +1,3 @@
+xtask/src/ai_coverage.rs,keep-native,rust-00,Check that every AI engineering area has a lesson and practice and cards and a guide
+xtask/tests/ai_coverage.rs,keep-native,rust-00,Prove ai-coverage fails on a missing part
+knowledge/curricula/ai-engineering/start.sh,port,rust-27,Fetch the course guides at their pinned commits for a learner

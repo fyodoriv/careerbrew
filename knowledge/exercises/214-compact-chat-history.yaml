@@ -1,0 +1,54 @@
+id: compact-chat-history
+order: 214
+pattern: prompts and context
+difficulty: medium
+title: Replace old chat turns with a summary
+lesson: |
+  A long chat or agent run fills the context window, so apps replace old turns with a short summary. This is called compaction.
+  Keep the system message and the newest turns, and put the summary where the old ones were.
+  A tool call (the model asks your code to do something) and its result must stay together.
+  The trap: cutting between them leaves a result with no call, and the API rejects the request.
+statement: |
+  Write `compact(messages, keep_last, summary)`. Each message is `{"role", "content"}` and role is
+  `"system"`, `"user"`, `"assistant"` or `"tool"`. An assistant message may also have `"tool_calls": [ids]`,
+  and each of its results follows it as a `"tool"` message with `"tool_call_id"`.
+
+  - System messages come first in the input. Keep them all.
+  - Of the other messages, keep the last `keep_last`. If `keep_last` is 0 or less, keep none of them.
+  - If the first kept message has role `"tool"`, also keep the message before it, and repeat until the first kept message is not a tool result.
+  - If any non-system message was removed, put `{"role": "user", "content": "Summary of earlier messages: " + summary}` right after the system messages.
+  - If nothing was removed, return the input unchanged.
+function: compact
+signature: 'def compact(messages: list[dict], keep_last: int, summary: str) -> list[dict]:'
+starter: |
+  def compact(messages: list[dict], keep_last: int, summary: str) -> list[dict]:
+      pass
+tests:
+- {args: [[{role: system, content: s}, {role: user, content: '1'}, {role: assistant, content: '2'}, {
+        role: user, content: '3'}], 1, talked], expected: [{role: system, content: s}, {role: user, content: 'Summary
+        of earlier messages: talked'}, {role: user, content: '3'}]}
+- {args: [[], 3, x], expected: [], note: empty chat}
+- {args: [[{role: user, content: '1'}, {role: assistant, content: '2'}], 5, x], expected: [{role: user,
+      content: '1'}, {role: assistant, content: '2'}], note: 'everything fits, no summary'}
+- {args: [[{role: user, content: go}, {role: assistant, content: '', tool_calls: [a, b]}, {role: tool,
+        content: ra, tool_call_id: a}, {role: tool, content: rb, tool_call_id: b}, {role: assistant, content: done}],
+    2, asked], expected: [{role: user, content: 'Summary of earlier messages: asked'}, {role: assistant,
+      content: '', tool_calls: [a, b]}, {role: tool, content: ra, tool_call_id: a}, {role: tool, content: rb,
+      tool_call_id: b}, {role: assistant, content: done}], note: never split a call from its results}
+- {args: [[{role: system, content: s}, {role: user, content: '1'}], 0, one], expected: [{role: system,
+      content: s}, {role: user, content: 'Summary of earlier messages: one'}], note: keep nothing}
+hints:
+- Split the list into the system part and the rest.
+- The cut position is len(rest) - keep_last, but never below 0.
+- While the message at the cut is a tool result, move the cut back by one.
+solution: |
+  def compact(messages: list[dict], keep_last: int, summary: str) -> list[dict]:
+      head = [m for m in messages if m["role"] == "system"]
+      rest = [m for m in messages if m["role"] != "system"]
+      cut = max(0, len(rest) - keep_last)
+      while 0 < cut < len(rest) and rest[cut]["role"] == "tool":
+          cut -= 1
+      if cut == 0:
+          return messages
+      note = {"role": "user", "content": "Summary of earlier messages: " + summary}
+      return [*head, note, *rest[cut:]]
