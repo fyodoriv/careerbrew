@@ -334,7 +334,7 @@ pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
     Some(())
 }
 
-/// `settings.yaml` as `calendar.local_tz` can read it: empty or a map, whose
+/// `settings.yaml` as Python `local_tz()` can read it: empty or a map, whose
 /// `timezone`, if set, names the zone the components use.
 fn zone_settings(root: &Path) -> Option<Value> {
     let settings: Value =
