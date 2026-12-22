@@ -504,18 +504,25 @@ impl Step<'_> {
         if self.flag("private_data") {
             fs::set_permissions(home.join("data"), fs::Permissions::from_mode(0o700)).unwrap();
         }
+        let checkout = if engine == "python" {
+            std::env::var_os("CB_COMPONENT_RECORD")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| root().to_owned())
+        } else {
+            root().to_owned()
+        };
         let mut command = if engine == "python" {
             let mut oracle = Command::new(&self.python);
             oracle
                 .args(["-I", "-B"])
-                .arg(root().join(self.text("oracle")));
+                .arg(checkout.join(self.text("oracle")));
             oracle
         } else {
             Command::new(self.bins.join(self.text("bin")))
         };
         command
             .args(args)
-            .current_dir(root())
+            .current_dir(checkout)
             .env_clear()
             .env("HOME", home.join("home"))
             .env("CAREERBREW_HOME", home.join("data"));
@@ -619,34 +626,110 @@ impl Step<'_> {
     }
 }
 
+const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
+const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
+const RECORDED: &[&str] = &[
+    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11",
+];
+
+fn digest(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(text.as_bytes()))
+}
+
+// These steps compare complete normalized reports byte for byte. File
+// markers and all individual value checks still run on the actual output.
+fn observation(spec: &Value, args: &[&str], text: &str) -> Value {
+    serde_json::json!({
+        "start": digest(&serde_json::json!([spec, args]).to_string()),
+        "code": 0,
+        "stdout": digest(text)
+    })
+}
+
+fn compare_record(expected: &Value, actual: &Value, step: &str) {
+    assert_eq!(
+        expected["start"], actual["start"],
+        "{step}: stale input, record again"
+    );
+    assert_eq!(expected, actual, "{step}: changed component output");
+}
+
+#[test]
+fn recorded_component_pins_match() {
+    let script = include_str!("../../scripts/component-oracle.sh");
+    let pin = format!("pin={PIN}");
+    assert!(script
+        .lines()
+        .filter(|line| line.starts_with("pin="))
+        .eq([pin.as_str()]));
+}
+
+#[test]
+fn recorded_component_rejects_drift() {
+    let spec = serde_json::json!({"env":{"TZ":"UTC"}});
+    let expected = observation(&spec, &["--all"], "a");
+    for fault in [
+        observation(&spec, &["--case"], "a"),
+        observation(&spec, &["--all"], "b"),
+    ] {
+        assert!(std::panic::catch_unwind(|| compare_record(&expected, &fault, "planted")).is_err());
+    }
+}
+
+fn component_answer(step: &str) -> Value {
+    let suite: Value = serde_json::from_slice(&fs::read(root().join(RECORDS)).unwrap()).unwrap();
+    assert_eq!(suite["revision"], PIN);
+    let cases = suite["cases"].as_object().unwrap();
+    assert!(
+        cases
+            .keys()
+            .map(String::as_str)
+            .eq(RECORDED.iter().copied()),
+        "missing or unused component record"
+    );
+    cases[step].clone()
+}
+
 fn parity(step: &str) {
     let all: Value = serde_json::from_str(SPEC).unwrap();
     let spec = &all[step];
     assert!(spec.is_object(), "no entry for {step}");
+    let reference = std::env::var_os("CB_COMPONENT_RECORD").map(PathBuf::from);
+    let prebuilt = std::env::var_os("CB_COMPONENT_BINS").map(PathBuf::from);
+    let recorded = RECORDED.contains(&step);
+    let replay = recorded && reference.is_none();
     let entry = Step {
         name: step,
         spec,
-        bins: root().join("target/debug"),
-        python: root().join(".venv/bin/python"),
+        bins: prebuilt
+            .clone()
+            .unwrap_or_else(|| root().join("target/debug")),
+        python: reference
+            .as_deref()
+            .unwrap_or_else(|| root())
+            .join(".venv/bin/python"),
     };
 
-    let mut build = Command::new("cargo");
-    build.args(["build", "--locked"]);
-    if entry.flag("offline") {
-        build.arg("--offline");
+    if prebuilt.is_none() {
+        let mut build = Command::new("cargo");
+        build.args(["build", "--locked"]);
+        if entry.flag("offline") {
+            build.arg("--offline");
+        }
+        build.args(["-p", &entry.text("package")]);
+        if entry.flag("bins") {
+            build.arg("--bins");
+        } else {
+            build.args(["--bin", &entry.text("bin")]);
+        }
+        let built = build.current_dir(root()).output().unwrap();
+        assert!(
+            built.status.success(),
+            "{step}: {}",
+            String::from_utf8_lossy(&built.stderr)
+        );
     }
-    build.args(["-p", &entry.text("package")]);
-    if entry.flag("bins") {
-        build.arg("--bins");
-    } else {
-        build.args(["--bin", &entry.text("bin")]);
-    }
-    let built = build.current_dir(root()).output().unwrap();
-    assert!(
-        built.status.success(),
-        "{step}: {}",
-        String::from_utf8_lossy(&built.stderr)
-    );
     let listed = entry.names("cases");
     let wanted: BTreeSet<&str> = listed.iter().copied().collect();
 
@@ -656,7 +739,18 @@ fn parity(step: &str) {
         .tempdir()
         .unwrap();
     let (mut answers, mut reports, mut trees) = (Vec::new(), Vec::new(), Vec::new());
+    // rust07 supplies a fixed MCP server map to both engines. Linux uses
+    // the same rows as macOS because neither side discovers host configs.
+    if recorded {
+        for option in ["trees", "floats", "plants", "engines"] {
+            assert!(
+                spec.get(option).is_none(),
+                "{step} needs a live {option} comparison"
+            );
+        }
+    }
     let engines = match entry.names("engines") {
+        _ if replay => vec!["rust"],
         only if !only.is_empty() => only,
         _ => vec!["python", "rust"],
     };
@@ -765,6 +859,14 @@ fn parity(step: &str) {
         reports.push(report);
     }
     entry.refusals(scratch.path());
+    if replay {
+        if let Some(used) = std::env::var_os("CB_COMPONENT_USED") {
+            fs::write(PathBuf::from(used).join(step), []).unwrap();
+        }
+        let expected = component_answer(step);
+        compare_record(&expected, &observation(spec, &args, &answers[0]), step);
+        return;
+    }
     if engines.len() == 1 {
         return;
     }
@@ -797,6 +899,15 @@ fn parity(step: &str) {
         assert!(!trees[0].1.is_empty(), "{step}: no write was logged");
     }
 
+    if recorded {
+        let dir = reference.unwrap();
+        let output = observation(spec, &args, &answers[0]);
+        fs::write(
+            dir.join(format!("answers/{step}.json")),
+            serde_json::to_vec(&output).unwrap(),
+        )
+        .unwrap();
+    }
     // A planted defect in the Rust component must change the answer of its case.
     let plants = spec.get("plants").and_then(Value::as_array);
     for (index, plant) in plants.into_iter().flatten().enumerate() {

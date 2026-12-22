@@ -9027,6 +9027,36 @@ served, a changed input goes undetected or the two hosts disagree.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Recorded component answers (#303, #1236)
+
+**Hypothesis.** For components with exact output comparisons, a digest
+of each pinned response preserves byte equality without starting Python.
+The Rust binary must still pass all value checks and leak controls.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` in
+UTC and Tokyo and compare the results. Run
+`heavy-run scripts/component-oracle.sh replay` with no virtual environment.
+
+**Success.** Seven components pass twice without Python. Both recordings
+are identical. One changed input and one changed response both fail.
+
+**Pivot.** Keep a live oracle for any case that needs different file,
+event or numeric comparisons or cannot reproduce its normalized output.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The component test records the exit code and SHA-256 of the complete
+normalized Python report after checking the live Rust answer. It signs
+the command arguments and the component specification, including the
+synthetic environment. The test still checks the native case IDs,
+individual values and file markers at replay. The MCP case supplies a
+fixed server map on Linux and macOS. Both expect the same rows.
+
+Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
+through rust-11. Review every change to `components.json`. Replay in a
+checkout without `.venv`. The live baseline and timing commands still
+use the Python scripts.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
