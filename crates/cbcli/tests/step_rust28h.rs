@@ -117,6 +117,7 @@ fn start_refuses_what_it_cannot_match() {
 fn startup_flags_alone_use_the_start_route_once_and_respect_rollback() {
     use std::process::Command;
 
+    strict(NOW);
     let h = home("root-flag-routing", &[], &[PLAIN]);
     let flags = &ARGS[1..];
     let mut cases = Vec::new();

@@ -31,6 +31,26 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Startup flags in isolation (#303)
+
+**Hypothesis.** Setting the same clock in the startup flag test as in
+the rest of the suite prevents a different input digest under nextest.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h startup_flags_alone`
+and repeat without the filter.
+
+**Success.** One isolated test and all 13 suite tests pass with zero
+changes to the recorded answers.
+
+**Pivot.** If either run fails, compare the environment captured by the
+two launchers before changing the recording.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each test that signs the startup environment must call `strict(NOW)`
+before preparing its home. Nextest starts a fresh process for each test,
+so a clock set by another test is unavailable.
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
@@ -40,8 +60,10 @@ Keep explicit refusal controls for cases without stable Python answers.
 Use only synthetic inputs. Keep keys, machine paths and real payloads out of
 the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
 the root, replacing the example with one or more Cargo test names. Each
-name needs a matching Rust test. Replay discovers every JSON file, and
-fails if there are none. With no names, `record` refreshes that same set.
+name needs a matching Rust test that declares `mod oracle;`. With no
+names, `record` discovers those tests even if a JSON file is missing.
+Replay requires exactly one JSON file per suite. It fails on a missing
+or extra file, an empty suite, zero passing tests or any unused answer.
 The script exports the pinned revision into scratch, then runs the current
 Rust binary and tests against the pinned Python and console entry points.
 It copies results back only after all selected tests pass.
@@ -7775,6 +7797,25 @@ missing file coverage, a lost negative control or a real service call.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Replay completeness (#303, #1236)
+
+**Hypothesis.** Checking the list of tests as well as the answers catches
+a missing suite. Binding the receipt scripts to their answers catches
+a change to the reference even when the reports stay the same.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and
+`heavy-run scripts/release-oracle.sh replay` on CI. Check the release
+suites in UTC and Asia/Tokyo. Compare the used keys with the recorded keys.
+
+**Success.** Every selected binary runs at least one test and consumes
+every recorded case. Reject an empty suite, zero tests, a missing or
+extra suite, an unused key and a one-byte change in either receipt script.
+
+**Pivot.** If any planted fault passes or any unchanged answer differs,
+inspect the test selection and the pinned scripts before accepting new records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Recorded browser receipt controls (#303, #1236)
 
 **Hypothesis.** Recording the browser report comparisons will let the
@@ -7799,6 +7840,13 @@ wrapper result for relative arguments and the exact report diagnostics,
 receipt bytes and file permissions. Full replay checks every saved case.
 The native program still runs against each report and under the file
 size limit for the failed-write control.
+
+The shared check in `scripts/oracle-suite.sh` compares all recorded keys
+with those the test binary consumed. This includes direct probes such as
+the session records in `step_unported_answers`. Receipt records bind both
+`scripts/browser-test-receipts.sh` and `scripts/browser-test-receipts.py`
+by SHA-256. Recording reads the pinned copies. Replay reads the working
+tree. Review either script change before updating the pin and recording.
 
 Keep the runtime fallback for now. At depths 901 and 2,000 the pinned
 interpreter accepts the synthetic reports. The native parser rejects

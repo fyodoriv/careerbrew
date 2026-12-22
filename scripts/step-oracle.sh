@@ -6,27 +6,38 @@ tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-# A successful libtest exit can also mean that no tests ran.
-complete_suite() {
-    grep -Eq '^test result: ok\. [1-9][0-9]* passed;' "$1" &&
-        jq -e --slurpfile used "$2" '.cases | type == "object" and length > 0 and keys == ($used | unique)' "$3" >/dev/null
+source scripts/oracle-suite.sh
+
+# Derive the default list from the tests, even when recording a missing file.
+step_suites() {
+    grep -El '^[[:space:]]*mod[[:space:]]+oracle[[:space:]]*;' "$1"/step_*.rs |
+        sed -e 's|.*/||' -e 's/\.rs$//' | LC_ALL=C sort
 }
 
-check_controls() {
-    local log="$scratch/log" keys="$scratch/keys" suite="$scratch/control"
-    echo 'test result: ok. 1 passed; 0 failed' > "$log"
-    echo '"one"' > "$keys"
-    echo '{"cases":{"one":{}}}' > "$suite"
-    complete_suite "$log" "$keys" "$suite" || return 1
-    echo '{"cases":{"one":{},"unused":{}}}' > "$suite"
-    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
-    echo '{"cases":{}}' > "$suite"
-    : > "$keys"
-    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
-    echo '{"cases":{"one":{}}}' > "$suite"
-    echo '"one"' > "$keys"
-    echo 'test result: ok. 0 passed; 0 failed' > "$log"
-    if complete_suite "$log" "$keys" "$suite"; then return 1; fi
+check_pairs() {
+    local file
+    for file in "$1"/*.json; do
+        [[ -f "$file" ]] || return 1
+        file=${file##*/}
+        echo "${file%.json}"
+    done | LC_ALL=C sort > "$scratch/recorded" || return 1
+    diff -u "$2" "$scratch/recorded"
+}
+
+check_pair_controls() {
+    local dir="$scratch/pairs"
+    mkdir "$dir"
+    echo 'mod oracle;' > "$dir/step_first.rs"
+    echo 'mod common;' > "$dir/step_other.rs"
+    echo '{}' > "$dir/step_first.json"
+    step_suites "$dir" > "$dir/names" || return 1
+    check_pairs "$dir" "$dir/names" || return 1
+    echo 'mod oracle;' > "$dir/step_second.rs"
+    step_suites "$dir" > "$dir/names" || return 1
+    if check_pairs "$dir" "$dir/names" >/dev/null; then return 1; fi
+    echo '{}' > "$dir/step_second.json"
+    echo '{}' > "$dir/step_other.json"
+    if check_pairs "$dir" "$dir/names" >/dev/null; then return 1; fi
 }
 
 mode=${1:-}
@@ -36,17 +47,15 @@ case "$mode" in
     *) echo "usage: $0 record [suite ...] | replay" >&2; exit 2 ;;
 esac
 
+step_suites "$tests" > "$scratch/names" || { echo "cannot list recorded step tests" >&2; exit 1; }
+[[ -s "$scratch/names" ]] || { echo "no recorded step tests" >&2; exit 1; }
 suites=("$@")
 if (( $# == 0 )); then
-    for file in "$fixtures"/*.json; do
-        [[ -f "$file" ]] || { echo "no recorded step suites" >&2; exit 1; }
-        name=${file##*/}
-        suites+=("${name%.json}")
-    done
+    while read -r suite; do suites+=("$suite"); done < "$scratch/names"
 fi
 for suite in "${suites[@]}"; do
-    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ || ! -f "$tests/$suite.rs" ]]; then
-        echo "missing step test file for $suite" >&2
+    if [[ ! "$suite" =~ ^step_[a-zA-Z0-9_]+$ ]] || ! grep -Fxq "$suite" "$scratch/names"; then
+        echo "missing oracle test for $suite" >&2
         exit 1
     fi
 done
@@ -69,7 +78,11 @@ record)
     ;;
 replay)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
-    check_controls || { echo "step replay controls failed" >&2; exit 1; }
+    check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
+    if ! check_pair_controls || ! check_controls step "$scratch"; then
+        echo "step replay controls failed" >&2
+        exit 1
+    fi
     mkdir "$scratch/bin"
     failed=()
     # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
@@ -82,7 +95,7 @@ replay)
         : > "$used"
         if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
-        elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json"; then
+        elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
             failed+=("$suite")
         fi
