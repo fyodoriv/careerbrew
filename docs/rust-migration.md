@@ -3201,6 +3201,20 @@ decision was `activate`. Fetch the four records with
   2026-11-27). Production routes, native routes, shipped crates and activation
   are unchanged.
 
+#### Day log view, first parts (#1073, 2026-12-21)
+
+`crates/day/src/log_view.rs` holds `render` and `history` for the native
+`GET /api/daylog`. No route calls them yet; the route stays on Python.
+Issue #1073 lists the other missing parts.
+
+- **Hypothesis**: the two smallest parts of the view can live in the library
+  and give Python's output.
+- **Measurement**: `cargo test --locked -p careerbrew-day log_view` on hosted
+  Linux.
+- **Success**: 3 of 3 tests pass, and 2 of 2 rendered days equal Python's text.
+- **Pivot**: 1 or more differences keeps the part in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
