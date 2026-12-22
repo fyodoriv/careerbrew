@@ -659,6 +659,8 @@ DAY_VIEWS = {
     "daylog-day-missing": 404,
     "daylog-day-bad": 400,
     "daylog-day-bad-date": 400,
+    "inbox-empty": 200,
+    "inbox-every-type": 200,
 }
 DAY_EVENTS = {
     "overview-fresh": [{"cached": False, "event": "web.api", "route": "overview", "status": "ok"}, {"event": "web.view", "route": "overview", "story": "us-89"}],
@@ -683,6 +685,9 @@ def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: 
     assert body["overview-state"]["watcher"] == {"state": "running", "running": False, "reloads": 3, "today": {"commit": 2, "pr": 1, "other": 1}}
     assert body["overview-old-state"]["watcher"]["state"] == "paused"
     assert json.loads(actual["overview-fresh"])["files"] == {"day/watch.lock": ""}
+    assert body["inbox-empty"] == {"inbox": [], "groups": [], "expired": []}
+    assert [group["count"] for group in body["inbox-every-type"]["groups"]] == [3]
+    assert len(body["inbox-every-type"]["expired"]) == 1
     assert body["daylog-day-kept"] == {"day": "2026-11-18", "markdown": "# synthetic earlier day\n\n- shipped the synthetic doc\n"}
     assert body["daylog-day-missing"] == {"error": "no log kept for 2026-11-17"}
     assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}

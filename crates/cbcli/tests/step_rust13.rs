@@ -1329,3 +1329,444 @@ fn lines_are_redacted_as_say_does() {
     assert_eq!(text.matches("\"[REDACTED]\": ").count(), 3, "{text}");
     assert!(!text.contains("login"), "{text}");
 }
+
+/// Synthetic inbox with every item type, a group of three, a dismissed item,
+/// an accepted one and an expired one (#1255).
+const INBOX_FILES: &[(&str, &str)] = &[
+    (
+        "day/inbox.json",
+        r##"{
+  "items": [
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t001",
+        "title": "synthetic agent task 1",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-1",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t002",
+        "title": "synthetic agent task 2",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-2",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t003",
+        "title": "synthetic agent task 3",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-3",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "accept": "Do the synthetic step.",
+        "link": "Doc=https://example.com/doc",
+        "plugin": "acme",
+        "ref": "r1",
+        "task": "synthetic plugin task",
+        "what": "synthetic idea"
+      },
+      "id": "plugin-1",
+      "kind": "plugin",
+      "origin": "plugin:acme",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "accept": "Keep it",
+        "link": "",
+        "plugin": "acme",
+        "ref": "r2",
+        "task": "",
+        "what": "synthetic note"
+      },
+      "id": "plugin-2",
+      "kind": "plugin",
+      "origin": "plugin:acme",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "tracker",
+        "parent": "SYN-1",
+        "project": "synth",
+        "ref": "SYN-7",
+        "title": "synthetic child",
+        "via": ""
+      },
+      "id": "source-1",
+      "kind": "source",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "key": "SYN-9",
+        "title": "SYN-9: synthetic ticket"
+      },
+      "id": "new-task-1",
+      "kind": "new-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "date": "2027-02-01",
+        "kind": "promotion",
+        "minutes_per_day": 30,
+        "title": "Close the synthetic gap"
+      },
+      "id": "goal-1",
+      "kind": "goal",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "rule": {
+          "name": "r",
+          "triage": "fyi",
+          "when": {
+            "channel": "synthetic",
+            "source": "chat"
+          }
+        },
+        "source": "chat",
+        "where": "#synthetic"
+      },
+      "id": "feed-rule-1",
+      "kind": "feed-rule",
+      "status": "open",
+      "text": "Treat chat messages from #synthetic as fyi, not asks",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "event": "ev-1",
+        "project": "synth",
+        "title": "synthetic follow-up"
+      },
+      "id": "feed-task-1",
+      "kind": "feed-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "task": "t004",
+        "title": "synthetic open task"
+      },
+      "id": "task-done-1",
+      "kind": "task-done",
+      "maybe_done": {
+        "what": "synthetic pull request merged"
+      },
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "pr",
+        "title": "synthetic shipped change"
+      },
+      "id": "impact-1",
+      "kind": "impact",
+      "status": "open",
+      "text": "What was the impact?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "tracker",
+        "ref": "SYN-8"
+      },
+      "id": "project-1",
+      "kind": "project",
+      "status": "open",
+      "text": "Which project?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "user",
+        "task": "t004"
+      },
+      "id": "competency-1",
+      "kind": "competency",
+      "status": "open",
+      "text": "Which competency?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "project": "synth"
+      },
+      "id": "memory-1",
+      "kind": "memory",
+      "status": "open",
+      "text": "Where should notes go?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "repo",
+        "project": "synth",
+        "ref": "acme/old"
+      },
+      "decided_at": "2026-11-18T09:00:00+00:00",
+      "id": "dismissed-1",
+      "kind": "source",
+      "status": "dismissed",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "key": "SYN-2",
+        "title": "SYN-2: synthetic"
+      },
+      "decided_at": "2026-11-18T09:00:00+00:00",
+      "decided_group": "grp-x@2026-11-18T09:00:00+00:00",
+      "id": "accepted-1",
+      "kind": "new-task",
+      "status": "accepted",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "task": "t009",
+        "title": "synthetic old task"
+      },
+      "expired": {
+        "at": "2026-11-18T09:00:00+00:00",
+        "what": "synthetic merged"
+      },
+      "id": "expired-1",
+      "kind": "agent-task",
+      "status": "expired",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    }
+  ]
+}"##,
+    ),
+    (
+        "work/tasks.yaml",
+        r##"tasks:
+- id: t001
+  title: synthetic agent task 1
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t002
+  title: synthetic agent task 2
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t003
+  title: synthetic agent task 3
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t004
+  title: synthetic open task
+  status: open
+  source: user
+  why: ''
+  competencies: []
+  links: []
+"##,
+    ),
+    (
+        "work/projects.yaml",
+        r##"projects:
+  synth:
+    sources:
+    - kind: repo
+      ref: acme/tool
+      checked_at: null
+      status: ''
+    tasks:
+    - t004
+"##,
+    ),
+    (
+        "work/connectors.yaml",
+        r##"connectors:
+- kind: jira
+  base_url: https://jira.example.com/
+- kind: github
+"##,
+    ),
+    (
+        "settings.yaml",
+        r##"project_priority:
+- synth=SYN-*|acme/*
+"##,
+    ),
+];
+
+fn inbox_home() -> Home {
+    prepare_setup(&Setup {
+        id: "inbox-every-type",
+        cli: &[],
+        files: INBOX_FILES,
+    })
+}
+
+#[test]
+fn day_decisions_match_python() {
+    strict(NOW);
+    let home = inbox_home();
+    let served: &[(&str, &[&str])] = &[
+        ("accept agent task", &["day", "accept", "agent-task-1"]),
+        ("accept plugin task", &["day", "accept", "plugin-1"]),
+        ("accept plugin note", &["day", "accept", "plugin-2"]),
+        ("accept source", &["day", "accept", "source-1"]),
+        ("accept new task", &["day", "accept", "new-task-1"]),
+        ("accept task done", &["day", "accept", "task-done-1"]),
+        ("accept goal", &["day", "accept", "goal-1"]),
+        ("accept question", &["day", "accept", "impact-1"]),
+        ("accept unknown", &["day", "accept", "nothing-1"]),
+        ("accept decided", &["day", "accept", "dismissed-1"]),
+        ("dismiss agent task", &["day", "dismiss", "agent-task-2"]),
+        ("dismiss question", &["day", "dismiss", "memory-1"]),
+        ("reopen expired", &["day", "reopen", "expired-1"]),
+        ("reopen open", &["day", "reopen", "goal-1"]),
+        (
+            "answer impact",
+            &[
+                "day",
+                "answer",
+                "impact-1",
+                "cut  the synthetic time by 20%",
+            ],
+        ),
+        ("answer project", &["day", "answer", "project-1", "synth"]),
+        (
+            "answer unknown project",
+            &["day", "answer", "project-1", "nope"],
+        ),
+        (
+            "answer unknown competency",
+            &["day", "answer", "competency-1", "nope"],
+        ),
+        (
+            "answer memory",
+            &["day", "answer", "memory-1", "/synthetic/notes.md"],
+        ),
+        ("answer blank", &["day", "answer", "memory-1", " "]),
+        ("answer proposal", &["day", "answer", "goal-1", "yes"]),
+    ];
+    for (label, args) in served {
+        let command = format!("day.{}", args[1]);
+        assert_same(&home, args, true, &format!("{command}: {label}"));
+    }
+    // These still need Python.
+    for args in [
+        &["day", "accept", "feed-rule-1"],
+        &["day", "accept", "feed-task-1"],
+    ] {
+        assert_refused(&home, args, "inbox refusal");
+    }
+}
+
+#[test]
+fn day_group_decisions_match_python() {
+    strict(NOW);
+    let home = inbox_home();
+    let out = std::process::Command::new(repo().join(".venv/bin/python"))
+        .args([
+            "-c",
+            "from careerbrew import store; print('grp-' + store.digest('agent-task', 'agent', 'synthetic reason', '', None)[:10])",
+        ])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let group = String::from_utf8(out.stdout).unwrap();
+    let group = group.trim();
+    for sub in ["accept-all", "dismiss-all"] {
+        for rest in [
+            &[][..],
+            &["--yes", "--count", "2"],
+            &["--yes", "--count", "3"],
+        ] {
+            let mut args = vec!["day", sub, group];
+            args.extend_from_slice(rest);
+            assert_same(&home, &args, true, &format!("day.{sub}"));
+        }
+        assert_same(
+            &home,
+            &["day", sub, "grp-nothing"],
+            true,
+            &format!("day.{sub}"),
+        );
+    }
+}

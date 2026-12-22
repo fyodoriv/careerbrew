@@ -15,10 +15,12 @@
 //!   forms (`20261120`, `2026-W47-5`), an escaped path and the full day log
 //!   (`/api/daylog`) keep Python.
 //!
+//! - `GET /api/inbox` (#1255): `inbox.view()` from `careerbrew_day::inbox`,
+//!   with no installed plugin.
+//!
 //! Still Python: `/api/ping` (the warmer state lives in the Python cache),
-//! `/api/today`, `/api/week`, `/api/daylog`, `/api/inbox` (signal weights,
-//! proposal explanations and groups, expired items) and every inbox
-//! decision (it writes the inbox and answers with the rebuilt day log).
+//! `/api/today`, `/api/week`, `/api/daylog` and every inbox decision (it
+//! answers with the rebuilt day log).
 use crate::json::{self, J};
 use crate::reads::Answer;
 use careerbrew_vault::canon::Canon;
@@ -178,6 +180,16 @@ fn watcher_running(ctx: &Context) -> Option<bool> {
     }
     let error = std::io::Error::last_os_error();
     (error.raw_os_error() == Some(libc::EWOULDBLOCK)).then_some(true)
+}
+
+/// `server.inbox_view()`.
+pub fn inbox_get(ctx: &Context) -> Option<J> {
+    if ctx.root.join("plugins.lock.json").exists() {
+        return None;
+    }
+    let now = careerbrew_projects::now().with_timezone(&chrono::Utc);
+    let view = careerbrew_day::inbox::view(&ctx.store(), &ctx.root, now).ok()?;
+    crate::views::canon_to_j(&view)
 }
 
 /// `server.overview()`.

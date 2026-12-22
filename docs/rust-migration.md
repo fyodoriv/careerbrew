@@ -7983,3 +7983,31 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+### The day inbox in the shared library (#1255)
+
+`careerbrew-day` holds the inbox (`inbox.rs`) and its signal weights (`signals.rs`).
+The CLI and the web app use the same code.
+
+Native now: `day accept`, `day dismiss`, `day reopen`, `day answer`, `day accept-all`, `day dismiss-all` and `GET /api/inbox`.
+`day inbox` was already native and now reads through the library.
+
+Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
+Both answer with the whole day log, which has no Rust code yet.
+
+Rust refuses before its first write, and Python then runs the command:
+
+- accepting a `feed-task` or a `feed-rule` item;
+- a `tasks.yaml` that Python would rewrite in another form, or one with an old `link` field;
+- a source ref that Python would rewrite;
+- a memory answer that names a folder, `~` or `MEMORY.md`;
+- an unusual Jira or GitHub web host;
+- an inbox item with an unexpected shape or an unreadable time;
+- a task or project that is gone, a ladder that is not text, or an unknown competency with unusual characters;
+- on the web route only, an installed plugin (`plugins.lock.json`).
+
+- **Hypothesis**: One inbox library makes the inbox decisions and `GET /api/inbox` native with the same output, files and event rows as Python.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust13` and `uv run pytest tests/unit/test_rust25_component.py` on hosted Linux.
+- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
+- **Pivot**: More than 3 item types that need a refusal stop the port. The count now is 2.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

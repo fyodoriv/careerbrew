@@ -115,7 +115,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
-    get("/api/inbox", Python("rust-17")),
+    get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
     get("/api/interviews", Ported("rust-19")),
@@ -771,6 +771,7 @@ impl State {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
+            "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
