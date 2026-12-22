@@ -2117,8 +2117,11 @@ The recorded rust-06 comparison and live cross-engine checks remain.
 same key and bundle boundaries in temporary homes without Python.
 **Measurement.** Compare `cargo test --locked -p careerbrew-xtask --test transfer_guards`
 with the original keys, bundles and missing-key suites.
-**Success.** All 19 cases agree, zero unsafe writes occur and three
-Python files leave the inventory.
+**Success.** Compare the original Python run on the parent of the
+retirement commit (7 key cases, 8 bundle cases and 4 missing-key cases)
+with the grouped checks in `transfer_guards`. Require zero unsafe writes,
+both environment keys rejected inside the data folder and the Python
+bundle refusal text for all three bundle formats. Retire three suites.
 **Pivot.** Retain any suite with an untested branch, changed file or
 unexpectedly accepted destination.
 **Anchor.** [Python 3.12, pathlib and symbolic links](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.resolve) (2023).
