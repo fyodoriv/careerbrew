@@ -31,8 +31,13 @@ fn home() -> Home {
 }
 
 impl Home {
-    /// Runs the binary with encryption `on` or `off`: exit code and output.
-    fn run(&self, encrypt: &str, args: &[&str]) -> (Option<i32>, String) {
+    /// What `data decrypt` leaves behind: encryption is off.
+    fn encryption_off(&self) {
+        std::fs::write(self.root.join(careerbrew_vault::bulk::MARKER), "off\n").unwrap();
+    }
+
+    /// Runs the binary: exit code and output.
+    fn run(&self, args: &[&str]) -> (Option<i32>, String) {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let done = Command::new(BIN)
             .args(args)
@@ -42,7 +47,6 @@ impl Home {
             .env("HOME", self.base.join("home"))
             .env("CAREERBREW_HOME", &self.root)
             .env("CAREERBREW_KEY_FILE", &self.key)
-            .env("CAREERBREW_ENCRYPT", encrypt)
             .env("CAREERBREW_EVENTS", "off")
             .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")
             .env("TZ", "UTC")
@@ -54,8 +58,8 @@ impl Home {
         (done.status.code(), text)
     }
 
-    fn ok(&self, encrypt: &str, args: &[&str]) -> String {
-        let (code, text) = self.run(encrypt, args);
+    fn ok(&self, args: &[&str]) -> String {
+        let (code, text) = self.run(args);
         assert_eq!(code, Some(0), "{args:?}: {text}");
         text
     }
@@ -92,7 +96,8 @@ impl Home {
                 .map(|(_, v)| v.clone()),
             _ => None,
         };
-        match text_of(&text_of(&all, name).unwrap(), "memory") {
+        let records = text_of(&all, "projects").unwrap();
+        match text_of(&text_of(&records, name).unwrap(), "memory") {
             Some(Canon::Str(memory)) => memory,
             other => panic!("{name}: {other:?}"),
         }
@@ -115,22 +120,16 @@ fn a_research_log_inside_the_data_root_is_sealed() {
     let home = home();
     let notes = home.root.join("work/synthetic-notes");
     // `add --memory` and `memory` both start the log.
-    home.ok(
-        "on",
-        &[
-            "work",
-            "project",
-            "add",
-            "first",
-            "--memory",
-            &folder(&notes),
-        ],
-    );
-    home.ok("on", &["work", "project", "add", "second"]);
-    home.ok(
-        "on",
-        &["work", "project", "memory", "second", &folder(&notes)],
-    );
+    home.ok(&[
+        "work",
+        "project",
+        "add",
+        "first",
+        "--memory",
+        &folder(&notes),
+    ]);
+    home.ok(&["work", "project", "add", "second"]);
+    home.ok(&["work", "project", "memory", "second", &folder(&notes)]);
     for name in ["first", "second"] {
         let log = notes.join(format!("{name}-research-log.md"));
         assert_eq!(home.memory_of(name), log.to_str().unwrap());
@@ -139,7 +138,7 @@ fn a_research_log_inside_the_data_root_is_sealed() {
             .read(&log)
             .starts_with(&format!("# {name} research log")));
     }
-    let status = home.ok("on", &["data", "status"]);
+    let status = home.ok(&["data", "status"]);
     assert!(!status.contains("still plaintext"), "{status}");
 }
 
@@ -151,18 +150,12 @@ fn an_existing_log_is_kept_and_an_outside_log_is_plain() {
     std::fs::create_dir_all(&inside).unwrap();
     home.write(&old, "existing synthetic note");
     let before = std::fs::read(&old).unwrap();
-    home.ok("on", &["work", "project", "add", "synthetic"]);
-    home.ok(
-        "on",
-        &["work", "project", "memory", "synthetic", &folder(&inside)],
-    );
+    home.ok(&["work", "project", "add", "synthetic"]);
+    home.ok(&["work", "project", "memory", "synthetic", &folder(&inside)]);
     assert_eq!(std::fs::read(&old).unwrap(), before);
 
     let outside = home.base.join("external");
-    home.ok(
-        "on",
-        &["work", "project", "memory", "synthetic", &folder(&outside)],
-    );
+    home.ok(&["work", "project", "memory", "synthetic", &folder(&outside)]);
     let log = std::fs::read_to_string(outside.join("synthetic-research-log.md")).unwrap();
     assert!(log.starts_with("# synthetic research log"), "{log}");
 }
@@ -171,10 +164,7 @@ fn an_existing_log_is_kept_and_an_outside_log_is_plain() {
 fn an_unknown_project_starts_no_log() {
     let home = home();
     let notes = home.root.join("work/notes");
-    let (code, text) = home.run(
-        "on",
-        &["work", "project", "memory", "nope", &folder(&notes)],
-    );
+    let (code, text) = home.run(&["work", "project", "memory", "nope", &folder(&notes)]);
     assert_ne!(code, Some(0), "{text}");
     assert!(!notes.join("nope-research-log.md").exists());
 }
@@ -182,18 +172,16 @@ fn an_unknown_project_starts_no_log() {
 #[test]
 fn a_research_log_stays_plain_when_encryption_is_off() {
     let home = home();
+    home.encryption_off();
     let notes = home.root.join("work/notes");
-    home.ok(
-        "off",
-        &[
-            "work",
-            "project",
-            "add",
-            "synthetic",
-            "--memory",
-            &folder(&notes),
-        ],
-    );
+    home.ok(&[
+        "work",
+        "project",
+        "add",
+        "synthetic",
+        "--memory",
+        &folder(&notes),
+    ]);
     let log = std::fs::read_to_string(notes.join("synthetic-research-log.md")).unwrap();
     assert!(log.starts_with("# synthetic research log"), "{log}");
 }
@@ -230,13 +218,13 @@ fn a_replay_checkout_is_not_counted_or_rewritten() {
     let metadata = checkout.parent().unwrap().join("7.json");
     home.write(&metadata, "{\"state\": \"synthetic\"}");
 
-    let status = home.ok("on", &["data", "status"]);
+    let status = home.ok(&["data", "status"]);
     assert!(!status.contains("still plaintext"), "{status}");
-    let encrypted = home.ok("on", &["data", "encrypt"]);
+    let encrypted = home.ok(&["data", "encrypt"]);
     assert!(encrypted.starts_with("encrypted 0 file(s)"), "{encrypted}");
     assert_eq!(read(), before);
     assert!(sealed(&metadata));
-    home.ok("on", &["data", "decrypt", "--yes"]);
+    home.ok(&["data", "decrypt", "--yes"]);
     assert_eq!(read(), before);
     assert_eq!(
         std::fs::read_to_string(&metadata).unwrap(),
@@ -253,7 +241,7 @@ fn decrypt_recovers_a_replay_that_was_sealed_before() {
     for (path, bytes) in plain {
         std::fs::write(path, careerbrew_vault::seal(key.trim(), bytes).unwrap()).unwrap();
     }
-    home.ok("on", &["data", "decrypt", "--yes"]);
+    home.ok(&["data", "decrypt", "--yes"]);
     for (path, bytes) in plain {
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
@@ -270,8 +258,8 @@ fn a_missing_key_for_a_sealed_replay_is_not_replaced() {
     )
     .unwrap();
     std::fs::remove_file(&home.key).unwrap();
-    let (code, text) = home.run("on", &["data", "decrypt", "--yes"]);
-    assert_eq!(code, Some(1), "{text}");
+    let (code, text) = home.run(&["data", "decrypt", "--yes"]);
+    assert_eq!(code, Some(2), "{text}");
     assert!(text.contains("is missing"), "{text}");
     assert!(!home.key.exists());
     assert!(sealed(&head));
@@ -289,13 +277,21 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
         } else {
             std::fs::write(&path, "synthetic value").unwrap();
         }
-        let encrypt = if state == "off" { "off" } else { "on" };
-        let (code, mut text) = home.run(encrypt, &["checkup", "--offline"]);
+        if state == "off" {
+            home.encryption_off();
+        }
+        let (code, mut text) = home.run(&["checkup", "--offline"]);
         assert!(matches!(code, Some(0 | 1)), "{state}: {text}");
         if warns {
             assert_eq!(code, Some(1), "{text}");
         }
-        text.push_str(&home.ok(encrypt, &["report", "latest", "checkup"]));
+        // The run page's summary file holds the same rows and fixes.
+        for page in std::fs::read_dir(home.root.join("out/reports")).unwrap() {
+            let page = page.unwrap().path();
+            if page.extension().is_some_and(|ext| ext == "json") {
+                text.push_str(&std::fs::read_to_string(page).unwrap());
+            }
+        }
         assert!(text.contains("data encryption ("), "{state}: {text}");
         assert!(!text.contains(NAME), "{state}: {text}");
         assert_eq!(
