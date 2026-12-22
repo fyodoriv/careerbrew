@@ -37,10 +37,12 @@ pub fn estimate(task: &Value) -> f64 {
 
 pub fn is_web(url: &str) -> bool {
     let url = url.trim();
-    url.strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| !host.is_empty())
+    url.split_once("://").is_some_and(|(scheme, rest)| {
+        ["http", "https"]
+            .iter()
+            .any(|known| scheme.eq_ignore_ascii_case(known))
+            && rest.split('/').next().is_some_and(|host| !host.is_empty())
+    })
 }
 
 pub fn parse_link(value: &str) -> Value {
