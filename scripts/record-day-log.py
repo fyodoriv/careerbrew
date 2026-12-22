@@ -5,7 +5,8 @@ Run from the repository root:
     uv run python scripts/record-day-log.py
 
 It writes `log_parts.json`, `log_detail.json` and `pm_report.json` to
-`crates/day/tests/fixtures/`. `crates/day/tests/log_parts.rs`, `log_detail.rs`
+`crates/day/tests/fixtures/`, and `day_log.json` to `crates/cbcli/tests/fixtures/`
+(`careerbrew day log` from a later pin, replayed by `crates/cbcli/tests/day_log.rs`, #1368). `crates/day/tests/log_parts.rs`, `log_detail.rs`
 and `pm_report.rs` replay them against the Rust port (#1073).
 `scripts/step-oracle.sh` records command runs only, so library functions
 have this recorder. The pin is the same frozen tree.
@@ -25,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 PIN = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
 ROOT = Path(__file__).resolve().parents[1]
+DAY_LOG_PIN = "b7ae17b20b8c2bf04fd59fd70c0e352587a02b17"
 FIXTURES = ROOT / "crates/day/tests/fixtures"
 
 
@@ -447,20 +449,146 @@ def pm_report(log, home):
     return {"cases": [pm_case(log, home, *args, **more) for args, more in pm_inputs()]}
 
 
-def write(name, record):
-    FIXTURES.mkdir(parents=True, exist_ok=True)
-    out = FIXTURES / name
-    out.write_text(json.dumps({"pin": PIN, **record}, indent=1, sort_keys=True) + "\n")
+def write(name, record, folder=FIXTURES, pin=PIN):
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / name
+    out.write_text(json.dumps({"pin": pin, **record}, indent=1, sort_keys=True) + "\n")
     print(out.relative_to(ROOT))
 
 
-def main():
+def export(pin, scratch):
+    """The frozen tree of `pin`, without private data."""
+    excluded = [":!private/**", ":!data/**", ":!**/private/**", ":!**/data/**"]
+    archive = subprocess.run(["git", "archive", pin, "--", ".", *excluded], cwd=ROOT, check=True, capture_output=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(scratch, filter="data")
+
+
+def lines_of(rows):
+    return "".join(json.dumps(row) + "\n" for row in rows)
+
+
+def day_log_inputs():
+    """Synthetic homes for `day log`: one per group, one with all of them, and the clock edges."""
+    day = "2026-11-05"
+    url = "https://github.com/acme/atlas/pull/3"
+    settings = "timezone: America/New_York\n"
+
+    def row(ident, kind, title, hour=10, **more):
+        return {"id": ident, "kind": kind, "title": title, "at": f"{day}T{hour:02}:00:00-05:00", "source": "github", "origin": "user", **more}
+
+    shipped = [row("pr:acme/atlas#3", "pr", "feat: Add atlas export", 11, state="open"), row("git:atlas:abc123", "commit", "feat: Add atlas export (#3)"), row("j1", "jira", "DEMO-4 cache guide", 9, draft=True)]
+    meetings = [row("m1", "meeting", "Design review", led=True, ref="slack:C1:1.5")]
+    notes = [row("n1", "note", "Wrote down the export plan")]
+    other = [row("d1", "gdocs", "Ledger notes"), row("s1", "slack", "Shout-out for the release", origin="agent"), row("x1", "interview", "Interview mail")]
+    feed = [
+        {"id": "e1", "kind": "meeting-notes", "thread": "slack:C1:1.5", "at": f"{day}T12:00:00-05:00", "title": "notes"},
+        {"id": "slack:C1:2.5", "personal": True, "at": f"{day}T12:00:00-05:00", "title": "private"},
+        {"id": "e2", "signal": "launch", "actor": "me", "channel": "launches", "url": "https://example.com/l", "project": "atlas", "at": f"{day}T13:00:00Z"},
+        {"id": "e3", "signal": "check-in", "actor": "me", "channel": "infra", "thread": "e4", "at": f"{day}T14:00:00-05:00"},
+        {"id": "e4", "to_me": True, "at": f"{day}T08:00:00-05:00"},
+        {"id": "e5", "signal": "check-in", "actor": "me", "channel": "old", "at": "2026-11-04T23:30:00-05:00"},
+    ]
+    originals = [{"id": "e1", "original": {"goal": "pick a  cache", "outcome": "use the small one"}}]
+    hidden = row("slack:2.5", "slack", "A private shout-out")
+    tasks = {
+        "tasks": [
+            {"id": "t001", "title": "Write the export guide", "due": "2026-11-01", "links": [url]},
+            {"id": "t002", "title": "Speed up the ledger", "due": "2026-11-06", "estimate_h": 2},
+            {"id": "t003", "title": "Read the cache paper", "estimate_h": 6, "source": "agent", "why": "see #9"},
+            {"id": "t004", "title": "Plan the next release", "estimate_h": 7},
+        ]
+    }
+    inbox = {"items": [{"id": "q1", "type": "question", "kind": "question", "status": "open", "text": "Is the page up?", "created": day, "data": {}}]}
+    calendars = "calendars:\n- kind: ics\n  path: ~/cal.ics\n"
+
+    def ics(start, end):
+        return "\r\n".join(["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:one", f"DTSTART:{start}", f"DTEND:{end}", "SUMMARY:Planning", "END:VEVENT", "END:VCALENDAR", ""])
+
+    def home(rows=(), when=day, **files):
+        out = {"settings.yaml": settings, "work/tasks.yaml": json.dumps(tasks), **files}
+        if rows:
+            out[f"day/{when}.jsonl"] = lines_of(rows)
+        return out
+
+    def everything():
+        return home(
+            [*shipped, *meetings, *notes, *other, hidden],
+            **{
+                "work/feed/events.jsonl": lines_of(feed),
+                "work/feed/originals.jsonl": lines_of(originals),
+                "work/evidence.jsonl": lines_of([{"id": "j1", "url": "https://tracker.example.com/browse/DEMO-4", "kind": "jira", "title": "DEMO-4 cache guide", "at": f"{day}T09:00:00-05:00"}]),
+                "day/inbox.json": json.dumps(inbox),
+                "day/calendars.yaml": calendars,
+            },
+        )
+
+    morning = f"{day}T09:30:00"
+    change = settings + "work_days: [0, 1, 2, 3, 4, 5, 6]\n"
+    return [
+        {"name": "new", "now": morning, "files": {}},
+        {"name": "tasks", "now": morning, "files": home()},
+        {"name": "shipped", "now": morning, "files": home(shipped)},
+        {"name": "meetings", "now": morning, "files": home(meetings, **{"work/feed/events.jsonl": lines_of(feed[:1]), "work/feed/originals.jsonl": lines_of(originals)})},
+        {"name": "notes", "now": morning, "files": home(notes)},
+        {"name": "other", "now": morning, "files": home(other)},
+        {"name": "all", "now": morning, "files": everything(), "ics": ics("20261105T150000Z", "20261105T160000Z")},
+        {"name": "encrypted", "now": morning, "files": everything(), "ics": ics("20261105T150000Z", "20261105T160000Z"), "sealed": True},
+        {"name": "clock-change", "now": "2026-11-01T09:30:00", "files": home(when="2026-11-01", **{"settings.yaml": change, "day/calendars.yaml": calendars}), "ics": ics("20261101T130000Z", "20261101T150000Z")},
+        {"name": "midnight", "now": morning, "files": home(**{"day/calendars.yaml": calendars}), "ics": ics("20261106T040000Z", "20261106T150000Z")},
+        {"name": "friday", "now": "2026-11-06T16:00:00", "files": home()},
+    ]
+
+
+def day_log_answer(tree, scratch, case):
+    """What `careerbrew day log` of `tree` prints, writes and logs for one home."""
+    shutil.rmtree(scratch, ignore_errors=True)
+    home = scratch / "data"
+    home.mkdir(parents=True)
+    for name, body in case["files"].items():
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_text(body)
+    if "ics" in case:
+        (scratch / "cal.ics").write_bytes(case["ics"].encode())
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(scratch),
+        "CAREERBREW_HOME": str(home),
+        "CAREERBREW_KEY_FILE": str(scratch / "backup.key"),
+        "CAREERBREW_NOW": case["now"],
+        "CAREERBREW_ENCRYPT": "off",
+        "CAREERBREW_NATIVE": "off",
+        "DO_NOT_TRACK": "1",
+        "PYTHONPATH": str(tree / "src"),
+    }
+    done = subprocess.run([sys.executable, "-m", "careerbrew", "day", "log"], cwd=tree, env=env, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"{case['name']}: {done.stdout}{done.stderr[-3000:]}")
+    today = case["now"][:10]
+    plan = home / f"day/plan-{today}.json"
+    events = []
+    for path in sorted(home.glob("logs/*.jsonl")):
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            if row["event"] in ("day.log", "day.plan", "calendar.error"):
+                events.append({key: row[key] for key in ("event", "status", "items", "tasks", "meetings") if key in row})
+    return {**case, "stdout": done.stdout, "log": (home / f"day/log-{today}.md").read_text(), "plan": json.loads(plan.read_text()) if plan.exists() else None, "events": events}
+
+
+def day_log():
     with tempfile.TemporaryDirectory() as temp:
         scratch = Path(temp).resolve()
-        excluded = [":!private/**", ":!data/**", ":!**/private/**", ":!**/data/**"]
-        archive = subprocess.run(["git", "archive", PIN, "--", ".", *excluded], cwd=ROOT, check=True, capture_output=True).stdout
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(scratch, filter="data")
+        tree = scratch / "tree"
+        export(DAY_LOG_PIN, tree)
+        cases = [day_log_answer(tree, scratch / "home", case) for case in day_log_inputs()]
+    write("day_log.json", {"cases": cases}, ROOT / "crates/cbcli/tests/fixtures", DAY_LOG_PIN)
+
+
+def main():
+    day_log()
+    with tempfile.TemporaryDirectory() as temp:
+        scratch = Path(temp).resolve()
+        export(PIN, scratch)
         home = scratch / "home"
         os.environ.update(CAREERBREW_HOME=str(home), CAREERBREW_KEY_FILE=str(scratch / "backup.key"), CAREERBREW_EVENTS="off", CAREERBREW_ENCRYPT="off")
         sys.path.insert(0, str(scratch / "src"))

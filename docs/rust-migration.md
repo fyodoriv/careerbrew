@@ -9139,3 +9139,17 @@ A list with an entry, a plugin lock or an unknown setting goes to Python before 
 Each command reads only some of these files, so a change it never reads does not stop it.
 `day send --yes` stays in Python because it posts to Slack.
 A day file with questions also sends `day pm-grade` and `day send` to Python.
+
+## Day log (#1368)
+
+- **Hypothesis**: A native `build` of the day log lets `day log` run without Python in a home with tasks, results, the work feed, evidence and local calendars.
+- **Measurement**: `uv run python scripts/record-day-log.py`, then `crates/cbcli/tests/day_log.rs` on hosted Linux.
+- **Success**: 100% of the 11 recorded homes print, write and log what Python does.
+- **Pivot**: 1 mismatch after two fix rounds keeps the command in Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`crates/day/src/log_build.rs` builds the day dict and the owner's launch posts and check-ins.
+`day log` without `--date` uses it.
+These homes stay with Python before any write: a ranked project priority, a project source to check, a remote calendar, a setting or a file the planner does not read.
+`day log --date` for a day with no kept log, `day end` and `GET /api/daylog` stay with Python.
+The narrow writer in `rust28c.rs` still serves `start`, `day pm-grade` and `day send`.

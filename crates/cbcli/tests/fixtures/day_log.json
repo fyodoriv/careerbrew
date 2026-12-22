@@ -1,0 +1,642 @@
+{
+ "cases": [
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 0
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {},
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "new",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [],
+    "unplaced": []
+   },
+   "stdout": "log for 2026-11-05: 0 done, 0 planned for 2026-11-06, 0 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "tasks",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 0 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 2,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"pr:acme/atlas#3\", \"kind\": \"pr\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n{\"id\": \"git:atlas:abc123\", \"kind\": \"commit\", \"title\": \"feat: Add atlas export (#3)\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"j1\", \"kind\": \"jira\", \"title\": \"DEMO-4 cache guide\", \"at\": \"2026-11-05T09:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"draft\": true}\n",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n- DEMO-4 cache guide\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "shipped",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 2 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 1,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"m1\", \"kind\": \"meeting\", \"title\": \"Design review\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"led\": true, \"ref\": \"slack:C1:1.5\"}\n",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/feed/events.jsonl": "{\"id\": \"e1\", \"kind\": \"meeting-notes\", \"thread\": \"slack:C1:1.5\", \"at\": \"2026-11-05T12:00:00-05:00\", \"title\": \"notes\"}\n",
+    "work/feed/originals.jsonl": "{\"id\": \"e1\", \"original\": {\"goal\": \"pick a  cache\", \"outcome\": \"use the small one\"}}\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Meetings**\n- Design review\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "meetings",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 1 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 1,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"n1\", \"kind\": \"note\", \"title\": \"Wrote down the export plan\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Notes**\n- Wrote down the export plan\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "notes",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 1 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 2,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"d1\", \"kind\": \"gdocs\", \"title\": \"Ledger notes\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"s1\", \"kind\": \"slack\", \"title\": \"Shout-out for the release\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"agent\"}\n{\"id\": \"x1\", \"kind\": \"interview\", \"title\": \"Interview mail\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Other work**\n- Ledger notes\n- Shout-out for the release\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "other",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 2 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 6,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"pr:acme/atlas#3\", \"kind\": \"pr\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n{\"id\": \"git:atlas:abc123\", \"kind\": \"commit\", \"title\": \"feat: Add atlas export (#3)\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"j1\", \"kind\": \"jira\", \"title\": \"DEMO-4 cache guide\", \"at\": \"2026-11-05T09:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"draft\": true}\n{\"id\": \"m1\", \"kind\": \"meeting\", \"title\": \"Design review\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"led\": true, \"ref\": \"slack:C1:1.5\"}\n{\"id\": \"n1\", \"kind\": \"note\", \"title\": \"Wrote down the export plan\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"d1\", \"kind\": \"gdocs\", \"title\": \"Ledger notes\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"s1\", \"kind\": \"slack\", \"title\": \"Shout-out for the release\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"agent\"}\n{\"id\": \"x1\", \"kind\": \"interview\", \"title\": \"Interview mail\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"slack:2.5\", \"kind\": \"slack\", \"title\": \"A private shout-out\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n",
+    "day/calendars.yaml": "calendars:\n- kind: ics\n  path: ~/cal.ics\n",
+    "day/inbox.json": "{\"items\": [{\"id\": \"q1\", \"type\": \"question\", \"kind\": \"question\", \"status\": \"open\", \"text\": \"Is the page up?\", \"created\": \"2026-11-05\", \"data\": {}}]}",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/evidence.jsonl": "{\"id\": \"j1\", \"url\": \"https://tracker.example.com/browse/DEMO-4\", \"kind\": \"jira\", \"title\": \"DEMO-4 cache guide\", \"at\": \"2026-11-05T09:00:00-05:00\"}\n",
+    "work/feed/events.jsonl": "{\"id\": \"e1\", \"kind\": \"meeting-notes\", \"thread\": \"slack:C1:1.5\", \"at\": \"2026-11-05T12:00:00-05:00\", \"title\": \"notes\"}\n{\"id\": \"slack:C1:2.5\", \"personal\": true, \"at\": \"2026-11-05T12:00:00-05:00\", \"title\": \"private\"}\n{\"id\": \"e2\", \"signal\": \"launch\", \"actor\": \"me\", \"channel\": \"launches\", \"url\": \"https://example.com/l\", \"project\": \"atlas\", \"at\": \"2026-11-05T13:00:00Z\"}\n{\"id\": \"e3\", \"signal\": \"check-in\", \"actor\": \"me\", \"channel\": \"infra\", \"thread\": \"e4\", \"at\": \"2026-11-05T14:00:00-05:00\"}\n{\"id\": \"e4\", \"to_me\": true, \"at\": \"2026-11-05T08:00:00-05:00\"}\n{\"id\": \"e5\", \"signal\": \"check-in\", \"actor\": \"me\", \"channel\": \"old\", \"at\": \"2026-11-04T23:30:00-05:00\"}\n",
+    "work/feed/originals.jsonl": "{\"id\": \"e1\", \"original\": {\"goal\": \"pick a  cache\", \"outcome\": \"use the small one\"}}\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTART:20261105T150000Z\r\nDTEND:20261105T160000Z\r\nSUMMARY:Planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n- DEMO-4 cache guide\n\n**Meetings**\n- Design review\n\n**Notes**\n- Wrote down the export plan\n\n**Other work**\n- Ledger notes\n- Shout-out for the release\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Open questions for me\n\n- Is the page up?\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "all",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": true,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 336,
+    "free_minutes": 420,
+    "meetings": [
+     {
+      "end": "2026-11-05T11:00-05:00",
+      "start": "2026-11-05T10:00-05:00",
+      "title": "Planning"
+     }
+    ],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:00-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T11:00-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T14:05-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T12:05-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 6 done, 1 planned for 2026-11-06, 1 blocker(s), 1 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 6,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/2026-11-05.jsonl": "{\"id\": \"pr:acme/atlas#3\", \"kind\": \"pr\", \"title\": \"feat: Add atlas export\", \"at\": \"2026-11-05T11:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"state\": \"open\"}\n{\"id\": \"git:atlas:abc123\", \"kind\": \"commit\", \"title\": \"feat: Add atlas export (#3)\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"j1\", \"kind\": \"jira\", \"title\": \"DEMO-4 cache guide\", \"at\": \"2026-11-05T09:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"draft\": true}\n{\"id\": \"m1\", \"kind\": \"meeting\", \"title\": \"Design review\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\", \"led\": true, \"ref\": \"slack:C1:1.5\"}\n{\"id\": \"n1\", \"kind\": \"note\", \"title\": \"Wrote down the export plan\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"d1\", \"kind\": \"gdocs\", \"title\": \"Ledger notes\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"s1\", \"kind\": \"slack\", \"title\": \"Shout-out for the release\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"agent\"}\n{\"id\": \"x1\", \"kind\": \"interview\", \"title\": \"Interview mail\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n{\"id\": \"slack:2.5\", \"kind\": \"slack\", \"title\": \"A private shout-out\", \"at\": \"2026-11-05T10:00:00-05:00\", \"source\": \"github\", \"origin\": \"user\"}\n",
+    "day/calendars.yaml": "calendars:\n- kind: ics\n  path: ~/cal.ics\n",
+    "day/inbox.json": "{\"items\": [{\"id\": \"q1\", \"type\": \"question\", \"kind\": \"question\", \"status\": \"open\", \"text\": \"Is the page up?\", \"created\": \"2026-11-05\", \"data\": {}}]}",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/evidence.jsonl": "{\"id\": \"j1\", \"url\": \"https://tracker.example.com/browse/DEMO-4\", \"kind\": \"jira\", \"title\": \"DEMO-4 cache guide\", \"at\": \"2026-11-05T09:00:00-05:00\"}\n",
+    "work/feed/events.jsonl": "{\"id\": \"e1\", \"kind\": \"meeting-notes\", \"thread\": \"slack:C1:1.5\", \"at\": \"2026-11-05T12:00:00-05:00\", \"title\": \"notes\"}\n{\"id\": \"slack:C1:2.5\", \"personal\": true, \"at\": \"2026-11-05T12:00:00-05:00\", \"title\": \"private\"}\n{\"id\": \"e2\", \"signal\": \"launch\", \"actor\": \"me\", \"channel\": \"launches\", \"url\": \"https://example.com/l\", \"project\": \"atlas\", \"at\": \"2026-11-05T13:00:00Z\"}\n{\"id\": \"e3\", \"signal\": \"check-in\", \"actor\": \"me\", \"channel\": \"infra\", \"thread\": \"e4\", \"at\": \"2026-11-05T14:00:00-05:00\"}\n{\"id\": \"e4\", \"to_me\": true, \"at\": \"2026-11-05T08:00:00-05:00\"}\n{\"id\": \"e5\", \"signal\": \"check-in\", \"actor\": \"me\", \"channel\": \"old\", \"at\": \"2026-11-04T23:30:00-05:00\"}\n",
+    "work/feed/originals.jsonl": "{\"id\": \"e1\", \"original\": {\"goal\": \"pick a  cache\", \"outcome\": \"use the small one\"}}\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTART:20261105T150000Z\r\nDTEND:20261105T160000Z\r\nSUMMARY:Planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n**Shipped**\n- feat: Add atlas export\n- DEMO-4 cache guide\n\n**Meetings**\n- Design review\n\n**Notes**\n- Wrote down the export plan\n\n**Other work**\n- Ledger notes\n- Shout-out for the release\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Open questions for me\n\n- Is the page up?\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "encrypted",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": true,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 336,
+    "free_minutes": 420,
+    "meetings": [
+     {
+      "end": "2026-11-05T11:00-05:00",
+      "start": "2026-11-05T10:00-05:00",
+      "title": "Planning"
+     }
+    ],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:00-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T11:00-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T14:05-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T12:05-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "sealed": true,
+   "stdout": "log for 2026-11-05: 6 done, 1 planned for 2026-11-06, 1 blocker(s), 1 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/calendars.yaml": "calendars:\n- kind: ics\n  path: ~/cal.ics\n",
+    "settings.yaml": "timezone: America/New_York\nwork_days: [0, 1, 2, 3, 4, 5, 6]\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTART:20261101T130000Z\r\nDTEND:20261101T150000Z\r\nSUMMARY:Planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "log": "# Work log 2026-11-01\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-02\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Risks\n\n- t001 Write the export guide is due 2026-11-01\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "clock-change",
+   "now": "2026-11-01T09:30:00",
+   "plan": null,
+   "stdout": "log for 2026-11-01: 0 done, 1 planned for 2026-11-02, 0 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.plan",
+     "meetings": 1,
+     "status": "ok",
+     "tasks": 2
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "day/calendars.yaml": "calendars:\n- kind: ics\n  path: ~/cal.ics\n",
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "ics": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:one\r\nDTSTART:20261106T040000Z\r\nDTEND:20261106T150000Z\r\nSUMMARY:Planning\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+   "log": "# Work log 2026-11-05\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-06\n\n- t003 Read the cache paper (added by agent: see #9)\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Read the cache paper\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "midnight",
+   "now": "2026-11-05T09:30:00",
+   "plan": {
+    "calendar_connected": true,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-05",
+    "focus_minutes": 384,
+    "free_minutes": 480,
+    "meetings": [
+     {
+      "end": "2026-11-06T10:00-05:00",
+      "start": "2026-11-05T23:00-05:00",
+      "title": "Planning"
+     }
+    ],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-05T10:30-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-05T09:30-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "carry_over": false,
+      "end": "2026-11-05T12:35-05:00",
+      "reason": "due 2026-11-06; impact 3",
+      "start": "2026-11-05T10:35-05:00",
+      "task": "t002",
+      "title": "Speed up the ledger"
+     }
+    ],
+    "unplaced": [
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-05: 0 done, 1 planned for 2026-11-06, 1 blocker(s), 0 question(s)\n"
+  },
+  {
+   "events": [
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.plan",
+     "meetings": 0,
+     "status": "ok",
+     "tasks": 1
+    },
+    {
+     "event": "day.log",
+     "items": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "settings.yaml": "timezone: America/New_York\n",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"due\": \"2026-11-01\", \"links\": [\"https://github.com/acme/atlas/pull/3\"]}, {\"id\": \"t002\", \"title\": \"Speed up the ledger\", \"due\": \"2026-11-06\", \"estimate_h\": 2}, {\"id\": \"t003\", \"title\": \"Read the cache paper\", \"estimate_h\": 6, \"source\": \"agent\", \"why\": \"see #9\"}, {\"id\": \"t004\", \"title\": \"Plan the next release\", \"estimate_h\": 7}]}"
+   },
+   "log": "# Work log 2026-11-06\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-09\n\n- t002 Speed up the ledger\n\n## Blockers\n\n- t001 Write the export guide is overdue (due 2026-11-01)\n\n## Risks\n\n- t002 Speed up the ledger is due 2026-11-06\n\n## Focus\n\n- This week: Speed up the ledger\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+   "name": "friday",
+   "now": "2026-11-06T16:00:00",
+   "plan": {
+    "calendar_connected": false,
+    "calendar_errors": [],
+    "calibration": 1.0,
+    "day": "2026-11-06",
+    "focus_minutes": 72,
+    "free_minutes": 90,
+    "meetings": [],
+    "schedule": [
+     {
+      "carry_over": false,
+      "end": "2026-11-06T17:00-05:00",
+      "reason": "due 2026-11-01; impact 3",
+      "start": "2026-11-06T16:00-05:00",
+      "task": "t001",
+      "title": "Write the export guide"
+     }
+    ],
+    "unplaced": [
+     "t002",
+     "t004",
+     "t003"
+    ]
+   },
+   "stdout": "log for 2026-11-06: 0 done, 1 planned for 2026-11-09, 1 blocker(s), 0 question(s)\n"
+  }
+ ],
+ "pin": "b7ae17b20b8c2bf04fd59fd70c0e352587a02b17"
+}

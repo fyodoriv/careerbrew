@@ -68,6 +68,8 @@ use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
 
+#[path = "rust28c_daylog.rs"]
+mod daylog;
 #[path = "rust29g_real.rs"]
 mod real;
 
@@ -1077,6 +1079,22 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     Some((today.day.to_string(), plan, built.len()))
 }
 
+/// The clock of a run: a pin with an offset is read in the local zone.
+fn wall_now(ctx: &Ctx) -> Option<i64> {
+    match std::env::var("CAREERBREW_NOW")
+        .ok()
+        .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
+    {
+        Some(at) => Some(
+            at.with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
+                .naive_local()
+                .and_utc()
+                .timestamp_micros(),
+        ),
+        None => local_now(&ctx.root),
+    }
+}
+
 fn today_focus(
     ctx: &Ctx,
     store: &Store,
@@ -1086,17 +1104,7 @@ fn today_focus(
         return None;
     }
     let cfg = settings(store, &ctx.root, true)?;
-    let wall = match std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
-    {
-        Some(at) => at
-            .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
-            .naive_local()
-            .and_utc()
-            .timestamp_micros(),
-        None => local_now(&ctx.root)?,
-    };
+    let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
         rel == ".plaintext"
@@ -1225,19 +1233,15 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
 }
 
 pub(super) fn log_today(ctx: &Ctx) -> Option<(String, bool)> {
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let (today, home, planner, parts) = today_focus(ctx, &store, true)?;
-    let log = day_log(&planner, &today, &parts, &home.questions);
+    let today = DayPlan::new(wall_now(ctx)?).day;
+    let Some(saved) = daylog::save_today(ctx)? else {
+        return Some((String::new(), false));
+    };
     let line = format!(
-        "log for {}: 0 done, {} planned for {}, {} blocker(s), {} question(s)\n",
-        today.day,
-        log.planned,
-        log.tomorrow,
-        log.overdue.len(),
-        home.questions.len()
+        "log for {today}: {} done, {} planned for {}, {} blocker(s), {} question(s)\n",
+        saved.done, saved.planned, saved.tomorrow, saved.blockers, saved.questions
     );
-    Some((line, save_core(ctx, &store, &today, &parts, &log).is_some()))
+    Some((line, true))
 }
 
 /// `focus::build(now)` over today's kept plan, with no writes.
