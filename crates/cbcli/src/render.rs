@@ -1,32 +1,7 @@
 //! `careerbrew actions` output: the text listing and the `--json` dump,
 //! byte-equal to `cli.cmd_actions` in Python.
 use crate::registry::Json;
-
-/// Python's `json.dumps` string form with `ensure_ascii=True`: `\"`, `\\`,
-/// the five short escapes, and `\uXXXX` (lowercase hex, surrogate pairs
-/// above U+FFFF) for every other character outside space to `~`.
-pub fn py_string(text: &str, out: &mut String) {
-    out.push('"');
-    for ch in text.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(ch),
-            _ => {
-                let mut units = [0u16; 2];
-                for unit in ch.encode_utf16(&mut units) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
-    }
-    out.push('"');
-}
+pub use careerbrew_career::py::py_string;
 
 /// Python's `json.dumps(value, indent=1)`: `", "`-free item separators
 /// (`,` then a newline), `": "` after keys, insertion order, and `[]`/`{}`

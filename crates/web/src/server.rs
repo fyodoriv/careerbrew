@@ -113,7 +113,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
-    get("/api/daylog", Python("rust-17")),
+    get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
@@ -126,7 +126,8 @@ pub const ROUTES: &[Route] = &[
     get("/api/standup", Ported("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
-    get_prefix("/api/focus/", Python("rust-09")),
+    // The blocks of `focus_views`; the planner blocks forward.
+    get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Ported("rust-13")),
@@ -167,8 +168,8 @@ pub const ROUTES: &[Route] = &[
     post("/api/teach/draft", Ported("rust-21")),
     post("/api/teach/feedback", Ported("rust-21")),
     post("/api/goals", Python("rust-21")),
-    post("/api/jobs/choose", Python("rust-19")),
-    post("/api/jobs/unchoose", Python("rust-19")),
+    post("/api/jobs/choose", Ported("rust-19")),
+    post("/api/jobs/unchoose", Ported("rust-19")),
     post("/api/jobs/profession", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Ported("rust-20")),
@@ -931,6 +932,9 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            "/api/jobs/choose" | "/api/jobs/unchoose" => {
+                crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
+            }
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
                 .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;
@@ -1245,7 +1249,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
-        assert_eq!(owner("GET", "/api/focus/now"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
@@ -1258,6 +1262,16 @@ mod tests {
         assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("GET", "/api/agents"), Some(Ported("rust-10")));
         assert_eq!(owner("GET", "/api/feed/health"), Some(Ported("rust-14")));
+        for block in crate::focus_views::BLOCKS {
+            let path = format!("/api/focus/{block}");
+            assert_eq!(owner("GET", &path), Some(Ported("rust-09")));
+            assert!(crate::response_cache::View::from_path(&path).is_some());
+        }
+        // The planner blocks have no native view, so the front forwards them.
+        for block in ["now", "today", "week", "month", "tomorrow"] {
+            let path = format!("/api/focus/{block}");
+            assert!(crate::response_cache::View::from_path(&path).is_none());
+        }
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
@@ -1468,6 +1482,109 @@ mod tests {
             .env("CAREERBREW_HOME", tmp.path().join("data"))
             .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
             .env("CAREERBREW_EVENTS", "off")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    /// One day log read over a real socket. Returns the raw answer.
+    fn read_daylog(state: &State, query: &str) -> String {
+        let listener = bind(0).unwrap();
+        let address = listener.local_addr().unwrap();
+        let request = format!(
+            "GET /api/daylog{query} HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\n\r\n",
+            state.port
+        );
+        let client = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream.write_all(request.as_bytes()).unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            answer
+        });
+        serve_one(state, listener.accept().unwrap().0);
+        client.join().unwrap()
+    }
+
+    /// The body of `the_day_log_route_caches_and_forwards`, run from a folder
+    /// whose `careerbrew-native` is a stand-in.
+    #[test]
+    #[ignore = "run by the_day_log_route_caches_and_forwards beside a stand-in binary"]
+    fn daylog_route_child() {
+        let ctx = Context::from_env().unwrap();
+        let root = ctx.root.clone();
+        let state = State::new(
+            ctx,
+            8765,
+            Some("synthetic".into()),
+            PathBuf::from("web/dist"),
+        );
+        let python = TcpListener::bind("127.0.0.1:0").unwrap();
+        state
+            .backend
+            .store(python.local_addr().unwrap().port(), Ordering::SeqCst);
+        let forwarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = Arc::clone(&forwarded);
+        std::thread::spawn(move || {
+            for stream in python.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = [0u8; 4096];
+                let _ = stream.read(&mut head);
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 6\r\n\r\npython");
+            }
+        });
+        // An empty query is no query; any other is its own cache entry.
+        for (query, cache) in [
+            ("?", "miss"),
+            ("", "hit"),
+            ("?x=1", "miss"),
+            ("?x=1", "hit"),
+            ("?x=1&x=2", "miss"),
+        ] {
+            let answer = read_daylog(&state, query);
+            assert!(answer.starts_with("HTTP/1.0 200"), "{query}: {answer}");
+            assert!(answer.ends_with("{\"log\": 1}"), "{query}: {answer}");
+            let header = format!("X-Careerbrew-Cache: {cache}\r\n");
+            assert!(answer.contains(&header), "{query}: {answer}");
+            assert!(answer.contains("Cache-Control: no-store\r\n"), "{answer}");
+        }
+        assert_eq!(forwarded.load(Ordering::SeqCst), 0);
+        std::fs::write(root.join("refuse"), "").unwrap();
+        let answer = read_daylog(&state, "?x=3");
+        assert!(answer.ends_with("python"), "{answer}");
+        assert_eq!(forwarded.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_day_log_route_caches_and_forwards() {
+        use std::os::unix::fs::PermissionsExt;
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let tests = tmp.path().join("web-tests");
+        let built = std::env::current_exe().unwrap();
+        if std::fs::hard_link(&built, &tests).is_err() {
+            std::fs::copy(&built, &tests).unwrap();
+        }
+        let native = tmp.path().join("careerbrew-native");
+        std::fs::write(
+            &native,
+            "#!/bin/sh\n[ -f \"$CAREERBREW_HOME/refuse\" ] && exit 64\nprintf '{\"log\": 1}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let out = std::process::Command::new(&tests)
+            .args(["--exact", "server::tests::daylog_route_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout);

@@ -1,1 +1,0 @@
-tests/unit/test_issue_677.py,port,rust-27,Port the stale job choice assertions with the job strategy

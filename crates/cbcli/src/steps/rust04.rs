@@ -679,3 +679,7 @@ fn secret_set() -> Option<Outcome> {
         3,
     )
 }
+
+#[cfg(test)]
+#[path = "access_contracts.rs"]
+mod access_contracts;

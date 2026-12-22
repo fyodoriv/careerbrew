@@ -186,3 +186,45 @@ fn terminal_refusal(home: &Home, args: &[&str], label: &str) {
         .unwrap_or_default()
         .is_empty());
 }
+
+/// A term spelled with fullwidth letters or a zero-width space is still a
+/// finding, and the claim that holds it is never printed.
+#[test]
+fn linkedin_view_counts_a_look_alike_term() {
+    let row = |claim: &str| {
+        format!(
+            "{{\"id\":\"p1\",\"claim\":\"{claim}\",\"project\":\"Beta\",\"status\":\"shipped\",\"role\":\"led\",\"start\":\"2026-09-01\",\"end\":\"2026-09-02\",\"verdict\":\"pass\",\"round\":1,\"sources\":[],\"metric\":\"\",\"metric_scope\":\"\",\"co_owners\":[],\"history\":[]}}\n"
+        )
+    };
+    // "Delta" in fullwidth letters, then with a zero-width space inside.
+    for (id, spelled) in [
+        (
+            "proofs-fullwidth",
+            "\u{ff24}\u{ff45}\u{ff4c}\u{ff54}\u{ff41}",
+        ),
+        ("proofs-zero-width", "Del\u{200b}ta"),
+    ] {
+        let records: &'static str = Box::leak(row(&format!("shipped {spelled}")).into_boxed_str());
+        let files: &'static [(&str, &str)] = Box::leak(Box::new([
+            (".plaintext", ""),
+            ("work/proofs/records.jsonl", records),
+            ("profile.yaml", "sensitive: [Delta]\n"),
+        ]));
+        let h = common::prepare(&Scenario {
+            id,
+            cli: &[],
+            files,
+            serves: &[],
+            must_refuse: false,
+            odd_key_path: false,
+        });
+        let got = observe(&h, &["work", "proofs", "view", "linkedin"], &Side::Native);
+        assert_eq!(got.code, Some(0), "{id}: {}", got.stdout);
+        assert!(
+            got.stdout.contains("(1 finding(s))"),
+            "{id}: {}",
+            got.stdout
+        );
+        assert!(!got.stdout.contains(spelled), "{id}: {}", got.stdout);
+    }
+}

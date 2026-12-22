@@ -50,7 +50,8 @@ impl Run {
         }
     }
 
-    fn summary_line(&self) -> String {
+    /// `report.summary_line`.
+    pub fn summary_line(&self) -> String {
         let first = self
             .next
             .first()

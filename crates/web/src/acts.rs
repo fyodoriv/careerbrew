@@ -90,7 +90,12 @@ pub(crate) fn text_field(body: &Body, name: &str) -> Option<String> {
         Some(Value::String(s)) => s.clone(),
         Some(Value::Null) => "None".into(),
         Some(Value::Bool(b)) => if *b { "True" } else { "False" }.into(),
-        Some(Value::Number(n)) if n.is_i64() || n.is_u64() => n.to_string(),
+        // From the value, not the sent text: `json.loads` reads `-0` as 0.
+        Some(Value::Number(n)) => match (n.as_i64(), n.as_u64()) {
+            (Some(i), _) => i.to_string(),
+            (None, Some(u)) => u.to_string(),
+            (None, None) => return None,
+        },
         Some(_) => return None,
     })
 }

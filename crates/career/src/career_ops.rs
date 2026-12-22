@@ -1,0 +1,541 @@
+//! The `career_ops` readers that the CLI and the web server share.
+use crate::stored::printable;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// `career_ops.report_id`: the number without its padding (`007` is `7`),
+/// else the stripped text. None for text Python would strip, test or print
+/// another way (anything but printable ASCII without quotes or backslashes,
+/// so the `KeyError` text keeps its plain repr), or a number too long for
+/// `int()` to read.
+pub fn report_id(value: &str) -> Option<String> {
+    if !printable(value) || value.contains(['\'', '"', '\\']) {
+        return None;
+    }
+    let v = value.trim_matches(' ').trim_start_matches('#');
+    Some(digits_id(v)?.unwrap_or_else(|| v.to_owned()))
+}
+
+/// `str(int(v))` for ASCII digits (`Some(Some(..))`), `Some(None)` for
+/// other text, and None past Python's 4,300-digit `int()` limit.
+pub fn digits_id(v: &str) -> Option<Option<String>> {
+    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
+        return Some(None);
+    }
+    if v.len() > 4000 {
+        return None;
+    }
+    let trimmed = v.trim_start_matches('0');
+    Some(Some(
+        if trimmed.is_empty() { "0" } else { trimmed }.to_owned(),
+    ))
+}
+
+/// Python's `\s` on the lines this port reads: other whitespace refuses
+/// the whole report folder first (`report_text`).
+pub fn ws(c: char) -> bool {
+    c == ' ' || c == '\t'
+}
+
+/// The company and role of one `_HEADS` pattern on one line, in the order Python's
+/// backtracking finds it: `^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+SEP\s+(.+?)\s*$`.
+/// A match can have an empty company after stripping whitespace.
+pub fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> {
+    if line.first() != Some(&'#') {
+        return None;
+    }
+    let run = |from: usize| line[from..].iter().take_while(|c| ws(**c)).count();
+    let lead = run(1);
+    // `\s+` after `#`, greedy: the longest run first.
+    for j in (2..=1 + lead).rev() {
+        let mut starts = Vec::new();
+        // The optional prefix, tried first: only the full run of
+        // `[^:\n—–]` can be followed by `:`.
+        let m = line[j..]
+            .iter()
+            .take_while(|c| !matches!(c, ':' | '\n' | '—' | '–'))
+            .count();
+        if line.get(j + m) == Some(&':') {
+            let after = j + m + 1;
+            for w in (0..=run(after)).rev() {
+                starts.push(after + w);
+            }
+        }
+        starts.push(j);
+        for p in starts {
+            // `(.+?)` lazy: the shortest company first.
+            for q in p + 1..line.len() {
+                let r = run(q);
+                if r == 0 {
+                    continue;
+                }
+                let s = q + r;
+                for kind in sep {
+                    let end = s + kind.len();
+                    if line.get(s..end) == Some(*kind)
+                        && line.get(end).is_some_and(|c| ws(*c))
+                        && line.len() > end + 1
+                    {
+                        let company: String = line[p..q].iter().collect();
+                        let role: String = line[end..].iter().collect();
+                        return Some((
+                            company.trim_matches(ws).to_owned(),
+                            role.trim_matches(ws).to_owned(),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// `_heading(line) groups, stripped`: the first `_HEADS` kind that matches.
+pub fn heading(line: &[char]) -> Option<(String, String)> {
+    let kinds: [&[&[char]]; 3] = [&[&['—'], &['–']], &[&['-', '-']], &[&['-']]];
+    kinds.iter().find_map(|sep| head_company(line, sep))
+}
+
+/// True when Python's `str.splitlines`, `\s` and `strip` read `text` as this
+/// port does: no line break but `\n`, no control character but tab, and no
+/// whitespace outside ASCII space and tab.
+pub fn report_text(text: &str) -> bool {
+    text.chars().all(|c| {
+        c == '\n'
+            || c == '\t'
+            || c == ' '
+            || !(c.is_control() || c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+    })
+}
+
+pub struct ReportFile {
+    pub name: String,
+    pub id: String,
+    pub company: String,
+    pub title: String,
+    pub text: String,
+}
+
+/// The inputs of `career_ops.reports()`: every `reports/*.md` file named
+/// `{digits}-…` whose first 40 lines hold a heading with a company. None
+/// where Python would crash (a `*.md` entry that is no plain file, or a
+/// read error) or might read the file another way (not UTF-8, another line
+/// break or whitespace, a name outside ASCII or a `.MD` case variant).
+pub fn report_files(root: &Path) -> Option<Vec<ReportFile>> {
+    let folder = root.join("career-ops").join("reports");
+    let Ok(entries) = std::fs::read_dir(&folder) else {
+        // A missing folder globs nothing; another error stays Python.
+        return (!folder.exists() && !folder.is_symlink()).then(Vec::new);
+    };
+    let mut files = Vec::new();
+    let mut entries = entries.collect::<Result<Vec<_>, _>>().ok()?;
+    entries.sort_by_key(|entry| entry.file_name());
+    for entry in entries {
+        let name = entry.file_name().into_string().ok()?;
+        if !name.is_ascii() || name.chars().any(char::is_control) {
+            return None;
+        }
+        if !name.ends_with(".md") {
+            if name.to_ascii_lowercase().ends_with(".md") {
+                return None;
+            }
+            continue;
+        }
+        if !entry.file_type().ok()?.is_file() {
+            return None;
+        }
+        let text = String::from_utf8(std::fs::read(entry.path()).ok()?).ok()?;
+        if !report_text(&text) {
+            return None;
+        }
+        let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
+        if digits.is_empty() || !name[digits.len()..].starts_with('-') {
+            continue;
+        }
+        let id = digits_id(&digits)??;
+        let found = text.lines().take(40).find_map(|line| {
+            let chars: Vec<char> = line.chars().collect();
+            heading(&chars).filter(|(company, _)| !company.is_empty())
+        });
+        if let Some((company, title)) = found {
+            files.push(ReportFile {
+                name,
+                id,
+                company,
+                title,
+                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
+            });
+        }
+    }
+    Some(files)
+}
+
+/// Guard the native tutor reader's permissive defaults for plugin items.
+/// Python needs both keys before it can calculate mastery.
+pub fn plugin_tutor_knowledge() -> Option<Vec<(String, PathBuf)>> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let resources = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    for (_, path) in &resources {
+        if !matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            continue;
+        }
+        let data = careerbrew_tutor::read_yaml_abs(path, serde_json::json!({})).ok()?;
+        if data.is_null() {
+            continue;
+        }
+        if let Some(items) = data.as_object()?.get("items") {
+            for item in items.as_array()? {
+                item.get("id")?.as_str()?;
+                item.get("topic")?.as_str()?;
+            }
+        }
+    }
+    Some(resources)
+}
+
+/// Legal forms `strategy.company_key` drops from the end of a name.
+pub const LEGAL: &[&str] = &[
+    "inc",
+    "incorporated",
+    "llc",
+    "ltd",
+    "limited",
+    "corp",
+    "corporation",
+    "co",
+    "company",
+    "gmbh",
+    "ag",
+    "sa",
+    "plc",
+    "bv",
+    "oy",
+    "ab",
+    "pty",
+];
+
+/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
+/// trailing legal form dropped ("Acme Inc." is "acme").
+pub fn company_key(name: &str) -> String {
+    // Python's `str.split` also splits on U+001C to U+001F.
+    let mut key = name
+        .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .trim_end_matches('.')
+        .to_string();
+    loop {
+        let short = drop_legal(&key)
+            .trim_end_matches([' ', ',', '.'])
+            .to_string();
+        if short.is_empty() || short == key {
+            return key;
+        }
+        key = short;
+    }
+}
+
+/// `_LEGAL.sub("", key)`: `[\s,]+(legal form)\.?$` removed once.
+pub fn drop_legal(key: &str) -> &str {
+    let bare = key.strip_suffix('.').unwrap_or(key);
+    for form in LEGAL {
+        if let Some(head) = bare.strip_suffix(form) {
+            let kept = head.trim_end_matches([' ', ',']);
+            if kept.len() < head.len() {
+                return kept;
+            }
+        }
+    }
+    key
+}
+
+/// Career-ops prefers the tracker under data/ over the legacy path.
+pub fn tracker_paths(root: &Path) -> [PathBuf; 2] {
+    let dir = root.join("career-ops");
+    [
+        dir.join("data/applications.md"),
+        dir.join("applications.md"),
+    ]
+}
+
+/// One stage a tracker row reached (`career_ops.applications`).
+pub struct TrackerRow {
+    pub company: String,
+    pub report: String,
+    pub stage: String,
+    pub at: String,
+}
+
+/// The tracker's rows, dated by the status ledger (`career_ops.applications`).
+/// A report link takes precedence over the tracker company.
+pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRow>> {
+    let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
+        return Some(Vec::new());
+    };
+    let ledger = path.with_file_name("status-log.tsv");
+    let mut history = BTreeMap::<String, Vec<_>>::new();
+    if ledger.is_file() {
+        let text = std::fs::read_to_string(ledger).ok()?;
+        if !text.is_ascii() || !report_text(&text) {
+            return None;
+        }
+        for line in text.lines() {
+            let cols: Vec<_> = line.split('\t').collect();
+            if cols.len() >= 4 {
+                if let Some(id) = digits_id(cols[0].trim())? {
+                    history.entry(id).or_default().push((
+                        cols[1].trim().to_owned(),
+                        stage(cols[2]),
+                        stage(cols[3]),
+                    ));
+                }
+            }
+        }
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    if !text.is_ascii() || !report_text(&text) {
+        return None;
+    }
+    let mut apps = Vec::new();
+    let mut header = BTreeMap::new();
+    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
+        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if header.is_empty() {
+            for (i, cell) in cells.iter().enumerate() {
+                let mut name = cell.to_ascii_lowercase();
+                if name == "#" {
+                    name = "num".into()
+                }
+                if [
+                    "num", "date", "company", "role", "score", "status", "report", "notes",
+                ]
+                .contains(&name.as_str())
+                {
+                    header.insert(name, i);
+                }
+            }
+            continue;
+        }
+        let col = |name: &str| {
+            header
+                .get(name)
+                .and_then(|&i| cells.get(i))
+                .copied()
+                .unwrap_or("")
+        };
+        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
+            continue;
+        };
+        let Some(now) = stage(col("status")) else {
+            continue;
+        };
+        let events = history.entry(num.clone()).or_default();
+        events.sort_by(|a, b| a.0.cmp(&b.0));
+        if now == "withdrawn"
+            && !events.is_empty()
+            && !events.iter().any(|(_, from, to)| {
+                [from, to]
+                    .into_iter()
+                    .any(|s| s.is_some_and(|s| s != "withdrawn"))
+            })
+        {
+            continue;
+        }
+        let id = link_id(col("report"))?;
+        let company = match reports.iter().rev().find(|r| r.id == id) {
+            Some(r) => r.company.clone(),
+            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
+            None => col("company").to_owned(),
+        };
+        let mut push = |stage: &str, at: &str| {
+            apps.push(TrackerRow {
+                company: company.clone(),
+                report: id.clone(),
+                stage: stage.into(),
+                at: at.into(),
+            })
+        };
+        let mut last = None;
+        let mut date = col("date");
+        for (at, _, to) in events.iter() {
+            date = date.max(at);
+            if let Some(s) = to {
+                push(s, at);
+                last = *to
+            }
+        }
+        if last != Some(now) {
+            push(now, date)
+        }
+    }
+    Some(apps)
+}
+
+fn stage(status: &str) -> Option<&'static str> {
+    match status
+        .replace('*', "")
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
+        "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
+        | "online assessment" | "online screening" => Some("screen"),
+        "interview" | "entrevista" => Some("onsite"),
+        "offer" | "hired" | "oferta" | "accepted" | "accept" | "contratado" | "contratada" => {
+            Some("offer")
+        }
+        "rejected" | "rechazado" | "rechazada" => Some("rejected"),
+        "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
+        _ => None,
+    }
+}
+
+fn link_id(link: &str) -> Option<String> {
+    for (i, _) in link.char_indices() {
+        for (prefix, end) in [("[#", ']'), ("[", ']'), ("reports/", '-')] {
+            if let Some((digits, _)) = link[i..]
+                .strip_prefix(prefix)
+                .and_then(|s| s.split_once(end))
+            {
+                if let Some(id) = digits_id(digits)? {
+                    return Some(id);
+                }
+            }
+        }
+    }
+    Some(String::new())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each line with the `_heading(line).group(1).strip()` Python 3.12
+    /// printed for it (None: no `_HEADS` kind matches).
+    #[test]
+    fn headings_read_the_company_python_reads() {
+        let cases: &[(&str, Option<&str>)] = &[
+            ("# Evaluation: Acme — Staff Engineer", Some("Acme")),
+            ("# Acme -- Staff", Some("Acme")),
+            ("# Acme - Staff - Platform", Some("Acme")),
+            ("# Acme — Staff Engineer - Platform", Some("Acme")),
+            ("#   — x", Some("")),
+            ("#    — x", Some("")),
+            ("# A:B — C", Some("B")),
+            ("# Evaluation: Acme—Role", None),
+            ("# Acme —  ", Some("Acme")),
+            ("# Acme —   ", Some("Acme")),
+            ("#Acme — Role", None),
+            ("# Evaluation: — Role x", Some("Evaluation:")),
+            ("# a: b: c — d", Some("b: c")),
+            ("# x:   — y", Some("")),
+            ("#\tAcme\t–\tRole", Some("Acme")),
+            ("# Acme Inc. -- Role -- Team", Some("Acme Inc.")),
+            ("## Acme — Role", None),
+            ("# Evaluation:  Acme  —  Role  ", Some("Acme")),
+            ("# :  — y", Some("")),
+            ("# Evaluation: Acme -  Role", Some("Acme")),
+        ];
+        for (line, want) in cases {
+            let chars: Vec<char> = line.chars().collect();
+            assert_eq!(heading(&chars).map(|h| h.0).as_deref(), *want, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn report_ids_drop_padding_like_python() {
+        for (value, want) in [
+            (" 007 ", Some("7")),
+            ("#12", Some("12")),
+            ("000", Some("0")),
+            ("ab", Some("ab")),
+            (" #7", Some("7")),
+            ("", Some("")),
+            ("7'", None),
+            ("٣", None),
+        ] {
+            assert_eq!(report_id(value).as_deref(), want, "{value:?}");
+        }
+        assert!(report_text("# A — B\n\tx\n") && !report_text("# A — B\r\n"));
+        assert!(!report_text("a\u{a0}b") && !report_text("a\u{1c}b") && !report_text("a\u{2028}"));
+    }
+
+    #[test]
+    fn report_links_give_the_python_id() {
+        for (link, id) in [
+            ("[12](reports/12-acme.md)", "12"),
+            ("[#007](x)", "7"),
+            ("see reports/045-x.md", "45"),
+            ("[abc] [3]", "3"),
+            ("none", ""),
+            ("", ""),
+        ] {
+            assert_eq!(link_id(link).as_deref(), Some(id), "{link}");
+        }
+    }
+
+    #[test]
+    fn company_keys_match_python() {
+        for (name, key) in [
+            ("Acme Inc.", "acme"),
+            ("acme, LLC", "acme"),
+            ("Acme\u{1c}Inc", "acme"),
+            ("Acme\u{1f}Co.", "acme"),
+            ("Big  Co Co.", "big"),
+            ("Inc", "inc"),
+            (" AG ", "ag"),
+            ("Acme\tGmbH", "acme"),
+        ] {
+            assert_eq!(company_key(name), key, "{name:?}");
+        }
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    // The ledger and the tracker only order their dates as text.
+    #[test]
+    fn the_tracker_and_its_ledger_give_the_python_rows() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        write(
+            &data.join("applications.md"),
+            "| # | Date | Company | Role | Score | Status | Report |\n\
+             |---|---|---|---|---|---|---|\n\
+             | 1 | day-02 | Acme | Engineer | 4/5 | Interview | [1](reports/1-acme.md) |\n\
+             | 002 | day-03 | ? | Engineer | 3/5 | **Applied** | |\n\
+             | 3 | day-04 | Example Shop | Engineer | 3/5 | Discarded | |\n\
+             | 4 | day-04 | Example Widgets | Engineer | 3/5 | Evaluated | |\n\
+             | 5 | day-06 | Globex | Engineer | 3/5 | Rejected | [#5] |\n",
+        );
+        write(
+            &data.join("status-log.tsv"),
+            "1\tday-05\tApplied\tInterview\tmanual\t\n\
+             3\tday-05\tEvaluated\tDiscarded\tmanual\t\n\
+             5\tday-09\tResponded\tRejected\tmanual\t\n",
+        );
+        let rows: Vec<_> = tracker_rows(root.path(), &[])
+            .unwrap()
+            .into_iter()
+            .map(|row| [row.company, row.report, row.stage, row.at])
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ["Acme", "1", "onsite", "day-05"],
+                ["? #2", "", "applied", "day-03"],
+                ["Globex", "5", "rejected", "day-09"],
+            ]
+        );
+    }
+}
