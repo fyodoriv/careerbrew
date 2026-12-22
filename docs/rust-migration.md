@@ -242,6 +242,14 @@ The existing parity harness compares synthetic homes with and without
 terms against forced Python. It checks stdout, status, files and event
 rows. The supported command forms and their routing keys stay the same.
 
+## `work promo` (#1279)
+
+`work promo` writes the promotion document, its `promo_coverage` row and the chart page natively.
+The summary comes from the business model route, as in Python, else from the same fixed text.
+Every input and output is checked before the model is asked.
+
+Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
+
 ## Plugin commands in an initialized home (#1279)
 
 Four commands no longer go to Python in the census homes.
