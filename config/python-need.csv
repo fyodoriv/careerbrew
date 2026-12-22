@@ -489,7 +489,7 @@ machine.split-plugin-evidence,plugin,python,exit-64
 mail.scan,plugin,native,handled
 metrics.field,plugin,native,handled
 metrics.time-saved,plugin,native,handled
-metrics.weekly,plugin,python,exit-64
+metrics.weekly,plugin,native,handled
 notify.act,plugin,native,handled
 notify.check,plugin,native,handled
 notify.list,plugin,native,handled
@@ -522,7 +522,7 @@ report.list,plugin,native,handled
 report.public,plugin,native,handled
 research.page,plugin,native,handled
 research.stale,plugin,native,handled
-review,plugin,python,exit-64
+review,plugin,native,handled
 secret.set,plugin,native,handled
 serve,plugin,python,python-exec
 settings.team,plugin,native,handled

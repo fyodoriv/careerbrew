@@ -10807,3 +10807,17 @@ Part 2 ports the rest of `center.build` and routes the request.
 **Success.** Three fewer plugin rows need Python, and the served cases equal Python.
 **Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+## Review and weekly metrics with a company plugin (#302)
+
+**Hypothesis.** `review` and `metrics weekly` refuse a plugin home only because of a blanket guard.
+
+- `metrics weekly` obeys a plugin policy `metrics_share: false`.
+  A corporate machine still goes to Python, because of the readiness rows.
+- `review` accepts installed plugin files in a fresh home.
+  A home with outcome data still goes to Python, as before.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** Two fewer plugin rows need Python, and the served cases equal Python.
+**Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.
