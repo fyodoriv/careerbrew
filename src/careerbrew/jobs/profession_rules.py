@@ -194,7 +194,6 @@ _SOFT_HEAD = re.compile(
     rf"(?=.*\b(?:{_SOFT_WORDS})\b)(?:.*:\s*|(?:\W*\b(?:{_SOFT_WORDS}|qualifications?|skills?|experiences?|requirements?|education|knowledge|background|points|candidates?|and|or|if|you|have|has|our|the|some|your|also)\b)+\W*)",
     re.I,
 )
-_HEAD = re.compile(r"nice[- ]to[- ]have|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal", re.I)
 _HEAD = re.compile(r":\s*$|^(?:minimum |basic |key |required )?(?:requirements?|qualifications?|responsibilities|benefits|compensation|about\b.*|what you.*|who you are|you (?:have|bring|will).*|must[- ]haves?)\s*$", re.I)
 # The full stop of "Ph.D." or "M.Sc." ends a sentence only before a word that starts one.
 _CLAUSE = re.compile(r";|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))", re.I)
