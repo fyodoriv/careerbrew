@@ -1323,7 +1323,8 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
             if watcher:
                 assert watcher.stdout and watcher.stdout.readline() == "ready\n"
             state: dict[str, object] = {"state": "paused", "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2}
-            _watch_state(env, state | ({"pid": watcher.pid} if watcher else {}))
+            # With no watcher the file still names a pid, as after a hard kill (#1498).
+            _watch_state(env, state | {"pid": watcher.pid if watcher else 999_999_999})
             path = f"/api/watch/{action}"
             body = run([sys.executable, "-B", "-c", answer, path], env) if side == "python" else _teach_native(candidate, env, sent="{}", path=path)
             stored = _watch_state(env)
@@ -1333,7 +1334,11 @@ def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Pa
                 if action != "off":
                     time.sleep(0.5)  # the signal is on its way
                     watcher.kill()
-                got = watcher.communicate(timeout=10)[0].split()
+                try:
+                    got = watcher.communicate(timeout=10)[0].split()
+                except subprocess.TimeoutExpired:  # no signal came: stop it, then let the assert say so
+                    watcher.kill()
+                    got = watcher.communicate()[0].split()
         if watcher:
             stored = stored.replace(f'"pid": {watcher.pid}', '"pid": 0')
         seen.append((body, re.sub(r'"paused_at": "[^"]*"', '"paused_at": "<now>"', stored), got))

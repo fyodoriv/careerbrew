@@ -39,7 +39,7 @@ import time
 from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from .. import calendar, events, paths, store
 from ..work import evidence
@@ -471,6 +471,17 @@ def _reexec(interval: int | None) -> None:
     os.execv(sys.executable, args)  # noqa: S606 (re-exec of our own entry point)
 
 
+def turn(interval: int | None = None) -> dict[str, Any] | None:
+    """One turn of the watcher: a cycle, the day's plan notice and the next step, when the watcher is on and it is
+    work time (a given interval ignores work hours). The native loop runs this for a turn it cannot run yet (#1421)."""
+    if read_state().get("state") != "on" or not (interval or _in_work_hours(calendar.now())):
+        return None
+    stats = run_cycle()
+    _maybe_plan()
+    _maybe_suggest()
+    return stats
+
+
 def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
     woke = {"flag": False}
     stop = {"flag": False}
@@ -488,6 +499,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
         signal.signal(signal.SIGUSR1, lambda *_: woke.update(flag=True))
         signal.signal(signal.SIGUSR2, lambda *_: (reload_req.update(flag=True), woke.update(flag=True)))
         signal.signal(signal.SIGTERM, lambda *_: stop.update(flag=True))
+        announced = _announce()  # after the handlers: a signal to an announced loop must not end it
         stamp = code_stamp()
         # The process's own start, reload, and pause times stay on the wall clock (xtask/tests/clock_reads.rs).
         write_state(pid=os.getpid(), code_stamp=stamp, **({} if reloaded else {"started_at": datetime.now().isoformat(timespec="seconds")}))
@@ -504,13 +516,9 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
                 write_state(reload_error="the updated code failed its import check; still running the previous version")
                 events.emit("day.watch.reload", status="failed")
                 notify("careerbrew update failed its check; the watcher keeps running the previous version")
-            st = read_state().get("state")
-            if st == "off":
+            if read_state().get("state") == "off":
                 break
-            if st == "on" and (interval or _in_work_hours(calendar.now())):
-                stats = run_cycle()
-                _maybe_plan()
-                _maybe_suggest()
+            if stats := turn(interval):
                 cycles += 1
                 wait = base if stats["added"] else min(MAX_INTERVAL, wait * 2)
                 if max_cycles and cycles >= max_cycles:
@@ -520,6 +528,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
                 time.sleep(min(1.0, deadline - time.monotonic()))
         write_state(pid=None)
         events.emit("day.watch.stop", status="ok")
+        announced.close()
 
 
 # ---------- control (used by the CLI) ----------
@@ -541,12 +550,43 @@ def start(interval: int | None = None) -> dict[str, Any]:
     return write_state(pid=proc.pid)
 
 
+def loop_lock_path() -> Path:
+    return _dir() / "watch.loop.lock"
+
+
+def _announce() -> IO[str]:
+    """Put this loop's pid in a file that only the loop keeps locked (no child gets it), locked before the file gets
+    its name. Keep the result open for as long as the loop runs (#1498)."""
+    tmp = _dir() / f"watch.loop.{os.getpid()}.lock"
+    fh = tmp.open("w")
+    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    fh.write(str(os.getpid()))
+    fh.flush()
+    tmp.replace(loop_lock_path())
+    return fh
+
+
+def _signal_target() -> int | None:
+    """The pid a control may signal: the live loop's own, never one that only `watch.json` remembers."""
+    try:
+        with loop_lock_path().open() as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                text = fh.read().strip()
+                return int(text) if text.isdigit() else None
+            fcntl.flock(fh, fcntl.LOCK_UN)
+            return None
+    except FileNotFoundError:  # a watcher from an older build has no such file
+        pid = read_state().get("pid")
+        return int(pid) if pid and running() else None
+
+
 def _signal(sig: int) -> None:
-    pid = read_state().get("pid")
-    # Only the watcher that holds the lock: a pid left after a hard kill can belong to another process.
-    if pid and running() and pid_alive(int(pid)):
+    pid = _signal_target()
+    if pid and pid_alive(pid):
         with contextlib.suppress(ProcessLookupError):
-            os.kill(int(pid), sig)
+            os.kill(pid, sig)
 
 
 def reload() -> dict[str, Any]:
@@ -598,5 +638,9 @@ def _daily_scan() -> None:
 
 if __name__ == "__main__":
     arg = next((a for a in sys.argv[1:] if a.startswith("--interval=")), None)
-    loop(interval=int(arg.split("=", 1)[1]) if arg else None)
+    every = int(arg.split("=", 1)[1]) if arg else None
+    if "--turn" in sys.argv[1:]:
+        turn(every)
+        sys.exit(0)
+    loop(interval=every)
     print(json.dumps({"exit": "ok"}))

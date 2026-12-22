@@ -1,0 +1,1 @@
+tests/unit/test_issue_1498.py,keep-native,rust-00,Python watcher controls signal only the live loop (issue 1498)

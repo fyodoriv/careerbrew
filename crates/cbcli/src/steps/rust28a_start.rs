@@ -346,6 +346,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         rel == ".plaintext"
             || rel == ".settings.yaml.lock"
             || STATE_FILES.contains(&rel)
+            || careerbrew_workexec::watch::is_loop_file(rel)
             || known.contains(&rel)
             || report_file(rel)
     };
@@ -803,12 +804,13 @@ extern "C" {
     fn setsid() -> i32;
 }
 
-/// `watch._signal(SIGUSR1)`: the recorded pid, when it is alive.
-fn wake_watcher(pairs: &[(Canon, Canon)]) {
-    let Some(Canon::Int(n)) = get_pair(pairs, "pid") else {
-        return;
+/// `watch._signal(SIGUSR1)`.
+fn wake_watcher(root: &Path, pairs: &[(Canon, Canon)]) {
+    let recorded = match get_pair(pairs, "pid") {
+        Some(Canon::Int(n)) => n.to_string().parse().ok(),
+        _ => None,
     };
-    let Some(pid) = n.to_string().parse::<i32>().ok().filter(|pid| *pid > 0) else {
+    let Some(pid) = careerbrew_workexec::watch::signal_target(root, recorded) else {
         return;
     };
     // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.
@@ -835,7 +837,7 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
     let st = update_state(store, root, vec![("state", key("on"))])?;
     if running {
         let now = read_state(store, root).unwrap_or_else(|| st.clone());
-        wake_watcher(&now);
+        wake_watcher(root, &now);
         return Some(state_word(&st));
     }
     let python = super::python()?;
