@@ -2571,10 +2571,15 @@ fn section(items: &[(String, String)]) -> Canon {
 }
 
 /// The `plugins` section of the snapshot: each plugin's short tree hash.
+/// None for a symlink or a name that is not UTF-8: Python's `tree_hash`
+/// follows a link that `careerbrew_setup`'s skips.
 fn plugin_hashes(plugins: &[Installed]) -> Option<Vec<(String, String)>> {
     plugins
         .iter()
         .map(|plugin| {
+            if !careerbrew_setup::redaction::plain_tree(&plugin.root) {
+                return None;
+            }
             let hash = careerbrew_setup::plugins::tree_hash(&plugin.root).ok()?;
             Some((plugin.name.clone(), hash.get(..16)?.to_owned()))
         })
