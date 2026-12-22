@@ -7521,6 +7521,19 @@ with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
 
+**Refresh with local edits (#303, #225).**
+
+- **Hypothesis** — A real local upstream can exercise the native refresh command without changing the developer's checkout.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test refresh_checkouts` on hosted Linux. Compare the report with the commit IDs, index and file contents.
+- **Success** — Match all six Git states, including the four-commit overlap and the two-commit clean advance with edits. Mark the latter as updated. Keep all five skill and eval assertions. Retire one Python suite.
+- **Pivot** — Keep the suite if any edit moves, a count differs, a command forwards or a skill assertion fails.
+- **Anchor** — [Git 2.43 fast-forward behavior](https://git-scm.com/docs/git-merge/2.43.0) (2023).
+
+The command runs in a temporary clone with a local upstream.
+Git may access only that clone and its command directory. The installer
+and dependency commands are stubs. The test reads the index directly
+to check that a staged edit remains staged after a fast-forward.
+
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
 refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
 checkout heads, and agent client roots) under an exclusive lock on the data
