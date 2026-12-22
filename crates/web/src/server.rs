@@ -115,9 +115,10 @@ pub const ROUTES: &[Route] = &[
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
-    get("/api/inbox", Python("rust-17")),
+    get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
+    get("/api/jobs/profession", Python("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),
     get("/api/work", Python("rust-18")),
@@ -168,6 +169,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/goals", Python("rust-21")),
     post("/api/jobs/choose", Python("rust-19")),
     post("/api/jobs/unchoose", Python("rust-19")),
+    post("/api/jobs/profession", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
     post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
@@ -236,6 +238,7 @@ pub const VIEW_ROUTES: &[&str] = &[
     "agents",
     "jobs",
     "jobs.search",
+    "jobs.profession",
     "interviews",
     "interviews.company",
     "overview",
@@ -771,6 +774,7 @@ impl State {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
+            "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),

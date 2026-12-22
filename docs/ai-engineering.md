@@ -24,6 +24,7 @@ The text is our own. No guide is copied.
 ## What is in it
 
 - **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), 6 per area, tagged `ai-<area id>`.
+  With the topic `ai engineering` on your goal, Teach me shows one new card after each exercise you solve.
 - **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
   The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
 - **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).

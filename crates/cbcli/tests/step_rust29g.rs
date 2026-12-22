@@ -5,11 +5,12 @@
 //! open questions), the `timezone` and `pm_slack` settings, files these
 //! commands never read (`telemetry.json`, `day/loops.json`,
 //! `work/feed/feed-cycle.json`), `day pm-grade --record` and `day send
-//! --text`. Each case builds a synthetic home, then compares the native
-//! binary and the console script with Python: stdout, exit code, data-root
-//! files and event rows. All cases live in one test: `strict` sets the
-//! clock for the whole test binary.
+//! --text`. Each case compares the native result with recorded Python
+//! output, exit code, files and events. One test owns the suite clock.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 

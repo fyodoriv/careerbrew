@@ -835,7 +835,7 @@ def build(today: date | None = None) -> dict[str, Any]:
     latest = _latest_stage(apps)
     plan = strategy.current()
     companies, chosen = _companies(plan, latest)
-    sw = switch(today, data["pace"]["plan"])
+    sw = switch(today)  # its limit is the owner's weekly limit, not this week's planned hours
     out: dict[str, Any] = {
         "today": today.isoformat(),
         "target": _target(today, sw),

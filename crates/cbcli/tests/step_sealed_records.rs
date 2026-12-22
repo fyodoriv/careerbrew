@@ -1,0 +1,128 @@
+//! Mutations that a bare census command does not reach.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use common::{strict, Home, Setup};
+use std::fs;
+
+const TARGET: &str = "C123/1700000000.000100";
+const NOW: &str = "2026-11-20T09:00:00";
+// This small, tracked ASCII file is present in the pinned tree. As input
+// to learn concepts it is a mapping without a concepts list.
+const INPUT: &str = "profile/examples/settings.yaml";
+
+fn home(sealed: bool, terms: bool) -> Home {
+    let h = oracle::prepare_setup(&Setup {
+        id: "sealed-records",
+        cli: &[],
+        files: &[("settings.yaml", "run_pages: false\n")],
+    });
+    let snap = h._dir.path().join("snap");
+    let root = snap.join("data");
+    if sealed {
+        careerbrew_vault::synthetic::key_for_data(&root, &snap.join("home/backup.key"), true)
+            .unwrap();
+    } else {
+        fs::write(root.join(".plaintext"), "").unwrap();
+    }
+    if terms {
+        fs::write(
+            root.join("sensitive-terms.txt"),
+            "imported\nreview\nsaved\n",
+        )
+        .unwrap();
+    }
+    h
+}
+
+fn draft() -> String {
+    format!("drafts/{}.txt", &careerbrew_sessions::digest(TARGET)[..24])
+}
+
+fn cases() -> Vec<(Vec<&'static str>, Vec<String>)> {
+    vec![
+        (
+            vec!["draft", "replace", TARGET, "--file", INPUT],
+            vec![draft()],
+        ),
+        (
+            vec!["data", "set", "profile.yaml", "--name", "New Name"],
+            vec!["profile.yaml".into()],
+        ),
+        (vec!["review"], vec!["review.jsonl".into()]),
+        (
+            vec!["learn", "concepts", "alpha", INPUT],
+            vec![
+                "learn/alpha/concepts.yaml".into(),
+                "learn/alpha/srs/decks/concepts.yaml".into(),
+            ],
+        ),
+    ]
+}
+
+#[test]
+fn records_match_python_in_each_home() {
+    strict(NOW);
+    for (args, files) in cases() {
+        let mut reference = None;
+        for (sealed, terms) in [(false, false), (false, true), (true, false), (true, true)] {
+            let h = home(sealed, terms);
+            if args[0] == "data" {
+                fs::write(
+                    h._dir.path().join("snap/data/profile.yaml"),
+                    "name: Old Name\nrole: engineer\n",
+                )
+                .unwrap();
+            }
+            oracle::assert_same(&h, &args, true, &files[0]);
+            let records: Vec<_> = files
+                .iter()
+                .map(|path| {
+                    let bytes = fs::read(h.data.join(path)).unwrap();
+                    assert_eq!(bytes.starts_with(careerbrew_vault::MAGIC), sealed, "{path}");
+                    if sealed {
+                        let key = fs::read_to_string(&h.key).unwrap();
+                        careerbrew_vault::open(Some(key.trim()), &bytes).unwrap()
+                    } else {
+                        bytes
+                    }
+                })
+                .collect();
+            if let Some(expected) = &reference {
+                assert_eq!(&records, expected, "{args:?}");
+            } else {
+                reference = Some(records);
+            }
+        }
+    }
+}
+
+#[test]
+fn an_unreadable_record_stays_intact() {
+    strict(NOW);
+    for (args, files) in cases() {
+        for missing in [false, true] {
+            let h = home(true, false);
+            common::restore(&h);
+            let other = home(true, false);
+            common::restore(&other);
+            let key = fs::read_to_string(&other.key).unwrap();
+            let before = careerbrew_vault::seal(key.trim(), b"old record").unwrap();
+            let path = h.data.join(files.last().unwrap());
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, &before).unwrap();
+            if missing {
+                fs::remove_file(&h.key).unwrap();
+            }
+            let got = common::observe_current(&h, &args, &common::Side::Native);
+            assert_eq!(got.code, Some(64), "{args:?}");
+            assert!(got.stdout.is_empty() && got.events.is_empty());
+            assert_eq!(fs::read(path).unwrap(), before);
+            assert_eq!(std::path::Path::new(&h.key).exists(), !missing);
+            if files.len() > 1 {
+                assert!(!h.data.join(&files[0]).exists());
+            }
+        }
+    }
+}

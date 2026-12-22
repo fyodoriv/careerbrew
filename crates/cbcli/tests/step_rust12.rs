@@ -678,7 +678,6 @@ fn learn_concepts_import_matches_python() {
 #[test]
 fn learn_concepts_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A sealed data folder: the import's writes differ on every run.
     let sealed = prepare_setup(&Setup {
         id: "concepts-sealed",
         cli: &[START_ALPHA],
@@ -701,11 +700,13 @@ fn learn_concepts_refuses_what_it_cannot_repeat() {
         "in/number.yaml",
         "concepts:\n  - {id: 7, section: s}\n",
     );
-    let cases: [(&str, &[&str]); 6] = [
-        (
-            "learn.concepts sealed import",
-            &["learn", "concepts", "alpha", &good],
-        ),
+    assert_same(
+        &sealed,
+        &["learn", "concepts", "alpha", &good],
+        true,
+        "learn.concepts sealed import",
+    );
+    let cases: [(&str, &[&str]); 5] = [
         (
             "learn.concepts anchors",
             &["learn", "concepts", "alpha", &anchors, "--check"],

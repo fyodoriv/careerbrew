@@ -309,14 +309,81 @@ fn day_start_refuses_force_without_update_only() {
 }
 
 #[test]
+fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
+    strict(NOW);
+    let args = ["day", "start", "--update-only"];
+    let empty_lock = start_home(
+        "rust28b-empty-plugin-lock",
+        &[ZONE, PLAIN, ("plugins.lock.json", r#"{"plugins": {}}"#)],
+        "current",
+        "0",
+        false,
+    );
+    assert_same(&empty_lock, &args, true, "empty plugin lock");
+
+    // Both sides strip git's output, so a saved status has no last newline.
+    let status = concat!(
+        "# branch.oid 1111111111111111111111111111111111111111\n",
+        "# branch.head main\n",
+        "# branch.upstream origin/main\n",
+        "# branch.ab +0 -0"
+    );
+    let top = repo();
+    let at = chrono::DateTime::parse_from_rfc3339("2026-11-20T08:59:00+00:00")
+        .unwrap()
+        .timestamp();
+    let stamp: &'static str = Box::leak(
+        serde_json::json!({"at": at, "root": &top, "clients": {}, "heads": {(top.display().to_string()): status}})
+            .to_string()
+            .into_boxed_str(),
+    );
+    let h = start_home(
+        "rust28b-plugin-cache",
+        Box::leak(Box::new([
+            ZONE,
+            PLAIN,
+            ("work/update-success.json", stamp),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo-cache":{"name":"demo-cache","version":"1.0.0","origin":"plugin:demo-cache","source":"https://example.com/demo.git"}}}"#,
+            ),
+            (
+                "plugins/demo-cache/careerbrew-plugin.yaml",
+                "name: demo-cache\nversion: 1.0.0\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/demo-cache/terms.txt", "refresh\n"),
+        ])),
+        "current",
+        "0",
+        false,
+    );
+    assert_same(&h, &args, true, "cached refresh with installed terms");
+    let got = observe(&h, &args, &Side::Native);
+    assert!(got.stdout.contains("[REDACTED]: skipped"), "{got:?}");
+    assert_same(
+        &h,
+        &["day", "start", "--update-only", "--json"],
+        true,
+        "cached refresh JSON with installed terms",
+    );
+    let forced = observe(
+        &h,
+        &["day", "start", "--update-only", "--force"],
+        &Side::Native,
+    );
+    assert_eq!(forced.code, Some(64));
+    assert!(forced.stdout.is_empty() && forced.events.is_empty());
+    assert_eq!(
+        std::fs::read_to_string(h.data.join("work/update-success.json")).unwrap(),
+        stamp
+    );
+}
+
+#[test]
 fn day_start_update_only_refuses_other_checkouts() {
     strict(NOW);
     let args = ["day", "start", "--update-only", "--json"];
     for (id, files) in [
-        (
-            "rust28b-update-plugin",
-            &[ZONE, PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")][..],
-        ),
         (
             "rust28b-update-steps",
             &[

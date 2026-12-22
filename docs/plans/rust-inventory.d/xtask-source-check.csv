@@ -1,1 +1,2 @@
-scripts/check-xtask-sources.py,port,rust-27,Preserve pre-commit detection of ignored xtask Rust sources and exact allowlist suggestions
+scripts/check-xtask-sources.sh,keep-native,rust-00,Use Git and the offline Rust checker to reject ignored sources
+scripts/replay-source-guard.sh,keep-native,rust-00,Replay repository checks in two zones without Python

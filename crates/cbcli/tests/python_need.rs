@@ -271,6 +271,34 @@ fn check(previous: &str, current: &str, baseline: Baseline) -> Result<Vec<String
     }
 }
 
+const SERVER: &str = "crates/web/src/server.rs";
+
+/// Rows for web routes that the base already sends to Python but does not
+/// list. Two PRs that merge together can leave main in this state, and the
+/// next PR must be able to add the rows. A route that is new, or that the
+/// base serves natively, gets no row here and still fails.
+fn late_rows(previous: &str, current: &str, server: &str) -> Result<String, String> {
+    let listed = rows(previous)?;
+    let mut late = String::new();
+    for (&(command, home), &needs) in &rows(current)? {
+        let Some((method, path)) = command.split_once(' ') else {
+            continue;
+        };
+        let (path, kind) = match path.strip_suffix('*') {
+            Some(path) => (path, "_prefix"),
+            None => (path, ""),
+        };
+        let route = format!("{}{kind}(\"{path}\", Python(", method.to_lowercase());
+        if needs
+            && !listed.contains_key(&(command, home))
+            && server.lines().any(|line| line.trim().starts_with(&route))
+        {
+            row(&mut late, command, home, "forwarded");
+        }
+    }
+    Ok(late)
+}
+
 fn check_base(current: &str) {
     // A PR cannot raise the limit by editing its own table. The hosted
     // checkout has full history. The first census has no table on main.
@@ -286,12 +314,11 @@ fn check_base(current: &str) {
         };
         let base = git(&["merge-base", "HEAD", "origin/main"]);
         if !git(&["ls-tree", "--name-only", base.trim(), "--", TABLE]).is_empty() {
-            check(
-                &git(&["show", &format!("{}:{TABLE}", base.trim())]),
-                current,
-                Baseline::History,
-            )
-            .unwrap();
+            let mut previous = git(&["show", &format!("{}:{TABLE}", base.trim())]);
+            let server = git(&["show", &format!("{}:{SERVER}", base.trim())]);
+            let late = late_rows(&previous, current, &server).unwrap();
+            previous.push_str(&late);
+            check(&previous, current, Baseline::History).unwrap();
         }
     }
 }
@@ -386,6 +413,38 @@ fn history_and_refresh_allow_only_native_additions_and_removals() {
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             if allowed { new } else { old }
+        );
+    }
+}
+
+#[test]
+fn only_a_route_the_base_sends_to_python_can_be_listed_late() {
+    let server = concat!(
+        "    get(\"/api/late\", Python(\"rust-19\")),\n",
+        "    post_prefix(\"/api/late/\", Python(\"rust-19\")),\n",
+        "    get(\"/api/ported\", Ported(\"rust-19\")),\n",
+        "    get(\"/api/listed\", Python(\"rust-19\")),\n",
+        "    // get(\"/api/comment\", Python(\"rust-19\")),\n",
+    );
+    let before = format!("{HEADER}GET /api/listed,init,native,ported\n");
+    for (command, allowed) in [
+        ("GET /api/late", true),
+        ("POST /api/late/*", true),
+        ("POST /api/late", false),
+        ("GET /api/late/*", false),
+        ("GET /api/ported", false),
+        ("GET /api/listed", false),
+        ("GET /api/comment", false),
+        ("GET /api/new", false),
+        ("jobs.new", false),
+    ] {
+        let after = format!("{HEADER}{command},init,python,forwarded\n");
+        let late = late_rows(&before, &after, server).unwrap();
+        let base = format!("{before}{late}");
+        assert_eq!(
+            check(&base, &after, Baseline::History).is_ok(),
+            allowed,
+            "{command}"
         );
     }
 }

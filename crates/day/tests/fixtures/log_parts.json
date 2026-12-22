@@ -1,0 +1,1436 @@
+{
+ "all": [
+  {
+   "input": [
+    [
+     "a",
+     "b",
+     "c"
+    ]
+   ],
+   "want": "a, b, and c"
+  },
+  {
+   "input": [
+    [
+     "0",
+     "1",
+     "2",
+     "3",
+     "4",
+     "5",
+     "6",
+     "7",
+     "8",
+     "9"
+    ]
+   ],
+   "want": "0, 1, 2, 3, 4, 5, 6, 7, and 2 more"
+  },
+  {
+   "input": [
+    []
+   ],
+   "want": ""
+  }
+ ],
+ "content_checks": [
+  {
+   "input": [
+    "app: cache index, next: Guide and tests; overdue: x\u2028app: cache index in draft.\nStatus: no action needed.\nETA 2 days left, 3x faster"
+   ],
+   "want": [
+    {
+     "fix": "this source is unfinished: end its line with In draft",
+     "line": "app: cache index, next: Guide and tests; overdue: x",
+     "rule": "draft-state"
+    },
+    {
+     "fix": "next lists only work that is not done",
+     "line": "app: cache index, next: Guide and tests; overdue: x",
+     "rule": "next-done"
+    },
+    {
+     "fix": "drop a status check that found no action or outcome",
+     "line": "Status: no action needed.",
+     "rule": "no-action"
+    },
+    {
+     "fix": "no time estimates: say what is done and what is next",
+     "line": "ETA 2 days left, 3x faster",
+     "rule": "time-estimate"
+    },
+    {
+     "fix": "a big number needs its evidence: add a link, or say it plainly",
+     "line": "ETA 2 days left, 3x faster",
+     "rule": "number-without-evidence"
+    }
+   ]
+  }
+ ],
+ "done_phrase": [
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/b",
+      "reviews": 0,
+      "title": "chore: bump lint"
+     },
+     {
+      "noun": "PR",
+      "promise_done": true,
+      "repo": "org/a",
+      "reviews": 0,
+      "title": "feat: Add search"
+     },
+     {
+      "noun": "commit",
+      "repo": "app",
+      "reviews": 0,
+      "title": "Fix index"
+     },
+     {
+      "meeting_summary": "goal: pick",
+      "noun": "led meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": "Design review"
+     },
+     {
+      "noun": "launch",
+      "repo": "",
+      "reviews": 0,
+      "title": "team",
+      "url": "https://example.com/l"
+     },
+     {
+      "noun": "meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": "Sync"
+     },
+     {
+      "noun": "check-in",
+      "repo": "",
+      "reviews": 0,
+      "title": "infra",
+      "url": ""
+     },
+     {
+      "noun": "review",
+      "repo": "",
+      "reviews": 2,
+      "title": "r"
+     }
+    ],
+    "app"
+   ],
+   "want": "launched ([announced in #team](https://example.com/l)), led design review (goal: pick), add search, fix index, and bump lint (2 PRs and 1 commit in 2 repos (a, b)), 1 meeting, checked in on #infra, reviewed 2 PRs"
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": null,
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": "add search (1 PR in None)"
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": true,
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": "add search (1 PR in True)"
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": 0,
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": "add search (1 PR in 0)"
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": [
+       "org/a"
+      ],
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": "add search (1 PR in a'])"
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "reviews": 0
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "error": "AttributeError",
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "reviews": 0,
+      "title": null
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "reviews": 0,
+      "title": "E\u0301tude: \u00c9cole cafe\u0301 ci\u0301"
+     }
+    ],
+    "app"
+   ],
+   "want": "e\u0301tude: \u00c9cole cafe\u0301 ci\u0301 (1 PR in a)"
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "error": "TypeError",
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "reviews": null,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "PR",
+      "repo": "org/a",
+      "reviews": true,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": "add search (1 PR in a), reviewed 1 PR"
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "repo": "org/a",
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": null,
+      "repo": "org/a",
+      "reviews": 0,
+      "title": "feat: Add search"
+     }
+    ],
+    "app"
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "launch",
+      "repo": "",
+      "reviews": 0,
+      "title": null,
+      "url": "https://example.com/l"
+     }
+    ],
+    "app"
+   ],
+   "want": "launched ([announced in #None](https://example.com/l))"
+  },
+  {
+   "error": "AttributeError",
+   "input": [
+    [
+     {
+      "noun": "launch",
+      "repo": "",
+      "reviews": 0,
+      "title": "team",
+      "url": null
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "noun": "launch",
+      "repo": "",
+      "reviews": 0,
+      "title": "team"
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "check-in",
+      "repo": "",
+      "reviews": 0,
+      "title": 0,
+      "url": "https://example.com/c"
+     }
+    ],
+    "app"
+   ],
+   "want": "checked in on [#0](https://example.com/c)"
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "noun": "check-in",
+      "repo": "",
+      "reviews": 0,
+      "url": ""
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "meeting_summary": 0,
+      "noun": "led meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": "Plan"
+     }
+    ],
+    "app"
+   ],
+   "want": "led plan"
+  },
+  {
+   "input": [
+    [
+     {
+      "meeting_summary": true,
+      "noun": "led meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": "Plan"
+     }
+    ],
+    "app"
+   ],
+   "want": "led plan (True)"
+  },
+  {
+   "error": "AttributeError",
+   "input": [
+    [
+     {
+      "noun": "led meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": null
+     }
+    ],
+    "app"
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "noun": "meeting",
+      "repo": "",
+      "reviews": 0,
+      "title": null
+     }
+    ],
+    "app"
+   ],
+   "want": "1 meeting"
+  },
+  {
+   "input": [
+    [],
+    "app"
+   ],
+   "want": ""
+  }
+ ],
+ "few": [
+  {
+   "input": [
+    [
+     "a",
+     "b",
+     "c",
+     "d"
+    ]
+   ],
+   "want": "a, b, and 2 more"
+  },
+  {
+   "input": [
+    [
+     "a",
+     "b"
+    ]
+   ],
+   "want": "a and b"
+  },
+  {
+   "input": [
+    []
+   ],
+   "want": ""
+  }
+ ],
+ "label": [
+  {
+   "input": [
+    {
+     "url": "https://github.com/org/u/pull/1"
+    },
+    ""
+   ],
+   "want": "u"
+  },
+  {
+   "input": [
+    {},
+    "OPS-7 x"
+   ],
+   "want": "OPS"
+  },
+  {
+   "input": [
+    {
+     "priority": "p",
+     "project": "q"
+    },
+    ""
+   ],
+   "want": "p"
+  },
+  {
+   "input": [
+    {
+     "priority": 0,
+     "project": true,
+     "repo": null
+    },
+    ""
+   ],
+   "want": "True"
+  },
+  {
+   "input": [
+    {
+     "repo": 0,
+     "url": null
+    },
+    "no key"
+   ],
+   "want": ""
+  }
+ ],
+ "ladder": [
+  {
+   "input": [
+    "Led the design review\n\nfixed an incident"
+   ],
+   "want": {
+    "coverage": [
+     {
+      "coverage": "none",
+      "id": "delivery",
+      "lines": [],
+      "name": "Delivery and execution"
+     },
+     {
+      "coverage": "some",
+      "id": "quality",
+      "lines": [
+       "fixed an incident"
+      ],
+      "name": "Code quality and reliability"
+     },
+     {
+      "coverage": "none",
+      "id": "impact",
+      "lines": [],
+      "name": "Measurable impact"
+     },
+     {
+      "coverage": "some",
+      "id": "design",
+      "lines": [
+       "Led the design review"
+      ],
+      "name": "Technical design"
+     },
+     {
+      "coverage": "some",
+      "id": "ownership",
+      "lines": [
+       "fixed an incident"
+      ],
+      "name": "Ownership and operations"
+     },
+     {
+      "coverage": "none",
+      "id": "leadership",
+      "lines": [],
+      "name": "Leadership and mentoring"
+     },
+     {
+      "coverage": "some",
+      "id": "collaboration",
+      "lines": [
+       "Led the design review"
+      ],
+      "name": "Collaboration and communication"
+     }
+    ],
+    "ladder": "generic-swe",
+    "level": "senior",
+    "lines": [
+     {
+      "dims": [
+       "design",
+       "collaboration"
+      ],
+      "line": "Led the design review"
+     },
+     {
+      "dims": [
+       "quality",
+       "ownership"
+      ],
+      "line": "fixed an incident"
+     }
+    ],
+    "suggestions": [
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.",
+      "id": "delivery",
+      "line": ""
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: code quality and reliability)",
+      "id": "quality",
+      "line": "fixed an incident"
+     },
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+      "id": "impact",
+      "line": ""
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: technical design)",
+      "id": "design",
+      "line": "Led the design review"
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: ownership and operations)",
+      "id": "ownership",
+      "line": "fixed an incident"
+     },
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+      "id": "leadership",
+      "line": ""
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: collaboration and communication)",
+      "id": "collaboration",
+      "line": "Led the design review"
+     }
+    ]
+   }
+  }
+ ],
+ "links": [
+  {
+   "input": [
+    [
+     {
+      "id": "a",
+      "url": "u"
+     },
+     {
+      "id": "b",
+      "url": ""
+     }
+    ]
+   ],
+   "want": {
+    "a": "u"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "a",
+      "url": "u"
+     },
+     {
+      "url": "w"
+     }
+    ]
+   ],
+   "want": {}
+  },
+  {
+   "input": [
+    [
+     {
+      "id": null,
+      "url": "u"
+     },
+     {
+      "id": 4,
+      "url": 0
+     }
+    ]
+   ],
+   "want": {
+    "None": "u"
+   }
+  }
+ ],
+ "meeting_notes": [
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     },
+     {
+      "id": "m2",
+      "kind": "meeting",
+      "led": true,
+      "title": "Daily stand-up"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": null
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": [
+       "standup"
+      ]
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {}
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "ref": null,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "ref": 0,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "ref": "m2",
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m2": "goal: x"
+   }
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "kind": "meeting",
+      "led": false,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     },
+     {
+      "id": "e2",
+      "kind": "meeting-notes",
+      "thread": "m2"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {}
+  },
+  {
+   "error": "KeyError",
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "kind": "meeting-notes",
+      "thread": "m1"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ]
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "personal": 0,
+      "thread": "m1"
+     }
+    ],
+    {
+     "e1": {
+      "original": {
+       "goal": "  pick\n a  cache ",
+       "outcome": "done"
+      }
+     },
+     "e2": {
+      "original": {
+       "goal": "x",
+       "outcome": null
+      }
+     }
+    }
+   ],
+   "want": {
+    "m1": "goal: pick a cache, outcome: done"
+   }
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     }
+    ],
+    {}
+   ],
+   "want": {}
+  },
+  {
+   "input": [
+    [
+     {
+      "id": "m1",
+      "kind": "meeting",
+      "led": true,
+      "title": "Design"
+     }
+    ],
+    [
+     {
+      "id": "e1",
+      "kind": "meeting-notes",
+      "thread": "m1"
+     }
+    ],
+    {
+     "e1": {
+      "original": null
+     }
+    }
+   ],
+   "want": {}
+  }
+ ],
+ "pin": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c",
+ "plain": [
+  {
+   "input": [
+    "fix(cache): Speed up the index for PROJ-12",
+    30
+   ],
+   "want": "speed up the index"
+  },
+  {
+   "input": [
+    "Add UTF-8 names (#4, PR #5) in",
+    30
+   ],
+   "want": "add UTF-8 names ( , PR )"
+  },
+  {
+   "input": [
+    "\u00c9COLE guide t0001",
+    30
+   ],
+   "want": "\u00c9COLE guide"
+  },
+  {
+   "input": [
+    "\u00c9cole guide",
+    30
+   ],
+   "want": "\u00e9cole guide"
+  },
+  {
+   "input": [
+    "E\u0301cole guide with cafe\u0301",
+    30
+   ],
+   "want": "e\u0301cole guide with cafe\u0301"
+  },
+  {
+   "input": [
+    "Write a very long guide about the cache and its index layout",
+    30
+   ],
+   "want": "write a very long guide about\u2026"
+  },
+  {
+   "input": [
+    "",
+    30
+   ],
+   "want": ""
+  }
+ ],
+ "refs": [
+  {
+   "input": [
+    "PROJ-12 and #3, proj-1",
+    "see #3, OPS-7 \u00e9#4 #5a"
+   ],
+   "want": [
+    "PROJ-12",
+    "#3",
+    "OPS-7",
+    "#4"
+   ]
+  },
+  {
+   "input": [
+    "",
+    "#1 #1"
+   ],
+   "want": [
+    "#1"
+   ]
+  }
+ ],
+ "state_note": [
+  {
+   "input": [
+    {
+     "isDraft": true
+    }
+   ],
+   "want": "In draft"
+  },
+  {
+   "input": [
+    {
+     "kind": "pr",
+     "state": "OPEN"
+    }
+   ],
+   "want": "Open PR"
+  },
+  {
+   "input": [
+    {
+     "kind": "github",
+     "state": "closed"
+    }
+   ],
+   "want": "Closed PR; merge not confirmed"
+  },
+  {
+   "input": [
+    {
+     "kind": "pr",
+     "merged_at": "x",
+     "state": "closed"
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "kind": "pr",
+     "state": null,
+     "title": null
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "kind": "pr",
+     "state": 0
+    }
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {
+     "title": "[draft] x"
+    }
+   ],
+   "want": "In draft"
+  },
+  {
+   "input": [
+    {}
+   ],
+   "want": ""
+  }
+ ],
+ "text": [
+  {
+   "input": [
+    null
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    false
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    true
+   ],
+   "want": "True"
+  },
+  {
+   "input": [
+    0
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    0.0
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    -0.0
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    1.5
+   ],
+   "want": "1.5"
+  },
+  {
+   "input": [
+    7
+   ],
+   "want": "7"
+  },
+  {
+   "input": [
+    ""
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    "x"
+   ],
+   "want": "x"
+  },
+  {
+   "input": [
+    []
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    {}
+   ],
+   "want": ""
+  },
+  {
+   "input": [
+    [
+     null,
+     true,
+     "a'b"
+    ]
+   ],
+   "want": "[None, True, \"a'b\"]"
+  },
+  {
+   "input": [
+    {
+     "a": [
+      1
+     ]
+    }
+   ],
+   "want": "{'a': [1]}"
+  }
+ ],
+ "written_at": [
+  {
+   "input": [
+    1800000059,
+    999999999
+   ],
+   "want": "2027-01-15T03:01-05:00"
+  },
+  {
+   "input": null,
+   "want": ""
+  }
+ ]
+}
