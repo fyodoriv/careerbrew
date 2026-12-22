@@ -868,8 +868,8 @@ def _teach_setup(env: dict[str, str], case_id: str) -> None:
     run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
 
 
-def _teach_native(candidate: Path, env: dict[str, str], status: bool = False) -> str:
-    """The raw body of `GET /api/teach` from a native server that has no Python to forward to, or its status."""
+def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None) -> str:
+    """A native server with no Python to forward to: the raw body (or status) of the teach view, or of a `complete` with `body`."""
     oracle = _oracle_module()
     token = "synthetic-teach-token"
     port = oracle._free_port()
@@ -879,6 +879,8 @@ def _teach_native(candidate: Path, env: dict[str, str], status: bool = False) ->
             assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
             assert b"(native)" in proc.stdout.readline()
             case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            if sent is not None:
+                case = {**case, "method": "POST", "path": "/api/teach/complete", "body": sent}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             proc.terminate()
@@ -961,6 +963,62 @@ def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: 
     assert _teach_native(candidate, env, status=True) == "200"
     (repo / "knowledge" / name).write_text(text)
     assert _teach_native(candidate, env, status=True) != "200"
+
+
+_DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
+_DUPLICATE = "def contains_duplicate(nums):\n    return {answer}\n"
+_EXERCISE = {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": []}}
+_DONE = {
+    "mistake": ({"kind": "mistake", "mistake": {"at": "2026-11-19T08:00:00+00:00", "tip": "Check the empty list."}}, {}, {}),
+    "lesson": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": True, "explanation": "  A set   answers membership fast.  "}, {}),
+    "lesson-not-yet": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": False}, {}),
+    "approve": ({"kind": "approve", "approval": {"id": "ap1"}}, {"decision": "approved", "note": " Go. "}, _TEACH_RECORDS["approve"]),
+    "validate": ({"kind": "validate", "card": {"id": "c1", "mode": "new"}}, {"decision": "keep"}, _TEACH_RECORDS["card"]),
+    "resume": ({"kind": "resume", "tier": "practice", "job": {"company": "Example Widgets", "posting_id": "100"}}, {"sent": True}, _TEACH_RECORDS["resume"]),
+    "exercise-fail": (_EXERCISE, {"code": _DUPLICATE.format(answer="False")}, {}),
+    "exercise-pass": (_EXERCISE, {"code": _DUPLICATE.format(answer="len(set(nums)) != len(nums)")}, {}),
+}
+
+
+def _done_files(env: dict[str, str]) -> str:
+    code = "import json, sys; from careerbrew import paths, store\nroot = paths.data_root()\nprint(json.dumps({n: store.read_text(root / n) for n in sys.argv[1:] if (root / n).exists()}, sort_keys=True))"
+    return run([sys.executable, "-B", "-c", code, *_DONE_FILES], env)
+
+
+@pytest.mark.parametrize("name", sorted(_DONE))
+def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_path: Path, name: str) -> None:
+    """#1280: one step finished in two equal homes, one by Python and one by Rust."""
+    step, result, files = _DONE[name]
+    body = json.dumps({"step": step, "result": result})
+    answer = "import json, sys; from careerbrew import server; sys.stdout.write(server._encode(server.post('/api/teach/complete', json.loads(sys.argv[1]))).decode())"
+    homes = [synthetic_env(tmp_path / side) for side in ("python", "rust")]
+    for env in homes:
+        _teach_setup(env, "teach-no-goal")
+        _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="null"), **files})
+    raw = (run([sys.executable, "-B", "-c", answer, body], homes[0]), _teach_native(candidate, homes[1], sent=body))
+    # The step timer runs on the wall clock, and a test run takes its own time.
+    python, native = (re.sub(r'"ms": [0-9.]+', '"ms": 0', re.sub(r'"started": "[^"]*"', '"started": "<started>"', text)) for text in raw)
+    assert native == python
+    assert _done_files(homes[1]) == _done_files(homes[0])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"step": {"kind": "approve", "approval": {"id": "nobody"}}, "result": {"decision": "approved"}},
+        {"step": {"kind": "card", "card": {"id": "nobody"}}, "result": {"rating": "good"}},
+        {"step": {"kind": "lesson", "pattern": "hashing"}, "result": {"explanation": 7}},
+        {"step": {"kind": "mistake", "mistake": {}}, "result": {}},
+        {"step": {"kind": "mistake"}, "result": "text"},
+    ],
+)
+def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tmp_path: Path, body: dict[str, object]) -> None:
+    """#1280: the request is forwarded (here it fails: there is no Python) and nothing is written."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    before = _done_files(env)
+    assert _teach_native(candidate, env, status=True, sent=json.dumps(body)) != "200"
+    assert _done_files(env) == before
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

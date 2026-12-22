@@ -20,6 +20,7 @@ careerbrew-memory = { path = "../memory" }
 careerbrew-learn = { path = "../learn" }
 careerbrew-tutor = { path = "../tutor" }
 careerbrew-teacher = { path = "../teacher" }
+careerbrew-exercises = { path = "../exercises" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }

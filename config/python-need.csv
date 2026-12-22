@@ -336,7 +336,7 @@ POST /api/actions/*,init,native,ported
 POST /api/timing,init,native,ported
 POST /api/config,init,native,ported
 POST /api/drill/voice,init,python,forwarded
-POST /api/teach/complete,init,python,forwarded
+POST /api/teach/complete,init,native,ported
 POST /api/teach/draft,init,native,ported
 POST /api/teach/feedback,init,native,ported
 POST /api/goals,init,python,forwarded
@@ -684,7 +684,7 @@ POST /api/actions/*,plugin,native,ported
 POST /api/timing,plugin,native,ported
 POST /api/config,plugin,native,ported
 POST /api/drill/voice,plugin,python,forwarded
-POST /api/teach/complete,plugin,python,forwarded
+POST /api/teach/complete,plugin,native,ported
 POST /api/teach/draft,plugin,native,ported
 POST /api/teach/feedback,plugin,native,ported
 POST /api/goals,plugin,python,forwarded
@@ -1032,7 +1032,7 @@ POST /api/actions/*,tty,native,ported
 POST /api/timing,tty,native,ported
 POST /api/config,tty,native,ported
 POST /api/drill/voice,tty,python,forwarded
-POST /api/teach/complete,tty,python,forwarded
+POST /api/teach/complete,tty,native,ported
 POST /api/teach/draft,tty,native,ported
 POST /api/teach/feedback,tty,native,ported
 POST /api/goals,tty,python,forwarded

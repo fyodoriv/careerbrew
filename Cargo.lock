@@ -541,6 +541,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "careerbrew-day",
+ "careerbrew-exercises",
  "careerbrew-learn",
  "careerbrew-memory",
  "careerbrew-policy",

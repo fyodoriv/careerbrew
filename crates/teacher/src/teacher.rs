@@ -628,8 +628,25 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
         "lesson" => {
             let pattern = text(field(step, "pattern"));
             if truthy(field(result, "confirmed")) {
-                set_union(&mut s, "confirmed_patterns", pattern);
-                message = "Confirmed. Now try it on a real problem.".into();
+                set_union(&mut s, "confirmed_patterns", pattern.clone());
+                let explanation = or(field(result, "explanation"))
+                    .map(|v| text(Some(v)))
+                    .unwrap_or_default();
+                let words = explanation
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ")
+                    .chars()
+                    .take(4000)
+                    .collect::<String>();
+                let saved = if words.is_empty() {
+                    ""
+                } else {
+                    let row = json!({"at": stamp(&ctx.root), "pattern": pattern, "text": words});
+                    careerbrew_tutor::append_jsonl(&ctx.root, "teach/explanations.jsonl", &[row])?;
+                    " Your explanation is saved."
+                };
+                message = format!("Confirmed.{saved} Now try it on a real problem.");
                 outcome = "confirmed".into();
             } else {
                 careerbrew_tutor::mistakes::record(
@@ -814,7 +831,10 @@ fn record(ctx: &Ctx, kind: &str, outcome: &str, seconds: i64, step: &Value) -> R
     .next()
     .map(|value| text(Some(value)))
     .unwrap_or_default();
-    let row = json!({"at": stamp(&ctx.root), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": reference, "rules": rules_version(ctx)?});
+    let mut row = json!({"at": stamp(&ctx.root), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": reference, "rules": rules_version(ctx)?});
+    if step["card"]["mode"] == "new" {
+        row["new"] = json!(true);
+    }
     careerbrew_tutor::append_jsonl(&ctx.root, LOG, &[row])?;
     careerbrew_tutor::emit(
         &ctx.root,
