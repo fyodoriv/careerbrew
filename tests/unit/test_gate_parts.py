@@ -511,7 +511,7 @@ def test_a_one_part_dispatch_runs_that_part_and_no_local_gate(part):
     expected = {"e2e-1", "e2e-2"} if part == "e2e" else {part}
     assert _run_of("workflow_dispatch", part=part) == (expected, None)
     on = yaml.safe_load(WORKFLOW.read_text())[True]
-    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask"]
+    assert on["workflow_dispatch"]["inputs"]["part"]["options"] == ["all", "checks", "e2e", "native", "native-cli", "xtask", "transport-repeat"]
     part_job = yaml.safe_load((WORKFLOW.parent / "gate-part.yml").read_text())["jobs"]["part"]
     assert part_job["if"] == "inputs.selected"
 

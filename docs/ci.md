@@ -74,6 +74,7 @@ can follow.
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+| `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 
 **Rule for agents.** Open the pull request with `gh pr create --draft` and keep
 it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is

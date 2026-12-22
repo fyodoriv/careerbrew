@@ -64,6 +64,26 @@ jobs:
       cold: ${{ inputs.cold == true }}
       gitleaks_sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
 
+  # 50 repeats of the transport tests (issue #1458). It waits for the matrix,
+  # so the run never takes a third macOS slot.
+  transport-repeat:
+    needs: macos
+    if: ${{ !cancelled() }}
+    name: transport repeat (macos-15)
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain (the pin in rust-toolchain.toml)
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+      - name: Transport tests, 50 times
+        run: scripts/transport-repeat.sh
+
   # Never a required check: the name differs from every required check on purpose.
   nightly-macos:
     name: nightly (macos-15)
