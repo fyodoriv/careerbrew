@@ -4773,6 +4773,15 @@ after `--` to save its next result. These commands replace
 `python -m careerbrew.checkup_runs`. They share the original JSON files.
 The page renderer and telemetry summary still use Python.
 
+**Review prediction for #1428.** Treating an invalid lookup as a missing
+record and escaping non-ASCII JSON will restore the original behavior.
+Run `cargo test --locked -p careerbrew-cli --test checkup_history`.
+Require exit 0 and the missing-history line for both invalid lookups,
+zero state writes and byte-identical JSON for a Unicode checkout.
+Revisit the change on any difference. The reference is
+[Python 3.13 JSON encoding](https://docs.python.org/3.13/library/json.html#json.dump) (2024).
+
+
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
 - **Boundary:** content-free observability and local presentation builders.
