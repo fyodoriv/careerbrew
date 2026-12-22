@@ -4,7 +4,7 @@
 //! fake `git` on `PATH` (`crates/cbcli/tests/common/mod.rs`, `fake_tools`)
 //! or with a settings error Python raises before any git, plugin or write.
 //! Every other case refuses (exit 64) and Python runs it.
-use super::rust14::{cli_error, event_version_ok, get, inputs_ok, read_yaml};
+use super::rust14::{cli_error, context_ok, event_version_ok, get, inputs_ok, read_yaml};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -45,7 +45,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    if !inputs_ok(ctx) || !event_version_ok() {
+    // `peers.status` reads repo lessons, git, and local records, never a
+    // plugin file, so an installed plugin only adds redaction terms.
+    let ready = match name {
+        "peer.status" => context_ok(ctx),
+        _ => inputs_ok(ctx),
+    };
+    if !ready || !event_version_ok() {
         return None;
     }
     let terms = ctx.say_terms()?;

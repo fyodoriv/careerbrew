@@ -1564,13 +1564,10 @@ fn view_field<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a J> {
 /// `cmd_checklist`: `checklist.build()` printed as lines. The facts come
 /// from the native web view of `/api/checklist` (rust-29d), which reads
 /// the work tools, watcher, task, goal and inbox files as Python does and
-/// returns None (Python runs the command) for any shape it reads another
-/// way, an installed plugin, or a folder it cannot make.
+/// counts each installed plugin's evidence sources too. It returns None
+/// (Python runs the command) for any shape it reads another way or a
+/// folder it cannot make.
 fn checklist(ctx: &Ctx) -> Option<Outcome> {
-    let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;

@@ -2975,7 +2975,7 @@ fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
 }
 
 #[test]
-fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+fn plugin_resources_defer_drill_progress_and_count_for_the_checklist() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "rust24-plugin-resources",
@@ -2983,7 +2983,12 @@ fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
         files: &[ZONE, PLAIN],
     });
     assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
-    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+    // The plugin lists one evidence source, so "Connect a work tool" is done.
+    same(
+        &home,
+        &["checklist"],
+        "checklist with plugin evidence sources",
+    );
 }
 
 fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
