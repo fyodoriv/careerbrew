@@ -500,7 +500,7 @@ ops.coverage,plugin,native,handled
 ops.install,plugin,native,handled
 ops.mode,plugin,native,handled
 ops.run,plugin,native,handled
-ops.status,plugin,python,exit-64
+ops.status,plugin,native,handled
 pair.init,plugin,native,handled
 pair.join,plugin,python,exit-64
 peer.experiment,plugin,native,handled
@@ -529,7 +529,7 @@ settings.team,plugin,python,exit-64
 signals,plugin,native,handled
 start,plugin,python,python-exec
 sync.export,plugin,python,exit-64
-sync.import,plugin,python,exit-64
+sync.import,plugin,native,handled
 teach.feedback,plugin,native,handled
 teach.improvements,plugin,native,handled
 teach.next,plugin,native,handled
