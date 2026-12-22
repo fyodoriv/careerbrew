@@ -302,9 +302,29 @@ fn append_event(ctx: &Ctx, line: &str) {
     }
 }
 
+/// The exception `drafts.load_thread` names, when it is certain.
+fn thread_error(path: &str) -> Option<&'static str> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => super::no_json_at_start(&text).then_some("JSONDecodeError"),
+        Err(error) => (error.kind() == std::io::ErrorKind::NotFound).then_some("FileNotFoundError"),
+    }
+}
+
 fn draft_fit(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let thread = args.text("thread")?;
-    if !plain_path(thread) || !plain_thread(&read_text(thread)?) {
+    if !plain_path(thread) {
+        return None;
+    }
+    if let Some(class) = thread_error(thread) {
+        let failed = Outcome {
+            stdout: format!("error: could not read the thread file: {class} (breaks US-98)\n"),
+            stderr: String::new(),
+            code: 2,
+            emit_event: true,
+        };
+        return super::said(failed, terms, super::Said::One);
+    }
+    if !plain_thread(&read_text(thread)?) {
         return None;
     }
     // Python reads `--draft ""` as no draft.

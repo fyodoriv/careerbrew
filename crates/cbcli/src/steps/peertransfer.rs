@@ -50,6 +50,18 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = fs::read_to_string(source).ok()?;
+    let not_a_lesson = text
+        .lines()
+        .next()
+        .is_some_and(|line| !line.starts_with("- [L-"));
+    if not_a_lesson && Rules::python().find_leaks(&text, &terms).is_empty() {
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: "expected a closed work trial lesson line\n".into(),
+            code: 2,
+            emit_event: true,
+        });
+    }
     let entries = checked(&text.lines().map(str::to_owned).collect::<Vec<_>>(), &terms)?;
     let directory = fs::File::open(target.parent()?).ok()?;
     directory.lock().ok()?;
