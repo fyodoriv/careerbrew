@@ -226,3 +226,58 @@ def test_pre_commit_reports_ignored_xtask_sources(tmp_path):
     with (tmp_path / ".gitignore").open("a") as rules:
         rules.write("\n" + "\n".join(reported) + "\n")
     subprocess.run([script], cwd=tmp_path, check=True)
+
+
+def _commit_files(tmp_path, files, ignore=""):
+    """A miniature checkout with the real rule file; `files` are staged unless ignored."""
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / ".gitignore").write_text(ignore)
+    rule = (ROOT / "xtask/src/inventory.rs").read_text()
+    base = {"xtask/src/inventory.rs": rule, "docs/plans/2026-11-01-rust-code-inventory.csv": "path,disposition,task,reason\n"}
+    for name, body in {**base, **files}.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+    if not any(name.startswith(("crates/", "scripts/")) for name in files):
+        subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "base"], cwd=tmp_path, check=True)
+    else:
+        subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
+    return subprocess.run([ROOT / "scripts/check-commit-files.py"], cwd=tmp_path, capture_output=True, text=True)
+
+
+def test_pre_commit_runs_the_commit_file_check():
+    hooks = yaml.safe_load((ROOT / "lefthook.yml").read_text())
+    assert hooks["pre-commit"]["commands"]["commit-files"]["run"] == "scripts/check-commit-files.py"
+    assert "\nscripts/check-commit-files.py\n" in (ROOT / "hooks/pre-commit").read_text()
+
+
+def test_commit_files_names_a_hidden_source(tmp_path):
+    ignore = "/crates/*\n!/crates/a/\n/crates/a/*\n!/crates/a/Cargo.toml\n"
+    result = _commit_files(tmp_path, {"crates/a/Cargo.toml": "", "crates/a/src/lib.rs": "", "crates/a/target/x.rs": ""}, ignore)
+    assert result.returncode == 1
+    lines = [line for line in result.stderr.splitlines() if line.startswith(("!", "/"))]
+    assert lines == ["!/crates/a/src/", "/crates/a/src/*", "!/crates/a/src/lib.rs"]
+    with (tmp_path / ".gitignore").open("a") as rules:
+        rules.write("\n".join(lines) + "\n")
+    assert subprocess.run(["git", "check-ignore", "-q", "crates/a/src/lib.rs"], cwd=tmp_path).returncode == 1
+
+
+def test_commit_files_names_a_missing_row(tmp_path):
+    result = _commit_files(tmp_path, {"crates/a/src/lib.rs": "", "scripts/new.sh": "", "scripts/notes.md": ""})
+    assert result.returncode == 1
+    assert "crates/a/src/lib.rs,keep-native,rust-00,What this file does" in result.stderr
+    assert "scripts/new.sh,port,rust-27,What this file does" in result.stderr
+    assert "docs/plans/rust-inventory.d/" in result.stderr
+    assert "notes.md" not in result.stderr
+
+
+def test_commit_files_accepts_a_visible_file_with_a_row(tmp_path):
+    files = {"crates/a/src/lib.rs": "", "docs/plans/rust-inventory.d/a.csv": "crates/a/src/lib.rs,keep-native,rust-00,Library\n"}
+    result = _commit_files(tmp_path, files)
+    assert (result.returncode, result.stderr) == (0, "")
+
+
+def test_commit_files_accepts_a_commit_with_no_new_file(tmp_path):
+    result = _commit_files(tmp_path, {})
+    assert (result.returncode, result.stderr) == (0, "")

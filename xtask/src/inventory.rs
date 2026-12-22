@@ -203,19 +203,33 @@ fn verify(index: &str, inventory: &str) -> Result<usize, &'static str> {
         }
         assigned += 1;
     }
-    if tracked.iter().any(|(path, mode)| {
-        *mode == "100755"
-            || NATIVE_CONFIG.contains(path)
-            || SOURCE_EXTENSIONS.iter().any(|ext| path.ends_with(*ext))
-    }) {
+    let missing = unassigned(&tracked);
+    for path in &missing {
+        eprintln!("migration inventory: no row for {}", path.escape_debug());
+    }
+    if !missing.is_empty() {
         return Err("unassigned tracked source path");
     }
     Ok(assigned)
 }
 
+/// The paths left without a row that need one. `scripts/check-commit-files.py`
+/// reads the same constants at commit time.
+fn unassigned<'a>(rest: &BTreeMap<&'a str, &str>) -> Vec<&'a str> {
+    rest.iter()
+        .filter(|(path, mode)| {
+            **mode == "100755"
+                || NATIVE_CONFIG.contains(path)
+                || SOURCE_EXTENSIONS.iter().any(|ext| path.ends_with(*ext))
+        })
+        .map(|(path, _)| *path)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{combine, verify};
+    use super::{combine, unassigned, verify};
+    use std::collections::BTreeMap;
 
     const INDEX: &str = concat!("100644 oid 0\tx.rs\0", "100755 oid 0\tbin/check\0");
     const HEADER: &str = "path,disposition,task,reason\n";
@@ -233,6 +247,16 @@ mod tests {
             verify(INDEX, &format!("{HEADER}{SOURCE}")),
             Err("unassigned tracked source path")
         );
+    }
+
+    #[test]
+    fn each_unassigned_source_is_named() {
+        let rest = BTreeMap::from([
+            ("a.rs", "100644"),
+            ("bin/check", "100755"),
+            ("notes.md", "100644"),
+        ]);
+        assert_eq!(unassigned(&rest), ["a.rs", "bin/check"]);
     }
 
     #[test]

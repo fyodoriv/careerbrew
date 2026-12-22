@@ -71,6 +71,7 @@ impl Fixture {
             "hooks/pre-commit",
             "hooks/pre-push",
             "hooks/lefthook/pre-push/privacy.sh",
+            "scripts/check-commit-files.py",
             "scripts/check-docs.sh",
             "scripts/check-xtask-sources.py",
             "scripts/leak-check.sh",
