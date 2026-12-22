@@ -569,6 +569,50 @@ pub fn report(
     ranked: &[Value],
     is_workday: Workdays,
 ) -> Result<Value> {
+    let drafted = draft(root, d, settings, ranked, is_workday)?;
+    drafted.remember(root)?;
+    let updated = drafted.updated_at(root)?;
+    let mut answer = drafted.answer;
+    answer["updated_at"] = json!(updated);
+    Ok(answer)
+}
+
+/// `pm_report(d)` with every check made and nothing written, for a caller
+/// with writes of its own to make between the checks and the answer.
+pub struct Drafted {
+    /// The answer, with `updated_at` still empty.
+    pub answer: Value,
+    day: String,
+    raw: String,
+    text: String,
+    /// The file `updated_at` reads, under the data folder.
+    kept: String,
+}
+
+impl Drafted {
+    /// The only write of `pm_report`.
+    pub fn remember(&self, root: &Path) -> Result<()> {
+        pm_learn::remember(root, &self.day, &self.raw, &self.text)?;
+        Ok(())
+    }
+
+    /// When the shown text last changed: read after the day log is saved.
+    pub fn updated_at(&self, root: &Path) -> Result<String> {
+        Ok(log_parts::written_at(
+            &root.join(&self.kept),
+            careerbrew_feed::local_zone(),
+        )?)
+    }
+}
+
+/// The checks of `report`.
+pub fn draft(
+    root: &Path,
+    d: &Value,
+    settings: &Settings,
+    ranked: &[Value],
+    is_workday: Workdays,
+) -> Result<Drafted> {
     let day = need_str(d, "day")?;
     iso_day(day)?;
     let (raw, notes) = build(root, d, ranked, is_workday)?;
@@ -581,7 +625,6 @@ pub fn report(
         Some(_) => edit,
         None => format!("day/log-{day}.md"),
     };
-    let updated = log_parts::written_at(&root.join(kept), careerbrew_feed::local_zone())?;
     let body = saved.as_deref().unwrap_or(&draft);
     let normal = raw
         .iter()
@@ -619,14 +662,12 @@ pub fn report(
         .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
         .collect::<Vec<_>>();
     let why = why_shown(&draft, &notes, &learned, saved.as_deref())?;
-    // The only write, after every check above.
-    pm_learn::remember(root, day, &raw.join("\n"), &draft)?;
-    Ok(json!({
+    let answer = json!({
         "subject": format!("{} {day}", settings.title),
         "body": body,
         "draft": draft,
         "edited": saved.is_some(),
-        "updated_at": updated,
+        "updated_at": "",
         "via": settings.via,
         "slack_configured": settings.via == "slack" && settings.slack_source,
         "to": settings.to,
@@ -635,5 +676,12 @@ pub fn report(
         "ladder": ladder,
         "why": why,
         "checks": checks,
-    }))
+    });
+    Ok(Drafted {
+        answer,
+        day: day.to_owned(),
+        raw: raw.join("\n"),
+        text: draft,
+        kept,
+    })
 }

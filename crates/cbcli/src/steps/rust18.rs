@@ -1337,7 +1337,7 @@ fn iso_day(text: &str) -> Option<()> {
 /// `daylog.history()`: the kept log days, newest first, at most 60. A name
 /// Python could match or print differently (not UTF-8, a control character,
 /// a case variant of the pattern, a symlink) goes to Python.
-fn log_history(dir: &Path) -> Option<Vec<String>> {
+pub(super) fn log_history(dir: &Path) -> Option<Vec<String>> {
     let mut days = Vec::new();
     for entry in std::fs::read_dir(dir).ok()? {
         let entry = entry.ok()?;
@@ -1387,7 +1387,7 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push('\n');
         out
     } else if args.text("date").is_none() {
-        let (mut line, saved) = super::rust28c::log_today(ctx)?;
+        let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
         if !saved {
             return Some(Outcome {
                 stdout: "error: could not save today's log (breaks US-59)\n".into(),

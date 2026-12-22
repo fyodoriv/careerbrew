@@ -45,7 +45,7 @@ day.end,init,python,exit-64
 day.handoff,init,native,handled
 day.history,init,native,handled
 day.inbox,init,native,handled
-day.log,init,python,exit-64
+day.log,init,native,handled
 day.loop,init,native,handled
 day.next,init,native,handled
 day.plan,init,native,handled
@@ -286,7 +286,7 @@ GET /api/ping,init,python,forwarded
 GET /api/overview,init,native,ported
 GET /api/today,init,python,forwarded
 GET /api/week,init,python,forwarded
-GET /api/daylog,init,python,forwarded
+GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
@@ -393,7 +393,7 @@ day.end,plugin,python,exit-64
 day.handoff,plugin,native,handled
 day.history,plugin,python,exit-64
 day.inbox,plugin,python,exit-64
-day.log,plugin,python,exit-64
+day.log,plugin,native,handled
 day.loop,plugin,python,exit-64
 day.next,plugin,python,exit-64
 day.plan,plugin,python,exit-64
@@ -634,7 +634,7 @@ GET /api/ping,plugin,python,forwarded
 GET /api/overview,plugin,native,ported
 GET /api/today,plugin,python,forwarded
 GET /api/week,plugin,python,forwarded
-GET /api/daylog,plugin,python,forwarded
+GET /api/daylog,plugin,native,ported
 GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
@@ -741,7 +741,7 @@ day.end,tty,python,exit-64
 day.handoff,tty,python,exit-64
 day.history,tty,python,exit-64
 day.inbox,tty,python,exit-64
-day.log,tty,python,exit-64
+day.log,tty,native,handled
 day.loop,tty,native,handled
 day.next,tty,native,handled
 day.plan,tty,native,handled
@@ -982,7 +982,7 @@ GET /api/ping,tty,python,forwarded
 GET /api/overview,tty,native,ported
 GET /api/today,tty,python,forwarded
 GET /api/week,tty,python,forwarded
-GET /api/daylog,tty,python,forwarded
+GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported

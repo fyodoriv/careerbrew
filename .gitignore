@@ -107,6 +107,7 @@ __pycache__/
 !/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
 !/crates/day/src/log_parts.rs
+!/crates/day/src/log_build.rs
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
@@ -245,6 +246,10 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/day_log.rs
+!/crates/cbcli/tests/fixtures/
+/crates/cbcli/tests/fixtures/*
+!/crates/cbcli/tests/fixtures/day_log.json
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/python_need/
