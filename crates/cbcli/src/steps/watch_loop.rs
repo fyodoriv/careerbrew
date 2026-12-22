@@ -10,7 +10,7 @@
 use super::refresh::pop_up;
 use super::{
     get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
-    watch_ready, watch_running, LOOP_LOCK,
+    watch_ready, watch_running,
 };
 use crate::args::Parsed;
 use crate::registry::Registry;
@@ -20,6 +20,7 @@ use crate::{events, Env, Outcome};
 use careerbrew_day::watch::{in_work_hours, next_wait};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
+use careerbrew_workexec::watch::LOOP_LOCK;
 use std::fs::{File, OpenOptions};
 use std::io::Write;
 use std::os::fd::AsRawFd;

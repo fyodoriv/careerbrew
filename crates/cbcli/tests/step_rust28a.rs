@@ -11,6 +11,7 @@ mod oracle;
 mod server;
 use oracle::prepare_setup;
 
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::*;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -45,12 +46,26 @@ fn fake_browser(dir: &Path) -> (PathBuf, PathBuf) {
     (bin, log)
 }
 
+/// One record of the home, opened with its key when it is sealed.
+fn stored(data: &Path, key: &str, rel: &str) -> Option<String> {
+    let keys = |create| key_for_data(data, Path::new(key), create);
+    Store::new(data, true, &keys)
+        .read_text(&data.join(rel), None, false)
+        .ok()?
+}
+
 /// Stops the server `day/web.json` tracks when the test ends.
-struct Server(PathBuf);
+struct Server(PathBuf, String);
+
+impl Server {
+    fn of(h: &Home) -> Self {
+        Server(h.data.clone(), h.key.clone())
+    }
+}
 
 impl Drop for Server {
     fn drop(&mut self) {
-        let text = std::fs::read_to_string(self.0.join("day/web.json")).unwrap_or_default();
+        let text = stored(&self.0, &self.1, "day/web.json").unwrap_or_default();
         let pid = text
             .split("\"pid\":")
             .nth(1)
@@ -191,7 +206,7 @@ fn open_and_notify_open_reuse_the_running_web_app() {
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let browser = fake_browser(&h.home);
-    let _server = Server(h.data.clone());
+    let _server = Server::of(&h);
     // Reuse the tracked server for all subsequent calls.
     let first = first_run(&h, &browser);
     assert_eq!(first.code, Some(0), "start: {}", first.stdout);
@@ -245,7 +260,7 @@ fn open_starts_and_reuses_the_selected_native_front() {
     with_env(&mut h, "CAREERBREW_FRONT_MARKER", marker.to_str().unwrap());
 
     let browser = fake_browser(&h.home);
-    let _server = Server(h.data.clone());
+    let _server = Server::of(&h);
     let first = run(&h, &browser, &["open"], true);
     assert_eq!(first.code, Some(0), "native open must start the front");
     let tracked = std::fs::read(h.data.join("day/web.json")).unwrap();
@@ -263,8 +278,8 @@ fn open_starts_and_reuses_the_selected_native_front() {
 fn first_token_run(home: &Home, out: &Run, port: &str) -> serde_json::Value {
     use std::os::unix::fs::PermissionsExt;
     let path = home.data.join("day/web-token.json");
-    let saved: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let text = stored(&home.data, &home.key, "day/web-token.json").unwrap();
+    let saved: serde_json::Value = serde_json::from_str(&text).unwrap();
     let token = saved["token"].as_str().unwrap();
     assert_eq!(token.len(), 43, "token_urlsafe(32)");
     assert!(!out.stdout.contains(token), "the token must not be printed");
@@ -286,26 +301,33 @@ fn first_token_run(home: &Home, out: &Run, port: &str) -> serde_json::Value {
         "events": events,
         "created": saved["created"],
         "keys": saved.as_object().unwrap().keys().collect::<Vec<_>>(),
+        "sealed": std::fs::read(&path).unwrap() != text.as_bytes(),
         "mode": std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
     })
 }
 
 #[test]
 fn open_and_notify_open_write_the_first_token_as_python_does() {
-    let cases: [(&'static str, &[&str]); 2] = [
-        ("first-open", &["open"]),
-        ("first-notify", &["notify", "open"]),
+    let cases: [(&'static str, &[&str], bool); 3] = [
+        ("first-open", &["open"], false),
+        ("first-notify", &["notify", "open"], false),
+        ("first-open-sealed", &["open"], true),
     ];
-    for (id, args) in cases {
+    for (id, args, sealed) in cases {
         let port = free_port().to_string();
         let setting =
             Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
-        let files: &'static [(&'static str, &'static str)] =
-            Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
+        let mut files = vec![("settings.yaml", &*setting)];
+        let cli: &'static [&'static [&'static str]] = if sealed {
+            &[&["machine", "set", "personal"], &["data", "encrypt"]]
+        } else {
+            files.push(PLAIN);
+            &[]
+        };
         let mut h = prepare_setup(&Setup {
             id,
-            cli: &[],
-            files,
+            cli,
+            files: Box::leak(files.into_boxed_slice()),
         });
         h.aliases
             .push((format!("serve_port: {port}"), "serve_port: <port>"));
@@ -314,7 +336,7 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
         with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
         // Outside the restored folder, so `restore` keeps it.
         let browser = fake_browser(h._dir.path());
-        let server = Server(h.data.clone());
+        let server = Server::of(&h);
         let want = oracle::answer(&oracle::next_case(), oracle::start(&h, args), || {
             let out = run(&h, &browser, args, false);
             first_token_run(&h, &out, &port)
@@ -328,7 +350,7 @@ fn open_and_notify_open_write_the_first_token_as_python_does() {
             }
             restore(&h);
         }
-        let _server = Server(h.data.clone());
+        let _server = Server::of(&h);
         let out = run(&h, &browser, args, true);
         assert_eq!(first_token_run(&h, &out, &port), want, "{id}");
     }
@@ -668,7 +690,7 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let browser = fake_browser(&h.home);
-    let _server = Server(h.data.clone());
+    let _server = Server::of(&h);
     // Start once to establish a token and a tracked server.
     let first = first_run(&h, &browser);
     assert_eq!(first.code, Some(0), "first: {}", first.stdout);

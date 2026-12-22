@@ -1102,6 +1102,13 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
 /// Write only the private source fragment. The synthetic adapter deliberately
 /// does not invoke an external deployer; production activation is out of scope.
 pub fn sync_command_sources(lock: &Value) -> Result<()> {
+    sync_command_sources_with(lock, |_| Ok(()))
+}
+
+fn sync_command_sources_with(
+    lock: &Value,
+    before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<()> {
     let ctx = context()?;
     let mut files = Vec::new();
     for (name, entry) in lock_entries(lock)? {
@@ -1130,28 +1137,53 @@ pub fn sync_command_sources(lock: &Value) -> Result<()> {
     if files.is_empty() && !fragment.exists() {
         return Ok(());
     }
-    std::fs::create_dir_all(&folder)?;
+    write_metadata(&folder, &files, |file, _| file.metadata(), before_replace)
+}
+
+fn write_metadata(
+    folder: &Path,
+    files: &[String],
+    identify: impl FnOnce(&std::fs::File, &Path) -> std::io::Result<std::fs::Metadata>,
+    before_replace: impl FnOnce(&Path) -> std::io::Result<()>,
+) -> Result<()> {
+    let fragment = folder.join("Agentfile.yaml");
+    std::fs::create_dir_all(folder)?;
     if folder.is_symlink() || !folder.is_dir() {
         return Err(error(
             "unsafe agent metadata directory; inspect the plugin data folder",
         ));
     }
-    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+    std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
     let document = json!({"commands": files});
     let text = value::yaml_write(&document).map_err(SetupError::plugin)?;
-    let mut temporary = tempfile::Builder::new()
+    // Automatic cleanup unlinks by name even if someone replaced the
+    // entry. Hold the descriptor until the last ownership check.
+    let (mut file, path) = tempfile::Builder::new()
         .prefix(".Agentfile.")
         .suffix(".tmp")
-        .tempfile_in(&folder)?;
-    temporary.write_all(text.as_bytes())?;
-    temporary.flush()?;
-    let owner = temporary.as_file().metadata()?;
-    let current = std::fs::symlink_metadata(temporary.path())?;
-    if !current.is_file() || (current.dev(), current.ino()) != (owner.dev(), owner.ino()) {
-        return Err(error("agent metadata temporary ownership changed"));
+        .tempfile_in(folder)?
+        .keep()
+        .map_err(|_| SetupError::io())?;
+    let owner = identify(&file, &path)?;
+    let owned = || {
+        std::fs::symlink_metadata(&path).is_ok_and(|current| {
+            current.is_file() && (current.dev(), current.ino()) == (owner.dev(), owner.ino())
+        })
+    };
+    let result = (|| -> Result<()> {
+        file.write_all(text.as_bytes())?;
+        file.flush()?;
+        before_replace(&path)?;
+        if !owned() {
+            return Err(error("agent metadata temporary ownership changed"));
+        }
+        std::fs::rename(&path, fragment)?;
+        Ok(())
+    })();
+    if result.is_err() && owned() {
+        let _ = std::fs::remove_file(&path);
     }
-    temporary.persist(&fragment).map_err(|_| SetupError::io())?;
-    Ok(())
+    result
 }
 
 fn resource_ids(manifest: &Value, root: &Path) -> Result<BTreeSet<String>> {
@@ -1594,4 +1626,211 @@ pub fn detect() -> Result<Vec<(String, Vec<String>)>> {
         out.push((plugin.name, fired));
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod metadata_tests {
+    use super::write_metadata;
+    use std::{fs, io, os::unix::fs::symlink};
+
+    #[test]
+    fn failed_identity_leaves_an_unverified_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let file = folder.join("Agentfile.yaml");
+        fs::write(&file, "previous").unwrap();
+        let mut created = None;
+        let result = write_metadata(
+            folder,
+            &[],
+            |fd, path| {
+                fd.lock()?;
+                created = Some(path.to_owned());
+                Err(io::Error::other("identity failed"))
+            },
+            |_| panic!("unexpected replace"),
+        );
+        assert!(result.is_err());
+        let path = created.unwrap();
+        // A leaked descriptor would still hold the exclusive lock.
+        fs::File::open(&path).unwrap().try_lock().unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), "previous");
+        assert!(path.exists());
+    }
+
+    #[test]
+    fn failed_replace_leaves_a_swapped_link_and_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let file = folder.join("Agentfile.yaml");
+        let other = folder.join("foreign");
+        fs::write(&file, "previous").unwrap();
+        fs::write(&other, "foreign").unwrap();
+        let mut swapped = None;
+        let result = write_metadata(
+            folder,
+            &[],
+            |file, _| file.metadata(),
+            |path| {
+                fs::remove_file(path)?;
+                symlink(&other, path)?;
+                swapped = Some(path.to_owned());
+                Err(io::Error::other("replace failed"))
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(fs::read_to_string(file).unwrap(), "previous");
+        assert_eq!(fs::read_to_string(other).unwrap(), "foreign");
+        assert!(swapped.unwrap().is_symlink());
+    }
+
+    #[test]
+    fn changed_identity_prevents_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Agentfile.yaml");
+        fs::write(&file, "previous").unwrap();
+        let mut swapped = None;
+        let error = write_metadata(
+            dir.path(),
+            &[],
+            |file, _| file.metadata(),
+            |path| {
+                fs::remove_file(path)?;
+                fs::write(path, "foreign")?;
+                swapped = Some(path.to_owned());
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(error.message.contains("ownership changed"));
+        assert_eq!(fs::read_to_string(file).unwrap(), "previous");
+        assert_eq!(fs::read_to_string(swapped.unwrap()).unwrap(), "foreign");
+    }
+
+    #[test]
+    fn failed_replace_only_cleans_the_owned_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path();
+        let file = folder.join("Agentfile.yaml");
+        let foreign = folder.join(".Agentfile.foreign.tmp");
+        fs::write(&file, "previous").unwrap();
+        fs::write(&foreign, "foreign").unwrap();
+        let mut attempted = false;
+        let result = write_metadata(
+            folder,
+            &[],
+            |file, _| file.metadata(),
+            |_| {
+                attempted = true;
+                Err(io::Error::other("replace failed"))
+            },
+        );
+        assert!(result.is_err() && attempted);
+        assert_eq!(fs::read_to_string(file).unwrap(), "previous");
+        assert_eq!(fs::read_to_string(foreign).unwrap(), "foreign");
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn metadata_refuses_a_linked_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("agentbrew");
+        symlink(outside.path(), &folder).unwrap();
+        let error =
+            write_metadata(&folder, &[], |file, _| file.metadata(), |_| Ok(())).unwrap_err();
+        assert!(error.message.contains("metadata directory"));
+        assert_eq!(fs::read_dir(outside.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn concurrent_metadata_is_complete_and_private() {
+        use careerbrew_vault::{bulk, store::Store};
+        use std::{os::unix::fs::PermissionsExt, sync::mpsc, thread, time::Duration};
+
+        let names = ["SYNTHETIC_PRIVATE_ALPHA", "SYNTHETIC_PRIVATE_BETA"];
+        if std::env::var_os("CB_METADATA_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env_clear()
+                .env("CB_METADATA_CHILD", "1")
+                .args([
+                    "--exact",
+                    "plugins::metadata_tests::concurrent_metadata_is_complete_and_private",
+                    "--nocapture",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+            for stream in [output.stdout, output.stderr] {
+                let text = String::from_utf8_lossy(&stream);
+                assert!(names.iter().all(|name| !text.contains(name)));
+            }
+            return;
+        }
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("agentbrew");
+        let store = Store::new(root.path(), true, &|_| panic!("unexpected key read"));
+        std::env::set_var("CAREERBREW_HOME", root.path());
+        let commands = names.map(|name| {
+            let plugin = root.path().join("plugins").join(name);
+            fs::create_dir_all(&plugin).unwrap();
+            fs::write(
+                plugin.join(super::MANIFEST),
+                "provides: {commands: [command.md]}\n",
+            )
+            .unwrap();
+            let file = plugin.join("command.md");
+            fs::write(&file, "synthetic command").unwrap();
+            file.canonicalize().unwrap().to_str().unwrap().to_owned()
+        });
+        let read = |path: &std::path::Path| {
+            crate::value::yaml_read(&fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let wait = Duration::from_secs(10);
+        thread::scope(|scope| {
+            let mut paused = Vec::new();
+            for name in names {
+                let (send, ready) = mpsc::channel();
+                let (resume, start) = mpsc::channel();
+                scope.spawn(move || {
+                    let lock = serde_json::json!({"plugins":{(name):{"commands":true}}});
+                    super::sync_command_sources_with(&lock, |path| {
+                        send.send(path.to_owned()).unwrap();
+                        start.recv_timeout(wait).unwrap();
+                        Ok(())
+                    })
+                    .unwrap();
+                });
+                paused.push((ready, resume));
+            }
+            let paths = paused
+                .iter()
+                .map(|(ready, _)| ready.recv_timeout(wait).unwrap())
+                .collect::<Vec<_>>();
+            assert_ne!(paths[0], paths[1]);
+            let selected = bulk::files(&store).unwrap();
+            for (path, command) in paths.iter().zip(&commands) {
+                assert_eq!(path.extension().unwrap(), "tmp");
+                assert_eq!(
+                    fs::metadata(path).unwrap().permissions().mode() & 0o7777,
+                    0o600
+                );
+                assert!(!selected.contains(path));
+                assert_eq!(read(path), serde_json::json!({"commands":[command]}));
+            }
+            for (_, resume) in paused {
+                resume.send(()).unwrap();
+            }
+        });
+        let result = read(&folder.join("Agentfile.yaml"));
+        assert!(commands
+            .iter()
+            .any(|command| result == serde_json::json!({"commands":[command]})));
+        assert_eq!(fs::read_dir(folder).unwrap().count(), 1);
+    }
 }

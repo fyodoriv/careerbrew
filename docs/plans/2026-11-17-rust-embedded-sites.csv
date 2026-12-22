@@ -200,6 +200,8 @@ workflow-run,.github/workflows/career-ops-drift.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: |",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/ci.yml,"run: | #3",rust-27
+workflow-run,.github/workflows/ci.yml,"run: | #4",rust-27
+workflow-run,.github/workflows/ci.yml,"run: scripts/transport-repeat.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet refs/heads/main || git branch main origin/main",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
@@ -219,7 +221,9 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
-workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ] && [ ""$REPEATS"" = success ]'",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,"run: scripts/transport-repeat.sh",rust-27
+workflow-run,.github/workflows/macos-nightly.yml,"run: |",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: | #2",rust-27

@@ -224,6 +224,8 @@ fn work_hours_and_waits_are_pythons() {
 #[test]
 fn two_quiet_turns_leave_what_python_leaves() {
     let home = Home::new();
+    home.write("day/watch.loop.999999.lock", "999999");
+    // The second turn also meets the first one's `watch.loop.lock`.
     home.turn();
     home.turn();
     assert_eq!(home.python_starts(), Vec::<String>::new());

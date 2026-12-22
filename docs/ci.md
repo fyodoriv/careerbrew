@@ -74,6 +74,7 @@ can follow.
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+| `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with

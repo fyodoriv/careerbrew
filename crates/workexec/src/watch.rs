@@ -566,6 +566,44 @@ pub fn try_pass_lock(root: &Path) -> Result<Option<File>> {
     }
 }
 
+/// The watcher loop's pid, in a file that only the loop keeps locked: no
+/// child gets it, so it is free once the loop is dead (#1498).
+pub const LOOP_LOCK: &str = "day/watch.loop.lock";
+
+/// `LOOP_LOCK`, or the `watch.loop.<pid>.lock` it is made from, which a
+/// crash can leave behind. Neither holds user data.
+pub fn is_loop_file(rel: &str) -> bool {
+    rel == LOOP_LOCK
+        || rel
+            .strip_prefix("day/watch.loop.")
+            .and_then(|rest| rest.strip_suffix(".lock"))
+            .is_some_and(|pid| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Some process holds `path` with an exclusive lock. Creates nothing.
+fn held(file: &File) -> bool {
+    matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
+}
+
+/// `watch._signal_target`: the pid a control may signal. `recorded` is the
+/// pid in `watch.json`, for a watcher from an older build that has no
+/// `LOOP_LOCK`.
+pub fn signal_target(root: &Path, recorded: Option<i32>) -> Option<i32> {
+    let pid = match File::open(root.join(LOOP_LOCK)) {
+        Ok(mut file) if held(&file) => {
+            let mut text = String::new();
+            std::io::Read::read_to_string(&mut file, &mut text).ok()?;
+            text.trim().parse().ok()
+        }
+        Ok(_) => None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            recorded.filter(|_| File::open(root.join("day/watch.lock")).is_ok_and(|f| held(&f)))
+        }
+        Err(_) => None,
+    };
+    pid.filter(|pid| *pid > 0)
+}
+
 /// True when the background day watcher holds its lock (a shared-lock probe, like Python).
 pub fn day_watcher_running(root: &Path) -> Result<bool> {
     ensure_day_dir(root)?;
@@ -941,5 +979,40 @@ mod tests {
             run_cycle("/bin/echo 'unclosed", 10.0),
             (false, "could not start (ValueError)".into())
         );
+    }
+}
+
+#[cfg(test)]
+mod loop_file_tests {
+    use super::{is_loop_file, signal_target, LOOP_LOCK};
+    use std::fs::File;
+
+    #[test]
+    fn the_loop_files_are_known_and_nothing_else_is() {
+        assert!(is_loop_file(LOOP_LOCK));
+        assert!(is_loop_file("day/watch.loop.4321.lock"));
+        for other in [
+            "day/watch.loop..lock",
+            "day/watch.loop.x.lock",
+            "day/watch.loop.1",
+        ] {
+            assert!(!is_loop_file(other), "{other}");
+        }
+    }
+
+    #[test]
+    fn only_the_live_loop_is_a_signal_target() {
+        let home = tempfile::tempdir().unwrap();
+        let day = home.path().join("day");
+        std::fs::create_dir(&day).unwrap();
+        // A child of a killed loop holds the watcher lock.
+        let watcher = File::create(day.join("watch.lock")).unwrap();
+        watcher.lock().unwrap();
+        assert_eq!(signal_target(home.path(), Some(7)), Some(7));
+        std::fs::write(home.path().join(LOOP_LOCK), "7").unwrap();
+        assert_eq!(signal_target(home.path(), Some(7)), None);
+        let loop_file = File::open(home.path().join(LOOP_LOCK)).unwrap();
+        loop_file.lock().unwrap();
+        assert_eq!(signal_target(home.path(), Some(9)), Some(7));
     }
 }

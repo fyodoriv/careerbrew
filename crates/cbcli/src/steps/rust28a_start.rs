@@ -338,6 +338,7 @@ fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
     rel == ".plaintext"
         || rel == ".settings.yaml.lock"
         || STATE_FILES.contains(&rel)
+        || careerbrew_workexec::watch::is_loop_file(rel)
         || examples.iter().any(|(name, _)| name == rel)
         || report_file(rel)
 }
@@ -820,36 +821,13 @@ extern "C" {
     fn setsid() -> i32;
 }
 
-/// The loop's pid in a file that only the loop keeps locked: no child gets
-/// it, so it is free once the loop is dead (#1498).
-const LOOP_LOCK: &str = "day/watch.loop.lock";
-
-/// `watch._signal_target`: the pid a control may signal.
-fn signal_target(root: &Path, pairs: &[(Canon, Canon)]) -> Option<i32> {
-    let pid = match std::fs::File::open(root.join(LOOP_LOCK)) {
-        Ok(mut fh) => match fh.try_lock_shared() {
-            Err(TryLockError::WouldBlock) => {
-                let mut text = String::new();
-                std::io::Read::read_to_string(&mut fh, &mut text).ok()?;
-                text.trim().parse().ok()
-            }
-            _ => None,
-        },
-        // A watcher from an older build has no such file.
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && watch_running(root)? => {
-            match get_pair(pairs, "pid") {
-                Some(Canon::Int(n)) => n.to_string().parse().ok(),
-                _ => None,
-            }
-        }
-        Err(_) => None,
-    };
-    pid.filter(|pid: &i32| *pid > 0)
-}
-
 /// `watch._signal(SIGUSR1)`.
 fn wake_watcher(root: &Path, pairs: &[(Canon, Canon)]) {
-    let Some(pid) = signal_target(root, pairs) else {
+    let recorded = match get_pair(pairs, "pid") {
+        Some(Canon::Int(n)) => n.to_string().parse().ok(),
+        _ => None,
+    };
+    let Some(pid) = careerbrew_workexec::watch::signal_target(root, recorded) else {
         return;
     };
     // SAFETY: kill only sends a signal; signal 0 checks that the pid lives.

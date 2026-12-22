@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import os
 import subprocess
 import time
 
@@ -24,3 +25,14 @@ def test_no_signal_reaches_a_stranger_while_a_child_holds_the_lock(home):
     finally:
         stranger.kill()
         stranger.wait()
+
+
+def test_the_live_loop_is_the_target_whatever_the_state_file_says(home):
+    watch.write_state(state="on", pid=999_999_999)
+    announced = watch._announce()
+    try:
+        assert watch._signal_target() == os.getpid()
+        assert [p.name for p in watch.loop_lock_path().parent.glob("watch.loop.*")] == ["watch.loop.lock"]
+    finally:
+        announced.close()
+    assert watch._signal_target() is None
