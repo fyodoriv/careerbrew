@@ -2961,6 +2961,14 @@ bytes in the home and data folders before and after the refusal.
   unchanged, so that identity-bound acceptance chain remains valid. Hosted CI
   must still pass on the corrected head.
 
+#### Project requirements documents (#1548, #303)
+
+- **Hypothesis** — Rust can generate a requirements outline for an ordinary project and check both that outline and the completed example without starting Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted `native-cli`. Compare output, status, file bytes and `work.prd` events. Run the skill and document checks in the same suite.
+- **Success** — The outline lists the saved sources and plan slot. Writing it exits 0, checking it exits 1 and the completed example exits 0. Keep all #223 checks and remove one Python file.
+- **Pivot** — Keep Python coverage for any missing check, different output, event or saved byte.
+- **Anchor** — [Reference document checker and outline](../src/careerbrew/work/prd.py) at `011bda764` (2026).
+
 ### rust-13: Port feed ingestion and transcript normalization
 
 - **Depends on:** `rust-08`, `rust-09`.
