@@ -30,7 +30,7 @@ on:
       part:
         description: run one part only; it reports no local-gate
         type: choice
-        options: [all, checks, e2e, native, native-cli, xtask]
+        options: [all, checks, e2e, native, native-cli, xtask, transport-repeat]
         default: all
       cold:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
@@ -173,6 +173,24 @@ jobs:
       skip_release: ${{ matrix.part.skip_release == true }}
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  # A manual run only: 50 repeats of the transport tests (issue #1458).
+  transport-repeat:
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'transport-repeat'
+    name: transport repeat (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Rust toolchain (the pin in rust-toolchain.toml)
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+      - name: Transport tests, 50 times
+        run: scripts/transport-repeat.sh
 
   # The required check is `local-gate`. GitHub counts a skipped required check as
   # passed, so a draft and a one-part run must not carry that name at all.
