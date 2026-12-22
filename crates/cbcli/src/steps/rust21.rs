@@ -1534,7 +1534,7 @@ fn drill_session(
         .store()
         .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
-    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+    if !super::rust20::core_target(&settings) {
         return None;
     }
     // No card: every mastery is 0, so the next item is the new focus item

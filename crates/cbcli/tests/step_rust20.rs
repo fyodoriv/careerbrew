@@ -1868,3 +1868,23 @@ fn broken_plugin_inputs_refuse_before_writing() {
         }
     }
 }
+
+#[test]
+fn drill_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    assert!(assert_same(&home, &["drill", "next"], true, "drill next"));
+    let session = ["drill", "session"];
+    assert!(assert_same(&home, &session, true, "drill session"));
+    let staff = prepare_setup(&Setup {
+        id: "drill-staff",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: Staff-Engineer\n")],
+    });
+    let args = ["drill", "next"];
+    assert!(!assert_same(&staff, &args, false, "staff topics"));
+}

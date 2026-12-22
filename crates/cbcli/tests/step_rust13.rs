@@ -1902,3 +1902,15 @@ fn inbox_values_python_reads_another_way_refuse() {
         assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
     }
 }
+
+#[test]
+fn team_feed_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-feed-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    let args = ["work", "team", "feed"];
+    assert!(assert_same(&home, &args, true, "team feed after init"));
+}

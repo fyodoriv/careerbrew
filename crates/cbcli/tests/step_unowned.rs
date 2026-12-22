@@ -870,13 +870,10 @@ fn review_refuses_what_it_cannot_prove() {
         &Setup {
             id: "review-setting",
             cli: &[],
-            files: &[
-                PLAIN,
-                ("settings.yaml", "run_pages: false\nwork_start: '09:00'\n"),
-            ],
+            files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
         },
         &["review"],
-        "review other setting",
+        "review pages setting that is not a flag",
     );
     refuses(
         &Setup {
@@ -925,4 +922,15 @@ fn review_comparison_detects_outcome_data() {
         "{}",
         python.stdout
     );
+}
+
+#[test]
+fn review_matches_python_in_an_initialized_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-init",
+        cli: &[&["init"]],
+        files: &[PLAIN],
+    });
+    assert!(assert_same(&home, &["review"], true, "review after init"));
 }

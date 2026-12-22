@@ -231,7 +231,8 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
             // The daily scan history and custom scan policy belong to the scan reader.
             if ctx.root.join("jobs/daily-scan.json").exists()
                 || data.join("data/scan-history.tsv").is_file()
-                || ctx.root.join("settings.yaml").exists()
+                || read_map_yaml(&ctx.root.join("settings.yaml"))?
+                    .contains_key("jobs_scan_daily")
             {
                 return None;
             }

@@ -154,3 +154,23 @@ fn route302_install_at_pin() {
         }
     }
 }
+
+#[test]
+fn ops_status_matches_python_in_an_initialized_home() {
+    strict("2026-11-20T09:00:00+00:00");
+    let home = prepare_setup(&Setup {
+        id: "ops-init",
+        cli: &[&["init"]],
+        files: &[(".plaintext", "")],
+    });
+    assert!(assert_same(&home, &["ops", "status"], true, "after init"));
+    let daily = prepare_setup(&Setup {
+        id: "ops-daily",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "jobs_scan_daily: true\n"),
+        ],
+    });
+    assert_refused(&daily, &["ops", "status"], "the scan reader is Python's");
+}
