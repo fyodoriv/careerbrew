@@ -52,10 +52,10 @@
 //!   plugin policy keeps sources and effects hidden. The vault handles
 //!   `signals reset` for an inbox key or a PM label.
 //!
-//! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
-//!   Keychain read), the state file already holds an install id, no
-//!   endpoint override is set, and nothing can be pending (no yes time or
-//!   no event log). `telemetry on` records new consent at the current UTC
+//! - wave 9: `telemetry status`, with the key from `CAREERBREW_POSTHOG_KEY` or
+//!   the Keychain (a random install id is saved when none is), when no
+//!   endpoint override is set and nothing can be pending (no yes time, or
+//!   a key and no event log). `telemetry on` records new consent at the current UTC
 //!   time and skips complete log lines through the settings event. It
 //!   refuses before writing if an install event would leave.
 //! - wave 9: `indie review --json` when no bet is active (so no `git`
@@ -3960,11 +3960,47 @@ fn state_text(state: &Pairs, key: &str, fallback: &str) -> Option<String> {
     }
 }
 
-/// `telemetry status`: read only. Refuses when Python would read the
-/// Keychain, write a random install id or a consent time, parse an
-/// endpoint override, or count pending events from the log.
+/// The Keychain half of `telemetry.resolve_key()`, for a run with no
+/// variable: whether it holds a key, and whether the entry was missing
+/// (Python then logs `secret.missing`). None hands over.
+fn telemetry_keychain_key() -> Option<(bool, bool)> {
+    match careerbrew_sources::transport::secret("keychain:posthog_key") {
+        Ok(value) => {
+            // `$` also takes one final line break, as in `telemetry_key`.
+            let body = value.strip_suffix('\n').unwrap_or(&value);
+            let ok = body.strip_prefix("phc_").is_some_and(|rest| {
+                !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+            });
+            Some((ok, false))
+        }
+        Err(error) => match error.class {
+            "MissingSecretError" => Some((false, true)),
+            // A policy that forbids the backend, or no `security` tool.
+            "SecretError" | "OSError" => Some((false, false)),
+            _ => None,
+        },
+    }
+}
+
+/// `uuid.uuid4().hex`.
+fn random_install_id() -> Option<String> {
+    use std::io::Read;
+    let mut bytes = [0u8; 16];
+    std::fs::File::open("/dev/urandom")
+        .ok()?
+        .read_exact(&mut bytes)
+        .ok()?;
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// `telemetry status`. It writes a random install id when none is saved.
+/// Refuses when Python would write a consent time, parse an endpoint
+/// override, or count pending events from the log, its own
+/// `secret.missing` rows included.
 fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
-    let (has_key, source) = telemetry_key()?;
+    let from_env = std::env::var_os("CAREERBREW_POSTHOG_KEY").is_some();
     if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
         return None;
     }
@@ -3976,20 +4012,15 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     let refusal = posthog_refusal(ctx)?;
     let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
     let blocked = telemetry_blocked(refusal, consent)?;
-    let (on, why) = if !blocked.is_empty() {
-        (false, blocked)
-    } else if !has_key {
-        (false, TELEMETRY_NO_KEY)
-    } else {
-        (true, "on")
-    };
     // `install_id()` writes a new random id unless one is saved.
-    let install = match get(&state, "install_id") {
+    let saved = match get(&state, "install_id") {
         Some(Canon::Str(id))
             if id.len() == 32 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) =>
         {
-            id.clone()
+            Some(id.clone())
         }
+        None => None,
+        Some(Canon::Str(id)) if printable(id) => None,
         _ => return None,
     };
     // `pending()`: `int(state.get("offset") or 0)` first, then nothing is
@@ -4015,6 +4046,48 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     let last = state_text(&state, "last_send_day", "never")?;
     // `events.log_path()` makes the `logs` folder.
     make_dirs(&ctx.root, &["logs"])?;
+    let fresh = match saved {
+        Some(_) => None,
+        None => Some(random_install_id()?),
+    };
+    // Python resolves the key in `enabled()` when nothing blocks, then again
+    // for its source. Every refusal is above the first write.
+    let (has_key, source, misses) = if from_env {
+        let (has_key, source) = telemetry_key()?;
+        (has_key, source, 0)
+    } else {
+        let (has_key, missing) = telemetry_keychain_key()?;
+        // After a yes, Python counts its own `secret.missing` rows as pending.
+        if missing && get(&state, "telemetry_consent_time").is_some_and(truthy) {
+            return None;
+        }
+        let lookups = if blocked.is_empty() { 2 } else { 1 };
+        let source = if has_key { "keychain" } else { "none" };
+        (has_key, source, if missing { lookups } else { 0 })
+    };
+    for _ in 0..misses {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
+    let install = match (saved, fresh) {
+        (Some(id), _) => id,
+        (None, fresh) => {
+            let id = fresh?;
+            let path = ctx.root.join("telemetry.json");
+            let mut state = json_map(&store, &path)?;
+            put(&mut state, "install_id", Canon::Str(id.clone()));
+            store
+                .write_json_if_changed(&path, &Canon::Map(state))
+                .ok()?;
+            id
+        }
+    };
+    let (on, why) = if !blocked.is_empty() {
+        (false, blocked)
+    } else if !has_key {
+        (false, TELEMETRY_NO_KEY)
+    } else {
+        (true, "on")
+    };
     let out = format!(
         "telemetry: {} ({why})\nconsent: {consent}{since}  key: {source}\nendpoint: {TELEMETRY_ENDPOINT}  install id: {install} (random)\npending: 0 event(s); last send: {last}\nsee exactly what would be sent: careerbrew telemetry send --dry-run\n",
         if on { "on" } else { "off" }
