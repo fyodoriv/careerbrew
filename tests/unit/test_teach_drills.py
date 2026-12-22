@@ -1,6 +1,7 @@
 """Teach me offers drills, gives design cards on time, and finishes a step from an agent (#1310, #1329, #1330)."""
 
 import datetime as dt
+import fcntl
 import json
 import re
 import threading
@@ -215,6 +216,58 @@ def test_a_claimed_time_is_cut_to_what_can_be_true(now, saved, claimed, credited
     teacher.finish(teacher.step_id(step), _given(step), claimed)
 
     assert teacher.log()[-1]["seconds"] == credited
+
+
+@pytest.mark.parametrize(
+    ("start", "submit", "credited"),
+    [
+        ("2027-01-04T09:00", "2027-01-04T12:00", 7_200),  # a card falls due during three hours of work
+        ("2027-01-04T23:54", "2027-01-05T00:02", 120),  # the step crosses midnight, where a skipped lesson comes back
+    ],
+)
+def test_a_long_step_is_still_recognised_and_only_part_of_it_is_credited(start, submit, credited, monkeypatch):
+    (paths.data_root() / "settings.yaml").write_text("timezone: UTC\n", encoding="utf-8")
+    monkeypatch.setenv("CAREERBREW_NOW", f"{start}+00:00")
+    _goal()
+    teacher.finish(teacher.step_id(teacher.next_step()), {}, 0, skip=True)
+    step = teacher.next_step()
+    card = cards.next_new([TAGS[0]])
+    assert card
+    cards.review(card["id"], "again", at=calendar.now_utc())  # due again within minutes
+    monkeypatch.setenv("CAREERBREW_NOW", f"{submit}+00:00")
+    claimed = int((dt.datetime.fromisoformat(submit) - dt.datetime.fromisoformat(start)).total_seconds())
+
+    teacher.finish(teacher.step_id(step), _given(step), claimed)
+
+    assert (teacher.log()[-1]["ref"], teacher.log()[-1]["seconds"]) == (step["pattern"], credited)
+
+
+def test_a_long_claim_cannot_finish_a_step_after_todays_time_is_spent():
+    _goal(minutes=10)
+    sid = teacher.step_id(teacher.next_step())
+    _row("card", "good", "x", at="2027-01-04T08:00:00+00:00", seconds=600)
+
+    with pytest.raises(ValueError, match="is not the current step"):
+        teacher.finish(sid, {"confirm": "yes"}, 86_400)
+
+    assert len(teacher.log()) == 1
+
+
+def test_reading_the_input_does_not_hold_the_lock(monkeypatch):
+    _goal()
+    sid = teacher.step_id(teacher.next_step())
+
+    class Stdin:
+        def read(self):
+            with (paths.data_root() / ".teach-complete.lock").open("a") as other:
+                fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # raises when the finish holds it
+            return "in my own words"
+
+    monkeypatch.setattr("sys.stdin", Stdin())
+
+    teacher.finish(sid, {"confirm": "yes"}, 60, files={"explain": "-"})
+
+    assert teacher.explanations()[-1]["text"] == "in my own words"
 
 
 def test_a_skipped_lesson_earns_no_time_and_comes_back_the_next_day(monkeypatch):

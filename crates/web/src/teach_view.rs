@@ -408,8 +408,8 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
-/// `teacher._started`: when a step claimed to take `seconds` began, and the
-/// seconds to credit.
+/// `teacher._started`: when the learner started a step claimed to take
+/// `seconds`, and the seconds to credit.
 pub fn started(
     vault: &Context,
     repo: PathBuf,

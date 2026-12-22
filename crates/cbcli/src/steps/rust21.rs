@@ -964,10 +964,27 @@ fn teach_next(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     // one can be due, so the other homes are read as before.
     let may_study = goal.as_ref().is_some_and(|g| teaches_ai_goal(&g.raw))
         || vault.root.join("out/reports").is_dir();
-    if may_study && goal.is_some() {
+    // A skipped lesson moves the order, which only the full teacher follows.
+    let skipped = vault
+        .store()
+        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
+        .ok()?
+        .iter()
+        .any(|row| {
+            matches!(get(row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+                && matches!(get(row, "outcome"), Some(Canon::Str(o)) if o == "skipped")
+        });
+    if (may_study || skipped) && goal.is_some() {
         let current = full_teacher(vault)?;
         if matches!(current.step["kind"].as_str(), Some("drill" | "card")) {
             return None;
+        }
+        if skipped {
+            let title = current.step["title"].as_str()?;
+            if !printable(title) {
+                return None;
+            }
+            return next_text(title, current.step["why"].as_str()?);
         }
     }
     // `goals.focus(goal)` runs first; an interview loop is rust-19's.
@@ -1168,27 +1185,31 @@ fn teach_complete(
     if !(0..=86_400).contains(&seconds) {
         return refused("--seconds must be from 0 to 86400");
     }
-    // One finish at a time per home, on the file Python locks.
-    let _lock =
-        careerbrew_vault::lock::acquire_exact(&vault.root.join(".teach-complete.lock")).ok()?;
     let repo = repo()?;
     let public = public_cards(&repo)?;
-    let (began, seconds) =
-        careerbrew_web::teach_view::started(vault, repo.clone(), public.clone(), seconds)?;
-    let mut current = full_teacher(vault)?;
-    if sid != current.id {
+    // The step `sid` names, now or when the learner started, and the seconds to credit.
+    let named_step = || -> Option<Result<(careerbrew_web::teach_view::Current, i64), String>> {
+        let (began, paid) =
+            careerbrew_web::teach_view::started(vault, repo.clone(), public.clone(), seconds)?;
+        let current = full_teacher(vault)?;
+        if sid == current.id {
+            return Some(Ok((current, paid)));
+        }
         // A card can fall due while the learner works. The step that was current when they started still counts.
         let then = careerbrew_tutor::as_of(began, || full_teacher(vault))?;
-        if then.id == sid {
-            current = then;
-        }
-    }
-    if sid != current.id {
-        return refused(&format!(
-            "{sid} is not the current step; it is {}. Run `careerbrew teach next --json`.",
-            current.id
-        ));
-    }
+        Some(if then.id == sid {
+            Ok((then, paid))
+        } else {
+            Err(format!(
+                "{sid} is not the current step; it is {}. Run `careerbrew teach next --json`.",
+                current.id
+            ))
+        })
+    };
+    let (current, _) = match named_step()? {
+        Ok(found) => found,
+        Err(message) => return refused(&message),
+    };
     if current.step["kind"] == "exercise" && !repo.join(".venv/bin/python").is_file() {
         return None;
     }
@@ -1218,6 +1239,14 @@ fn teach_complete(
     given.code = code;
     given.answer = answer;
     given.explain = explain;
+    // One finish at a time per home, on the file Python locks. The input is
+    // read by now, so a waiting reader holds no lock. Check the step again.
+    let _lock =
+        careerbrew_vault::lock::acquire_exact(&vault.root.join(".teach-complete.lock")).ok()?;
+    let (current, seconds) = match named_step()? {
+        Ok(found) => found,
+        Err(message) => return refused(&message),
+    };
     let result = match teacher::result_for(&current.step, &given, skip) {
         Ok(result) => result,
         Err(error) => return refused(&error.message),

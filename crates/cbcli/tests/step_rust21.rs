@@ -662,6 +662,63 @@ fn teach_next_at_work_skips_an_interview_card() {
     );
 }
 
+/// A step is recognised as far back as the last saved step: a card that fell due
+/// during three hours of work, or a lesson that came back at midnight, does not
+/// refuse it. A claim after today's time is spent is still refused.
+#[test]
+fn teach_complete_recognises_a_long_step() {
+    const DUE: &str = r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-20T06:30:00+00:00", "last_review": "2026-11-20T06:29:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#;
+    const SKIPPED: &str = "{\"at\": \"2026-11-19T23:00:00+00:00\", \"kind\": \"lesson\", \"outcome\": \"skipped\", \"seconds\": 0, \"ref\": \"graphs\", \"rules\": \"x\"}\n";
+    const SPENT: &str = "{\"at\": \"2026-11-20T08:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 600, \"ref\": \"x\", \"rules\": \"x\"}\n";
+    let cases: [(&str, &str, (&str, &str), &str, &str, i32); 3] = [
+        (
+            "long-card",
+            "2026-11-20T09:00:00",
+            ("tutor/card-state.json", DUE),
+            "lesson:graphs",
+            "10800",
+            0,
+        ),
+        (
+            "long-midnight",
+            "2026-11-20T00:02:00",
+            ("teach/steps.jsonl", SKIPPED),
+            "lesson:arrays-and-hashing",
+            "480",
+            0,
+        ),
+        (
+            "long-spent",
+            "2026-11-20T09:00:00",
+            ("teach/steps.jsonl", SPENT),
+            "lesson:graphs",
+            "86400",
+            2,
+        ),
+    ];
+    for (id, now, file, step, seconds, code) in cases {
+        strict(now);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: &[LESSON_FIRST[0], LESSON_FIRST[1], file],
+        });
+
+        let args = [
+            "teach",
+            "complete",
+            step,
+            "--confirm",
+            "yes",
+            "--seconds",
+            seconds,
+        ];
+        let seen = common::observe(&home, &args, &common::Side::Native);
+
+        assert_eq!(seen.code, Some(code), "{id}: {}", seen.stdout);
+    }
+}
+
 /// Negative control: the comparison sees the approvals and step files.
 #[test]
 fn teach_next_output_follows_the_data() {
