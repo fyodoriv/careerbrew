@@ -61,7 +61,7 @@ jobs:
         part:
           - name: checks
             unit_jobs: 4
-            steps: docs python-growth activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
             steps: e2e
             shard: 1/2

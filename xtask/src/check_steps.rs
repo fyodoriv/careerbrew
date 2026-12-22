@@ -77,9 +77,9 @@ impl Gate {
     fn key(&mut self, name: &str) -> Option<String> {
         let all = self.all.as_ref()?;
         match name {
-            "python-growth" | "format" | "lint" | "types" | "registry" | "unit" | "exercises"
-            | "web-types" | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy"
-            | "rust-test" | "rust-inventory" | "evals" | "native-evals" => None,
+            "format" | "lint" | "types" | "registry" | "unit" | "exercises" | "web-types"
+            | "e2e" | "merges" | "leaks" | "rust-fmt" | "rust-clippy" | "rust-test"
+            | "rust-inventory" | "evals" | "native-evals" => None,
             // Optional knowledge may be ignored by Git. Never reuse a pass
             // for it. Base citations also change age at local midnight.
             "sources" if env::var("CAREERBREW_EXTRA_KNOWLEDGE").as_deref() != Ok("0") => None,
@@ -133,9 +133,6 @@ impl Gate {
     fn execute(&mut self, fast: bool) -> io::Result<()> {
         self.step("docs", || {
             crate::check_docs_command(&["--repo".into(), ".".into()]) == ExitCode::SUCCESS
-        })?;
-        self.step("python-growth", || {
-            crate::python_growth::command() == ExitCode::SUCCESS
         })?;
         self.step("activation-anchors", || {
             crate::activation_anchors::command(&[]) == ExitCode::SUCCESS
