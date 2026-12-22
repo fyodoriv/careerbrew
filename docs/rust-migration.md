@@ -250,7 +250,6 @@ Every input and output is checked before the model is asked.
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
 
-||||||| b7ae17b20
 ## Plugin commands in an initialized home (#1279)
 
 Four commands no longer go to Python in the census homes.
