@@ -21,16 +21,21 @@
 //! Left in Python, with the reason:
 //! - `GET /api/jobs/search`: `center.build` reads the job-search measure
 //!   (`search.compute`), the job news page and the switch plan.
-//! - `POST /api/jobs/choose` and `/api/jobs/unchoose`: both rebuild the
-//!   strategy, whose readiness is FSRS retrievability over the tutor cards
-//!   and which adds tutor gap items.
+//!
+//! `POST /api/jobs/choose` and `/api/jobs/unchoose` are native too (`post`).
+//! They build the new strategy before the first write, and forward when
+//! `careerbrew_career::strategy` cannot build it as Python would.
 
 use crate::json::{self, J};
 use crate::views::Answer;
+use careerbrew_career::career_ops::report_files;
+use careerbrew_career::strategy::{self, Choice, TIERS};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
+use serde_json::Value;
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 
 type Pairs = Vec<(Canon, Canon)>;
 
@@ -62,6 +67,89 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         "/api/jobs" => k.jobs_view().map(Ok),
         _ => None,
     }
+}
+
+/// The server runs one thread for each connection, and a pick reads, plans
+/// and writes `jobs/chosen.json`: one at a time, or a pick is lost.
+static PICKS: Mutex<()> = Mutex::new(());
+
+/// The `choose` and `unchoose` branch of `server.post`; None forwards.
+pub fn post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
+    let body = body.as_object()?;
+    // `json.loads` refuses a very long number that serde keeps, so only
+    // the scalars both read the same way are served.
+    let scalar = |v: &Value| match v {
+        Value::Null | Value::Bool(_) | Value::String(_) => true,
+        Value::Number(n) => n.is_i64() || n.is_u64(),
+        _ => false,
+    };
+    if !body.values().all(scalar) {
+        return None;
+    }
+    // `str(KeyError(name)).strip("'\"")`.
+    let missing = |name: &str| Some(Err((404, name.to_owned())));
+    if !body.contains_key("posting_id") {
+        return missing("posting_id");
+    }
+    let posting = crate::acts::text_field(body, "posting_id")?;
+    let tier = if path == "/api/jobs/choose" {
+        let Some(tier) = body.get("tier") else {
+            return missing("tier");
+        };
+        // `str()` of another type is never a tier name.
+        match tier.as_str().filter(|tier| TIERS.contains(tier)) {
+            Some(tier) => Some(tier),
+            None => {
+                let message = format!("tier must be one of {}", TIERS.join(", "));
+                return Some(crate::acts::bad_request(&message));
+            }
+        }
+    } else {
+        None
+    };
+    let root = &ctx.root;
+    // Held until the plan is saved. A panic leaves no state behind the lock.
+    let _one = PICKS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (file, picks) = match tier {
+        Some(tier) => match strategy::choose(root, ctx, &posting, tier)? {
+            Choice::Unknown(message) => return Some(Err((404, message))),
+            Choice::Refused(message) => return Some(crate::acts::bad_request(&message)),
+            Choice::Picked(file, picks) => (file, picks),
+        },
+        None => strategy::unchoose(root, ctx, &posting)?,
+    };
+    let chosen = picks
+        .iter()
+        .map(|pick| match pick {
+            (Canon::Str(id), Canon::Str(tier)) => Some((id.clone(), json::s(tier.as_str()))),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // `build()` reads the file as `write_json` leaves it: keys sorted.
+    let mut saved = picks.clone();
+    saved.sort_by(|a, b| match (&a.0, &b.0) {
+        (Canon::Str(a), Canon::Str(b)) => a.cmp(b),
+        _ => std::cmp::Ordering::Equal,
+    });
+    let knowledge = repo(dist)?.join("knowledge");
+    let plan = strategy::prepare(root, ctx, &knowledge, report_files(root)?, Some(saved))?;
+
+    ctx.store().write_json(&file, &Canon::Map(picks)).ok()?;
+    if let Some(tier) = tier {
+        emit(root, "jobs.choose", tier);
+    }
+    plan.save(root, ctx).ok()?;
+    emit(root, "jobs.strategy", plan.phase);
+    Some(Ok(json::obj(vec![("chosen", J::Obj(chosen))])))
+}
+
+fn emit(root: &Path, event: &str, tier: &str) {
+    let text = |value: &str| Canon::Str(value.to_owned());
+    crate::server::emit(
+        root,
+        event,
+        vec![("status", text("ok")), ("tier", text(tier))],
+    );
 }
 
 // ---------- value helpers ----------

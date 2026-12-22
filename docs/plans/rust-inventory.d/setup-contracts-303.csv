@@ -1,0 +1,2 @@
+crates/setup/tests/setup_contracts.rs,keep-native,rust-00,Native plugin shape and setup decision controls
+scripts/setup-oracle.sh,keep-native,rust-00,Record synthetic marker and sign-in decisions from the pinned package

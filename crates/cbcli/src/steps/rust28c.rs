@@ -68,6 +68,11 @@ use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
 
+#[path = "rust28c_daylog.rs"]
+mod daylog;
+#[path = "rust28c_daylog_web.rs"]
+mod daylog_web;
+pub use daylog_web::web_daylog;
 #[path = "rust29g_real.rs"]
 mod real;
 
@@ -108,7 +113,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let terms = ctx.say_terms()?;
-    if ctx.root.join("plugins.lock.json").is_file()
+    let plugin_lock = ctx.root.join("plugins.lock.json");
+    if plugin_lock.is_file()
         && careerbrew_career::promo::ladders()
             .ok()?
             .get("generic-swe")?["origin"]
@@ -135,7 +141,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             || output_terms_file(rel)
             // A plugin may set the title or the hours (team settings): Python.
             || (!focus
-                && !ctx.root.join("plugins.lock.json").exists()
+                && !plugin_lock.exists()
                 && super::rust15::initial_list_ok(&ctx.root, rel))
     })?;
     let planner = planner(
@@ -407,6 +413,7 @@ struct Cfg {
     title: String,
     via: &'static str,
     email: String,
+    slack: String,
 }
 
 /// Settings these commands never read (`config.DEFAULTS` keys outside the
@@ -485,6 +492,7 @@ fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
         title: "Daily update".to_string(),
         via: "slack",
         email: String::new(),
+        slack: String::new(),
     };
     let pairs = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, false)
@@ -536,9 +544,7 @@ fn settings(store: &Store, root: &Path, wide: bool) -> Option<Cfg> {
             "pm_slack" | "timezone" if text()?.is_empty() => {}
             // A non-owner run never prints `pm_slack`; the zone is read
             // alike by `calendar.local_tz()` and the native clock.
-            "pm_slack" if wide => {
-                text()?;
-            }
+            "pm_slack" if wide => cfg.slack = text()?.to_string(),
             "timezone" if wide && real::zone_ok(text()?) => {}
             "project_priority" if matches!(value, Canon::List(l) if l.is_empty()) => {}
             k if UNREAD.contains(&k) || k.starts_with("time_baseline_") => {}
@@ -1077,6 +1083,17 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     Some((today.day.to_string(), plan, built.len()))
 }
 
+/// The clock of a run. Python keeps the offset of a pin, so a pin whose
+/// offset is not the local one could name another day: it is Python's.
+fn wall_now(ctx: &Ctx) -> Option<i64> {
+    let pin = std::env::var("CAREERBREW_NOW").ok();
+    let Some(at) = pin.and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok()) else {
+        return local_now(&ctx.root);
+    };
+    let local = at.with_timezone(&careerbrew_tutor::local_zone(&ctx.root)).naive_local();
+    (local == at.naive_local()).then(|| local.and_utc().timestamp_micros())
+}
+
 fn today_focus(
     ctx: &Ctx,
     store: &Store,
@@ -1086,17 +1103,7 @@ fn today_focus(
         return None;
     }
     let cfg = settings(store, &ctx.root, true)?;
-    let wall = match std::env::var("CAREERBREW_NOW")
-        .ok()
-        .and_then(|s| chrono::DateTime::parse_from_rfc3339(&s).ok())
-    {
-        Some(at) => at
-            .with_timezone(&careerbrew_tutor::local_zone(&ctx.root))
-            .naive_local()
-            .and_utc()
-            .timestamp_micros(),
-        None => local_now(&ctx.root)?,
-    };
+    let wall = wall_now(ctx)?;
     let today = DayPlan::new(wall);
     let home = home(&ctx.root, today.day, true, true, &|rel| {
         rel == ".plaintext"
@@ -1224,20 +1231,23 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     Some(super::rust16::out(line, 0))
 }
 
-pub(super) fn log_today(ctx: &Ctx) -> Option<(String, bool)> {
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let (today, home, planner, parts) = today_focus(ctx, &store, true)?;
-    let log = day_log(&planner, &today, &parts, &home.questions);
+pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
+    let wall = wall_now(ctx)?;
+    let today = DayPlan::new(wall).day;
+    let Some((saved, ())) = daylog::save_today(ctx, wall, show, |_| Some(()))? else {
+        return Some((String::new(), false));
+    };
+    let built = &saved.day;
+    let count = |key: &str| built[key].as_array().map_or(0, Vec::len);
     let line = format!(
-        "log for {}: 0 done, {} planned for {}, {} blocker(s), {} question(s)\n",
-        today.day,
-        log.planned,
-        log.tomorrow,
-        log.overdue.len(),
-        home.questions.len()
+        "log for {today}: {} done, {} planned for {}, {} blocker(s), {} question(s)\n",
+        daylog::done_count(built),
+        count("planned"),
+        built["tomorrow"].as_str()?,
+        count("blockers"),
+        count("questions")
     );
-    Some((line, save_core(ctx, &store, &today, &parts, &log).is_some()))
+    Some((line, true))
 }
 
 /// `focus::build(now)` over today's kept plan, with no writes.
@@ -1350,11 +1360,8 @@ fn focus_tasks(
     line("This year", Some(parts.year_first.clone()?), "");
     line("This company", Some(parts.company_first.clone()?), "");
 
-    // The week plan reads seven days. `tomorrow` plans again only when the
-    // next workday is a week away. No workday at all refuses, before a write.
-    let ahead = (1..8).find(|n| planner.inputs.workday(day_plan.day.0 + n))?;
-    let again = if ahead < 7 { 0 } else { ahead + 1 };
-    let reads = 7 + usize::try_from(again).ok()?;
+    // No workday at all refuses, before a write.
+    let reads = week_reads(planner, day_plan)?;
     focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
     calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
     emit(
@@ -1363,6 +1370,15 @@ fn focus_tasks(
         &[("horizons", F::I(horizons)), ("status", F::S("ok"))],
     );
     Some(done(out, 0, true))
+}
+
+/// The calendar days `focus.build` reads after `focus_writes`: the week plan
+/// reads seven, and `tomorrow` plans again only when the next workday is a
+/// week away. None with no workday at all.
+fn week_reads(planner: &plan::Planner, day_plan: &DayPlan) -> Option<usize> {
+    let ahead = (1..8).find(|n| planner.inputs.workday(day_plan.day.0 + n))?;
+    let again = if ahead < 7 { 0 } else { ahead + 1 };
+    Some(7 + usize::try_from(again).ok()?)
 }
 
 /// Every regular file under `dir`, relative to `root`; None on a symlink
