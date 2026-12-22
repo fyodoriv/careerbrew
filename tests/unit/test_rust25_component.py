@@ -644,10 +644,21 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("checklist-empty", "checklist"),
             ("feed-asks-empty", "feed.asks"),
             ("indie-empty", "indie"),
+            ("inbox-empty", "inbox"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
     assert json.loads(actual["report-page-missing-run"])["events"] == []
+
+
+def test_the_inbox_reads_a_clock_with_no_offset_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#1255: `CAREERBREW_NOW=2026-11-20T10:00` is in the settings zone on both sides."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_NOW": "2026-11-20T10:00"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in ("inbox-empty", "inbox-every-type", "inbox-signals", "inbox-expired-many"):
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
 
 
 # rust-29c: the day views the native front answers itself (crates/web/src/day_views.rs).
@@ -661,6 +672,8 @@ DAY_VIEWS = {
     "daylog-day-bad-date": 400,
     "inbox-empty": 200,
     "inbox-every-type": 200,
+    "inbox-signals": 200,
+    "inbox-expired-many": 200,
 }
 DAY_EVENTS = {
     "overview-fresh": [{"cached": False, "event": "web.api", "route": "overview", "status": "ok"}, {"event": "web.view", "route": "overview", "story": "us-89"}],
@@ -688,6 +701,9 @@ def test_day_views_answer_and_lock_like_python_with_no_python_at_all(candidate: 
     assert body["inbox-empty"] == {"inbox": [], "groups": [], "expired": []}
     assert [group["count"] for group in body["inbox-every-type"]["groups"]] == [3]
     assert len(body["inbox-every-type"]["expired"]) == 1
+    # Best first: the old and the reset dismissals do not count, the plugin's two do.
+    assert [row["id"] for row in body["inbox-signals"]["inbox"]] == ["source-1", "new-1", "plugin-1"]
+    assert len(body["inbox-expired-many"]["expired"]) == 100
     assert body["daylog-day-kept"] == {"day": "2026-11-18", "markdown": "# synthetic earlier day\n\n- shipped the synthetic doc\n"}
     assert body["daylog-day-missing"] == {"error": "no log kept for 2026-11-17"}
     assert body["daylog-day-bad"] == body["daylog-day-bad-date"] == {"error": "use a date like 2026-10-20"}

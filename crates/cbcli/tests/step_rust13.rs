@@ -1770,3 +1770,137 @@ fn day_group_decisions_match_python() {
         );
     }
 }
+
+/// Three children of one project, and no project of that name: every member
+/// of the group fails.
+const GONE_PROJECT: (&str, &str) = (
+    "day/inbox.json",
+    r##"{"items": [
+{"id": "source-a", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-1"}},
+{"id": "source-b", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-2"}},
+{"id": "source-c", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-3"}}
+]}"##,
+);
+
+/// One member of three fails in Python: a repo link given as a tracker key.
+const ONE_BAD_MEMBER: (&str, &str) = (
+    "day/inbox.json",
+    r##"{"items": [
+{"id": "source-a", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "SYN-1"}},
+{"id": "source-b", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "SYN-2"}},
+{"id": "source-c", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "https://github.com/acme/tool"}}
+]}"##,
+);
+
+const SYNTH_PROJECT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  synth:\n    sources: []\n",
+);
+
+fn first_group(home: &Home) -> String {
+    // Restores the home's files before Python reads them.
+    observe(home, &["day", "inbox", "--help"], &Side::Native);
+    let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+    cmd.args([
+        "-c",
+        "from careerbrew.day import inbox; print(inbox.view()['groups'][0]['id'])",
+    ]);
+    base(&mut cmd, home);
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn a_group_with_failing_members_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-gone-project",
+        cli: &[],
+        files: &[GONE_PROJECT, SYNTH_PROJECT],
+    });
+    let group = first_group(&home);
+    let args = ["day", "accept-all", &group, "--yes", "--count", "3"];
+    assert_same(&home, &args, true, "day.accept-all: every member fails");
+
+    let home = prepare_setup(&Setup {
+        id: "inbox-one-bad-member",
+        cli: &[],
+        files: &[ONE_BAD_MEMBER, SYNTH_PROJECT],
+    });
+    let group = first_group(&home);
+    let args = ["day", "accept-all", &group, "--yes", "--count", "3"];
+    assert_refused(&home, &args, "one member Python rejects");
+}
+
+#[test]
+fn day_decisions_hide_terms_as_python_does() {
+    strict(NOW);
+    let files: Vec<(&str, &str)> = INBOX_FILES
+        .iter()
+        .copied()
+        .chain([("sensitive-terms.txt", "synthetic\nagent-task\n")])
+        .collect();
+    let home = prepare_setup(&Setup {
+        id: "inbox-hidden-terms",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    let group = first_group(&home);
+    for args in [
+        &["day", "accept", "agent-task-1"][..],
+        &["day", "accept", "synthetic-gone"],
+        &["day", "accept-all", &group],
+    ] {
+        let command = format!("day.{}", args[1]);
+        assert_same(&home, args, true, &command);
+    }
+}
+
+#[test]
+fn inbox_values_python_reads_another_way_refuse() {
+    strict(NOW);
+    const TITLE: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "open", "data": {"title": 5}}]}"##,
+    )];
+    const TEXT: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "open", "text": 5, "data": {"title": "synthetic"}}]}"##,
+    )];
+    const LINK: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "plugin", "status": "open", "data": {"link": 5, "task": "synthetic", "plugin": "acme"}}]}"##,
+    )];
+    for (id, files, sub) in [
+        ("inbox-number-title", TITLE, "dismiss"),
+        ("inbox-number-text", TEXT, "accept"),
+        ("inbox-number-link", LINK, "accept"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused(&home, &["day", sub, "a"], id);
+    }
+    // The signal inputs are read for a group decision.
+    const DECIDED_NUMBER: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "dismissed", "decided_at": 20261101, "data": {}}]}"##,
+    )];
+    const LIST_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "[1]")];
+    const NULL_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "null")];
+    for (id, files) in [
+        ("inbox-decided-number", DECIDED_NUMBER),
+        ("inbox-resets-list", LIST_RESETS),
+        ("inbox-resets-null", NULL_RESETS),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
+    }
+}

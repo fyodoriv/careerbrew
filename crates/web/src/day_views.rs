@@ -187,7 +187,7 @@ pub fn inbox_get(ctx: &Context) -> Option<J> {
     if ctx.root.join("plugins.lock.json").exists() {
         return None;
     }
-    let now = careerbrew_projects::now().with_timezone(&chrono::Utc);
+    let now = crate::token::local_now(ctx).with_timezone(&chrono::Utc);
     let view = careerbrew_day::inbox::view(&ctx.store(), &ctx.root, now).ok()?;
     crate::views::canon_to_j(&view)
 }

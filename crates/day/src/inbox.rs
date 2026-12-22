@@ -217,11 +217,7 @@ pub fn load(store: &Store, root: &Path) -> R<InboxFile> {
         if !ids.insert(id.to_owned())
             || !matches!(get(item, "kind"), None | Some(Canon::Str(_)))
             || !map_or_falsy(get(item, "data"))
-            || (status == "expired"
-                && (!matches!(
-                    cstr(item, "kind"),
-                    Some("agent-task" | "plugin" | "new-task")
-                ) || !map_or_falsy(get(item, "expired"))))
+            || (status == "expired" && !map_or_falsy(get(item, "expired")))
         {
             return Err(shape);
         }
@@ -306,8 +302,23 @@ pub fn agent_task_item(tid: &str, title: &str, why: &str) -> R<(String, Pairs)> 
 
 // ---------- the read side ----------
 
+/// Python passes these values through or prints them as they are, so only
+/// text reads the same here.
+fn plain_texts(item: &Canon) -> R<()> {
+    let other = |value: Option<&Canon>| value.is_some_and(|v| !matches!(v, Canon::Str(_)));
+    let data = get(item, "data");
+    let field = |name: &str| data.and_then(|d| get(d, name));
+    if other(get(item, "text")) || other(field("title")) || other(field("link")) {
+        return Err(Stop::Refuse(
+            "an inbox text, title or link that is not text",
+        ));
+    }
+    Ok(())
+}
+
 /// `inbox.explain`: what a proposal is, why, and what each button changes.
 pub fn explain(item: &Canon) -> R<Pairs> {
+    plain_texts(item)?;
     let empty = Canon::Map(Vec::new());
     let d = get(item, "data").filter(|d| truthy(d)).unwrap_or(&empty);
     let opt = |name: &str| get(d, name);
@@ -820,7 +831,15 @@ fn resets(store: &Store, root: &Path) -> R<Option<Canon>> {
     let Some(text) = text else { return Ok(None) };
     let data = careerbrew_vault::json_yaml::json_read(&text)
         .map_err(|_| Stop::Refuse("a signal-resets file that is not JSON"))?;
-    Ok(get(&data, "resets").cloned())
+    let shape = Stop::Refuse("a signal-resets file of another shape");
+    if !matches!(data, Canon::Map(_)) {
+        return Err(shape);
+    }
+    match get(&data, "resets") {
+        None => Ok(None),
+        Some(resets @ Canon::Map(_)) => Ok(Some(resets.clone())),
+        Some(_) => Err(shape),
+    }
 }
 
 /// `inbox.open_items()` over the loaded items.
@@ -1193,7 +1212,7 @@ impl<'s> Plan<'s> {
     fn find(&self, id: &str) -> R<usize> {
         match self.items.iter().position(|i| cstr(i, "id") == Some(id)) {
             Some(at) => match cstr(&self.items[at], "status") {
-                Some("open") => Ok(at),
+                Some("open") => plain_texts(&self.items[at]).map(|()| at),
                 status => inbox_error(format!("{id} is already {}", status.unwrap_or(""))),
             },
             None => inbox_error(format!("unknown item {id} (see `careerbrew day inbox`)")),

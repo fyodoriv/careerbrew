@@ -1491,7 +1491,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx) -> Option<(String, i32)> {
 
 /// Appends one event row whose values are JSON text already, with `ts`
 /// and `v`, keys sorted as `json.dumps(sort_keys=True)` writes them.
-pub(super) fn standup_emit(ctx: &Ctx, fields: Vec<(&str, String)>) {
+fn standup_emit(ctx: &Ctx, fields: Vec<(&str, String)>) {
     if !ctx.env.caps.events_on {
         return;
     }

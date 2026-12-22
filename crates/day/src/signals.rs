@@ -69,6 +69,8 @@ pub fn key(item: &Canon) -> R<Key> {
 fn when(value: Option<&Canon>) -> R<DateTime<FixedOffset>> {
     let text = match value {
         Some(Canon::Str(text)) => text.as_str(),
+        // Python reads `str(value)`, and `20261101` is a date there.
+        Some(other) if truthy(other) => return Err(Stop::Refuse("an inbox time that is not text")),
         _ => "",
     };
     match parse_iso(text) {
