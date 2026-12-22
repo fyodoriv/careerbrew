@@ -7,9 +7,11 @@
   folder, each `checkout:<path>` a step `uses`, and the git checkout each step's file resolves to
   (a managed clone, say). Two folders with one remote are both refreshed, but only the first is
   watched (`watch`): the dev checkout before a clone a step happens to resolve to.
-- Refresh (`refresh`): fast-forward only. A checkout with local changes, local commits, a
-  diverged branch, no upstream, or a detached HEAD is reported and never touched. Nothing resets,
-  stashes, or discards work.
+- Refresh (`refresh`): fast-forward only, after a fetch, so `behind` is real even for a dirty checkout.
+  A checkout with local changes fast-forwards only when git accepts it (the upstream commits miss every
+  edited file) and then reads `fast-forwarded (local changes kept)`; otherwise it is reported and never
+  touched. Local commits, a diverged branch, no upstream, or a detached HEAD are reported and never
+  touched. Nothing resets, stashes, or discards work.
 - Preflight (`preflight`): the shell, the sed flavor, the bash version, and `python3`, each with
   its safe form. Every step loads one shared reference of these traps (`TRAPS`).
 - Sign-in (`signin`): a step that `uses` a `browser:<name>` needs sign-in. The `work_signin_probe`
@@ -41,6 +43,8 @@ GIT_SECONDS: float = 60
 PROBE_SECONDS: float = 60
 TRAPS = paths.REPO_ROOT / "skills" / "careerbrew-work-day" / "shell-traps.md"
 SELF = "careerbrew"
+FAST_FORWARDED = "fast-forwarded"
+FF_KEPT = "fast-forwarded (local changes kept)"  # upstream commits missed every edited file, so the edit stays
 NOT_TOUCHED = ("local changes", "local commits", "diverged", "no upstream", "detached", "fetch failed", "not a git checkout", "missing")
 SIGNIN_ASK = "Sign in once in the shared browser for today's sign-in steps ({steps}), then run `careerbrew day start` again. Until then they run after every other step."
 RULE = (
@@ -48,6 +52,11 @@ RULE = (
     "checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. "
     "Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last."
 )
+
+
+def moved(status: str) -> bool:
+    """True when a refresh moved the checkout (with or without local changes kept)."""
+    return status in (FAST_FORWARDED, FF_KEPT)
 
 
 def shown(path: str | Path) -> str:
@@ -206,9 +215,9 @@ def refresh_one(top: str) -> dict[str, Any]:
     if rc:
         return {**out, "status": "no upstream"}
     rc, dirty = _git(where, "status", "--porcelain", "--untracked-files=no", seconds=30)
-    if rc or dirty:
+    if rc:
         return {**out, "status": "local changes"}
-    rc, _ = _git(where, "fetch", "--quiet", "--no-tags")
+    rc, _ = _git(where, "fetch", "--quiet", "--no-tags")  # fetch first: a dirty checkout still reports its real `behind`
     if rc:
         return {**out, "status": "fetch failed"}
     rc, counts = _git(where, "rev-list", "--left-right", "--count", "HEAD...@{u}", seconds=10)
@@ -217,6 +226,8 @@ def refresh_one(top: str) -> dict[str, Any]:
     except ValueError:
         return {**out, "status": "fetch failed"}
     out["behind"] = behind
+    if dirty and (ahead or not behind):
+        return {**out, "status": "local changes"}
     if ahead and behind:
         return {**out, "status": "diverged"}
     if ahead:
@@ -225,8 +236,8 @@ def refresh_one(top: str) -> dict[str, Any]:
         return {**out, "status": "current"}
     rc, _ = _git(where, "merge", "--ff-only", "--quiet", "@{u}")
     if rc:
-        return {**out, "status": "local changes"}  # git refused: an untracked file the update would overwrite
-    return {**out, "status": "fast-forwarded", "after": commit(str(where))}
+        return {**out, "status": "local changes"}  # git refused: the update would overwrite an edit or an untracked file
+    return {**out, "status": FF_KEPT if dirty else FAST_FORWARDED, "after": commit(str(where))}
 
 
 def _run(argv: list[str], seconds: float = 10) -> tuple[int, str]:
@@ -368,7 +379,7 @@ def run(declared: list[dict[str, Any]]) -> dict[str, Any]:
     events.emit(
         "workday.start",
         checkouts=len(results),
-        fast_forwarded=sum(1 for r in results if r["status"] == "fast-forwarded"),
+        fast_forwarded=sum(1 for r in results if moved(r["status"])),
         not_touched=sum(1 for r in results if r["status"] in NOT_TOUCHED),
         traps=sum(1 for c in checks if needs_attention(c)),
         signin=sign["status"].replace(" ", "-"),  # an id: `no probe` leaves as `no-probe`

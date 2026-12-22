@@ -3566,6 +3566,7 @@ def cmd_day_active(a: argparse.Namespace) -> int:
 
 def cmd_day_start(a: argparse.Namespace) -> int:
     """The start of the work day (#260): fast-forward the checkouts, check the shell, probe sign-in, once, before stage 1."""
+    from .work import sessions
     from .workday import plan as workday_plan
     from .workday import start as workday_start
     from .workday.steps import StepError
@@ -3595,6 +3596,8 @@ def cmd_day_start(a: argparse.Namespace) -> int:
                 say(f"  {result['path']}: {result['status']}")
             for result in got["repairs"]:
                 say(f"  {result['check']}: {'ok' if result['ok'] else 'failed; repair this before starting /work'}")
+                for line in result.get("detail", "").splitlines():
+                    say(f"    {line}")
             say("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.")
         return 0 if got["ok"] else 1
 
@@ -3615,18 +3618,22 @@ def cmd_day_start(a: argparse.Namespace) -> int:
     try:
         declared = workday_plan.build()["steps"]
         got = workday_start.run(declared)
+        swept = sessions.sweep()  # issue #47: earlier-day records leave the cap; those with a handoff are archived
     except StepError as e:
         return _workday_fail(str(e), "US-102")
+    if swept["ended"] or swept["stale"]:  # absent when there was nothing to sweep: the native start hands over to Python for these stores
+        got["sessions"] = swept
     if not may_show_business():
         got = workday_start.redact(got, workday_start.labels(declared))  # a plugin's folder name may name the company
     if a.json:
         print(json.dumps(got))
         return 0
-    moved = [r for r in got["refresh"] if r["status"] == "fast-forwarded"]
+    moved = [r for r in got["refresh"] if workday_start.moved(r["status"])]
     left = [r for r in got["refresh"] if r["status"] in workday_start.NOT_TOUCHED]
     for r in got["refresh"]:
-        if r["status"] == "fast-forwarded":
-            note = f"fast-forwarded {r['behind']} commit(s) {r['before']} -> {r['after']}"
+        if workday_start.moved(r["status"]):
+            kept = " (local changes kept)" if r["status"] == workday_start.FF_KEPT else ""
+            note = f"fast-forwarded {r['behind']} commit(s) {r['before']} -> {r['after']}{kept}"
         elif r["status"] in workday_start.NOT_TOUCHED:
             note = f"not touched: {r['status']}"
         else:
@@ -3647,6 +3654,9 @@ def cmd_day_start(a: argparse.Namespace) -> int:
             say(f"  needs you: {q['text']}")
     elif sign["status"] == "no probe":
         say(f"  sign-in: no probe set for {', '.join(sign['steps'])} (careerbrew config set work_signin_probe '<command>')")
+    swept = got.get("sessions") or {}
+    if swept:  # issue #47
+        say(f"  sessions: {len(swept['ended'])} from an earlier day archived with their handoff; {len(swept['stale'])} still open from an earlier day (listed as stale, not counted against work_session_cap)")
     h = got.get("handoff") or {}
     if h.get("from"):  # issue #265: each item of the last handoff with its recheck result
         n = {st: sum(1 for i in h["items"] if i["state"] == st) for st in ("open", "closed", "agent", "unknown")}

@@ -12,7 +12,7 @@ for run in "review:review" "work collect:work-collect" "day plan:day-plan" "--no
   # shellcheck disable=SC2086 # the arguments split on purpose
   out="$(cb $args 2>/dev/null || true)"
   [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 2 ] || { printf '%s\n' "$out" >&2; fail "$name prints two lines"; }
-  first="$(printf '%s\n' "$out" | head -1)"
+  first="${out%%$'\n'*}"
   expect "$first" "page: " "$name prints its page path first"
   expect "$first" "/out/reports/$name-20261019-090000.html" "$name writes its page"
   expect "$(printf '%s\n' "$out" | tail -1)" "$name: " "$name ends with one summary line"
