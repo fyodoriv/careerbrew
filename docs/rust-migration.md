@@ -4615,6 +4615,18 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
   `voice.affirms`). The `voice-answer` case covers all of it on both sides.
   Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
 
+#### Voice grade confirmation (#303, #770)
+
+- **Hypothesis** — The native grader, command and web handler can enforce the same boundary between a proposal and a saved attempt.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test voice_grade` on hosted Linux and compare the six cases in `test_voice_grade.py`.
+- **Success** — Match all nine cue examples. Proposals and four rejected web confirmations add zero attempts. Each valid confirmation saves exactly the selected criteria. Retire one Python suite.
+- **Pivot** — Keep the suite if any cue, command hint, status or saved attempt differs.
+- **Anchor** — [Voice proposals and confirmations](../src/careerbrew/tutor/voice.py) at `c5c5e5f0b` (2026).
+
+The native check uses two temporary homes. It reads back the attempt log
+after the command, after each rejected confirmation and after valid writes.
+Keep `test_voice.py` for audio while malformed base64 still goes to Python.
+
 #### Voice CLI prediction (#298, 2026-12-14)
 
 Baseline at `52790a85a`: `drill.speak` serves errors. The rust-21 CLI tests

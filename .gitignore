@@ -270,6 +270,7 @@ __pycache__/
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/machine_readiness.rs
 !/crates/cbcli/tests/model_guard.rs
+!/crates/cbcli/tests/voice_grade.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/startup_checks.rs
