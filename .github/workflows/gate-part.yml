@@ -219,6 +219,8 @@ jobs:
         # needs `careerbrew` on PATH.
         run: |
           PATH="$RUNNER_TEMP/bin:$PATH" CAREERBREW_BIN_DIR="$RUNNER_TEMP/bin" scripts/setup.sh
+          # TEMPORARY: time a build that changes nothing. Removed before the final head.
+          SECONDS=0; scripts/build-native.sh; echo "NATIVE-NOOP ${SECONDS}s"
 
       # A hung apt or download once held a gate part for its whole 60-minute
       # limit. Each try gets 10 minutes; a failed or stuck first try runs once more.
