@@ -980,19 +980,24 @@ fn small_int(value: &Value) -> bool {
 }
 
 /// One `work_steps` entry with only the fields checked here (no verify
-/// command, cycle, watch or operator turn).
-fn work_step_ok(item: &Value) -> bool {
+/// command, cycle or watch). Only day start and run handle failed sign-in.
+fn work_step_ok(item: &Value, opts: Opts) -> bool {
     if item.is_string() {
         return true;
     }
     let Some(map) = item.as_object() else {
         return false;
     };
+    // Python resolves aliases in input order. A sorted map loses that order.
+    if map.contains_key("operator_turn") && map.contains_key("operatorTurn") {
+        return false;
+    }
     map.get("step").is_some_and(Value::is_string)
         && map.iter().all(|(key, value)| match key.as_str() {
             "step" | "about" => value.is_string(),
             "timeout" => small_int(value),
             "long_running" => value.is_boolean(),
+            "operator_turn" | "operatorTurn" => opts.started && value.is_boolean(),
             "scope" | "after" | "uses" => strings_ok(value),
             _ => false,
         })
@@ -1009,7 +1014,7 @@ fn plan_settings_ok(settings: &Value, opts: Opts) -> bool {
         "work_step_timeout" => value.as_i64().is_some_and(|n| (1..=1440).contains(&n)),
         "work_steps" => value
             .as_array()
-            .is_some_and(|items| items.iter().all(work_step_ok)),
+            .is_some_and(|items| items.iter().all(|item| work_step_ok(item, opts))),
         // `day start` reads its probe and checkouts itself (rust-29h).
         "work_signin_probe" => opts.started && value.is_string(),
         "work_checkouts" => opts.started && value.is_array() && strings_ok(value),

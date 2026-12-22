@@ -9930,3 +9930,11 @@ probe failure. Match Python's plan and sign-in output. Retire two suites.
 or either command differs from Python.
 **Anchor.** [Python 3.11 graphlib scheduling](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.get_ready)
 (2022) describes when predecessors release a node.
+
+Run `scripts/step-oracle.sh record step_rust29o` to refresh the dispatch
+checks in `crates/cbcli/tests/common/dispatch.rs`. The native `day start`
+and `day run` accept one boolean `operatorTurn` or `operator_turn` field.
+Two spellings together still go to Python because declaration order can
+change the result. The failed sign-in case checks the message and the
+blocked list on the next plan. The synthetic home has no MCP configuration.
+Linux emits no MCP rows.
