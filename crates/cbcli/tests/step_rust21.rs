@@ -579,49 +579,49 @@ fn teach_complete_answers_like_python() {
     let cases: [(&str, &[&str], i32, &str); 6] = [
         (
             "complete-lesson",
-            &["lesson:graphs", "--confirm", "yes", "--seconds", "60"],
+            &["teach", "complete", "lesson:graphs", "--confirm", "yes", "--seconds", "60"],
             0,
             confirmed,
         ),
         (
             "complete-not-yet",
-            &["lesson:graphs", "--confirm", "not-yet", "--seconds", "60"],
+            &["teach", "complete", "lesson:graphs", "--confirm", "not-yet", "--seconds", "60"],
             0,
             &not_yet,
         ),
         (
             "complete-skip",
-            &["lesson:graphs", "--skip", "--seconds", "5"],
+            &["teach", "complete", "lesson:graphs", "--skip", "--seconds", "5"],
             0,
             &skipped,
         ),
         (
             "complete-stale",
-            &["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"],
+            &["teach", "complete", "lesson:graphs#3", "--confirm", "yes", "--seconds", "60"],
             2,
             "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n",
         ),
         (
             "complete-wrong-flag",
-            &["lesson:graphs", "--rating", "good", "--seconds", "60"],
+            &["teach", "complete", "lesson:graphs", "--rating", "good", "--seconds", "60"],
             2,
             "error: a lesson step takes --confirm and --explain-file, not --rating\n",
         ),
         (
             "complete-bad-seconds",
-            &["lesson:graphs", "--confirm", "yes", "--seconds", "86401"],
+            &["teach", "complete", "lesson:graphs", "--confirm", "yes", "--seconds", "86401"],
             2,
             "error: --seconds must be from 0 to 86400\n",
         ),
     ];
-    for (id, rest, code, stdout) in cases {
+    for (id, args, code, stdout) in cases {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
             files: LESSON_FIRST,
         });
-        let args = [&["teach", "complete"][..], rest].concat();
-        let seen = common::observe(&home, &args, &common::Side::Native);
+
+        let seen = common::observe(&home, args, &common::Side::Native);
         assert_eq!(seen.code, Some(code), "{id}");
         assert_eq!(seen.stdout, stdout, "{id}");
         let wrote = seen
