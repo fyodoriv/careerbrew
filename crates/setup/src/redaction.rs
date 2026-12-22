@@ -118,6 +118,16 @@ fn read_terms(path: &Path) -> Option<Vec<String>> {
     term_lines(&read_text(path)?, 3)
 }
 
+/// YAML reads an unquoted day as a date, not as text, so Python's
+/// `isinstance(value, str)` skips it.
+fn without_dates(value: Canon) -> Canon {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => Canon::Null,
+        Canon::List(items) => Canon::List(items.into_iter().map(without_dates).collect()),
+        other => other,
+    }
+}
+
 /// `store.read_yaml(profile.yaml, {}) or {}` as a map; None for a value
 /// Python would not read as one.
 fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
@@ -126,6 +136,15 @@ fn profile(root: &Path) -> Option<serde_json::Map<String, Value>> {
         .store()
         .read_yaml(&root.join("profile.yaml"), Canon::Map(Vec::new()), false)
         .ok()?;
+    let raw = match raw {
+        Canon::Map(pairs) => Canon::Map(
+            pairs
+                .into_iter()
+                .map(|(key, value)| (key, without_dates(value)))
+                .collect(),
+        ),
+        other => other,
+    };
     match crate::value::from_canon(&raw) {
         Value::Object(map) => Some(map),
         Value::Null | Value::Bool(false) => Some(Default::default()),
