@@ -36,10 +36,13 @@ each method and path marked `Owner::Python` in the server table. A ported
 route may still forward some requests. The watcher row measures
 `day watch on` separately from the CLI status request.
 
-After a port, run `cargo xtask python-need --write` and commit the updated
-table with the code. State the number of refusals removed in the PR.
-The hosted CLI tests reject a stale table or a new dependency in any home,
-including one offset by an improvement elsewhere. See #1236 for the cutover
+An improvement passes and prints the command, home and refresh command.
+Run `cargo xtask python-need --write` to record reductions. State the
+number of refusals removed in the PR. The hosted CLI tests reject new
+dependencies, even when another command improves. They require one row
+per command and home in both directions. Exit 2 stays in the native count.
+The census lists these commands by home so a reviewer can check the
+arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
 
 ## Ports resumed (2026-12-14)

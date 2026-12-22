@@ -58,7 +58,12 @@ pub fn snapshot(plugin: bool) -> Home {
         fs::copy(root.join(name), target).unwrap();
     }
     assert_eq!(
-        run(&home, Command::new(common::BIN).arg("init"), false),
+        run(
+            &home,
+            Command::new(common::BIN).arg("init"),
+            "init",
+            if plugin { "plugin" } else { "init" }
+        ),
         "ok"
     );
     assert!(home.data.join("profile.yaml").is_file());
@@ -146,7 +151,8 @@ fn install(h: &Home) {
         run(
             h,
             Command::new(common::BIN).args(["plugin", "add"]).arg(&repo),
-            false
+            "plugin.add",
+            "plugin"
         ),
         "ok",
         "cannot initialize plugin home"
@@ -196,7 +202,7 @@ fn terminal() -> (File, File) {
     pair
 }
 
-pub fn run(h: &Home, cmd: &mut Command, tty: bool) -> &'static str {
+pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str {
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
     common::base(cmd, h);
@@ -209,7 +215,7 @@ pub fn run(h: &Home, cmd: &mut Command, tty: bool) -> &'static str {
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .stdout(Stdio::null());
-    let drain = tty.then(|| {
+    let drain = (kind == "tty").then(|| {
         let (mut master, slave) = terminal();
         cmd.stdout(slave);
         std::thread::spawn(move || {
@@ -229,20 +235,17 @@ pub fn run(h: &Home, cmd: &mut Command, tty: bool) -> &'static str {
     if let Some(thread) = drain {
         thread.join().unwrap();
     }
-    assert!(
-        status.is_some(),
-        "timeout running {}",
-        cmd.get_args().next().unwrap().to_string_lossy()
-    );
+    let status = status.unwrap_or_else(|| panic!("timeout running {name} in {kind}"));
     if marker.exists() {
         fs::remove_file(marker).unwrap();
         return "python-exec";
     }
-    match status.and_then(|s| s.code()) {
+    match status.code() {
         Some(careerbrew_cli::UNSUPPORTED) => "exit-64",
         Some(0) => "ok",
+        Some(2) => "exit-2",
         Some(1..=63) => "native-error",
-        Some(97) => panic!("Python trap failed to record the attempt"),
-        _ => panic!("unexpected exit: {status:?}"),
+        Some(97) => panic!("Python trap failed for {name} in {kind}"),
+        _ => panic!("unexpected exit for {name} in {kind}: {status:?}"),
     }
 }

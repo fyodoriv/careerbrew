@@ -6,7 +6,7 @@ mod home;
 use careerbrew_cli::{args, registry::Registry};
 use careerbrew_web::server::{Owner, ROUTES};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::process::Command;
 use syn::parse::Parser;
@@ -146,7 +146,7 @@ fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
     // Domain errors (for example, an absent record) are still native.
     // Their exit status can differ between platforms and installations.
     let reason = match reason {
-        "ok" | "native-error" => "handled",
+        "ok" | "exit-2" | "native-error" => "handled",
         other => other,
     };
     table.push_str(&format!("{command},{home},{result},{reason}\n"));
@@ -154,13 +154,17 @@ fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
 }
 
 fn measure(cases: &Cases) -> String {
-    let mut table = String::from("command,home,result,reason\n");
+    let mut table = HEADER.to_owned();
     for kind in ["init", "plugin", "tty"] {
         let h = home::snapshot(kind == "plugin");
         let mut cli = 0;
+        let mut usage = Vec::new();
         for (name, words) in cases {
             common::restore(&h);
-            let reason = home::run(&h, Command::new(common::BIN).args(words), kind == "tty");
+            let reason = home::run(&h, Command::new(common::BIN).args(words), name, kind);
+            if reason == "exit-2" {
+                usage.push(name.as_str());
+            }
             cli += row(&mut table, name, kind, reason);
         }
         let mut web = 0;
@@ -184,8 +188,13 @@ fn measure(cases: &Cases) -> String {
         let reason = home::run(
             &h,
             Command::new(common::BIN).args(["day", "watch", "on", "--interval", "1"]),
-            kind == "tty",
+            "watcher",
+            kind,
         );
+        if reason == "exit-2" {
+            usage.push("watcher");
+        }
+        println!("{kind} exit 2 ({}): {}", usage.len(), usage.join(", "));
         let watcher = row(&mut table, "watcher", kind, reason);
         println!(
             "{kind}: {cli}/{} CLI + {web}/{} web + {watcher} watcher = {} need Python",
@@ -197,27 +206,60 @@ fn measure(cases: &Cases) -> String {
     table
 }
 
-fn refusals(table: &str) -> BTreeSet<(&str, &str)> {
-    table
+type Rows<'a> = BTreeMap<(&'a str, &'a str), bool>;
+
+fn rows(table: &str) -> Result<Rows<'_>, String> {
+    let mut out = Rows::new();
+    for line in table
+        .strip_prefix(HEADER)
+        .ok_or("invalid census header")?
         .lines()
-        .skip(1)
-        .filter_map(|line| {
-            let mut fields = line.split(',');
-            let command = fields.next().unwrap();
-            let home = fields.next().unwrap();
-            (fields.next().unwrap() == "python").then_some((command, home))
-        })
-        .collect()
+    {
+        let fields: Vec<_> = line.split(',').collect();
+        let [command, home, result, reason] = fields.as_slice() else {
+            return Err("invalid census row".into());
+        };
+        if command.is_empty()
+            || home.is_empty()
+            || reason.is_empty()
+            || !matches!(*result, "native" | "python")
+        {
+            return Err("invalid census row".into());
+        }
+        if out.insert((*command, *home), *result == "python").is_some() {
+            return Err(format!("duplicate row for {command} in {home}"));
+        }
+    }
+    Ok(out)
 }
 
-fn check(previous: &str, current: &str) -> Result<(), String> {
-    let old = refusals(previous);
-    let new = refusals(current);
-    let added: Vec<_> = new.difference(&old).collect();
-    if !added.is_empty() {
-        return Err(format!("new Python dependencies: {added:?}"));
+fn check(previous: &str, current: &str) -> Result<Vec<String>, String> {
+    let old = rows(previous)?;
+    let new = rows(current)?;
+    let mut notices = Vec::new();
+    let mut errors = Vec::new();
+    for (&(command, home), &needs) in &new {
+        match old.get(&(command, home)) {
+            None => errors.push(format!("missing row for {command} in {home}")),
+            Some(false) if needs => {
+                errors.push(format!("new Python dependency: {command} in {home}"))
+            }
+            Some(true) if !needs => notices.push(format!(
+                "improved: {command} in {home}, run cargo xtask python-need --write"
+            )),
+            _ => {}
+        }
     }
-    Ok(())
+    for &(command, home) in old.keys() {
+        if !new.contains_key(&(command, home)) {
+            errors.push(format!("unmeasured row for {command} in {home}"));
+        }
+    }
+    if errors.is_empty() {
+        Ok(notices)
+    } else {
+        Err(errors.join("\n"))
+    }
 }
 
 fn check_base(current: &str) {
@@ -267,28 +309,55 @@ fn census() {
         fs::write(path, current).unwrap();
     } else {
         let expected = fs::read_to_string(path).unwrap();
-        check(&expected, &current).unwrap();
-        assert!(
-            expected == current,
-            "stale census: run cargo xtask python-need --write"
-        );
+        for notice in check(&expected, &current).unwrap() {
+            println!("{notice}");
+        }
     }
+}
+
+const HEADER: &str = "command,home,result,reason\n";
+
+#[test]
+fn improvement_passes_with_a_refresh_notice() {
+    let before = format!("{HEADER}init,init,python,exit-64\n");
+    let after = format!("{HEADER}init,init,native,handled\n");
+    assert_eq!(
+        check(&before, &after).unwrap(),
+        ["improved: init in init, run cargo xtask python-need --write"]
+    );
+}
+
+#[test]
+fn new_refusal_fails() {
+    let before = format!("{HEADER}init,init,native,handled\n");
+    let after = format!("{HEADER}init,init,python,python-exec\n");
+    assert!(check(&before, &after).unwrap_err().contains("init"));
+}
+
+#[test]
+fn missing_coverage_fails_in_both_directions() {
+    let table = format!("{HEADER}init,plugin,native,handled\n");
+    assert!(check(&table, HEADER).is_err());
+    assert!(check(HEADER, &table).is_err());
+    assert!(check(&table, &format!("{table}init,plugin,native,handled\n")).is_err());
 }
 
 #[test]
 fn planted_refusal_fails_even_if_another_disappears() {
-    let header = "command,home,result,reason\n";
-    let mut baseline = header.to_owned();
+    let mut baseline = HEADER.to_owned();
     row(&mut baseline, "actions", "init", "ok");
     row(&mut baseline, "init", "init", "exit-64");
-    let mut planted = header.to_owned();
+    let mut planted = HEADER.to_owned();
     let h = home::snapshot(false);
-    let refusal = home::run(&h, Command::new("/bin/sh").args(["-c", "exit 64"]), false);
+    let refusal = home::run(
+        &h,
+        Command::new("/bin/sh").args(["-c", "exit 64"]),
+        "actions",
+        "init",
+    );
     row(&mut planted, "actions", "init", refusal);
     row(&mut planted, "init", "init", "ok");
     assert!(check(&baseline, &planted).unwrap_err().contains("actions"));
-    assert!(check(&baseline, header).is_ok());
-    assert!(check(header, &planted).is_err());
 }
 
 #[test]
@@ -299,7 +368,7 @@ fn successful_parent_cannot_hide_python() {
         r#""$CAREERBREW_NATIVE_PYTHON" || exit 0"#,
     ] {
         let mut cmd = Command::new("/bin/sh");
-        let reason = home::run(&h, cmd.args(["-c", script]), false);
+        let reason = home::run(&h, cmd.args(["-c", script]), "actions", "init");
         assert_eq!(reason, "python-exec");
         assert_eq!(row(&mut String::new(), "actions", "init", reason), 1);
     }
