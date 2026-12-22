@@ -7721,6 +7721,25 @@ missing file coverage, a lost negative control or a real service call.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Replay completeness (#303, #1236)
+
+**Hypothesis.** Checking the list of tests as well as the answers catches
+a missing suite. Binding the receipt scripts to their answers catches
+a change to the reference even when the reports stay the same.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and
+`heavy-run scripts/release-oracle.sh replay` on CI. Check the release
+suites in UTC and Asia/Tokyo. Compare the used keys with the recorded keys.
+
+**Success.** Every selected binary runs at least one test and consumes
+every recorded case. Reject an empty suite, zero tests, a missing or
+extra suite, an unused key and a one-byte change in either receipt script.
+
+**Pivot.** If any planted fault passes or any unchanged answer differs,
+inspect the test selection and the pinned scripts before accepting new records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Recorded browser receipt controls (#303, #1236)
 
 **Hypothesis.** Recording the browser report comparisons will let the
