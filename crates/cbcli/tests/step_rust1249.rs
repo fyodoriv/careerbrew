@@ -50,6 +50,7 @@ fn signed_plugin_planner_parity() {
                 ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
             ],
         },
+        tempfile::tempdir().unwrap(),
         |target, _| {
             let work = target.data.join("work");
             std::fs::create_dir(&work).unwrap();
@@ -135,6 +136,7 @@ fn assert_damaged_lock_refusal(args: &[&str]) {
             cli: &[],
             files: &[(".plaintext", ""), PROJECTS],
         },
+        tempfile::tempdir().unwrap(),
         |_, _| {},
     );
     common::with_env(&mut home, "SYNTHETIC_TOKEN", "synthetic-token");

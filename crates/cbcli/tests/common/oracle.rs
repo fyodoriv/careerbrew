@@ -16,18 +16,18 @@ fn file() -> PathBuf {
         .join(format!("{}.json", env!("CARGO_CRATE_NAME")))
 }
 
-fn recording() -> bool {
+pub(super) fn recording() -> bool {
     std::env::var("CAREERBREW_STEP_RECORD").as_deref() == Ok(PIN)
 }
 
-fn read() -> Value {
+pub(super) fn read() -> Value {
     let suite: Value =
         serde_json::from_slice(&fs::read(file()).expect("recorded step suite")).unwrap();
     assert_eq!(suite["revision"], PIN);
     suite
 }
 
-fn record(key: &str, value: Value) {
+pub(super) fn record(key: &str, value: Value) {
     let _guard = WRITE.lock().unwrap();
     let mut suite = if file().exists() {
         read()
@@ -142,7 +142,7 @@ pub fn prepare_setup(setup: &Setup) -> Home {
     home
 }
 
-fn result(observed: &Observed) -> Value {
+pub(super) fn result(observed: &Observed) -> Value {
     // The new-user help includes the public feedback destination. Compare
     // the exact bytes without duplicating an account name in each record.
     let stdout = if observed.stdout.contains("gh issue create -R ") {

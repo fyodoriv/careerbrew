@@ -1,0 +1,2 @@
+crates/cbcli/tests/settings_scalars.rs,keep-native,rust-00,Compare settings scalar output with 200 recorded PyYAML examples
+crates/cbcli/tests/step_settings_edits.rs,keep-native,rust-00,Verify shared settings edits and consent against recorded Python output
