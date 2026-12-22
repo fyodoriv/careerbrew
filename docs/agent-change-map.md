@@ -62,6 +62,7 @@
 | Change how the work day ends (wrap-up by clock, `day end`, the end-of-day handoff and its morning recheck) | `src/careerbrew/workday/end.py`, `src/careerbrew/day/handoff.py` (`replace_owned`), `notify.remind`, the `work_wrap_minutes` row in `src/careerbrew/config.py`, `tests/unit/test_issue_265.py`, `tests/e2e/us-106-end-of-day.sh` | `README.md`; `docs/privacy.md` (Wrap-up reminder); US-106 |
 | Change the work-day watch loop (`day loop`: its lock, interval, step `cycle`/`watch` fields, or loop records) | `src/careerbrew/workday/watch.py`, `tests/unit/test_issue_264.py`, `tests/e2e/us-103-work-day-watch.sh` | `docs/plugins.md` (Work steps); US-103 |
 | Make a long run end with a run page | a builder in `src/careerbrew/runs.py` (business text only in `detail`), `report.finish(...)` at the end of the command, a test in `tests/unit/test_run_pages.py` | the run lists in `docs/privacy.md` (Run pages) and `README.md` |
+| Change the job-market facts or the `jobs market` JSON that cashcast reads | `knowledge/job-market.yaml`, `src/careerbrew/jobs/market.py`, `tests/unit/test_job_market.py`, `tests/e2e/us-132-job-market.sh` | `docs/cashcast.md` (a removed or renamed field needs a new schema version); US-132 |
 
 ## Story and action requirements
 

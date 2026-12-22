@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 282,
+  "rows": 283,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -157,7 +157,7 @@
    "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
    "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
    "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
-   "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents; any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
+   "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
    "data.set": "agents: set profile name or employer when the owner supplies them; command arguments may appear in process listings and shell history, so never use it for secrets"
   }
  },
@@ -780,6 +780,67 @@
      "required": false,
      "many": false,
      "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": null
+  },
+  {
+   "name": "jobs.market",
+   "command": "careerbrew jobs market",
+   "help": "pay, postings, hiring and work-permit facts by role, level and city; no tax or savings (cashcast does that)",
+   "args": [
+    {
+     "name": "role",
+     "flag": "--role",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "for example ai-engineer",
+     "default": null
+    },
+    {
+     "name": "level",
+     "flag": "--level",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "for example staff",
+     "default": null
+    },
+    {
+     "name": "city",
+     "flag": "--city",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "for example toronto",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "the contract cashcast reads",
+     "default": null
+    },
+    {
+     "name": "show",
+     "flag": "--show",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "also print your own rows (offers); an agent never passes this itself",
      "default": null
     }
    ],
@@ -6343,7 +6404,7 @@
    "ui": true,
    "terminal_only": null,
    "confirm": null,
-   "agent_note": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents; any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business"
+   "agent_note": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business"
   },
   {
    "name": "backup.create",
@@ -10323,11 +10384,12 @@
   "config unset": "usage: careerbrew config unset [-h] key\n\npositional arguments:\n  key\n\noptions:\n  -h, --help  show this help message and exit\n",
   "signals": "usage: careerbrew signals [-h] [--json] [{reset}] [kind] [source]\n\npositional arguments:\n  {reset}     reset: forget one signal's decisions so far\n  kind        with reset: the kind, as `careerbrew signals` names it (plugin,\n              impact, competency...)\n  source      with reset: the source, as `careerbrew signals` names it\n              (plugin:acme, github, project:billing...)\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "checkup": "usage: careerbrew checkup [-h] [--offline]\n\noptions:\n  -h, --help  show this help message and exit\n  --offline   skip the network evidence collect\n",
-  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "jobs": "usage: careerbrew jobs [-h]\n                       {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n                       ...\n\npositional arguments:\n  {choose,unchoose,interview-gaps,levels,market,strategy,log,search-start,hours,profession,metric,week,plan}\n    choose              choose a job you want by its career-ops report number,\n                        and its tier (careerbrew never chooses for you)\n    unchoose            remove a job from your chosen jobs\n    interview-gaps      pipeline companies that still lack a sourced interview\n                        loop\n    levels              levels.fyi pay bands by company level, for career-\n                        ops's offer modes; with companies, fetch them first\n                        (your own sign-in)\n    market              pay, postings, hiring and work-permit facts by role,\n                        level and city; no tax or savings (cashcast does that)\n    strategy            build the season plan from your career-ops reports\n    log                 log an application stage\n    search-start        start the job-search clock (week 1) and set the\n                        baseline: your last search's hours and weeks to an\n                        offer\n    hours               log job-search hours careerbrew did not time (cards\n                        and drills time themselves)\n    profession          is a switch from one profession to another realistic?\n                        public postings and pay against your private data,\n                        with a hand-checked sample behind each count\n    metric              print one job-search number against your last search;\n                        the last line is the number (for indie measure)\n    week                the weekly job-search page: hours, funnel and practice\n                        against your last search, with pivot lines\n    plan                write the dated week-by-week job-search plan (13 weeks\n                        by default) to your private data\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs choose": "usage: careerbrew jobs choose [-h] posting {dream,target,practice}\n\npositional arguments:\n  posting               the career-ops report number\n  {dream,target,practice}\n\noptions:\n  -h, --help            show this help message and exit\n",
   "jobs unchoose": "usage: careerbrew jobs unchoose [-h] posting\n\npositional arguments:\n  posting     the career-ops report number\n\noptions:\n  -h, --help  show this help message and exit\n",
   "jobs interview-gaps": "usage: careerbrew jobs interview-gaps [-h] [--top TOP]\n\noptions:\n  -h, --help  show this help message and exit\n  --top TOP\n",
   "jobs levels": "usage: careerbrew jobs levels [-h] [--location LOCATION] [--family FAMILY]\n                              [--token TOKEN] [--no-cache] [--json]\n                              [company ...]\n\npositional arguments:\n  company              company names to fetch; none shows the saved bands\n\noptions:\n  -h, --help           show this help message and exit\n  --location LOCATION  a levels.fyi location slug\n  --family FAMILY      a levels.fyi job family slug\n  --token TOKEN        secret reference to your own levels.fyi sign-in token\n  --no-cache           ask levels.fyi again even within the 7-day cache\n  --json\n",
+  "jobs market": "usage: careerbrew jobs market [-h] [--role ROLE] [--level LEVEL] [--city CITY]\n                              [--json] [--show]\n\noptions:\n  -h, --help     show this help message and exit\n  --role ROLE    for example ai-engineer\n  --level LEVEL  for example staff\n  --city CITY    for example toronto\n  --json         the contract cashcast reads\n  --show         also print your own rows (offers); an agent never passes this\n                 itself\n",
   "jobs strategy": "usage: careerbrew jobs strategy [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
   "jobs log": "usage: careerbrew jobs log [-h] [--date DATE]\n                           company {practice,target,dream}\n                           {applied,screen,onsite,offer,rejected,withdrawn}\n\npositional arguments:\n  company\n  {practice,target,dream}\n  {applied,screen,onsite,offer,rejected,withdrawn}\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the day the stage happened, YYYY-MM-DD (default today;\n                        never a future day)\n",
   "jobs search-start": "usage: careerbrew jobs search-start [-h] [--date DATE]\n                                    [--baseline-hours BASELINE_HOURS]\n                                    [--baseline-weeks BASELINE_WEEKS]\n                                    [--hours-per-week HOURS_PER_WEEK]\n                                    [--baseline-funnel BASELINE_FUNNEL]\n\noptions:\n  -h, --help            show this help message and exit\n  --date DATE           the first day of week 1, YYYY-MM-DD (default today)\n  --baseline-hours BASELINE_HOURS\n                        hours your last search took to an offer (default 234)\n  --baseline-weeks BASELINE_WEEKS\n                        calendar weeks your last search took to an offer\n                        (default 39)\n  --hours-per-week HOURS_PER_WEEK\n                        weekly study and search hours (default 6); raises the\n                        search cap above 8 if needed\n  --baseline-funnel BASELINE_FUNNEL\n                        last search counts as applied,screen,onsite,offer\n",
