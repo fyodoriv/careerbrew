@@ -7254,6 +7254,32 @@ step has a registered Rust candidate yet, so no real record exists.
 - `docs/proof/` holds no Rust migration result. Its only Rust content is the
   crate licence list.
 
+## Release and leak-check replay (#1236 package 1)
+
+**Hypothesis.** Five release and privacy suites can check native
+outputs against a pinned Python reference without starting an interpreter.
+The controls must still detect changes in status, diagnostic output and
+the files the tools produce.
+
+**Measurement.** From a clean checkout, record twice, compare the
+fixture bytes, then run the five test binaries with no virtual
+environment and no Python on PATH.
+
+```sh
+heavy-run scripts/release-oracle.sh record
+git diff --exit-code -- xtask/tests/fixtures/oracle
+heavy-run scripts/release-oracle.sh replay
+```
+
+**Success.** All 32 original tests pass. Five fewer test files need
+Python for normal execution. Zero unstable records and zero changes
+to product dispatch.
+
+**Pivot.** Keep live comparison for any case with unstable output,
+missing file coverage, a lost negative control or a real service call.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## State of rust-00
 
 **rust-00 is done (signed off 2026-11-18).** Its gate holds: the harness

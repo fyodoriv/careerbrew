@@ -208,6 +208,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
