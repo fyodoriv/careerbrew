@@ -88,6 +88,8 @@ def test_pay_converts_through_one_rates_table():
         ("A PhD is highly recommended", 0),
         ("Bachelor's degree or equivalent experience", 0),
         ("Nice to have:\n- PhD in Machine Learning", 0),
+        ("Requirements\n- 5 years of Python\nPreferred Qualifications\n- Master's or PhD in Statistics", 0),
+        ("Requirements\n- 5 years of Python\nWhat would make you stand out\n- Master's degree in Statistics", 0),
         ("Nice to have:\n- Rust\nRequirements:\n- Master's degree in Statistics", 3),
         ("Bachelor's degree required, PhD preferred", 2),
         ("You will master our data plan and work with the scrum master", 0),

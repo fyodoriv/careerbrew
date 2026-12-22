@@ -4,3 +4,5 @@
 - 2026-12-21: tech company boards hold almost no jobs outside software, so an empty count must say "no opening found in the sources read", never 0%.
 - 2026-12-21: independent reviewers found two more pay mistakes in a hand-run version. A job posted once per country kept the text of the wrong version and lost its pay for the asked country. A middle pay rested on one employer with very high ranges. Each one is now a test in `tests/unit/test_profession.py`.
 - 2026-12-21: two jobs were first called a fit and were not: nobody had read their hard must-haves. Step 6 now asks for it.
+- 2026-12-21: a hand-run count read a degree under "Preferred" as required and nearly doubled the number of posts that ask for a master's or PhD. The education rule reads the heading; step 5 now says to check it.
+- 2026-12-21: a title search missed jobs with a plain title whose duties were the target work, and those were the best fits. Step 5 now asks for a search by duties too.

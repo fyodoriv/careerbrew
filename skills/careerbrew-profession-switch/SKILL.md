@@ -18,6 +18,8 @@ This step comes before `careerbrew-switch-strategy`: first decide if the target 
    - `--from`, `--to` and `--meaning` go to public sites. Write profession names only: never an employer, a person, a pay number or a private word.
 5. **Check every sample.** `careerbrew jobs profession label` lists the rules. For each one run `careerbrew jobs profession label --rule <rule>`, open the posting when the row is not clear, then save one letter per row in order: `--labels rrwr-` (r right, w wrong, - not read).
    - Mark a row right only when the words in the posting support it. An agent's guess is not a label.
+   - Education: read the heading above the degree. A degree under "Preferred" or "Nice to have" is not a requirement, so a row that says it is needed is wrong.
+   - Openings: a title search misses jobs with a plain title (such as Staff Software Engineer) whose duties are the target work. Search the boards for two or three duties of the meaning too. List those jobs apart from the count: they can be the best fits.
    - A count stays "not checked", with no likelihood, until its sample is complete.
    - 4 or 5 wrong of 30: say so next to the count. 6 or more wrong of 30: fix the titles of the meaning and check again. If it is still 6 or more, do not use that count.
 6. **Give the answer.** Open the report page and say, for each meaning: the range with the word "estimate", its inputs, how many postings your education is enough for, pay against pay now (base and total apart), the gaps, the first step, and the number of silent applications after which to change course. Then read out what was not read or not checked.

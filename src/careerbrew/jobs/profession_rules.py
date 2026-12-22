@@ -147,7 +147,7 @@ _SOFT = re.compile(
     r"prefer|recommend|nice[- ]to[- ]have|\bbonus\b|\ba plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|\bequivalent\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b",
     re.I,
 )
-_SOFT_HEAD = re.compile(r"nice[- ]to[- ]have|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal", re.I)
+_SOFT_HEAD = re.compile(r"nice[- ]to[- ]have|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal|stand out|set you apart", re.I)
 _HEAD = re.compile(r":\s*$|^(?:minimum |basic |key |required )?(?:requirements?|qualifications?|responsibilities|benefits|compensation|about\b.*|what you.*|who you are|you (?:have|bring|will).*|must[- ]haves?)\s*$", re.I)
 _CLAUSE = re.compile(r";|(?<=[a-z)]\.)\s+|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))", re.I)
 
