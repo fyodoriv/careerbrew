@@ -5,9 +5,10 @@
 2. the prevention card of a mistake that just repeated,
 3. due flashcards (spacing before new material), one card per step,
 4. a lesson to confirm before the first exercise of a new pattern,
-5. the next exercise for the goal's patterns,
-6. a card the owner wrote that has not been validated yet,
-7. a resume to send for a job the owner chose (careerbrew prepares; the owner sends),
+5. one new AI engineering card after each solved exercise, from an area whose lesson is confirmed,
+6. the next exercise for the goal's patterns,
+7. a card the owner wrote that has not been validated yet,
+8. a resume to send for a job the owner chose (careerbrew prepares; the owner sends),
 then "done for today" when the goal's daily minutes are used.
 
 `complete(step, result)` records the outcome (timed), applies the teaching rules in
@@ -125,6 +126,27 @@ def _sent_jobs() -> set[str]:
     return applied | set(state().get("skipped_jobs", []))
 
 
+def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
+    """One new card for each solved exercise, from an AI engineering area whose lesson is confirmed.
+
+    A new card used to wait until no exercise was left, so the AI cards never started and spacing had nothing to
+    bring back. Taking turns also mixes recall with practice (Rohrer and Taylor 2007, interleaving).
+    An area with no exercises (system design) opens after every other lesson is confirmed.
+    """
+    if not any(p in exercises.AI_PATTERNS for p in patterns):
+        return None
+    # The last exercise or new card decides. A review, a lesson or an approval in between does not cancel the card.
+    last = next((r for r in reversed(log()) if r["kind"] == "exercise" or r.get("new")), {})
+    if (last.get("kind"), last.get("outcome")) != ("exercise", "pass"):
+        return None
+    solved = next((e["pattern"] for e in exercises.load() if e["id"] == last["ref"]), None)
+    areas = yaml.safe_load((paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml").read_text(encoding="utf-8"))["areas"]
+    known = _confirmed_patterns()
+    every = all(a["pattern"] in known for a in areas if a["pattern"])
+    started = [a for a in areas if (a["pattern"] in known if a["pattern"] else every)]
+    return cards.next_new([a["card_tag"] for a in sorted(started, key=lambda a: a["pattern"] != solved)])  # the area just practiced first
+
+
 def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:
     # The step timer runs on the wall clock: it measures real seconds, and a pinned clock never moves.
     return {"kind": kind, "title": title, "why": why, "started": datetime.now(UTC).isoformat(timespec="seconds"), **data}
@@ -152,6 +174,8 @@ def next_step() -> dict[str, Any]:
     if due and due[0]["mode"] == "review" and not ("card" in low and "exercise" not in low):
         c = due[0]
         return _step("card", c["question"], "Due cards come before new material, so you keep what you learned.", card=c)
+    if not ("card" in low and "exercise" not in low) and (c := _new_area_card(focus["patterns"])) is not None:
+        return _step("card", c["question"], "One new card from an area you have started. It comes back later, so you keep it.", card=c)
     ex = exercises.next_exercise(focus["patterns"], skip=set(state().get("retry_later", []))) if "exercise" in focus["activities"] or not goal else None
     if ex and ex["pattern"] not in _confirmed_patterns():
         extra: dict[str, Any] = {}
@@ -335,7 +359,8 @@ def complete(step: dict[str, Any], result: dict[str, Any]) -> dict[str, Any]:
 
 def _record(kind: str, outcome: str, seconds: int, step: dict[str, Any]) -> None:
     ref = (step.get("exercise") or {}).get("id") or (step.get("card") or {}).get("id") or step.get("pattern") or ""
-    store.append_jsonl(_log_path(), [{"at": calendar.now_utc().isoformat(timespec="seconds"), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": ref, "rules": rules_version()}])
+    new = {"new": True} if (step.get("card") or {}).get("mode") == "new" else {}
+    store.append_jsonl(_log_path(), [{"at": calendar.now_utc().isoformat(timespec="seconds"), "kind": kind, "outcome": outcome, "seconds": seconds, "ref": ref, "rules": rules_version(), **new}])
     events.emit("teach.step", status=outcome, seconds=seconds)
 
 

@@ -265,7 +265,7 @@ Answer these once. Each one changes the plan or the scan.
 - **Baseline**: the real hours and calendar weeks of your last search, to an
   offer (`--baseline-hours`, `--baseline-weeks`).
 - **Target**: the roles and the level you aim for.
-- **Pace**: job-search hours per week (`jobs search-start --hours-per-week`).
+- **Pace**: the most job-search hours you can give a week (`jobs search-start --hours-per-week`). With a saved switch plan, each week's target is that week's planned hours, never above this limit.
 - **Salary floor**: your walk-away number (`compensation.minimum`).
 - **Week 1**: the first day of week 1 (`--date`; the plan above assumes 2027-01-04).
 
