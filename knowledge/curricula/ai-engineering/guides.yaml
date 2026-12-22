@@ -76,9 +76,19 @@ guides:
     commit: 99f4395589bdbd120ae961f9cd179e79d7f9b27f
     checked: "2026-12-21"
     areas: [safety, production]
+# Site addresses the exercises link to. Each has the licence from its repository's licence file and the date of that check.
+links:
+  - {url: "https://genai.owasp.org/llm-top-10", from: OWASP/www-project-top-10-for-large-language-model-applications, licence: CC-BY-SA-4.0, checked: "2026-12-22"}
+  - {url: "https://huggingface.co/learn/llm-course", from: huggingface/course, licence: Apache-2.0, checked: "2026-12-22"}
+  - {url: "https://huggingface.co/learn/agents-course", from: huggingface/agents-course, licence: Apache-2.0, checked: "2026-12-22"}
+  - {url: "https://www.promptingguide.ai", from: dair-ai/Prompt-Engineering-Guide, licence: MIT, checked: "2026-12-22"}
+  - {url: "https://inspect.aisi.org.uk", from: UKGovernmentBEIS/inspect_ai, licence: MIT, checked: "2026-12-22"}
+  - {url: "https://github.com/openai/openai-cookbook", from: openai/openai-cookbook, licence: MIT, checked: "2026-12-22"}
 # Link only: no open licence, so no concept cites these and start.sh does not clone them.
 link_only:
   - url: https://github.com/chiphuyen/aie-book
     reason: "link only: no open licence"
   - url: https://hamel.dev
     reason: "link only: no open licence"
+  - url: https://docs.python.org
+    reason: "link only: the PSF licence is not one of the course's open licences"
