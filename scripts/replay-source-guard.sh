@@ -54,8 +54,8 @@ PY
     # Match the five registered inputs in baseline::step("rust-04").
     for name in tests/oracles/rust04{,_vectors}.py src/careerbrew/{privacy,approvals,work/access}.py; do
         sum=$(shasum -a 256 "$tools/$name" | cut -d' ' -f1)
-        jq -n --arg name "$name" --arg sum "$sum" '{($name): $sum}'
-    done | jq -s add > "$tools/sources"
+        jq -n --arg name "$name" --arg sum "$sum" '{sha256: $sum, path: $name}'
+    done | jq -s . > "$tools/sources"
     jq -s --arg revision "$pin" --arg start "$digest" --rawfile generator "$tools/template" \
         --slurpfile sources "$tools/sources" --rawfile version "$tools/version" \
         '{revision: $revision, start: $start, generator: $generator, version: $version, sources: $sources[0], answers: add}' \

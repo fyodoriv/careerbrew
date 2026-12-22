@@ -293,7 +293,55 @@ fn fixed_vectors(record: &Value) -> Result<String, String> {
     {
         return Err("stale policy vectors, record again".into());
     }
+    let sets = parse_sets(&text)?;
+    let answers = record["answers"]
+        .as_object()
+        .ok_or("missing policy answers")?;
+    if answers.len() != sets.len()
+        || sets.len() != RUST_04.sets.len()
+        || sets
+            .iter()
+            .any(|(key, _)| !answers.contains_key(key) || !RUST_04.sets.contains(&key.as_str()))
+    {
+        return Err("missing or unused policy set".into());
+    }
+    if sets.iter().map(|(_, cases)| cases.len()).sum::<usize>() != 276 {
+        return Err("missing or unused policy case".into());
+    }
+    for (set, vectors) in sets {
+        let results = answers[&set]
+            .as_str()
+            .and_then(|s| depvec::results(&set, s));
+        if !results.is_some_and(|map| {
+            map.len() == vectors.len()
+                && vectors
+                    .iter()
+                    .all(|v| v["id"].as_str().is_some_and(|id| map.contains_key(id)))
+        }) {
+            return Err(format!("missing or unused policy answer for {set}"));
+        }
+    }
     Ok(text)
+}
+
+fn check_sources(root: &Path, policy: &Value) -> Result<(), String> {
+    let sources = policy["sources"]
+        .as_array()
+        .ok_or("missing policy sources")?;
+    for name in crate::baseline::step(RUST_04.id)?.sources {
+        let source =
+            std::fs::read(root.join(name)).map_err(|_| format!("missing policy source {name}"))?;
+        let digest = capture_actions::digest(&source);
+        if !sources
+            .iter()
+            .any(|entry| entry["path"] == *name && entry["sha256"] == digest)
+        {
+            return Err(format!(
+                "stale policy source {name}, record again or supply --python"
+            ));
+        }
+    }
+    Ok(())
 }
 
 enum Reference<'a> {
@@ -446,15 +494,7 @@ pub fn record(
             return Err("custom vector drivers require --python".into());
         }
         let policy: Value = serde_json::from_str(POLICY).map_err(|_| "invalid policy recording")?;
-        for name in crate::baseline::step(RUST_04.id)?.sources {
-            let source = std::fs::read(root.join(name))
-                .map_err(|_| format!("missing policy source {name}"))?;
-            if policy["sources"][*name] != capture_actions::digest(&source) {
-                return Err(format!(
-                    "stale policy source {name}, record again or supply --python"
-                ));
-            }
-        }
+        check_sources(root, &policy)?;
         std::fs::write(&vector_file, fixed_vectors(&policy)?)
             .map_err(|_| "cannot stage policy vectors")?;
         Reference::Policy(policy)
@@ -463,19 +503,6 @@ pub fn record(
     let vector_sha256 = capture_actions::digest(&bytes);
     let text = String::from_utf8(bytes).map_err(|_| "the generated vector file is not UTF-8")?;
     let mut sets = parse_sets(&text)?;
-    if let Reference::Policy(policy) = &reference {
-        let answers = policy["answers"]
-            .as_object()
-            .ok_or("missing policy answers")?;
-        if answers.len() != sets.len()
-            || sets.len() != RUST_04.sets.len()
-            || sets
-                .iter()
-                .any(|(key, _)| !answers.contains_key(key) || !RUST_04.sets.contains(&key.as_str()))
-        {
-            return Err("missing or unused policy set".into());
-        }
-    }
     if let Some(only) = scope.only {
         if only
             .iter()
@@ -523,9 +550,6 @@ pub fn record(
                 .ok_or_else(|| {
                     format!("the Python driver gave no valid answer for {set}; refused")
                 })?;
-            if python.is_none() && oracle.len() != vectors.len() {
-                return Err(format!("missing or unused policy answer for {set}"));
-            }
             let (exit, stdout) = sides.candidate(&args)?;
             let mut candidate = depvec::results(set, &stdout).filter(|_| exit == Some(0));
             if *set == plant_set {
@@ -537,6 +561,10 @@ pub fn record(
         }
     }
     let hash_checks = sides.hash_checks;
+    // A Unicode mismatch stops before the first set.
+    if python.is_none() && python_unicode == rust_unicode && hash_checks != 24 {
+        return Err("incomplete policy file checks".into());
+    }
     let failed: Vec<Value> = cases
         .iter()
         .filter(|case| case["passed"] != true)
@@ -670,4 +698,64 @@ fn changed_policy_vector_is_refused() {
     assert!(fixed_vectors(&policy)
         .unwrap_err()
         .contains("stale policy vectors"));
+}
+
+#[test]
+fn policy_rejects_a_removed_vector_with_its_answer() {
+    let mut policy: Value = serde_json::from_str(POLICY).unwrap();
+    let mut generated: Value = serde_json::from_str(&fixed_vectors(&policy).unwrap()).unwrap();
+    let key = "canary-core";
+    let case = generated["sets"][key]
+        .as_array_mut()
+        .unwrap()
+        .pop()
+        .unwrap();
+    let mut answer: Value = serde_json::from_str(policy["answers"][key].as_str().unwrap()).unwrap();
+    answer["results"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|row| row["id"] != case["id"]);
+    policy["answers"][key] = json!(answer.to_string());
+    policy["generator"] = json!(generated.to_string());
+    policy["start"] = json!(capture_actions::digest(generated.to_string().as_bytes()));
+    assert_eq!(
+        fixed_vectors(&policy).err().as_deref(),
+        Some("missing or unused policy case")
+    );
+}
+
+#[test]
+fn policy_rejects_stale_sources() {
+    let policy: Value = serde_json::from_str(POLICY).unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let names = crate::baseline::step(RUST_04.id).unwrap().sources;
+    for name in names {
+        let dest = scratch.path().join(name);
+        std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        std::fs::copy(root.join(name), dest).unwrap();
+    }
+    check_sources(scratch.path(), &policy).unwrap();
+    std::fs::write(scratch.path().join(names[0]), b"changed").unwrap();
+    assert!(check_sources(scratch.path(), &policy)
+        .unwrap_err()
+        .contains("stale policy source"));
+}
+
+#[test]
+fn policy_rejects_missing_or_unused_answers() {
+    let mut policy: Value = serde_json::from_str(POLICY).unwrap();
+    let key = "canary-core";
+    let mut answer: Value = serde_json::from_str(policy["answers"][key].as_str().unwrap()).unwrap();
+    answer["results"][0]["id"] = json!("unused");
+    policy["answers"][key] = json!(answer.to_string());
+    assert_eq!(
+        fixed_vectors(&policy).err().as_deref(),
+        Some("missing or unused policy answer for canary-core")
+    );
+    policy["answers"].as_object_mut().unwrap().remove(key);
+    assert_eq!(
+        fixed_vectors(&policy).err().as_deref(),
+        Some("missing or unused policy set")
+    );
 }

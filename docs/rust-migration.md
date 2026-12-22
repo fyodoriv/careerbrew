@@ -1507,7 +1507,14 @@ cargo xtask migration verify --step rust-04 --out "$PWD/verify.json"
 Each output needs a new path. The two commands use the same pinned
 vectors and record the reference revision. A change to any of the five
 registered Python inputs stops replay. Review the change and refresh
-the corpus, or supply the live Python interpreter. A custom generator
+the corpus, or supply the live Python interpreter.
+Live mode means the caller passed `--python`. The five source digests
+do not cover transitive imports of `privacy.py` and `approvals.py`,
+including `paths`, `store`, `plugins`, `calendar` and `events`.
+After setup, `cargo test --locked -p careerbrew-xtask --test verify policy_verify_with_python`
+still compares the native candidate with the current Python tree.
+Replay requires all 276 case IDs and 24 file checks on a complete run.
+A custom generator
 and driver require `--python`. In live mode the command runs the tracked generator once
 (`python -I <generator> <file>`) into a scratch file of
 `{"sets": {"<set>": [{"id", "op", "input"}]}}`, then gives that same path to
