@@ -869,6 +869,25 @@ fn day_log_comparison_detects_a_planted_difference() {
     assert!(b.stdout.starts_with("2 kept log(s)"));
 }
 
+/// `team_settings.layers` raises on a saved team that is not text.
+#[test]
+fn a_saved_team_that_is_not_text_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "team-not-text",
+        cli: &[],
+        files: &[ZONE, ("settings.yaml", "selected_team: 7\n")],
+    });
+    for args in [
+        &["work", "gaps"][..],
+        &["work", "plan"],
+        &["work", "standup"],
+        &["ladder", "levels"],
+    ] {
+        refused(&home, args, "team not text");
+    }
+}
+
 #[test]
 fn work_and_ladder_commands_with_profile_terms() {
     strict(NOW);

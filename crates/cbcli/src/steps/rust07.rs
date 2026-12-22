@@ -257,7 +257,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     // Python prints through `privacy.redact`. This run keeps every file that
     // is already there and checks below that a file it writes adds no term,
     // so the terms read now are the ones Python reads after the writes.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -366,7 +366,7 @@ fn plain_word(text: &str) -> bool {
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if role != "personal" || ctx.plugins_present() || !env_is_plain() {
+    if role != "personal" || !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;

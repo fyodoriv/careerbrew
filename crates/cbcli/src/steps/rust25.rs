@@ -38,8 +38,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, on a corporate role for `indie`, and on a plugin lock. A
-//! refusal always comes before a write.
+//! crash on, or on a corporate role for `indie`. The snapshot reader
+//! also refuses before it would have to hash an installed plugin.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -95,10 +95,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `may_show_business()` and the knowledge files read a plugin lock.
-    if ctx.plugins_present() {
-        return None;
-    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
     let out = handle(name, args, ctx, &terms)?;
@@ -2212,10 +2208,9 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     if args.flag("fetch") {
         return None;
     }
-    // An installed plugin adds ladders, companies and a tree hash.
-    match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    // This snapshot port does not hash plugin trees or pivot their changes.
+    if !careerbrew_setup::redaction::installed()?.is_empty() {
+        return None;
     }
     let ladders = ladder_hashes(files)?;
     let companies = company_hashes()?;
@@ -2282,10 +2277,9 @@ pub(crate) fn snapshot_check(
         root: root.to_path_buf(),
         vault,
     };
-    // An installed plugin adds ladders, companies and a tree hash.
-    match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    // This snapshot port does not hash plugin trees or pivot their changes.
+    if !careerbrew_setup::redaction::installed()?.is_empty() {
+        return None;
     }
     let ladders = ladder_hashes(files)?;
     let companies = company_hashes()?;
