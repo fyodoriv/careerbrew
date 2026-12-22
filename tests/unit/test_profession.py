@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -228,6 +229,15 @@ def test_a_row_that_is_not_an_opening_feeds_no_pay(home, sources, monkeypatch):
     assert verdict(label_all(rep, wrong={(MEANING, row)}))["pay"]["base"]["high"] == 160000
 
 
+def test_an_opening_marked_wrong_does_not_raise_the_estimate(home, sources, monkeypatch):
+    yesterday = datetime(2026, 12, 20, tzinfo=UTC).timestamp() * 1000
+    monkeypatch.setitem(REPLY, "postings", [*(job(n, f"Sample {n}") for n in range(9)), {**job(9, "Sample New"), "posted_ms": yesterday}])
+    rep = label_all(check())
+    row = next(i for i, r in enumerate(rep["samples"][MEANING]) if r["company"] == "Sample New")
+    assert verdict(rep)["inputs"]["jobs_high"] > 10, "a recent posting adds expected new jobs"
+    assert verdict(label_all(rep, wrong={(MEANING, row)}))["inputs"]["jobs_high"] == 9, "the only recent one is not an opening"
+
+
 def test_too_many_wrong_rows_withhold_the_verdict(home, sources, monkeypatch):
     monkeypatch.setitem(REPLY, "postings", [job(n, f"Sample {n}") for n in range(9)])
     rep = check()
@@ -319,6 +329,8 @@ def test_a_pay_value_with_no_currency_is_named(home, sources):
     assert "Your pay has no currency, so it was read as CAD" in " ".join(check()["result"]["unread"])
     inputs(pay_floor=100000, currency="CAD")
     assert "no currency" not in " ".join(check()["result"]["unread"])
+    inputs(current_total=100000)
+    assert "Your pay has no currency, so it was read as CAD" in " ".join(check()["result"]["unread"])
 
 
 def test_a_slow_posting_reader_is_a_plain_error(home, monkeypatch):
@@ -337,6 +349,18 @@ def test_the_json_output_hides_a_sensitive_term(job_home, sources, monkeypatch, 
     assert cli.main(["jobs", "profession", "show", "--json"]) == 0
     out = capsys.readouterr().out
     assert CANARIES[1] not in out
+    assert json.loads(out)["result"]["unread"]
+
+
+def test_the_json_output_hides_a_sensitive_term_with_an_accent(job_home, sources, monkeypatch, capsys):
+    with (job_home / "profile.yaml").open("a") as f:
+        f.write("sensitive: [Zébra Soft]\n")
+    monkeypatch.setitem(REPLY, "boards", [{"name": "Zébra Soft Careers", "provider": "ashby", "read": 0, "error": "404"}, *REPLY["boards"]])
+    check()
+    capsys.readouterr()
+    assert cli.main(["jobs", "profession", "show", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert "bra Soft" not in out
     assert json.loads(out)["result"]["unread"]
 
 
