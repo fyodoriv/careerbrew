@@ -9041,6 +9041,8 @@ These still hand over to Python before the first write:
 
 - a `graph` calendar, an `ics` link (so every `keychain:`, `op:` or `env:` reference), and a plugin that adds an Outlook connector;
 - an unreadable or relative path, and a file with `DURATION`, `RDATE`, `EXRULE`, `RANGE=`, an escaped title, a floating time or an unknown time zone;
+- a lower-case property name, and a repeated event with more instances than the expansion returns;
+- `work focus` with no workday (`work_days: []`);
 - `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
 - as before, `day next` when no planned task fits.
 

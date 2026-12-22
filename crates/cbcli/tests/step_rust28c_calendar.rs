@@ -11,10 +11,15 @@ use oracle::{assert_same, compare_live, prepare_setup};
 const FORMS: &[&[&str]] = &[&["day", "plan"], &["day", "next"], &["work", "focus"]];
 
 const PLAIN: (&str, &str) = (".plaintext", "");
-const SETTINGS: (&str, &str) = ("settings.yaml", "run_pages: false\n");
 const ZONE: (&str, &str) = (
     "settings.yaml",
     "run_pages: false\ntimezone: America/Toronto\nwork_days: [0, 1, 2, 3, 4, 5, 6]\n",
+);
+/// The DAY cases, in a named zone: the machine's own zone does not matter.
+const UTC: (&str, &str) = ("settings.yaml", "run_pages: false\ntimezone: UTC\n");
+const NO_DAYS: (&str, &str) = (
+    "settings.yaml",
+    "run_pages: false\ntimezone: UTC\nwork_days: []\n",
 );
 const TASKS: (&str, &str) = (
     "work/tasks.yaml",
@@ -64,7 +69,11 @@ const GRAPH: (&str, &str) = (
 fn calendar(events: &[&str]) -> String {
     let mut out = String::from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:synthetic\r\n");
     for (i, event) in events.iter().enumerate() {
-        out.push_str(&format!("BEGIN:VEVENT\r\nUID:synthetic-{i}\r\n"));
+        out.push_str("BEGIN:VEVENT\r\n");
+        // An exception names its series.
+        if !event.starts_with("UID:") {
+            out.push_str(&format!("UID:synthetic-{i}\r\n"));
+        }
         for line in event.split('|') {
             out.push_str(line);
             out.push_str("\r\n");
@@ -116,6 +125,43 @@ fn home(id: &'static str, files: &'static [(&'static str, &'static str)], events
     home
 }
 
+/// A skipped date, and one instance moved to another time.
+const EXDATE: &[&str] = &[
+    "DTSTART:20261123T100000Z|DTEND:20261123T110000Z|RRULE:FREQ=WEEKLY;COUNT=4|EXDATE:20261130T100000Z|SUMMARY:Synthetic skipped",
+    "DTSTART:20261130T130000Z|DTEND:20261130T140000Z|SUMMARY:Synthetic kept",
+];
+const MOVED: &[&str] = &[
+    "UID:moved|DTSTART:20261123T100000Z|DTEND:20261123T110000Z|RRULE:FREQ=WEEKLY;COUNT=4|SUMMARY:Synthetic series",
+    "UID:moved|RECURRENCE-ID:20261130T100000Z|DTSTART:20261130T140000Z|DTEND:20261130T150000Z|SUMMARY:Synthetic moved",
+];
+/// Calendars the port hands to Python.
+const FLOATING: &[&str] =
+    &["DTSTART:20261130T100000|DTEND:20261130T110000|SUMMARY:Synthetic floating"];
+const UNKNOWN_ZONE: &[&str] = &[
+    "DTSTART;TZID=Synthetic/Nowhere:20261130T100000|DTEND;TZID=Synthetic/Nowhere:20261130T110000|SUMMARY:Synthetic unknown",
+];
+const LOWER: &[&str] =
+    &["dtstart:20261130T100000Z|dtend:20261130T110000Z|summary:x|rrule:FREQ=DAILY;COUNT=2"];
+/// A weekly night shift. On 2027-03-14 it still ends at 06:00 on the clock.
+const OVERNIGHT: &[&str] = &[
+    "DTSTART;TZID=America/Toronto:20270227T220000|DTEND;TZID=America/Toronto:20270228T060000|RRULE:FREQ=WEEKLY;COUNT=5|SUMMARY:Synthetic night shift",
+];
+
+/// The command hands over to Python and leaves nothing behind.
+fn refuses(
+    id: &'static str,
+    files: &'static [(&'static str, &'static str)],
+    events: &[&str],
+    args: &[&str],
+) {
+    let (seen, served) = compare_live(&home(id, files, events), args, false, id);
+    // While recording, the answer is Python's own.
+    if !oracle::recording() {
+        assert!(!served, "{id} {args:?}");
+        assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
+    }
+}
+
 /// Every command from its own copy of the home.
 fn serve(id: &'static str, files: &'static [(&'static str, &'static str)], events: &[&str]) {
     for args in FORMS {
@@ -149,7 +195,7 @@ fn keep(id: &'static str, files: &'static [(&'static str, &'static str)], events
 
 #[test]
 fn local_calendar_files_match_python() {
-    const BASE: &[(&str, &str)] = &[PLAIN, SETTINGS, TASKS, CALENDARS];
+    const BASE: &[(&str, &str)] = &[PLAIN, UTC, TASKS, CALENDARS];
     // Before work, free before a meeting, just before it and inside it.
     for now in [
         "2026-11-30T08:00:00",
@@ -176,27 +222,47 @@ fn local_calendar_files_match_python() {
     strict("2026-11-30T09:00:00");
     counts("calendar-day", BASE, DAY, 4);
     counts("calendar-midnight", BASE, MIDNIGHT, 2);
-    counts("calendar-two", &[PLAIN, SETTINGS, TASKS, TWO], DAY, 4);
+    counts("calendar-two", &[PLAIN, UTC, TASKS, TWO], DAY, 4);
     serve("calendar-midnight", BASE, MIDNIGHT);
-    serve("calendar-missing", &[PLAIN, SETTINGS, TASKS, MISSING], DAY);
-    serve("calendar-two", &[PLAIN, SETTINGS, TASKS, TWO], DAY);
+    serve("calendar-missing", &[PLAIN, UTC, TASKS, MISSING], DAY);
+    serve("calendar-two", &[PLAIN, UTC, TASKS, TWO], DAY);
 
     // A remote calendar and a secret reference refuse before any write.
     for (id, files) in [
-        ("calendar-link", &[PLAIN, SETTINGS, TASKS, LINK]),
-        ("calendar-reference", &[PLAIN, SETTINGS, TASKS, REFERENCE]),
-        ("calendar-graph", &[PLAIN, SETTINGS, TASKS, GRAPH]),
+        ("calendar-link", &[PLAIN, UTC, TASKS, LINK]),
+        ("calendar-reference", &[PLAIN, UTC, TASKS, REFERENCE]),
+        ("calendar-graph", &[PLAIN, UTC, TASKS, GRAPH]),
     ] {
         for args in FORMS {
-            let home = home(id, files, DAY);
-            let (seen, served) = compare_live(&home, args, false, id);
-            // While recording, the answer is Python's own.
-            if !oracle::recording() {
-                assert!(!served, "{id} {args:?}");
-                assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
-            }
+            refuses(id, files, DAY, args);
         }
     }
+
+    serve("calendar-exdate", BASE, EXDATE);
+    serve("calendar-moved", BASE, MOVED);
+    counts("calendar-exdate", BASE, EXDATE, 1);
+    counts("calendar-moved", BASE, MOVED, 1);
+    for (id, events) in [
+        ("calendar-floating", FLOATING),
+        ("calendar-unknown-zone", UNKNOWN_ZONE),
+        ("calendar-lower-case", LOWER),
+    ] {
+        for args in FORMS {
+            refuses(id, BASE, events, args);
+        }
+    }
+    // No workday at all: `work focus` must refuse before it saves a plan.
+    // Python looks for the next workday without end, so only the native
+    // binary runs here.
+    let none = home(
+        "calendar-no-workdays",
+        &[PLAIN, NO_DAYS, TASKS, CALENDARS],
+        DAY,
+    );
+    let seen = common::observe(&none, &["work", "focus"], &common::Side::Native);
+    assert_eq!(seen.code, Some(64), "{}", seen.stdout);
+    assert!(seen.stdout.is_empty() && seen.events.is_empty());
+    assert!(!seen.files.iter().any(|f| f.starts_with("day/plan-")));
 
     const EVERY_DAY: &[(&str, &str)] = &[PLAIN, ZONE, TASKS, CALENDARS];
     strict("2027-03-14T00:30:00");
@@ -204,5 +270,9 @@ fn local_calendar_files_match_python() {
     for now in ["2027-03-13T16:00:00", "2027-03-14T00:30:00"] {
         strict(now);
         serve("calendar-clock-change", EVERY_DAY, CHANGE);
+    }
+    for now in ["2027-03-14T05:00:00", "2027-03-14T06:30:00"] {
+        strict(now);
+        serve("calendar-overnight", EVERY_DAY, OVERNIGHT);
     }
 }

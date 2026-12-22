@@ -145,6 +145,10 @@ fn occurrences(
     let length = end - start;
     let rule = property_text(event, "RRULE");
     let recurring = rule.is_some() || prop(event, "RECURRENCE-ID").is_some();
+    // A series keeps the wall-clock end across a clock change, as Python does,
+    // when both ends name one zone.
+    let wall = (rule.is_some() && start.timezone() == end.timezone())
+        .then(|| end.naive_local() - start.naive_local());
     let starts = match &rule {
         Some(rule) => {
             let mut set = rule
@@ -161,7 +165,11 @@ fn occurrences(
                     set = set.exdate(excluded);
                 }
             }
-            set.before(to).all(u16::MAX).dates
+            let found = set.before(to).all(u16::MAX);
+            if found.limited {
+                return Err(SourceError::value("recurrence limit reached"));
+            }
+            found.dates
         }
         None => vec![start],
     };
@@ -175,15 +183,23 @@ fn occurrences(
     let organizer = organizer.strip_prefix("mailto:").unwrap_or(&organizer);
     let led = !me.is_empty() && me.iter().any(|address| address == organizer);
     let title = property_text(event, "SUMMARY").unwrap_or_default();
-    Ok(starts
-        .into_iter()
+    let mut found = Vec::new();
+    for start in starts {
         // RECURRENCE-ID replaces this exact instant, including across a DST
         // transition. The exception component renders itself once separately.
-        .filter(|start| !exceptions.contains_key(start))
-        .map(|start| (start, start + length))
-        .filter(|(start, end)| *start < to && (*end > from || (start == end && *start >= from)))
-        .map(|(start, end)| {
-            occurrence(
+        if exceptions.contains_key(&start) {
+            continue;
+        }
+        let end = match wall {
+            Some(wall) => start
+                .timezone()
+                .from_local_datetime(&(start.naive_local() + wall))
+                .earliest()
+                .ok_or_else(|| SourceError::value("no such local calendar time"))?,
+            None => start + length,
+        };
+        if start < to && (end > from || (start == end && start >= from)) {
+            found.push(occurrence(
                 start,
                 end,
                 &title,
@@ -191,9 +207,10 @@ fn occurrences(
                 personal,
                 led,
                 recurring,
-            )
-        })
-        .collect())
+            ));
+        }
+    }
+    Ok(found)
 }
 
 pub fn ics_text(
@@ -376,5 +393,14 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["Cancelled"]
         );
+    }
+
+    #[test]
+    fn a_series_past_the_expansion_limit_is_an_error_not_a_short_list() {
+        let text = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:synthetic\r\n\
+                    DTSTART:20150101T000000Z\r\nDTEND:20150101T001000Z\r\n\
+                    RRULE:FREQ=HOURLY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let day = NaiveDate::from_ymd_opt(2026, 11, 30).unwrap();
+        assert!(parse_ics(text, day, zone("UTC").unwrap(), &[]).is_err());
     }
 }

@@ -94,6 +94,24 @@ fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
+/// A lower-case property, parameter or component name. Python reads these;
+/// the shared parser matches upper case only.
+fn lower_name(line: &str) -> bool {
+    let (mut quoted, mut naming) = (false, true);
+    for c in line.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ':' if !quoted => break,
+            ';' if !quoted => naming = true,
+            '=' => naming = false,
+            _ if naming && c.is_ascii_lowercase() => return true,
+            _ => {}
+        }
+    }
+    let upper = line.to_ascii_uppercase();
+    (upper.starts_with("BEGIN:") || upper.starts_with("END:")) && line != upper
+}
+
 /// False for the parts the shared parser drops or reads another way.
 fn plain_ics(text: &str) -> bool {
     let unfolded = text
@@ -107,6 +125,7 @@ fn plain_ics(text: &str) -> bool {
                 .iter()
                 .any(|name| line.starts_with(name))
                 && !line.contains(";RANGE=")
+                && !lower_name(line)
                 // Python unescapes text values.
                 && !(line.starts_with("SUMMARY") && line.contains('\\'))
         })
@@ -182,10 +201,16 @@ mod tests {
     fn ics_parts_the_parser_drops_or_changes_are_refused() {
         let with = |line: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\n{line}\r\n");
         assert!(plain_ics(&with("SUMMARY:Synthetic review")));
+        assert!(plain_ics(&with(
+            "DTSTART;TZID=America/Toronto:20261130T100000"
+        )));
         for line in [
             "DURATION:PT1H",
             "RDATE:20261130T100000Z",
             "EXRULE:FREQ=DAILY",
+            "rrule:FREQ=DAILY",
+            "DTSTART;tzid=America/Toronto:20261130T100000",
+            "BEGIN:vevent",
             "RECURRENCE-ID;RANGE=THISANDFUTURE:20261130T100000Z",
             "SUMMARY:Synthetic\\, review",
             // A folded line is read as one.

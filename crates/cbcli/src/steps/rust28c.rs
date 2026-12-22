@@ -759,9 +759,7 @@ fn has_sources(value: &serde_json::Value) -> bool {
 fn calendar(ctx: &Ctx, store: &Store, day: i64) -> Option<meetings::Calendar> {
     // No lock file means no plugin here.
     let plugins = careerbrew_setup::redaction::installed()?;
-    for (_, path) in
-        careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?
-    {
+    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
         if std::fs::read_to_string(path).ok()?.contains("outlook") {
             return None;
         }
@@ -1272,10 +1270,13 @@ fn focus_writes(
 ) -> Option<()> {
     let (errors, meetings) = (calendar.errors.len(), calendar.day(day_plan.day.0).len());
     // `next_step` reads the day, and again when it builds a plan.
-    calendar_errors(ctx, errors, 1);
-    if let Some((canon, n)) = &parts.kept {
+    // The write comes first: a failed one must leave no row.
+    if let Some((canon, _)) = &parts.kept {
         let path = ctx.root.join(format!("day/plan-{}.json", day_plan.day));
         store.write_json_if_changed(&path, canon).ok()?;
+    }
+    calendar_errors(ctx, errors, 1);
+    if let Some((_, n)) = &parts.kept {
         calendar_errors(ctx, errors, 1);
         plan_event(ctx, meetings, *n);
     }
@@ -1345,13 +1346,13 @@ fn focus_tasks(
     line("This year", Some(parts.year_first.clone()?), "");
     line("This company", Some(parts.company_first.clone()?), "");
 
-    focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
     // The week plan reads seven days. `tomorrow` plans again only when the
-    // next workday is a week away.
-    let errors = planner.inputs.calendar.errors.len();
+    // next workday is a week away. No workday at all refuses, before a write.
     let ahead = (1..8).find(|n| planner.inputs.workday(day_plan.day.0 + n))?;
     let again = if ahead < 7 { 0 } else { ahead + 1 };
-    calendar_errors(ctx, errors, 7 + usize::try_from(again).ok()?);
+    let reads = 7 + usize::try_from(again).ok()?;
+    focus_writes(ctx, store, day_plan, &planner.inputs.calendar, &parts)?;
+    calendar_errors(ctx, planner.inputs.calendar.errors.len(), reads);
     emit(
         ctx,
         "work.focus",
@@ -1400,7 +1401,10 @@ pub(super) fn plan_event(ctx: &Ctx, meetings: usize, tasks: usize) {
         ctx,
         "day.plan",
         &[
-            ("meetings", F::I(i64::try_from(meetings).unwrap_or(i64::MAX))),
+            (
+                "meetings",
+                F::I(i64::try_from(meetings).unwrap_or(i64::MAX)),
+            ),
             ("status", F::S("ok")),
             ("tasks", F::I(i64::try_from(tasks).unwrap_or(i64::MAX))),
         ],
