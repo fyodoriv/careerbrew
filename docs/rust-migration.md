@@ -8292,3 +8292,16 @@ and a changed corpus. Keep both explicit refusal checks.
 **Pivot.** Keep the live oracle if any threshold fails or replay needs Python.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run `heavy-run scripts/yaml-oracle.sh replay` in a checkout without a
+virtual environment. The test binary runs with an empty executable path.
+Each seed file starts with the Python revision and the SHA-256 digest
+of the ordered typed input. Each subsequent line gives the digest of
+one complete UTF-8 YAML response, including its trailing newline. The
+reference covers refused values too, so new native support is checked
+on its first run.
+
+To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
+This reads the emitter and locked dependencies from the commit named
+in the script. Keep that revision and `PIN` in the Rust test in sync.
+Review the changed records and replay before committing them.
