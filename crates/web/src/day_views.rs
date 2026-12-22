@@ -27,6 +27,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
+use std::io::Write;
 use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
@@ -245,12 +246,26 @@ pub(crate) fn inbox_post(ctx: &Context, path: &str, body: &str) -> Option<Answer
     let native = std::env::current_exe()
         .ok()?
         .with_file_name("careerbrew-native");
-    let out = std::process::Command::new(native)
-        .args(["__web-inbox", path, body])
+    let mut child = std::process::Command::new(native)
+        .args(["__web-inbox", path])
         .env("CAREERBREW_HOME", &ctx.root)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
-        .output()
+        .spawn()
         .ok()?;
+    // The text goes through stdin, so `ps` never shows it. The child reads all
+    // of it before anything else: a failed write means nothing was decided.
+    let sent = child
+        .stdin
+        .take()
+        .is_some_and(|mut pipe| pipe.write_all(body.as_bytes()).is_ok());
+    if !sent {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    let out = child.wait_with_output().ok()?;
     // `careerbrew_cli::UNSUPPORTED`: refused before any write.
     if out.status.code() == Some(64) {
         return None;

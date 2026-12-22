@@ -4,6 +4,7 @@
 //! before the decision is written. After it, a failure answers 500.
 use super::{daylog, daylog_web, Ctx};
 use crate::steps::rust16::{inbox_event, inbox_now, inbox_vault};
+use crate::steps::rust28c::plain_once_open;
 use crate::{events, registry::Registry, Env};
 use careerbrew_day::inbox::{self, cstr, Stop};
 use careerbrew_web::acts::{canon_j, unquote};
@@ -73,7 +74,8 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         _ => return None,
     };
     let accept = *action == "accept";
-    if !(accept || *action == "dismiss" || (!group && matches!(*action, "answer" | "reopen"))) {
+    // `reopen` is Python's: it brings back only what careerbrew hid itself.
+    if !(accept || *action == "dismiss" || (!group && *action == "answer")) {
         return None;
     }
     let id = unquote(id)?;
@@ -148,6 +150,25 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
         if python || (accept && root.join("work/projects.yaml").try_exists().ok()?) {
             return None;
         }
+        if accept {
+            // The day log is read after the write, so an accepted task must be
+            // one it serves: `ready` above saw it as proposed.
+            let tasks: Vec<&str> = items
+                .iter()
+                .filter(|item| {
+                    cstr(item, "type") == Some("proposal")
+                        && cstr(item, "id").is_some_and(|held| {
+                            if group {
+                                shown.iter().any(|shown| shown == held)
+                            } else {
+                                held == id
+                            }
+                        })
+                })
+                .filter_map(|item| cstr(inbox::get(item, "data")?, "task"))
+                .collect();
+            plain_once_open(root, &tasks)?;
+        }
     }
     careerbrew_vault::write_mark::reset();
     let mut emit = |event: &inbox::Event| inbox_event(&ctx, event);
@@ -181,7 +202,6 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     let decision = match *action {
         "accept" => inbox::Action::Accept,
         "dismiss" => inbox::Action::Dismiss,
-        "reopen" => inbox::Action::Reopen,
         _ => inbox::Action::Answer(text),
     };
     let mut plan = match inbox::decide(&store, root, &now, &id, decision) {
@@ -195,4 +215,25 @@ pub fn web_inbox(path: &str, body: &str) -> Option<Answer> {
     // The locks go before the day log reads the same files.
     drop(plan);
     Some(view(&ctx, "item", &item))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No run from outside reaches a stop after a write, so the rule is
+    /// checked here.
+    #[test]
+    fn a_stop_after_a_write_answers_500_and_never_forwards() {
+        let stop = || Stop::Raise {
+            class: "InboxError",
+            message: "synthetic".into(),
+        };
+        careerbrew_vault::write_mark::reset();
+        assert_eq!(stopped(stop()), Some((400, "synthetic".into())));
+        assert_eq!(stopped(Stop::Refuse("synthetic")), None);
+        careerbrew_vault::write_mark::mark();
+        assert_eq!(stopped(stop()), Some((500, HALF.into())));
+        assert_eq!(stopped(Stop::Refuse("synthetic")), Some((500, HALF.into())));
+    }
 }

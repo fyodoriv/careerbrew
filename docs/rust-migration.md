@@ -10659,6 +10659,8 @@ The key file has mode 600 before it holds the key.
 
 The web front answers `POST /api/inbox/*` and `/api/inbox-group/*` itself.
 It runs `careerbrew-native __web-inbox`, as `GET /api/daylog` does, because the answer holds the rebuilt day log.
+The request body goes to it on stdin, so `ps` never shows the owner's text.
+Reopening a suggestion stays Python's, and so does an accept of a task whose title or fields the day log may not read.
 
 A request goes to Python, before any write, when:
 

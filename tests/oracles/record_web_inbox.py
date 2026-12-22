@@ -121,6 +121,7 @@ def main() -> None:
                     ("unknown-item", "/api/inbox/nobody/dismiss", {}),
                     ("group-unconfirmed", f"/api/inbox-group/{group}/dismiss", {"ids": ids}),
                     ("group-no-ids", f"/api/inbox-group/{group}/accept", {"yes": True, "ids": []}),
+                    ("question-accept", "/api/inbox/question-synthetic/accept", {}),
                 ]
             for case, path, body in cases:
                 root = base / f"{name}-{case}"

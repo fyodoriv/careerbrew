@@ -3,8 +3,10 @@
 //! Synthetic data only.
 
 use serde_json::{json, Map, Value};
+use std::io::Write;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Child, Command, Output, Stdio};
 
 const FIXTURE: &str = include_str!("fixtures/web_inbox.json");
 /// The exit code that hands a request to Python.
@@ -44,12 +46,12 @@ impl Home {
         std::fs::write(path, text).unwrap();
     }
 
-    fn command(&self, path: &str, body: &Value) -> Command {
+    fn command(&self, path: &str) -> Command {
         let root = self.dir.path();
         let zone = std::env::var("CAREERBREW_TEST_ZONE").unwrap_or_else(|_| "UTC".into());
         let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
         command
-            .args(["__web-inbox", path, &body.to_string()])
+            .args(["__web-inbox", path])
             .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
             .env_clear()
             .env("HOME", root.join("home"))
@@ -64,13 +66,22 @@ impl Home {
             .env("TZ", zone)
             .env("LC_ALL", "C")
             .env("PATH", "/usr/bin:/bin")
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         command
     }
 
+    /// A running request with `body` written to its stdin.
+    fn start(&self, path: &str, body: &Value) -> Child {
+        let mut child = self.command(path).spawn().unwrap();
+        let mut pipe = child.stdin.take().unwrap();
+        pipe.write_all(body.to_string().as_bytes()).unwrap();
+        child
+    }
+
     fn post(&self, path: &str, body: &Value) -> Output {
-        self.command(path, body).output().unwrap()
+        self.start(path, body).wait_with_output().unwrap()
     }
 
     /// Every data file but the event log and the lock files.
@@ -144,7 +155,7 @@ fn forwards(home: &Home, path: &str, body: &Value, why: &str) {
 fn every_recorded_case_answers_writes_and_logs_as_python() {
     let record = fixture();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 14);
+    assert_eq!(cases.len(), 15);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let home = Home::new(&record, case["home"].as_str().unwrap());
@@ -248,11 +259,7 @@ fn two_accepts_at_once_both_land() {
     let home = Home::new(&record, "plain");
     let running: Vec<_> = ids[..2]
         .iter()
-        .map(|id| {
-            home.command(&format!("/api/inbox/{id}/accept"), &json!({}))
-                .spawn()
-                .unwrap()
-        })
+        .map(|id| home.start(&format!("/api/inbox/{id}/accept"), &json!({})))
         .collect();
     for child in running {
         assert_eq!(served(&child.wait_with_output().unwrap()).0, 200);
@@ -269,4 +276,88 @@ fn two_accepts_at_once_both_land() {
     assert_eq!(accepted, 2);
     let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
     assert_eq!(tasks.matches("status: proposed").count(), 2, "{tasks}");
+}
+
+/// The plain home with one member of its group changed.
+fn with_member(record: &Value, id: &str, change: impl Fn(&mut Value)) -> Home {
+    let home = Home::new(record, "plain");
+    let file = home.data().join("day/inbox.json");
+    let mut inbox: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let mut changed = 0;
+    for item in inbox["items"].as_array_mut().unwrap() {
+        if item["id"] == id {
+            change(item);
+            changed += 1;
+        }
+    }
+    assert_eq!(changed, 1);
+    home.write("day/inbox.json", &inbox.to_string());
+    home
+}
+
+#[test]
+fn a_group_python_must_do_and_a_reopen_are_forwarded_unwritten() {
+    let record = fixture();
+    let (ids, group) = plain(&record);
+    let accept = format!("/api/inbox-group/{group}/accept");
+    let body = json!({"yes": true, "ids": ids[..3]});
+    for kind in ["goal", "source"] {
+        let home = with_member(&record, &ids[1], |item| item["kind"] = json!(kind));
+        forwards(&home, &accept, &body, kind);
+    }
+    // Python reports such a member in `failed`.
+    let home = with_member(&record, &ids[1], |item| {
+        item["data"]["task"] = json!("t-missing");
+    });
+    forwards(&home, &accept, &body, "a member with no task");
+    // The day log after the write must be one this port can read.
+    let home = Home::new(&record, "plain");
+    let tasks = std::fs::read_to_string(home.data().join("work/tasks.yaml")).unwrap();
+    let odd = tasks.replace("agent step alpha", "agent step 12");
+    assert_ne!(odd, tasks);
+    home.write("work/tasks.yaml", &odd);
+    forwards(
+        &home,
+        &format!("/api/inbox/{}/accept", ids[0]),
+        &json!({}),
+        "an accepted task that is not plain",
+    );
+    let home = Home::new(&record, "plain");
+    forwards(
+        &home,
+        &format!("/api/inbox/{}/reopen", ids[0]),
+        &json!({}),
+        "reopen",
+    );
+}
+
+#[test]
+fn a_failure_after_a_write_answers_500() {
+    let record = fixture();
+    let (ids, _) = plain(&record);
+    // Today's log is a folder, so the day log cannot be saved.
+    let home = Home::new(&record, "plain");
+    std::fs::create_dir_all(home.data().join("day/log-2026-11-20.md")).unwrap();
+    let accept = format!("/api/inbox/{}/accept", ids[0]);
+    assert_eq!(
+        served(&home.post(&accept, &json!({}))),
+        (
+            500,
+            "the decision is saved, but the day log could not be read".to_owned()
+        )
+    );
+    // The inbox cannot be written, after the task list was.
+    let home = Home::new(&record, "plain");
+    let day = home.data().join("day");
+    for lock in [".inbox.lock", ".pm-sent.lock"] {
+        std::fs::write(day.join(lock), "").unwrap();
+    }
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let dismiss = format!("/api/inbox/{}/dismiss", ids[0]);
+    let output = home.post(&dismiss, &json!({}));
+    std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        served(&output),
+        (500, "could not update the inbox (breaks US-74)".to_owned())
+    );
 }
