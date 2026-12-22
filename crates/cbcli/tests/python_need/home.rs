@@ -33,14 +33,15 @@ pub fn snapshot(plugin: bool) -> Home {
         key: live.join("home/key").to_str().unwrap().to_owned(),
         path: bin.to_str().unwrap().to_owned(),
         env: Vec::new(),
+        aliases: Vec::new(),
         _dir: dir,
     };
     fs::create_dir_all(&home.home).unwrap();
     // Some setup commands resolve examples, ladders and the plugin version
     // against cwd. Supply those tracked inputs without letting a mutating
     // test command write to the checkout.
-    let root = common::repo();
-    let files = Command::new("git")
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let files = Command::new("/usr/bin/git")
         .current_dir(&root)
         .args([
             "ls-files",
@@ -83,7 +84,7 @@ fn install(h: &Home) {
     let repo = dir.join("plugin");
     fs::create_dir(&repo).unwrap();
     let tool = |name: &str, args: &[&str]| {
-        let out = Command::new(name)
+        let out = Command::new(Path::new("/usr/bin").join(name))
             .args(args)
             .env_clear()
             .env("PATH", "/usr/bin:/bin")

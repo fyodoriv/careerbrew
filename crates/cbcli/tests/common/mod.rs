@@ -73,6 +73,8 @@ pub struct Home {
     /// `PATH` for every side: `/usr/bin:/bin`, or a fake tools folder first
     /// (`fake_tools`).
     pub path: String,
+    /// Temporary values specific to this synthetic home, for portable records.
+    pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
     pub env: Vec<(String, String)>,
 }
@@ -163,10 +165,14 @@ pub struct Setup {
 
 /// Builds a home for a step scenario (no refusal rules: `Setup` has none).
 pub fn prepare_setup(setup: &Setup) -> Home {
-    prepare_step(setup, python_setup)
+    prepare_step(setup, tempfile::tempdir().unwrap(), python_setup)
 }
 
-pub fn prepare_step(setup: &Setup, init: impl FnOnce(&Home, &Scenario)) -> Home {
+pub fn prepare_step(
+    setup: &Setup,
+    dir: tempfile::TempDir,
+    init: impl FnOnce(&Home, &Scenario),
+) -> Home {
     prepare_with(
         &Scenario {
             id: setup.id,
@@ -176,6 +182,7 @@ pub fn prepare_step(setup: &Setup, init: impl FnOnce(&Home, &Scenario)) -> Home 
             must_refuse: false,
             odd_key_path: false,
         },
+        dir,
         init,
     )
 }
@@ -241,7 +248,7 @@ pub fn python(home: &Home, args: &[&str]) -> Command {
 /// `<dir>/snap`: every run restores it to the same paths, so each side sees
 /// the same bytes and prints the same paths (a key path, a backup name).
 pub fn prepare(scenario: &Scenario) -> Home {
-    prepare_with(scenario, python_setup)
+    prepare_with(scenario, tempfile::tempdir().unwrap(), python_setup)
 }
 
 pub fn python_setup(home: &Home, scenario: &Scenario) {
@@ -258,8 +265,11 @@ pub fn python_setup(home: &Home, scenario: &Scenario) {
     }
 }
 
-fn prepare_with(scenario: &Scenario, init: impl FnOnce(&Home, &Scenario)) -> Home {
-    let dir = tempfile::tempdir().unwrap();
+fn prepare_with(
+    scenario: &Scenario,
+    dir: tempfile::TempDir,
+    init: impl FnOnce(&Home, &Scenario),
+) -> Home {
     let live = dir.path().join("live");
     let sep = if scenario.odd_key_path { "//" } else { "/" };
     let home = Home {
@@ -268,6 +278,7 @@ fn prepare_with(scenario: &Scenario, init: impl FnOnce(&Home, &Scenario)) -> Hom
         key: format!("{}{sep}backup.key", live.join("home").display()),
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
+        aliases: Vec::new(),
         env: Vec::new(),
         _dir: dir,
     };
@@ -304,17 +315,36 @@ pub fn restore(home: &Home) {
 }
 
 pub fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
+    walk_with(root, dir, out, &[]);
+}
+
+pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String {
+    for (value, label) in aliases {
+        text = text.replace(value, label);
+    }
+    text
+}
+
+fn walk_with(root: &Path, dir: &Path, out: &mut Vec<String>, aliases: &[(String, &'static str)]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
     for entry in entries {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            walk(root, &path, out);
+            walk_with(root, &path, out, aliases);
         } else {
             let bytes = std::fs::read(&path).unwrap_or_default();
             let rel = path.strip_prefix(root).unwrap().display().to_string();
             if rel != "logs/events.jsonl" {
+                let bytes = if aliases.is_empty() {
+                    bytes
+                } else {
+                    match String::from_utf8(bytes) {
+                        Ok(text) => portable(text, aliases).into_bytes(),
+                        Err(binary) => binary.into_bytes(),
+                    }
+                };
                 out.push(file_line(&rel, &bytes));
             }
         }
@@ -363,7 +393,7 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
         }
     };
     let mut files = Vec::new();
-    walk(&home.data, &home.data, &mut files);
+    walk_with(&home.data, &home.data, &mut files, &home.aliases);
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -372,7 +402,7 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
+        stdout: portable(String::from_utf8(output.stdout).unwrap(), &home.aliases),
         files,
         events,
     }
@@ -466,4 +496,26 @@ pub fn assert_console_tty(h: &Home, args: &[&str], label: &str) {
         console.events.remove(at);
     }
     assert_eq!(console, want, "{label}: via the console script");
+}
+
+/// Hold the readiness scan to one tracked fixture even as the source tree grows.
+pub fn synthetic_index(home: &mut Home) {
+    let folder = home._dir.path().join("scan");
+    let mut init = Command::new("git");
+    base(&mut init, home);
+    assert!(init
+        .args(["init", "--quiet", "--template="])
+        .arg(&folder)
+        .status()
+        .unwrap()
+        .success());
+    with_env(home, "GIT_DIR", folder.join(".git").to_str().unwrap());
+    with_env(home, "GIT_WORK_TREE", repo().to_str().unwrap());
+    let mut add = Command::new("git");
+    base(&mut add, home);
+    assert!(add
+        .args(["add", "--", "config/native-routes.txt"])
+        .status()
+        .unwrap()
+        .success());
 }

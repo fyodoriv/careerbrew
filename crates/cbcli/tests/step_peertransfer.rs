@@ -1,6 +1,9 @@
 //! The tracked checkout never receives a test lesson.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, compare_live, prepare_setup};
 const FILE: &str = "repo/skills/careerbrew-work-day/LESSONS.md";
 const FIRST: &str = "- [L-work-4] check first (metric step_minutes: 4 -> 3, KEEP)";
 const NEW: &str = "- [L-work-5] verify the result (metric step_minutes: 3.5 -> 2, KEEP)";
@@ -65,7 +68,10 @@ fn route302_import() {
         ("machine.yaml", "role: personal\n"),
         ("profile.yaml", "sensitive: [imported]\n"),
     ]);
-    let (status, _) = compare_live(&redacted, args, true, "import status");
+    let redacted_file = redacted._dir.path().join("transfer.txt");
+    std::fs::copy(&source, &redacted_file).unwrap();
+    let redacted_args = &["peer", "import", "--file", redacted_file.to_str().unwrap()];
+    let (status, _) = compare_live(&redacted, redacted_args, true, "import status");
     assert_eq!(status.stdout, "[REDACTED] 2 lesson line(s)\n");
     let unsafe_metric = scratch(&[
         (FILE, FIRST),

@@ -118,51 +118,9 @@ pub(super) fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// `privacy.sensitive_terms()`: the data root's terms file, the profile's
-/// name, employer, email and `sensitive` list, then each plugin's terms,
-/// deduplicated and longest first.
+/// Use the same profile types and plugin terms as the CLI and public reports.
 pub(super) fn sensitive_terms(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<String>> {
-    let context = Context::from_env().ok()?;
-    let store = context.store();
-    let mut terms = Vec::new();
-    let path = ctx.root.join("sensitive-terms.txt");
-    if path.exists() {
-        let raw = store.read_text(&path, None, false).ok()??;
-        terms.extend(term_lines(&raw, 3)?);
-    }
-    let profile = profile_map(ctx)?;
-    for key in ["name", "employer", "email"] {
-        if let Some(Value::String(text)) = profile.get(key) {
-            if text.chars().count() >= 3 && text != "Your Name" && text != "Your Employer" {
-                terms.push(text.clone());
-            }
-        }
-    }
-    match profile.get("sensitive") {
-        None | Some(Value::Null) => {}
-        Some(Value::Array(items)) => {
-            for item in items {
-                if let Value::String(text) = item {
-                    if text.chars().count() >= 3 {
-                        terms.push(text.clone());
-                    }
-                }
-            }
-        }
-        Some(Value::Bool(false)) => {}
-        Some(Value::String(text)) if text.is_empty() => {}
-        Some(_) => return None,
-    }
-    for plugin in plugins {
-        if let Some(path) = terms_path(plugin)? {
-            if path.exists() {
-                let raw = store.read_text(&path, None, false).ok()??;
-                terms.extend(term_lines(&raw, 3)?);
-            }
-        }
-    }
-    dedupe_longest_first(&mut terms);
-    Some(terms)
+    careerbrew_setup::redaction::sensitive_terms(&ctx.root, plugins)
 }
 
 /// `sorted(set(terms), key=len, reverse=True)`: drop repeats, then put the

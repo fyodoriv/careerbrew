@@ -115,7 +115,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/week", Python("rust-17")),
     get("/api/daylog", Python("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
-    get("/api/inbox", Python("rust-17")),
+    get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
     get("/api/jobs/search", Python("rust-19")),
     get("/api/jobs/profession", Python("rust-19")),
@@ -152,7 +152,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/indie", Ported("rust-24")),
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
-    post("/api/pm/draft", Python("rust-17")),
+    post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
@@ -171,7 +171,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/unchoose", Python("rust-19")),
     post("/api/jobs/profession", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
-    post_prefix("/api/cards/", Python("rust-20")),
+    post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
 ];
 
@@ -774,6 +774,7 @@ impl State {
             return crate::day_views::daylog_day_get(&self.ctx, day);
         }
         match path {
+            "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
@@ -915,13 +916,13 @@ impl State {
         } else {
             serde_json::from_slice(body).ok()?
         };
-        let answer = match path {
-            "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
-            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
-            p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
+        let answer = once(|| match path {
+            "/api/config" => crate::views::config_post(&self.ctx, &parsed),
+            p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
+            p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
-                .or_else(|| crate::acts::post(&self.ctx, path, &parsed))?,
-        };
+                .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
+        })?;
         // Python clears its response cache in a `finally`, after any answer,
         // except for a route that changes no view (`KEEPS_CACHE`).
         if !crate::acts::keeps_cache(path) {
@@ -931,7 +932,11 @@ impl State {
         // Only a known control leaves a `web.act` row (`telemetry.WEB_ACTS`).
         let route = act_route(path);
         if crate::acts::web_act(&route) {
-            let status = if answer.is_ok() { "ok" } else { "refused" };
+            let status = match &answer {
+                Ok(_) => "ok",
+                Err((code, _)) if *code >= 500 => "error",
+                Err(_) => "refused",
+            };
             emit(
                 self.root(),
                 "web.act",
@@ -970,6 +975,25 @@ impl State {
             let _ = up.read_to_end(&mut sink);
         }
     }
+}
+
+/// Run a native POST so that it never runs twice. A panic or a "forward this"
+/// (None) before the first data write forwards. After that write both answer
+/// 500: the Python handler would repeat the change.
+fn once(run: impl FnOnce() -> Option<crate::views::Answer>) -> Option<crate::views::Answer> {
+    careerbrew_vault::write_mark::reset();
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run))
+        .ok()
+        .flatten()
+        .or_else(|| {
+            careerbrew_vault::write_mark::started().then(|| {
+                Err((
+                    500,
+                    "server error: the change started but did not finish; check it before you repeat it"
+                        .to_owned(),
+                ))
+            })
+        })
 }
 
 /// The path a native POST sends to clear the Python handler's cache. It is no
@@ -1227,6 +1251,11 @@ mod tests {
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
         assert_eq!(owner("GET", "/api/reports"), Some(Ported("rust-24")));
+        assert_eq!(owner("POST", "/api/pm/draft"), Some(Ported("rust-17")));
+        assert_eq!(
+            owner("POST", "/api/cards/c1/review"),
+            Some(Ported("rust-20"))
+        );
         assert_eq!(owner("GET", "/api/reports/latest"), Some(Ported("rust-24")));
         assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();
@@ -1259,6 +1288,135 @@ mod tests {
         assert_eq!(py_repr("abc"), "'abc'");
         assert_eq!(py_repr("a'b"), "\"a'b\"");
         assert_eq!(py_repr("a\tb"), "'a\\tb'");
+    }
+
+    /// One review request over a real socket, served on this thread (so the
+    /// planted panic reaches it). Returns the raw answer.
+    fn ask(state: &State, body: &str) -> String {
+        let listener = bind(0).unwrap();
+        let address = listener.local_addr().unwrap();
+        let request = format!(
+            "POST /api/cards/c1/review HTTP/1.0\r\nHost: 127.0.0.1:{}\r\nX-Careerbrew-Token: synthetic\r\nContent-Length: {}\r\n\r\n{body}",
+            state.port,
+            body.len()
+        );
+        let client = std::thread::spawn(move || {
+            let mut stream = TcpStream::connect(address).unwrap();
+            stream.write_all(request.as_bytes()).unwrap();
+            let mut answer = String::new();
+            stream.read_to_string(&mut answer).unwrap();
+            answer
+        });
+        serve_one(state, listener.accept().unwrap().0);
+        client.join().unwrap()
+    }
+
+    /// The body of `a_card_review_never_runs_twice`, in its own process: the
+    /// store reads its paths from the environment.
+    #[test]
+    #[ignore = "run by a_card_review_never_runs_twice with a synthetic home"]
+    fn card_review_child() {
+        use crate::tutor_views::{Plant, PLANT};
+        let ctx = Context::from_env().unwrap();
+        let root = ctx.root.clone();
+        let deck = root.join("tutor/decks/mine.yaml");
+        let reviews = root.join("tutor/card-reviews.jsonl");
+        let state_file = root.join("tutor/card-state.json");
+        let meta = root.join("tutor/card-meta.json");
+        ctx.store()
+            .write_text(
+                &deck,
+                "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n",
+            )
+            .unwrap();
+        let state = State::new(
+            ctx,
+            8765,
+            Some("synthetic".into()),
+            PathBuf::from("web/dist"),
+        );
+
+        // A stand-in Python handler that accepts every forwarded request.
+        let python = TcpListener::bind("127.0.0.1:0").unwrap();
+        state
+            .backend
+            .store(python.local_addr().unwrap().port(), Ordering::SeqCst);
+        let forwarded = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = Arc::clone(&forwarded);
+        std::thread::spawn(move || {
+            for stream in python.incoming() {
+                let mut stream = stream.unwrap();
+                let mut head = [0u8; 4096];
+                let read = stream.read(&mut head).unwrap_or(0);
+                if !String::from_utf8_lossy(&head[..read]).contains(CACHE_CLEAR_PATH) {
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
+                let _ = stream.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 2\r\n\r\n{}");
+            }
+        });
+        let good = r#"{"rating":"good"}"#;
+        let rows = || state.ctx.store().read_jsonl(&reviews, false).unwrap().len();
+        let sent = || forwarded.load(Ordering::SeqCst);
+
+        // Malformed JSON and a list for card-meta.json are Python's to answer.
+        ask(&state, "{");
+        assert_eq!((sent(), reviews.exists()), (1, false));
+        state.ctx.store().write_text(&meta, "[1]").unwrap();
+        ask(&state, good);
+        assert_eq!(
+            (sent(), reviews.exists(), state_file.exists()),
+            (2, false, false)
+        );
+        std::fs::remove_file(&meta).unwrap();
+
+        // A panic before the first write forwards.
+        PLANT.with(|plant| plant.set(Some(Plant::BeforeWrite)));
+        ask(&state, good);
+        assert_eq!((sent(), reviews.exists()), (3, false));
+
+        // A panic after it answers 500, forwards nothing and keeps one row.
+        PLANT.with(|plant| plant.set(Some(Plant::AfterWrite)));
+        let answer = ask(&state, good);
+        assert!(answer.starts_with("HTTP/1.0 500"), "{answer}");
+        assert_eq!((sent(), rows()), (3, 1));
+
+        // The same request again is a second review, not a first one.
+        PLANT.with(|plant| plant.set(None));
+        let answer = ask(&state, good);
+        assert!(answer.contains(r#""first": false"#), "{answer}");
+        assert_eq!((sent(), rows()), (3, 2));
+
+        // A sealed store without its key writes nothing.
+        let before = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
+        assert!(before
+            .iter()
+            .all(|bytes| bytes.starts_with(careerbrew_vault::MAGIC)));
+        std::fs::remove_file(std::env::var_os("CAREERBREW_KEY_FILE").unwrap()).unwrap();
+        ask(&state, good);
+        let after = [&deck, &reviews, &state_file].map(|path| std::fs::read(path).unwrap());
+        assert_eq!((sent(), before == after), (4, true));
+    }
+
+    #[test]
+    fn a_card_review_never_runs_twice() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(tmp.path().join("data")).unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "server::tests::card_review_child", "--ignored"])
+            .env("HOME", tmp.path())
+            .env("CAREERBREW_HOME", tmp.path().join("data"))
+            .env("CAREERBREW_KEY_FILE", tmp.path().join("backup.key"))
+            .env("CAREERBREW_EVENTS", "off")
+            .env("CAREERBREW_NOW", "2026-11-20T10:00:00+00:00")
+            .env_remove("CAREERBREW_PUBLIC_CARDS")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        assert!(
+            out.status.success() && text.contains("1 passed"),
+            "{text}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 
     #[test]

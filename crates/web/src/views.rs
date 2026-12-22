@@ -1140,6 +1140,39 @@ mod tests {
     }
 
     #[test]
+    fn config_rows_layer_a_plugin_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |relative: &str, text: &str| {
+            let path = dir.path().join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".plaintext", "");
+        write(
+            "plugins.lock.json",
+            r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+        );
+        write(
+            "plugins/example-plugin/careerbrew-plugin.yaml",
+            "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '16:00'}\n",
+        );
+        write(
+            "plugins/example-plugin/teams.yaml",
+            "team-a: {work_start: '07:30'}\n",
+        );
+        write("settings.yaml", "selected_team: team-a\n");
+        // `from_env` needs a data root; the test then points it at its own.
+        std::env::set_var("CAREERBREW_HOME", "/nonexistent-root");
+        let mut ctx = Context::from_env().unwrap();
+        ctx.root = dir.path().to_path_buf();
+        let values = effective_values(&ctx).unwrap();
+        let value = |key: &str| values.iter().find(|(k, _)| k == key).map(|(_, v)| v);
+        assert_eq!(value("work_start"), Some(&json!("07:30")));
+        assert_eq!(value("work_end"), Some(&json!("16:00")));
+        assert_eq!(value("selected_team"), None);
+    }
+
+    #[test]
     fn quiet_hours_follow_python() {
         assert_eq!(in_quiet("20:00", "19:00-08:00"), Some(true));
         assert_eq!(in_quiet("10:00", "19:00-08:00"), Some(false));

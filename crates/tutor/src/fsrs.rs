@@ -1,24 +1,28 @@
-//! Lossless py-fsrs state codec and the FSRS-6 scheduling adapter.
+//! Lossless py-fsrs state codec and an f64 port of py-fsrs 6.3.2's scheduler
+//! with the default parameters.
 //!
-//! Old values stay as f64 so a read/write cycle never loses precision. The
-//! maintained crate computes new memory state as f32, matching the depvec gate.
+//! The `fsrs` crate computes in f32, so its memory values differ from the
+//! ones Python writes. This port is the one copy for the CLI and the web app.
 
 use crate::{stamp_state, Result, TutorError};
 use chrono::{DateTime, Duration, FixedOffset, Utc};
-use fsrs::{MemoryState, FSRS, FSRS6_DEFAULT_PARAMETERS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::sync::{Mutex, PoisonError};
 
-pub const DESIRED_RETENTION: f32 = 0.9;
+/// py-fsrs `DEFAULT_PARAMETERS`.
+const W: [f64; 21] = [
+    0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835,
+    0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
+];
+pub const DESIRED_RETENTION: f64 = 0.9;
 pub const LEARNING_STEPS: [i64; 2] = [60, 600];
 pub const RELEARNING_STEPS: [i64; 1] = [600];
 pub const MAXIMUM_INTERVAL: i64 = 36_500;
-pub const STABILITY_MIN: f32 = 0.001;
+pub const STABILITY_MIN: f64 = 0.001;
 pub const DAY: i64 = 86_400;
-const RETRIEVABILITY_FACTOR: f64 = 0.9803464944134797;
-const RETRIEVABILITY_DECAY: f64 = -0.1542;
+const DAY_MICROS: i64 = DAY * 1_000_000;
 /// py-fsrs `FUZZ_RANGES`: (start, end, factor).
 const FUZZ_RANGES: [(f64, f64, f64); 3] = [
     (2.5, 7.0, 0.15),
@@ -52,7 +56,7 @@ fn fuzz_source() -> Fuzz {
 }
 
 /// A uniform draw in `[0, 1)` with 53 random bits, like Python's `random()`.
-fn random_unit() -> Result<f64> {
+pub fn random_unit() -> Result<f64> {
     let mut bytes = [0u8; 8];
     std::fs::File::open("/dev/urandom")
         .and_then(|mut source| source.read_exact(&mut bytes))
@@ -84,7 +88,7 @@ pub fn fuzzed_days(days: i64, draw: f64) -> i64 {
 
 /// py-fsrs's fuzz step: a state that ends in Review gets its interval from
 /// `at` fuzzed with the process-scope source (see `FUZZ`).
-pub fn fuzz(mut state: CardState, at: DateTime<FixedOffset>) -> Result<CardState> {
+pub fn fuzz(state: CardState, at: DateTime<FixedOffset>) -> Result<CardState> {
     if state.phase != Phase::Review {
         return Ok(state);
     }
@@ -93,16 +97,17 @@ pub fn fuzz(mut state: CardState, at: DateTime<FixedOffset>) -> Result<CardState
         Fuzz::Draw(draw) => draw,
         Fuzz::Random => random_unit()?,
     };
+    Ok(fuzz_with(state, at, draw))
+}
+
+/// `fuzz` with a draw the caller made.
+pub fn fuzz_with(mut state: CardState, at: DateTime<FixedOffset>, draw: f64) -> CardState {
     // `timedelta.days` floors; a Review interval is whole days anyway.
-    let days = state
-        .due
-        .signed_duration_since(at)
-        .num_seconds()
-        .div_euclid(DAY);
-    if (days as f64) >= 2.5 {
+    let days = whole_days(at, state.due);
+    if state.phase == Phase::Review && (days as f64) >= 2.5 {
         state.due = at + Duration::days(fuzzed_days(days, draw));
     }
-    Ok(state)
+    state
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -253,17 +258,6 @@ impl CardState {
             "last_review": self.last_review.map(stamp_state),
         })
     }
-
-    pub fn memory(&self) -> Option<MemoryState> {
-        match (self.stability, self.difficulty) {
-            (Some(stability), Some(difficulty)) => Some(MemoryState {
-                stability: stability as f32,
-                difficulty: difficulty as f32,
-                stability_fast: stability as f32,
-            }),
-            _ => None,
-        }
-    }
 }
 
 pub fn states_json(states: &BTreeMap<String, CardState>) -> Value {
@@ -308,31 +302,77 @@ pub fn score_to_rating(score: f64) -> u32 {
     }
 }
 
-fn remember(
-    model: &FSRS,
-    memory: Option<MemoryState>,
-    days: i64,
-    rating: u32,
-) -> Result<MemoryState> {
-    let days =
-        u32::try_from(days.max(0)).map_err(|_| TutorError::value("elapsed days out of range"))?;
-    let next = model
-        .next_states(memory, DESIRED_RETENTION, days)
-        .map_err(|_| TutorError::value("no next FSRS state"))?;
-    let mut state = match rating {
-        1 => next.again.memory,
-        2 => next.hard.memory,
-        3 => next.good.memory,
-        _ => next.easy.memory,
-    };
-    state.stability = state.stability.max(STABILITY_MIN);
-    state.stability_fast = state.stability;
-    Ok(state)
+fn decay() -> f64 {
+    -W[20]
 }
 
-fn interval_days(model: &FSRS, memory: MemoryState) -> i64 {
-    let days = f64::from(model.next_interval_for_state(memory, DESIRED_RETENTION));
+fn factor() -> f64 {
+    DESIRED_RETENTION.powf(1.0 / decay()) - 1.0
+}
+
+/// `math.e ** x`: CPython calls C `pow`, not `exp`.
+fn e_pow(x: f64) -> f64 {
+    std::f64::consts::E.powf(x)
+}
+
+fn clamp_stability(value: f64) -> f64 {
+    value.max(STABILITY_MIN)
+}
+
+fn initial_difficulty(rating: u32) -> f64 {
+    W[4] - e_pow(W[5] * f64::from(rating - 1)) + 1.0
+}
+
+fn next_interval(stability: f64) -> i64 {
+    let days = (stability / factor()) * (DESIRED_RETENTION.powf(1.0 / decay()) - 1.0);
     (days.round_ties_even() as i64).clamp(1, MAXIMUM_INTERVAL)
+}
+
+fn short_term_stability(stability: f64, rating: u32) -> f64 {
+    let mut increase = e_pow(W[17] * (f64::from(rating) - 3.0 + W[18])) * stability.powf(-W[19]);
+    if rating >= 2 {
+        increase = increase.max(1.0);
+    }
+    clamp_stability(stability * increase)
+}
+
+fn next_difficulty(difficulty: f64, rating: u32) -> f64 {
+    let easy = initial_difficulty(4);
+    let delta = -(W[6] * (f64::from(rating) - 3.0));
+    let damped = difficulty + (10.0 - difficulty) * delta / 9.0;
+    (W[7] * easy + (1.0 - W[7]) * damped).clamp(1.0, 10.0)
+}
+
+fn next_stability(difficulty: f64, stability: f64, retrievability: f64, rating: u32) -> f64 {
+    let value = if rating == 1 {
+        let long = W[11]
+            * difficulty.powf(-W[12])
+            * ((stability + 1.0).powf(W[13]) - 1.0)
+            * e_pow((1.0 - retrievability) * W[14]);
+        let short = stability / e_pow(W[17] * W[18]);
+        long.min(short)
+    } else {
+        let hard = if rating == 2 { W[15] } else { 1.0 };
+        let easy = if rating == 4 { W[16] } else { 1.0 };
+        stability
+            * (1.0
+                + e_pow(W[8])
+                    * (11.0 - difficulty)
+                    * stability.powf(-W[9])
+                    * (e_pow((1.0 - retrievability) * W[10]) - 1.0)
+                    * hard
+                    * easy)
+    };
+    clamp_stability(value)
+}
+
+/// `(to - from).days` as Python's `timedelta` gives it (floor).
+fn whole_days(from: DateTime<FixedOffset>, to: DateTime<FixedOffset>) -> i64 {
+    // Both ends are whole microseconds, and no real span overflows.
+    to.signed_duration_since(from)
+        .num_microseconds()
+        .unwrap_or(i64::MAX)
+        .div_euclid(DAY_MICROS)
 }
 
 pub fn next_state(
@@ -358,15 +398,30 @@ fn schedule(
     learning: &[i64],
     relearning: &[i64],
 ) -> Result<CardState> {
-    let model =
-        FSRS::new(&FSRS6_DEFAULT_PARAMETERS).map_err(|_| TutorError::value("no FSRS model"))?;
+    if !(1..=4).contains(&rating) {
+        return Err(TutorError::value("unknown FSRS rating"));
+    }
     let mut phase = old.map_or(Phase::Learning, |state| state.phase);
     let mut step = old.map_or(Some(0), |state| state.step);
-    let days = old.and_then(|state| state.last_review).map_or(0, |last| {
-        at.signed_duration_since(last).num_seconds().div_euclid(DAY)
-    });
-    let next = remember(&model, old.and_then(CardState::memory), days, rating)?;
-    let review_wait = interval_days(&model, next) * DAY;
+    let memory = old.and_then(|state| state.stability.zip(state.difficulty));
+    let (stability, difficulty) = match (old, memory) {
+        (Some(state), Some((stability, difficulty))) => {
+            let same_day = state
+                .last_review
+                .is_some_and(|last| whole_days(last, at) < 1);
+            let stability = if same_day {
+                short_term_stability(stability, rating)
+            } else {
+                next_stability(difficulty, stability, retrievability(state, at), rating)
+            };
+            (stability, next_difficulty(difficulty, rating))
+        }
+        _ => (
+            clamp_stability(W[rating as usize - 1]),
+            initial_difficulty(rating).clamp(1.0, 10.0),
+        ),
+    };
+    let review_wait = next_interval(stability) * DAY;
     let wait = match phase {
         Phase::Learning | Phase::Relearning => {
             let steps: &[i64] = if phase == Phase::Learning {
@@ -409,8 +464,8 @@ fn schedule(
         card_id: old.map_or(0, |state| state.card_id),
         phase,
         step,
-        stability: Some(f64::from(next.stability)),
-        difficulty: Some(f64::from(next.difficulty)),
+        stability: Some(stability),
+        difficulty: Some(difficulty),
         due: at + Duration::seconds(wait),
         last_review: Some(at),
     })
@@ -423,10 +478,6 @@ pub fn retrievability(state: &CardState, at: DateTime<FixedOffset>) -> f64 {
     let Some(stability) = state.stability else {
         return 0.0;
     };
-    let elapsed = at
-        .signed_duration_since(last)
-        .num_seconds()
-        .div_euclid(DAY)
-        .max(0) as f64;
-    (1.0 + RETRIEVABILITY_FACTOR * elapsed / stability).powf(RETRIEVABILITY_DECAY)
+    let elapsed = whole_days(last, at).max(0) as f64;
+    (1.0 + factor() * elapsed / stability).powf(decay())
 }

@@ -177,6 +177,7 @@ git-hook,hooks/pre-commit,"hooks/pre-commit",rust-27
 git-hook,hooks/pre-push,"hooks/pre-push",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --no-banner --redact -l warn --log-opts=-20",rust-27
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --staged --no-banner --redact -l warn",rust-27
+lefthook-run,lefthook.yml,"run: scripts/check-commit-files.sh",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-docs.sh",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.sh",rust-27
 lefthook-run,lefthook.yml,"run: scripts/leak-check.sh --staged",rust-27
