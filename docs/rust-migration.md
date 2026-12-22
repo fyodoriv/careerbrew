@@ -5058,19 +5058,6 @@ redaction inputs and estimate calibration rows. To roll back this
 capability, restore the plaintext-marker check in `plan_ctx` for the
 promotion case.
 
-#### Project activation and deactivation (#302)
-
-- **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
-- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust24 route302` on synthetic projects with a pinned UTC clock. Compare stdout, status, files and normalized events against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6. Check transitions, repeated requests, missing projects, commitments and prep gates.
-- **Success**: 2/2 actions served, 100% agreement, zero extra writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
-- **Pivot**: Keep any case with one mismatch or a ratio above 1.10 on Python.
-- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
-
-Both routes use the same project lock and YAML writer. A repeated
-deactivation preserves the original pause date. Commitments require the
-promise commands. Python still checks prep readiness and handles records
-with redaction inputs or unsupported YAML.
-
 #### Confirmed project removal (#1576, #303)
 
 - **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
@@ -5083,6 +5070,19 @@ Rust checks the other records twice, including once under the project lock.
 The command lists each referring project once. An unsupported link, memory
 field or priority setting goes to Python before the record changes.
 Keep the wider #172 suite while it also checks the watcher and inbox.
+
+#### Project activation and deactivation (#302)
+
+- **Hypothesis**: Native project activation and deactivation preserve the status history and emit the same archive events as Python.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust24 route302` on synthetic projects with a pinned UTC clock. Compare stdout, status, files and normalized events against Python at 1c3718c4439ca235220f204453b908fc38e5e3c6. Check transitions, repeated requests, missing projects, commitments and prep gates.
+- **Success**: 2/2 actions served, 100% agreement, zero extra writes. Hosted CPU p95 and peak RSS each at most 1.10 times Python before final activation.
+- **Pivot**: Keep any case with one mismatch or a ratio above 1.10 on Python.
+- **Anchor**: Kalibera and Jones (2013), https://doi.org/10.1145/2464157.2464160.
+
+Both routes use the same project lock and YAML writer. A repeated
+deactivation preserves the original pause date. Commitments require the
+promise commands. Python still checks prep readiness and handles records
+with redaction inputs or unsupported YAML.
 
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
