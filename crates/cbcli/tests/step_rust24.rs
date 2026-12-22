@@ -1553,10 +1553,10 @@ fn work_project_show_refuses_what_it_cannot_prove() {
     );
     let plugin = shown_home("show-plugin", SHOWN);
     plant(&plugin, "plugins.lock.json", "{\"plugins\": {}}\n");
-    refused(
+    same(
         &plugin,
         &["work", "project", "show", "alpha"],
-        "work.project.show with a plugin lock",
+        "work.project.show with an empty plugin lock",
     );
 }
 
