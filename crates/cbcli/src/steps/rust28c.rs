@@ -757,14 +757,13 @@ fn has_sources(value: &serde_json::Value) -> bool {
 /// The local calendar files of the home; None refuses a source Python reads
 /// and this port cannot: a remote one, or a plugin's Outlook connector.
 fn calendar(ctx: &Ctx, store: &Store, day: i64) -> Option<meetings::Calendar> {
-    if ctx.root.join("plugins.lock.json").is_file() {
-        let plugins = careerbrew_setup::redaction::installed()?;
-        for (_, path) in
-            careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?
-        {
-            if std::fs::read_to_string(path).ok()?.contains("outlook") {
-                return None;
-            }
+    // No lock file means no plugin here.
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (_, path) in
+        careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?
+    {
+        if std::fs::read_to_string(path).ok()?.contains("outlook") {
+            return None;
         }
     }
     if !ctx.root.join(meetings::FILE).exists() {
