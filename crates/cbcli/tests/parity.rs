@@ -398,16 +398,19 @@ fn web_read_actions_match_python() {
             assert!(actual.events[0].contains("via\": \"ui\""), "{id} {name}");
         }
     }
-    for (id, explicit) in [("empty-home", false), ("backup-made", true)] {
-        let home = prepare(scenario(id));
-        let mut before = Vec::new();
-        walk(&home.data, &home.data, &mut before);
-        before.sort();
-        let result = web_read(&home, "backup.verify", explicit, true);
-        assert_eq!(result.stdout, "null");
-        assert!(result.events.is_empty());
-        assert_eq!(result.files, before);
-    }
+    // With no backup at all, the web action has a native answer.
+    let home = prepare(scenario("empty-home"));
+    let expected = web_read(&home, "backup.verify", false, false);
+    let actual = web_read(&home, "backup.verify", false, true);
+    assert_eq!(actual, expected, "empty-home backup.verify");
+    let home = prepare(scenario("backup-made"));
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let result = web_read(&home, "backup.verify", true, true);
+    assert_eq!(result.stdout, "null");
+    assert!(result.events.is_empty());
+    assert_eq!(result.files, before);
 }
 
 /// Negative controls: the comparison sees a real difference, and the
