@@ -316,8 +316,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/unowned.rs",
-        [1, 0, 0, 0, 3],
-        "list of known data files",
+        [1, 0, 0, 1, 3],
+        "list of known data files, and the lock file name in the review home check",
     ),
     (
         "crates/day/src/bin/pm-sent-coverage.rs",
