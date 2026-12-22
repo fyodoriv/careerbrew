@@ -53,6 +53,8 @@ def seed(root: Path) -> None:
     for f in fx["files"]:
         target = root / f["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            target.rename(held(root, f["path"]))
         if f["sealed"]:
             store.write_text(target, f["text"])
         else:
@@ -65,6 +67,16 @@ def seed(root: Path) -> None:
     browser.write_text('#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$0.log"\nexit 0\n')
     browser.chmod(browser.stat().st_mode | stat.S_IXUSR)
     (root / SEEDED).write_text("")
+
+
+def held(root: Path, path: str) -> Path:
+    """Where a seeded file waits while a case overwrites it. Moving it back keeps the inode and mtime the change version hashes."""
+    return root / ("held-" + path.replace("/", "-"))
+
+
+def held(root: Path, path: str) -> Path:
+    """Where a seeded file waits while a case overwrites it: moving it back keeps the inode and mtime the change version hashes."""
+    return root / ("held-" + path.replace("/", "-"))
 
 
 def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
@@ -90,6 +102,8 @@ def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
         return
     for f in setup.get("files", []):
         (root / f["path"]).unlink(missing_ok=True)
+        if held(root, f["path"]).exists():
+            held(root, f["path"]).rename(root / f["path"])
     if "settings" in setup:
         (root / "settings.yaml").unlink(missing_ok=True)
     if "role" in setup:

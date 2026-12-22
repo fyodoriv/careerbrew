@@ -699,6 +699,12 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("feed-asks-empty", "feed.asks"),
             ("indie-empty", "indie"),
             ("inbox-empty", "inbox"),
+            ("standup-empty", "standup"),
+            ("standup-rows", "standup"),
+            ("standup-notes", "standup"),
+            ("standup-proofs", "standup"),
+            ("standup-old-notes", "standup"),
+            ("standup-cleared", "standup"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
@@ -833,6 +839,39 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     assert body["cards-review-bad-rating"] == {"error": "bad request: rating must be one of ['again', 'hard', 'good', 'easy'], not 'great'"}
     assert body["cards-review-unknown"] == {"error": "unknown card no-such-card"}
     assert (body["cards-review-negative-base"]["review"]["lapses"], body["cards-review-negative-base"]["review"]["leech"]) == (3, True)
+
+
+STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared")
+
+
+def test_the_standup_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `GET /api/standup` builds the same report natively, and the row review reads the saved rows."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in (*STANDUP_CASES, "feed-health-row-review"):
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    body = {case: json.loads(actual[case])["body"] for case in STANDUP_CASES}
+    assert [r["title"] for r in body["standup-rows"]["rows"]] == ["Faster search", "Billing cleanup"]
+    assert [g["label"] for g in body["standup-rows"]["groups"]] == ["Reviews", "Upkeep", "Other work"]
+    assert body["standup-notes"]["counts"]["talked"] == 1 and body["standup-notes"]["counts"]["extra"] == 2
+    assert (body["standup-proofs"]["counts"]["passed"], body["standup-proofs"]["counts"]["failed"]) == (2, 2)
+    assert "failed" not in body["standup-proofs"] and body["standup-cleared"]["cleared"] is True
+    assert body["standup-rows"]["feed_health"]["row_review"]["status"] == "current"
+
+
+def test_the_standup_view_redacts_a_planted_term(candidate: Path, tmp_path: Path) -> None:
+    """#1280: a private term never leaves in the native standup answer."""
+    env = synthetic_env(tmp_path)
+    (tmp_path / "data" / "sensitive-terms.txt").write_text("invoice\nsearch\n")
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    body = json.loads(actual["standup-rows"])["body"]
+    text = json.dumps({"rows": body["rows"], "groups": body["groups"]}).replace('"ids": ' , '"x": ')
+    for row in body["rows"]:
+        row.pop("actions")
+    assert body["rows"][0]["title"] == "Faster [REDACTED]"
+    assert "[REDACTED]" in text
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

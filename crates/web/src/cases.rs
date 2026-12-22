@@ -79,6 +79,12 @@ pub fn seed(ctx: &Context) -> Result<(), String> {
     Ok(())
 }
 
+/// Where a seeded file waits while a case overwrites it. Moving it back keeps
+/// the inode and mtime the change version hashes.
+fn held(root: &Path, path: &str) -> std::path::PathBuf {
+    root.join(format!("held-{}", path.replace('/', "-")))
+}
+
 fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
     let store = ctx.store();
     if let Some(settings) = setup.get("settings") {
@@ -96,6 +102,10 @@ fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
     for file in setup["files"].as_array().into_iter().flatten() {
         let target = ctx.root.join(text(file, "path"));
         std::fs::create_dir_all(target.parent().unwrap()).map_err(|_| "cannot make a setup dir")?;
+        if target.exists() {
+            std::fs::rename(&target, held(&ctx.root, text(file, "path")))
+                .map_err(|_| "cannot hold a seed file")?;
+        }
         if file["sealed"] == true {
             store
                 .write_text(&target, text(file, "text"))
@@ -109,7 +119,9 @@ fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
 
 fn clear_setup(root: &Path, setup: &Value) {
     for file in setup["files"].as_array().into_iter().flatten() {
-        let _ = std::fs::remove_file(root.join(text(file, "path")));
+        let path = text(file, "path");
+        let _ = std::fs::remove_file(root.join(path));
+        let _ = std::fs::rename(held(root, path), root.join(path));
     }
     if setup.get("settings").is_some() {
         let _ = std::fs::remove_file(root.join("settings.yaml"));
