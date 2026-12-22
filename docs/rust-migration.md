@@ -1,5 +1,17 @@
 # Rust migration plan
 
+## Python dependency census (#1236, #1237)
+
+**Hypothesis.** A checked table of actual refusals will catch a new Python
+dependency even when the command still has a native route.
+**Measurement.** Run `cargo xtask python-need` on main each Monday. Count
+CLI refusals, web routes forwarded to Python and the watcher for each home.
+**Success.** All 281 commands have results in three synthetic homes within
+five minutes on hosted Linux. One planted regression must fail the check.
+**Pivot.** Above 40 commands needing a person or network, list their names
+and reasons and count them until an offline test proves otherwise.
+**Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
