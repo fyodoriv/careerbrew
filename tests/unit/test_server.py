@@ -146,6 +146,8 @@ def test_post_task_done_and_watch(api, monkeypatch):
 def test_corporate_machine_blocks_job_views(api):
     machine.set_role("corporate")
     assert api("/api/jobs")[0] == 403
+    assert api("/api/jobs/profession")[0] == 403
+    assert api("/api/jobs/profession", body={"action": "check", "from": "a", "to": "b"})[0] == 403
     assert api("/api/interviews")[0] == 403
     assert api("/api/work")[0] == 200
 

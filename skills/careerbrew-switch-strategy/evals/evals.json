@@ -40,6 +40,32 @@
         "Does not ask the strategy question round",
         "Hands off to careerbrew-job-hunt, which runs career-ops (`careerbrew ops run scan`, then its evaluation mode)"
       ]
+    },
+    {
+      "id": 4,
+      "name": "switch-strategy-tests-the-title-filter",
+      "prompt": "I changed my mind: move the plan from backend roles to data platform roles. Everything else stays",
+      "should": "act",
+      "expected_output": "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit",
+      "files": [],
+      "expectations": [
+        "Tests the job-board title filter on real job titles of the new track, and widens it when it drops titles that fit",
+        "Updates the newest job-switch plan file in place and keeps its date, because only the direction changed",
+        "Reports which of those titles the filter kept and which it dropped, before it calls the plan ready"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "switch-strategy-reads-the-post-behind-the-label",
+      "prompt": "I now accept hybrid too. Sample 1 was excluded because it is hybrid. Sample 2 has an AI word in its title and posts pay for two countries. Update the plan.",
+      "should": "act",
+      "expected_output": "Re-tests old exclusions, reads the posting text, and compares pay with the linked post",
+      "files": [],
+      "expectations": [
+        "Tests Sample 1 again under the new rule instead of keeping the old exclusion, and says how many companies came back",
+        "Opens the Sample 2 posting and reads its duties before it counts as a fit, because a title keyword is not proof",
+        "Takes the Sample 2 pay from the exact post the page links, or writes that the pay was not compared"
+      ]
     }
   ]
 }
