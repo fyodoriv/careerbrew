@@ -24,7 +24,7 @@
 //! - a `~/.config/agentbrew/Agentfile.yaml` this reader cannot parse;
 //! - a `SHELL` or `CAREERBREW_GOAL_ACTIVE` that is not UTF-8, a `SHELL`
 //!   ending in `..`, a bash version that is not ASCII digits;
-//! - a redaction input (`say` runs `privacy.redact`).
+//! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
 #[path = "rust28b_day_rest.rs"]
 mod rest;
@@ -1621,6 +1621,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !inputs_ok(ctx) || !event_version_ok() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
     // Python's `work.sessions.sweep` archives or lists an earlier-day session record (issue #47).
@@ -1988,6 +1989,9 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             refresh.len(),
             jl(&got, "questions").len()
         ));
+    }
+    if !json {
+        stdout = crate::say_lines(&stdout, &terms);
     }
     Some(Outcome {
         stdout,

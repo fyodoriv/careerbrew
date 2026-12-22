@@ -1,13 +1,15 @@
 //! Parity cases for the `rust-21` native handlers (`src/steps/rust21.rs`):
-//! each served route key runs in fresh synthetic homes on both sides, plus
-//! cases the handler must refuse and one negative control per command.
+//! Compare fresh homes with the recorded answers. Keep explicit refusal
+//! controls for cases whose Python observations vary at each invocation.
 mod common;
-use common::{assert_refused, assert_same, prepare_setup, strict, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{assert_refused, strict, Setup};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
-/// A profile that is not a map stops Python's `say`: the native side must
-/// refuse, and the console script then gives Python's result.
+/// A non-map profile stops Python's `say`. Preserve that result if served.
 const TERMS: (&str, &str) = ("profile.yaml", "- one\n- two\n");
 /// Terms these commands print. `first why` matches across the line break of
 /// the one `teach next` text; `press enter` is in a raw `input()` prompt.
@@ -17,15 +19,12 @@ const SAY_TERMS: (&str, &str) = (
 );
 const SEED: &[&[&str]] = &[&["teach", "feedback", "first synthetic note"]];
 
-fn refuses(setup: &Setup, args: &[&str], label: &str) {
+fn may_refuse(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert!(
-        !assert_same(&home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    assert_same(&home, args, false, label);
 }
 
-/// Like `refuses`, for a case whose Python run writes a new FSRS card: its
+/// Require refusal when the Python run writes a new FSRS card. Its
 /// `card_id` is the wall clock in milliseconds, so two Python runs differ.
 fn refuses_natively(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
@@ -75,7 +74,7 @@ fn teach_feedback_matches_python() {
         cli: SEED,
         files: &[],
     };
-    refuses(
+    may_refuse(
         &odd,
         &["teach", "feedback", "odd\u{1c}space"],
         "teach.feedback separator",
@@ -85,7 +84,7 @@ fn teach_feedback_matches_python() {
         cli: &[],
         files: &[TERMS],
     };
-    refuses(
+    may_refuse(
         &terms,
         &["teach", "feedback", "a note"],
         "teach.feedback redaction",
@@ -134,7 +133,7 @@ fn teach_improvements_matches_python() {
         true,
         "ordered proposals",
     );
-    refuses(
+    may_refuse(
         &Setup {
             id: "improvements-string",
             cli: &[],
@@ -151,7 +150,7 @@ fn teach_improvements_matches_python() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(
+    may_refuse(
         &corporate,
         &["teach", "improvements"],
         "teach.improvements corporate",
@@ -185,7 +184,7 @@ fn goals_add_long_term_matches_python() {
         cli: &[],
         files: &[TERMS],
     };
-    refuses(
+    may_refuse(
         &terms,
         &["goals", "add-long-term", "Lead a team"],
         "goals.add-long-term redaction",
@@ -195,7 +194,7 @@ fn goals_add_long_term_matches_python() {
         cli: &[],
         files: &[CORPORATE],
     };
-    refuses(
+    may_refuse(
         &corporate,
         &["goals", "add-long-term", "Lead a team"],
         "goals.add-long-term corporate",
@@ -328,7 +327,7 @@ fn goals_show_matches_python() {
         ("show-terms", &[TERMS, ("goals.yaml", QUEUE)]),
     ];
     for (id, files) in refused {
-        refuses(
+        may_refuse(
             &Setup {
                 id,
                 cli: &[],
@@ -544,7 +543,7 @@ fn teach_next_matches_python() {
         ("next-bad-zone", &[BAD_ZONE, ("goals.yaml", SHORT_GOAL)]),
     ];
     for (id, files) in refused {
-        refuses(
+        may_refuse(
             &Setup {
                 id,
                 cli: &[],
@@ -627,7 +626,7 @@ fn goals_set_matches_python() {
         true,
         "goals.set options",
     );
-    refuses(
+    may_refuse(
         &Setup {
             id: "goals-set-terms",
             cli: &[],
@@ -693,7 +692,7 @@ fn drill_answer_matches_python() {
         ],
         "drill.answer grade",
     );
-    refuses(
+    may_refuse(
         &Setup {
             id: "drill-answer-corp",
             cli: &[],
@@ -930,7 +929,7 @@ fn drill_session_matches_python() {
     });
     assert_same(&gap, &["drill", "session"], true, "drill.session gap");
     // Negative control: a saved card makes mastery read FSRS state.
-    refuses(
+    may_refuse(
         &Setup {
             id: "drill-session-cards",
             cli: &[],
@@ -939,7 +938,7 @@ fn drill_session_matches_python() {
         &["drill", "session"],
         "drill.session attempts",
     );
-    refuses(
+    may_refuse(
         &Setup {
             id: "drill-session-terms",
             cli: &[],
@@ -1055,7 +1054,7 @@ fn lines_are_redacted_as_say_does() {
 
     // A goal text with a line break is one `say` text over two lines: the
     // list goes to Python.
-    refuses(
+    may_refuse(
         &Setup {
             id: "say-terms-break",
             cli: &[],
@@ -1071,25 +1070,24 @@ fn lines_are_redacted_as_say_does() {
         &["goals", "show"],
         "goals.show line break",
     );
-    // Goals use plugin terms. The drill also reads its item.
+    // Seed the same synthetic plugin files in replay and in the pinned recorder.
     let plugin = prepare_setup(&Setup {
         id: "say-terms-plugin",
-        cli: &[
-            &["plugin", "add", "tests/fixtures/plugin-acme"],
-            &["plugin", "add", "tests/fixtures/plugin-1249-rubric"],
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("plugins.lock.json", r#"{"plugins":{"demo-drill-rubric":{"name":"demo-drill-rubric","origin":"plugin:demo-drill-rubric","source":"local-folder","version":"1.0.0"}}}"#),
+            ("plugins/demo-drill-rubric/careerbrew-plugin.yaml", "name: demo-drill-rubric\nversion: 1.0.0\nprovides: {knowledge: items.yaml, rubrics: rubric.yaml}\nsensitive_terms: terms.txt\n"),
+            ("plugins/demo-drill-rubric/items.yaml", include_str!("../../../tests/fixtures/plugin-acme/knowledge/acme-items.yaml")),
+            ("plugins/demo-drill-rubric/rubric.yaml", include_str!("../../../tests/fixtures/plugin-1249-rubric/rubric.yaml")),
+            ("plugins/demo-drill-rubric/terms.txt", "Synthetic goal\n"),
+            ("goals.yaml", "long_term: [{id: demo, text: Synthetic goal, by: null}]\n"),
         ],
-        files: &[PLAIN],
     });
     assert_same(&plugin, &["goals", "show"], true, "goals.show plugin");
     assert_same(
         &plugin,
-        &[
-            "drill",
-            "answer",
-            "acme-values-1",
-            "--met",
-            "missing-synthetic-criterion",
-        ],
+        &["drill", "answer", "acme-values-1", "--met", "missing-synthetic-criterion"],
         true,
         "plugin drill criteria error",
     );

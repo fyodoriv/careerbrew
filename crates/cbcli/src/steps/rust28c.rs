@@ -60,13 +60,11 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::events;
 use crate::Outcome;
+use careerbrew_day::planner as plan;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use std::io::Write;
 use std::path::Path;
-
-#[path = "rust28c_plan.rs"]
-mod plan;
 
 #[path = "rust29g_real.rs"]
 mod real;
@@ -559,8 +557,7 @@ fn day_file(rel: &str) -> Option<&str> {
     None
 }
 
-/// Yesterday's planned task ids (`planner._carry`) and the estimate ratios
-/// (`planner._ratio_rows`); None refuses a shape Python reads otherwise.
+/// The planner inputs the home holds: yesterday's plan and the ratios.
 fn inputs(
     store: &Store,
     root: &Path,
@@ -570,62 +567,10 @@ fn inputs(
 ) -> Option<plan::Inputs> {
     if home.yesterday {
         let path = root.join(format!("day/plan-{}.json", day.add(-1)));
-        match store.read_json(&path, Canon::Null, false).ok()? {
-            Canon::Null => {}
-            Canon::List(items) if items.is_empty() => {}
-            Canon::Map(pairs) => {
-                for (key, value) in &pairs {
-                    if !matches!(key, Canon::Str(k) if k == "schedule") {
-                        continue;
-                    }
-                    let Canon::List(items) = value else {
-                        return None;
-                    };
-                    for item in items {
-                        let Canon::Map(fields) = item else {
-                            return None;
-                        };
-                        let task = fields
-                            .iter()
-                            .find(|(k, _)| matches!(k, Canon::Str(k) if k == "task"))
-                            .map(|(_, v)| v);
-                        let Some(Canon::Str(task)) = task else {
-                            return None;
-                        };
-                        inputs.carry.insert(task.clone());
-                    }
-                }
-            }
-            _ => return None,
-        }
+        inputs.carry = plan::load_carry(store, &path)?;
     }
     if home.metrics {
-        let rows = store.read_jsonl(&root.join("metrics.jsonl"), false).ok()?;
-        for row in &rows {
-            let Canon::Map(fields) = row else {
-                return None;
-            };
-            let get = |name: &str| {
-                fields
-                    .iter()
-                    .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
-                    .map(|(_, v)| v)
-            };
-            if !matches!(get("metric"), Some(Canon::Str(m)) if m == "estimate_ratio") {
-                continue;
-            }
-            let value = match get("value") {
-                Some(Canon::Float(v)) if v.is_finite() && *v > 0.0 => *v,
-                // `isinstance(v, int | float)` takes ints and bools: refuse them.
-                Some(Canon::Int(_) | Canon::Bool(_)) => return None,
-                _ => continue,
-            };
-            let source = match get("source") {
-                Some(Canon::Str(s)) => Some(s.clone()),
-                _ => None,
-            };
-            inputs.ratios.push((value, source));
-        }
+        inputs.ratios = plan::load_ratios(store, root)?;
     }
     Some(inputs)
 }

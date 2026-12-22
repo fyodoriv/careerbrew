@@ -469,6 +469,21 @@ fn day_start_plain_runs_natively() {
             assert_same(&h, args, true, mode);
         }
     }
+    let h = plain_home(
+        "start-terms",
+        &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive: [checkout, questions, work day]\n",
+            ),
+        ],
+        "current",
+    );
+    for args in PLAIN_FORMS {
+        assert_same(&h, args, true, "day start with terms");
+    }
     // A settings step that needs a signed-in browser, with no probe set.
     let h = plain_home(
         "rust28k-start-browser",

@@ -16,10 +16,11 @@
 //! `why` that is not a string.
 //!
 //! Since rust-28l the caller passes `Inputs`: the work hours and days of
-//! `settings.yaml`, yesterday's planned task ids (`_carry`) and the
-//! `estimate_ratio` rows of `metrics.jsonl` (`calibration` with no
-//! projects: a task's source ratio, else everyone's).
+//! `settings.yaml`, yesterday's planned task ids (`load_carry`) and the
+//! `estimate_ratio` rows of `metrics.jsonl` (`load_ratios`; `calibration`
+//! with no projects: a task's source ratio, else everyone's).
 use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -58,9 +59,96 @@ pub struct Inputs {
     pub days: [bool; 7],
     /// `planner._carry(day)`: the task ids yesterday's plan holds.
     pub carry: BTreeSet<String>,
-    /// `_ratio_rows()`: each kept row's value and its `source` when that is
-    /// a string.
-    pub ratios: Vec<(f64, Option<String>)>,
+    /// `load_ratios`.
+    pub ratios: Vec<Ratio>,
+}
+
+/// One row `planner._ratio_rows()` keeps.
+pub struct Ratio {
+    pub value: f64,
+    /// The file holds a whole number, which Python keeps as an `int`.
+    pub whole: bool,
+    /// The row's `source` when that is a string.
+    pub source: Option<String>,
+}
+
+/// A `calibration()` result: Python prints an `int` median without a point.
+#[derive(Clone, Copy)]
+struct Calibration {
+    value: f64,
+    whole: bool,
+}
+
+/// `planner._ratio_rows()`; None refuses a row Python reads otherwise.
+pub fn load_ratios(store: &Store, root: &Path) -> Option<Vec<Ratio>> {
+    let mut out = Vec::new();
+    for row in &store.read_jsonl(&root.join("metrics.jsonl"), false).ok()? {
+        let Canon::Map(fields) = row else {
+            return None;
+        };
+        let get = |name: &str| field(fields, name);
+        if !matches!(get("metric"), Some(Canon::Str(m)) if m == "estimate_ratio") {
+            continue;
+        }
+        // `isinstance(v, int | float)` takes ints and bools.
+        let (value, whole) = match get("value") {
+            Some(Canon::Float(v)) => (*v, false),
+            Some(Canon::Int(n)) => (n.to_string().parse::<f64>().ok()?, true),
+            Some(Canon::Bool(true)) => (1.0, false),
+            _ => continue,
+        };
+        if !value.is_finite() || value <= 0.0 {
+            continue;
+        }
+        let source = match get("source") {
+            Some(Canon::Str(s)) => Some(s.clone()),
+            _ => None,
+        };
+        out.push(Ratio {
+            value,
+            whole,
+            source,
+        });
+    }
+    Some(out)
+}
+
+/// `planner._carry(day)`: the task ids the plan file of the day before
+/// holds; None refuses a shape Python reads otherwise.
+pub fn load_carry(store: &Store, yesterday: &Path) -> Option<BTreeSet<String>> {
+    let mut carry = BTreeSet::new();
+    match store.read_json(yesterday, Canon::Null, false).ok()? {
+        Canon::Null => {}
+        Canon::List(items) if items.is_empty() => {}
+        Canon::Map(pairs) => {
+            let schedule = pairs
+                .iter()
+                .filter(|(k, _)| matches!(k, Canon::Str(k) if k == "schedule"));
+            for (_, value) in schedule {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                for item in items {
+                    let Canon::Map(fields) = item else {
+                        return None;
+                    };
+                    let Some(Canon::Str(task)) = field(fields, "task") else {
+                        return None;
+                    };
+                    carry.insert(task.clone());
+                }
+            }
+        }
+        _ => return None,
+    }
+    Some(carry)
+}
+
+fn field<'a>(fields: &'a [(Canon, Canon)], name: &str) -> Option<&'a Canon> {
+    fields
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == name))
+        .map(|(_, v)| v)
 }
 
 impl Default for Inputs {
@@ -84,19 +172,28 @@ impl Inputs {
 }
 
 /// `planner._median(values)`: `min(MAX_RATIO, max(1.0, round(median, 2)))`,
-/// 1.0 for none.
-fn median(mut values: Vec<f64>) -> f64 {
-    if values.is_empty() {
-        return 1.0;
-    }
-    values.sort_by(f64::total_cmp);
-    let n = values.len();
-    let mid = if n % 2 == 1 {
-        values[n / 2]
-    } else {
-        (values[n / 2 - 1] + values[n / 2]) / 2.0
+/// 1.0 for none. An odd count keeps the middle row's type, unless a limit
+/// replaces it.
+fn median(mut rows: Vec<&Ratio>) -> Calibration {
+    let one = Calibration {
+        value: 1.0,
+        whole: false,
     };
-    careerbrew_projects::python_round(mid, 2).clamp(1.0, 10.0)
+    if rows.is_empty() {
+        return one;
+    }
+    rows.sort_by(|a, b| a.value.total_cmp(&b.value));
+    let n = rows.len();
+    let (mid, whole) = if n % 2 == 1 {
+        (rows[n / 2].value, rows[n / 2].whole)
+    } else {
+        ((rows[n / 2 - 1].value + rows[n / 2].value) / 2.0, false)
+    };
+    let value = careerbrew_projects::python_round(mid, 2).clamp(1.0, 10.0);
+    Calibration {
+        value,
+        whole: whole && value > 1.0 && value < 10.0,
+    }
 }
 
 /// A ranked open task: `priorities.rank` with its score and promotion bonus.
@@ -322,8 +419,8 @@ impl Planner {
     }
 
     /// `calibration()`: everyone's ratio.
-    pub fn global_cal(&self) -> f64 {
-        median(self.inputs.ratios.iter().map(|r| r.0).collect())
+    fn global_cal(&self) -> Calibration {
+        median(self.inputs.ratios.iter().collect())
     }
 
     /// `calibration(t, rows, of)` with no projects: the task's source's
@@ -333,17 +430,16 @@ impl Planner {
             None | Some("") => "user",
             Some(s) => s,
         };
-        let same: Vec<f64> = self
+        let same: Vec<&Ratio> = self
             .inputs
             .ratios
             .iter()
-            .filter(|r| r.1.as_deref() == Some(src))
-            .map(|r| r.0)
+            .filter(|r| r.source.as_deref() == Some(src))
             .collect();
         if same.len() >= 3 {
-            median(same)
+            median(same).value
         } else {
-            self.global_cal()
+            self.global_cal().value
         }
     }
 
@@ -511,10 +607,17 @@ impl Planner {
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let focus = (built.free as f64 * 0.8) as i64;
+        let cal = self.global_cal();
+        #[allow(clippy::cast_possible_truncation)]
+        let cal = if cal.whole {
+            Canon::Int((cal.value as i64).into())
+        } else {
+            Canon::Float(cal.value)
+        };
         Some(Canon::Map(vec![
             (s("calendar_connected"), Canon::Bool(false)),
             (s("calendar_errors"), Canon::List(vec![])),
-            (s("calibration"), Canon::Float(self.global_cal())),
+            (s("calibration"), cal),
             (s("day"), s(&iso_day(day))),
             (s("focus_minutes"), Canon::Int(focus.into())),
             (s("free_minutes"), Canon::Int(built.free.into())),

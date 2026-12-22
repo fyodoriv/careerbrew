@@ -1,4 +1,10 @@
 //! Native CLI handlers owned by `rust-23` (see `steps/mod.rs`).
+//!
+//! `day watch status` prints three texts through Python's `say`, which
+//! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
+//! handler reads those terms, and the terms of installed plugins, before it
+//! makes the probe lock and redacts each text the same way
+//! (`steps::say_text`).
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -30,6 +36,7 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.text("action")? != "status" {
         return None;
     }
+    // Read before the probe lock is made: this refusal must come first.
     let terms = ctx.say_terms()?;
     let say = |text: &str| super::say_text(text, &terms);
     let day = ctx.root.join("day");
@@ -103,12 +110,13 @@ fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ))
         }
     };
-    let mut stdout = say(&format!(
+    // One `say` per line.
+    let mut out = say(&format!(
         "state: {mode}  running: {running}  pid: {pid}  code reloads: {reloads}"
     ));
-    stdout.push_str(&say(&format!(
+    out.push_str(&say(&format!(
         "last cycle: {at}  added {added}  cpu {cpu} ms  memory {rss} MB"
     )));
-    stdout.push_str(&say(&format!("today: {summary}")));
-    Some(super::rust16::out(stdout, 0))
+    out.push_str(&say(&format!("today: {summary}")));
+    Some(super::rust16::out(out, 0))
 }

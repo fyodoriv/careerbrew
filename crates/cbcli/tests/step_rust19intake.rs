@@ -17,6 +17,10 @@ fn route302_new_proofs() {
             ),
         ][..],
         &[],
+        &[
+            (".plaintext", ""),
+            ("profile.yaml", "sensitive: [added, imported, saved]\n"),
+        ],
     ] {
         let h = prepare_setup(&Setup {
             id: "intake",
