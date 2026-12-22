@@ -156,6 +156,13 @@ fn day_start_update_only_runs_natively() {
         for args in forms {
             assert_same(&h, args, true, id);
         }
+        if id == "rust28b-update-profile" {
+            let text = observe(&h, forms[1], &Side::Native);
+            assert!(text.stdout.contains("[REDACTED]"));
+            assert!(!text.stdout.contains("commands/work.md"));
+            let json = observe(&h, forms[0], &Side::Native);
+            assert!(json.stdout.contains("commands/work.md"));
+        }
     }
     // A primary agent folder: agentbrew missing, then present.
     for (id, agentbrew) in [
@@ -742,4 +749,20 @@ fn day_start_plain_refuses_other_homes() {
         false,
     );
     assert_refused(&h, &args, "pm promise");
+}
+
+#[test]
+fn connector_repair_error_is_served_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28b-fix-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    for args in [
+        &["day", "start", "--fix"][..],
+        &["day", "start", "--fix", "--json"],
+    ] {
+        assert_same(&h, args, true, "connector repair error with a plugin");
+    }
 }

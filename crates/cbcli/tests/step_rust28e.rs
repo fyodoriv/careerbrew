@@ -166,3 +166,24 @@ fn the_field_comparison_detects_a_planted_difference() {
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.files, b.files);
 }
+
+#[test]
+fn metrics_field_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "field-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            SETTINGS,
+            PLAIN,
+            SALT,
+            ("profile.yaml", "sensitive: [field]\n"),
+        ],
+    });
+    same(&h, &["metrics", "field"], "field metrics with a plugin");
+    same(
+        &h,
+        &["metrics", "field", "--json"],
+        "field metric JSON with a plugin",
+    );
+}

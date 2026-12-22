@@ -4,7 +4,8 @@
 //! imported ladder is written with `crate::pyyaml::safe_dump`.
 //!
 //! Every handler refuses (exit 64, Python runs it) before any write when:
-//! - redaction terms cannot be read, or a plugin lock is present,
+//! - terms cannot be read, team defaults can change a setting, or plugin
+//!   policy allows business text this port does not render,
 //! - the clock or its zone cannot be read the way `calendar.now()` reads it,
 //! - a stored value has a shape Python could read differently or crash on,
 //! - or a domain call fails (Python prints its own `error:` line).
@@ -47,10 +48,24 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !same_repo() {
+    let reads_team = matches!(
+        name,
+        "work.gaps" | "ladder.levels" | "work.plan" | "work.standup"
+    ) || (name == "day.log" && !args.flag("list") && args.text("date").is_none());
+    if !same_repo() || (reads_team && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;
+    let reads_business =
+        name == "work.plan" || (matches!(name, "work.standup" | "day.log") && args.flag("show"));
+    if reads_business
+        && careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?
+    {
+        return None;
+    }
     let out = match name {
         "work.note" => work_note(args, ctx),
         "work.gaps" => return work_gaps(args, ctx, &terms),
@@ -1618,7 +1633,7 @@ fn log_history(dir: &Path) -> Option<Vec<String>> {
 /// `day log`: only `--list`, and `--date` for a day whose log is already
 /// kept (no rebuild: `daylog.save` builds the plan and stays Python). With
 /// `--show`, only the hidden-text line when stdout is not a terminal (no
-/// plugin lock is present: `run` refused on redaction inputs).
+/// policy grants access: `run` checks it before calling this handler).
 fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let (dir, there) = day_dir(ctx)?;

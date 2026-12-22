@@ -8,8 +8,8 @@
 //! `careerbrew_workday` gives the session listing and the open questions.
 //!
 //! The handler refuses (exit 64, and Python runs it) when:
-//! - the redaction terms cannot be read, a plugin lock exists, or the data
-//!   root is not a plain absolute path;
+//! - the redaction terms cannot be read, team settings can affect the
+//!   clock or report, or the data root is not a plain absolute path;
 //! - stdin is a terminal on the stdin form (the console script reads a
 //!   piped stdin first and hands it to Python on a refusal);
 //! - the host document holds a form Python's `json` module could read
@@ -47,7 +47,8 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() || !plain_root(&ctx.root) {
+    let renders_page = !args.flag("show_url") && args.text("save_url").is_none_or(str::is_empty);
+    if !plain_root(&ctx.root) || (renders_page && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -210,7 +211,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
     let id = new_id(&kept, &folder, &at, seq)?;
     let path = folder.join(format!("{id}.html"));
     let html = render(&page, &id);
-    let data = summary_json(&page, &at, &id, &path.display().to_string(), seq);
+    let data = summary_json(&page, &at, &id, &path.display().to_string(), seq, terms);
     std::fs::write(&path, &html).ok()?;
     std::fs::write(folder.join(format!("{id}.json")), &data).ok()?;
     std::fs::write(folder.join("latest.html"), &html).ok()?;
@@ -1274,7 +1275,7 @@ fn s(text: &str) -> Json {
 }
 
 /// `json.dumps({**summary(r, page), "seq": seq}, indent=1, sort_keys=True)`.
-fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String {
+fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64, terms: &[String]) -> String {
     let mut counts: Vec<(String, Json)> = page
         .counts
         .iter()
@@ -1284,10 +1285,13 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String
     let pairs = vec![
         ("at".to_owned(), s(at)),
         ("blockers".to_owned(), Json::Array(Vec::new())),
-        ("commands".to_owned(), Json::Array(vec![s(COMMAND)])),
+        (
+            "commands".to_owned(),
+            Json::Array(vec![s(&clean(COMMAND, terms))]),
+        ),
         ("counts".to_owned(), Json::Object(counts)),
         ("done".to_owned(), Json::Array(Vec::new())),
-        ("headline".to_owned(), s(&clean(&page.headline))),
+        ("headline".to_owned(), s(&clean(&page.headline, terms))),
         ("id".to_owned(), s(id)),
         ("next".to_owned(), Json::Array(Vec::new())),
         ("page".to_owned(), s(path)),
@@ -1295,17 +1299,19 @@ fn summary_json(page: &Page, at: &str, id: &str, path: &str, seq: i64) -> String
         ("run".to_owned(), s(RUN)),
         ("seq".to_owned(), Json::Number(seq.to_string())),
         ("status".to_owned(), s("ok")),
-        ("title".to_owned(), s(&clean(&page.title))),
+        ("title".to_owned(), s(&clean(&page.title, terms))),
     ];
     crate::render::py_dumps(&Json::Object(pairs))
 }
 
-/// `report._clean` with no redaction terms: whitespace runs to one space,
-/// at most 300 characters.
-fn clean(text: &str) -> String {
-    text.split_whitespace()
+/// `report._clean`: collapse whitespace, redact, then keep 300 characters.
+fn clean(text: &str, terms: &[String]) -> String {
+    let words = text
+        .split(careerbrew_setup::redaction::py_space)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    careerbrew_policy::outputs::redact(&words, terms)
         .chars()
         .take(300)
         .collect()
