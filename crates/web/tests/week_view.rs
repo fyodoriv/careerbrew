@@ -618,10 +618,15 @@ fn day_plan_rows_match_python() {
 fn today_cases() -> Vec<Case> {
     use Want::{Python, Same};
     // No task, gate or study block: nothing to plan.
-    let quiet = |case: Case| {
-        case.file("work/tasks.yaml", "tasks: []\n")
+    let quiet = |mut case: Case| {
+        // A case's own file is written later and wins.
+        let own = std::mem::take(&mut case.files);
+        let mut case = case
+            .file("work/tasks.yaml", "tasks: []\n")
             .file("work/projects.yaml", "projects: {}\n")
-            .file("goals.yaml", "queue: []\n")
+            .file("goals.yaml", "queue: []\n");
+        case.files.extend(own);
+        case
     };
     const DAY: &str = "day/2026-11-20.jsonl";
     let shipped = "{\"id\": \"a\", \"kind\": \"commit\", \"title\": \"Synthetic change\", \
@@ -630,6 +635,12 @@ fn today_cases() -> Vec<Case> {
     let ask = "{\"id\": \"e\", \"triage\": \"act\", \"at\": \"2026-11-20T08:00:00+00:00\", \
                \"title\": \"Synthetic ask\", \"url\": \"https://example.com/1\"}\n";
     let sources = format!("{HOURS}feed_tool_sources: ['synthetic=tool']\n");
+    let reviewed = ask.replace(
+        "\"act\"",
+        "\"fyi\", \"agent_analysis\": {\"summary\": \"Synthetic\", \"project\": \"\", \
+         \"needs_user\": true}",
+    );
+    let hour = "tasks:\n- {id: t001, title: Synthetic hour, impact: 3, estimate_h: 1}\n";
     vec![
         case("meeting", Same).file("cal.ics", ics(&[timed("20261120", "0900", "1000")])),
         case("prepare", Same).file("cal.ics", ics(&[timed("20261120", "0930", "1000")])),
@@ -642,8 +653,42 @@ fn today_cases() -> Vec<Case> {
             .file("settings.yaml", sources)
             .file(DAY, format!("{shipped}{note}")),
         quiet(case("open-ask", Python)).file("work/feed/events.jsonl", ask),
+        // An agent's review marks an ask that the triage did not.
+        quiet(case("reviewed-ask", Python)).file("work/feed/events.jsonl", reviewed),
+        // 65 minutes leave 52 to plan: the hour is outside the plan and still
+        // fits the free time.
+        quiet(case("outside-plan", Python).pin("2026-11-20T15:55"))
+            .file("work/tasks.yaml", hour)
+            .file("metrics.jsonl", ""),
         quiet(case("odd-result", Python)).file(DAY, "[1]\n"),
     ]
+}
+
+/// A hand-over of today leaves the saved plan and the event log as they were.
+fn today_hand_overs_write_nothing() {
+    let kept = ["open-ask", "reviewed-ask", "outside-plan"];
+    let cases: Vec<Case> = today_cases()
+        .into_iter()
+        .filter(|case| kept.contains(&case.name))
+        .collect();
+    assert_eq!(cases.len(), kept.len());
+    for case in cases {
+        let dir = tempfile::tempdir().unwrap();
+        make(&case, dir.path());
+        let data = dir.path().join("data");
+        let files = ["day/plan-2026-11-20.json", "logs/events.jsonl"].map(|rel| data.join(rel));
+        for file in &files {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "{\"event\": \"synthetic.other\"}\n").unwrap();
+        }
+        let before = files.clone().map(|file| fs::read(file).unwrap());
+        let mut env = vars(&case, dir.path());
+        env.retain(|(key, _)| *key != "CAREERBREW_EVENTS");
+        std::env::remove_var("CAREERBREW_EVENTS");
+        assert_eq!(get(&front(&env), TODAY), None, "{}", case.name);
+        let after = files.map(|file| fs::read(file).unwrap());
+        assert_eq!(after, before, "{}", case.name);
+    }
 }
 
 /// One test: the views read the data folder from the process environment.
@@ -671,4 +716,5 @@ fn the_planner_views_answer_as_python_or_hand_over() {
         check(&case, &[TODAY]);
     }
     day_plan_rows_match_python();
+    today_hand_overs_write_nothing();
 }

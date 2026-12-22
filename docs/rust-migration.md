@@ -10524,6 +10524,7 @@ These still hand over to Python, besides the inputs of `GET /api/week`:
 - a free slot with nothing planned while the feed holds an open ask;
 - the inputs that `GET /api/feed/health` hands over.
 
+The Python server still prepares Today on its own, so the native answer builds it again and adds one `day.plan` row.
 The census moves `GET /api/today` to native in the three homes (3 rows).
 
 - **Hypothesis**: today can be answered without Python, with Python's bytes, plan file and `day.plan` rows.

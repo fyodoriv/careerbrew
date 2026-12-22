@@ -95,8 +95,12 @@ fn no_asks(ctx: &Context) -> Option<()> {
         .store()
         .read_jsonl(&ctx.root.join("work/feed/events.jsonl"), true)
         .ok()?;
+    // `feed._needs_user`: an agent's review decides, else the triage.
     let act = |row: &Canon| match cj(row) {
-        Some(row) => text(&row, "triage") == Some("act"),
+        Some(row) => match field(&row, "agent_analysis") {
+            Some(review) => field(review, "needs_user") != Some(&J::Bool(false)),
+            None => text(&row, "triage") == Some("act"),
+        },
         None => true,
     };
     (!rows.iter().any(act)).then_some(())
