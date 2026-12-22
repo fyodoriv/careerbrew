@@ -1,0 +1,19 @@
+# Patterns for the job-switch plan checks (issue 1331), read by `switch-report` (crates/reports/src/plan_checks.rs).
+# Each is a Rust regular expression that ignores case. `DATE` stands for the `date` pattern.
+# Rust has no look-around: the code checks the words around a match where a comment says so.
+date: '\b(?:(?P<iso>\d{4}-\d{2}-\d{2})|(?P<month>(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?))\.? (?P<day>\d{1,2})(?:, (?P<year>\d{4}))?|(?P<day2>\d{1,2}) (?P<month2>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*(?: (?P<year2>\d{4}))?)\b'
+# A command that starts a lesson. The code skips `/work` inside a path or a word, and a command with a help flag.
+lesson_command: '\bcareerbrew (?:teach next|drill (?:next|session|speak)|cards (?:next|review)|day run)\b|(?P<slash>/work)'
+help_flag: '\s(?:--help|-h)(?:$|[^\w-])'
+top_pick: '^\s*top[\s-]*pick'
+# An interview drill that happens. "Mock the dependency" is not one (the code skips "the" in `middle`), and a booking
+# is removed first.
+practice: '\b(?:mock|practice)[ -](?P<middle>(?:[\w-]+[ -]){0,2}?)(?:interviews?|loops?|rounds?|onsites?)\b|\b(?:design|behavioral|coding|deep[ -]dive) mock\b'
+booking: '\b(?:book|schedule|arrange|request|sign up for|set up)\b[^.;\n]*?\b(?:mock|practice)\b'
+# The drill-score baseline in its documented form: the score, then the day (`0.4 on 2027-02-01`). The score stands alone.
+drill_start: '(?:^|[^\w./-])(?:[01](?:\.\d+)?|\.\d+|\d{1,3} ?%)[^\w;.\n-][^\d;.\n]{0,19}?(?P<from>DATE)'
+# The clearest ways a plan sends the person to their employer: a sentence with one of each. A safety net only.
+# The code skips an ask whose `middle` says "hiring" (the hiring manager is not the employer).
+employer_ask: '\b(?:ask|tell|speak (?:to|with)|talk (?:to|with)|check with|confirm with)\s+(?P<middle>(?:[\w''-]+\s+){0,3}?)(?:employer|manager|supervisor|boss|HR)\b'
+employer_topic: '\br[ée]sum[ée]s?\b|\bCVs?\b|\bjob[ -]search\b|\binterview(?:s|ing)?\b'
+negation: '\b(?:do not|don[''’]t|never)\s+(?:ever\s+)?$'

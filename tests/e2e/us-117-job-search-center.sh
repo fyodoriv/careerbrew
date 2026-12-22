@@ -12,6 +12,20 @@ expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_721.py 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
 expect "$out" " passed" "a new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested"
+# 1c. Issue #1331: the skill's three filters name plan gaps, employer asks and job-search words in work text.
+switch_report() { (cd "$ROOT" && cargo run --locked --quiet -p careerbrew-reports --bin switch-report -- "$@"); }
+out="$(cd "$ROOT" && cargo test --locked -p careerbrew-reports --lib plan_checks 2>&1)" || { echo "$out"; fail "job-switch plan gaps"; }
+expect "$out" "test result: ok" "six gaps are each caught; good plans print no problem"
+sample="$ROOT/tests/fixtures/job-switch/sample-plan.json"
+out="$(switch_report gaps <"$sample" 2>&1)" || fail "the sample plan has a gap: $out"
+[ -z "$out" ] || fail "a good plan printed: $out"
+switch_report employer <"$sample" || fail "the sample plan was refused"
+if out="$(echo "Book the interview" | switch_report work-words)"; then fail "a job-search word passed as work text"; fi
+expect "$out" "interview" "the blocked word is named"
+# 1d. Every filter command the skill prints parses in bash.
+commands="$(grep -o '`cargo run [^`]*switch-report[^`]*`' "$ROOT/skills/careerbrew-switch-strategy/SKILL.md" | tr -d '`')"
+[ -n "$commands" ] || fail "the skill prints no switch-report command"
+while IFS= read -r command; do bash -n -c "$command" || fail "the skill's command does not parse: $command"; done <<<"$commands"
 # 2. The CLI feeds the page: a job-search goal is the target the timeline plans back from.
 expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04-05)" "Staff engineer, remote" "a job-search goal sets the target"
 # 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.

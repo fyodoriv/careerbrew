@@ -1,0 +1,68 @@
+# Words that give away a job search (issue 1331). Text meant for use at work holds none of them.
+# Check a text with `switch-report work-words` (skills/careerbrew-switch-strategy/SKILL.md). Matching ignores case, reads a space, a hyphen and an
+# underscore as the same, matches whole words only, and also matches a plural ("interviews").
+# `allowed` phrases and `allowed_patterns` (regular expressions) are work talk; they are removed from the text before
+# the `blocked` ones are looked for.
+blocked:
+  - job search
+  - job hunt
+  - job switch
+  - job change
+  - job application
+  - job offer
+  - job board
+  - job posting
+  - apply for job
+  - apply for a job
+  - apply to job
+  - apply to a job
+  - applying for job
+  - applying for a job
+  - applying to job
+  - applying to a job
+  - new job
+  - next job
+  - new role elsewhere
+  - offer letter
+  - career switch
+  - career change
+  - careers page
+  - interview
+  - interviewer
+  - interviewing
+  - recruiter
+  - recruiting call
+  - headhunter
+  - hiring manager
+  - applicant
+  - candidate
+  - resume
+  - résumé
+  - resumé
+  - curriculum vitae
+  - CV
+  - cover letter
+  - LinkedIn
+  - salary
+  - pay floor
+  - notice period
+  - resign
+  - resignation
+  - top pick
+  - leetcode
+allowed:
+  # "candidate" for search results and releases
+  - candidate result
+  - candidate set
+  - candidate list
+  - candidate key
+  - candidate generation
+  - release candidate
+  - search candidate
+  # product research
+  - user interview
+  - customer interview
+allowed_patterns:
+  # "resume" as a verb: at the start of a sentence or after a word that takes a verb, and followed by a word that
+  # cannot continue a phrase about the document. "Update your resume from home" stays blocked.
+  - '(?:^\s*(?:[-*]\s+)?|[.!?;:]\s+|\b(?:to|will|can|should|must|may|could|would|then|not|we|you|they|it|worker|job|run|process)\s+)resumes?\s+(?:(?:the|a|an|it|its|where|later|after|when|processing|work|indexing|syncing|training|deploying|polling|streaming|downloading|uploading)\b|from\s+(?:the|a|an|its|where|saved|checkpoint)\b)'

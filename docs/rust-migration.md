@@ -4086,6 +4086,22 @@ and retirement reasons to history, and skips unchanged records.
 Unsupported field formats, redaction inputs, save and import still use
 Python.
 
+#### Job-switch report writer (#303, #487)
+
+**Hypothesis.** A Rust helper can render the full ranked board and catch
+an invalid study block at the same row as the Python writer.
+**Measurement.** Run
+`cargo test --locked -p careerbrew-reports --bin switch-report`.
+Compare the helper with the writer at `5c878377e` on synthetic arrays,
+including a blank stage, escaped text, and repeated round names.
+**Success.** Preserve all nine ranked rows in their original group order.
+Match every byte of the board, accept twelve valid weeks, and reject all
+five original bad schedules with the same row and reason. Retire the
+Python writer and its test.
+**Pivot.** Keep both files on one different board, diagnostic or decision.
+**Anchor.** [Python 3.11 HTML escaping](https://docs.python.org/3.11/library/html.html#html.escape)
+(2022) specifies how to escape quotes and markup in each label.
+
 ### rust-20: Port flashcards, FSRS and Notion import
 
 - **Depends on:** `rust-01`, `rust-05`, `rust-08`.
