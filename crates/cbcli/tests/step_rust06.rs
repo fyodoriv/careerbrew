@@ -531,14 +531,14 @@ fn in_snapshot(home: &Home, live: &Path) -> std::path::PathBuf {
 }
 
 #[test]
-fn backup_restore_matches_python_into_a_new_folder_in_the_data_root() {
+fn backup_restore_matches_python_into_a_new_folder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "restore-new",
         cli: BACKED_UP,
         files: BACKUP_FILES,
     });
-    let dest = home.data.join("restored").display().to_string();
+    let dest = home.home.join("restored").display().to_string();
     assert!(restore_case(&home, &dest, true));
     let native = observe(
         &home,
@@ -547,7 +547,7 @@ fn backup_restore_matches_python_into_a_new_folder_in_the_data_root() {
     );
     assert_eq!(native.code, Some(0));
     assert_eq!(
-        std::fs::read_to_string(home.data.join("restored/notes/synthetic.md")).unwrap(),
+        std::fs::read_to_string(home.home.join("restored/notes/synthetic.md")).unwrap(),
         "synthetic note\n"
     );
     assert!(native
@@ -565,12 +565,12 @@ fn backup_restore_overwrites_files_already_in_the_folder() {
         files: BACKUP_FILES,
     });
     // Written after the backup, so it is not a member of it.
-    let old = home.data.join("restored/notes/synthetic.md");
+    let old = home.home.join("restored/notes/synthetic.md");
     for path in [old.clone(), in_snapshot(&home, &old)] {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "older synthetic text\n").unwrap();
     }
-    let dest = home.data.join("restored").display().to_string();
+    let dest = home.home.join("restored").display().to_string();
     assert!(restore_case(&home, &dest, true));
 }
 
@@ -680,7 +680,7 @@ fn backup_restore_refuses_what_python_must_run() {
     for path in [bad.clone(), in_snapshot(&home, &bad)] {
         std::fs::write(&path, &bytes).unwrap();
     }
-    let dest = home.data.join("restored").display().to_string();
+    let dest = home.home.join("restored").display().to_string();
     let bad_text = bad.display().to_string();
     assert!(!assert_same(
         &home,
@@ -689,7 +689,7 @@ fn backup_restore_refuses_what_python_must_run() {
         "backup.restore"
     ));
     // A link on a member's path in the folder: Python refuses.
-    let link = home.data.join("restored/notes");
+    let link = home.home.join("restored/notes");
     for path in [link.clone(), in_snapshot(&home, &link)] {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink("../elsewhere", &path).unwrap();
@@ -701,7 +701,7 @@ fn backup_restore_refuses_what_python_must_run() {
         cli: &[&["backup", "create"], &["machine", "set", "corporate"]],
         files: &[(".plaintext", ""), ("work/sources.yaml", "sources: []\n")],
     });
-    let dest = corporate.data.join("restored").display().to_string();
+    let dest = corporate.home.join("restored").display().to_string();
     assert!(!restore_case(&corporate, &dest, false));
     let native = observe(
         &corporate,
@@ -709,7 +709,7 @@ fn backup_restore_refuses_what_python_must_run() {
         &Side::Native,
     );
     assert_eq!(native.code, Some(64));
-    assert!(!corporate.data.join("restored").exists());
+    assert!(!corporate.home.join("restored").exists());
 }
 
 /// With terms to redact, both restore lines come out as Python writes them.
@@ -724,7 +724,7 @@ fn backup_restore_redacts_as_python() {
             ("sensitive-terms.txt", "restored\nmachine role\n"),
         ],
     });
-    let dest = terms.data.join("restored").display().to_string();
+    let dest = terms.home.join("restored").display().to_string();
     assert!(restore_case(&terms, &dest, true));
 }
 
@@ -743,8 +743,8 @@ fn backup_restore_negative_controls() {
         cli: BACKED_UP,
         files: &[(".plaintext", ""), ("notes/synthetic.md", "another note\n")],
     });
-    let dest_a = a.data.join("restored").display().to_string();
-    let dest_b = b.data.join("restored").display().to_string();
+    let dest_a = a.home.join("restored").display().to_string();
+    let dest_b = b.home.join("restored").display().to_string();
     let one = observe(
         &a,
         &["backup", "restore", &backup_path(&a), &dest_a],
@@ -757,6 +757,8 @@ fn backup_restore_negative_controls() {
     );
     assert_eq!(one.code, Some(0));
     assert_eq!(two.code, Some(0));
+    // Each run resets the scenario, so only the second folder is left.
+    assert!(!tree(Path::new(&dest_b)).is_empty());
     assert_ne!(one.files, two.files);
     let extra = observe(
         &a,
@@ -765,7 +767,7 @@ fn backup_restore_negative_controls() {
     );
     assert_eq!(extra.code, Some(64));
     assert!(extra.events.is_empty());
-    assert!(!a.data.join("restored").exists());
+    assert!(!a.home.join("restored").exists());
 }
 
 // ---------- "backup.create" (rust-28d) ----------
@@ -975,4 +977,38 @@ fn backup_create_refuses_what_python_must_run() {
         assert_refused(&home, &["backup", "create"], id);
         assert!(bundles(&home).is_empty(), "{id}");
     }
+}
+
+/// A restore reads nothing from a plugin but its terms.
+#[test]
+fn backup_restore_matches_python_in_a_plugin_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "restore-plugin",
+        cli: BACKED_UP,
+        files: &[
+            (".plaintext", ""),
+            ("notes/synthetic.md", "synthetic note\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "restored\n"),
+        ],
+    });
+    let dest = home.home.join("restored").display().to_string();
+    assert!(restore_case(&home, &dest, true));
+    let file = backup_path(&home);
+    let native = observe(&home, &["backup", "restore", &file, &dest], &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    // A restore into a plugin folder could replace its terms file.
+    let inside = home.data.join("plugins/demo").display().to_string();
+    let args = ["backup", "restore", file.as_str(), inside.as_str()];
+    assert!(!restore_case(&home, &inside, false));
+    assert_refused(&home, &args, "restore into a plugin folder");
+    assert!(!home.data.join("plugins/demo").exists());
 }

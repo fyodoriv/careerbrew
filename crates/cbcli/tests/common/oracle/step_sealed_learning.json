@@ -1,0 +1,425 @@
+{
+  "cases": {
+    "decisions_and_learning_match_python#0": {
+      "args": [
+        "approvals",
+        "decide",
+        "aaaa0001",
+        "approved"
+      ],
+      "label": "approvals.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"approved\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "approvals.json 231 0f060c5c2d6dbdf7"
+        ],
+        "stdout": "aaaa0001 approved\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#1": {
+      "args": [
+        "approvals",
+        "decide",
+        "aaaa0001",
+        "approved"
+      ],
+      "label": "approvals.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"approved\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "approvals.json 231 0f060c5c2d6dbdf7",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "aaaa0001 [REDACTED]\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#10": {
+      "args": [
+        "learn",
+        "start",
+        "alpha",
+        "--file",
+        "readme:profile/examples/settings.yaml"
+      ],
+      "label": "learn/alpha/manifest.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;event\": \"learn.start\";sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.yaml 209",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#11": {
+      "args": [
+        "learn",
+        "start",
+        "alpha",
+        "--file",
+        "readme:profile/examples/settings.yaml"
+      ],
+      "label": "learn/alpha/manifest.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;event\": \"learn.start\";sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.yaml 209",
+          "learn/alpha/manifest.json 637",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "[REDACTED]: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#12": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<home>/guide.json"
+      ],
+      "label": "learn/alpha/tours/intro.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"learn.tour\";steps\": 1;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/manifest.json 63 07c9dc3774d7ce42",
+          "learn/alpha/tours/intro.json 173 4e1af6e40d2ab3c1"
+        ],
+        "stdout": "tour intro: 1 step(s), not yet approved; a maintainer runs: careerbrew learn tour approve alpha intro --by NAME\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#13": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<home>/guide.json"
+      ],
+      "label": "learn/alpha/tours/intro.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"learn.tour\";steps\": 1;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/manifest.json 63 07c9dc3774d7ce42",
+          "learn/alpha/tours/intro.json 173 4e1af6e40d2ab3c1",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "tour [REDACTED]: 1 step(s), not yet [REDACTED]; a maintainer runs: careerbrew learn tour approve [REDACTED] [REDACTED] --by NAME\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#14": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<home>/guide.json"
+      ],
+      "label": "learn/alpha/tours/intro.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"learn.tour\";steps\": 1;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/manifest.json 233",
+          "learn/alpha/tours/intro.json 317"
+        ],
+        "stdout": "tour intro: 1 step(s), not yet approved; a maintainer runs: careerbrew learn tour approve alpha intro --by NAME\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#15": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<home>/guide.json"
+      ],
+      "label": "learn/alpha/tours/intro.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"learn.tour\";steps\": 1;v\": \"0.1.0\";",
+          "command\": \"learn.tour\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/manifest.json 233",
+          "learn/alpha/tours/intro.json 317",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "tour [REDACTED]: 1 step(s), not yet [REDACTED]; a maintainer runs: careerbrew learn tour approve [REDACTED] [REDACTED] --by NAME\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#2": {
+      "args": [
+        "approvals",
+        "decide",
+        "aaaa0001",
+        "approved"
+      ],
+      "label": "approvals.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"approved\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          "approvals.json 401"
+        ],
+        "stdout": "aaaa0001 approved\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#3": {
+      "args": [
+        "approvals",
+        "decide",
+        "aaaa0001",
+        "approved"
+      ],
+      "label": "approvals.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"approvals.decide\";status\": \"approved\";v\": \"0.1.0\";",
+          "command\": \"approvals.decide\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".approvals.json.lock 0 cbf29ce484222325",
+          "approvals.json 401",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "aaaa0001 [REDACTED]\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#4": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest"
+      ],
+      "label": "learn/alpha/model.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 38 02f905eba5a6ebd4",
+          "learn/alpha/log.jsonl 207 ac55b92cf4b23c79",
+          "learn/alpha/model.json 19 279205bbc4ab420d"
+        ],
+        "stdout": "deploy: correct\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#5": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest"
+      ],
+      "label": "learn/alpha/model.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 38 02f905eba5a6ebd4",
+          "learn/alpha/log.jsonl 207 ac55b92cf4b23c79",
+          "learn/alpha/model.json 19 279205bbc4ab420d",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "[REDACTED]: correct\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#6": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest"
+      ],
+      "label": "learn/alpha/model.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 145",
+          "learn/alpha/log.jsonl 361",
+          "learn/alpha/model.json 125"
+        ],
+        "stdout": "deploy: correct\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#7": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest"
+      ],
+      "label": "learn/alpha/model.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 145",
+          "learn/alpha/log.jsonl 361",
+          "learn/alpha/model.json 125",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "[REDACTED]: correct\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#8": {
+      "args": [
+        "learn",
+        "start",
+        "alpha",
+        "--file",
+        "readme:profile/examples/settings.yaml"
+      ],
+      "label": "learn/alpha/manifest.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;event\": \"learn.start\";sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.yaml 80 92eefb5498c0435a",
+          "learn/alpha/manifest.json 402 33fe7b3af81c2bbf"
+        ],
+        "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
+      },
+      "served": true
+    },
+    "decisions_and_learning_match_python#9": {
+      "args": [
+        "learn",
+        "start",
+        "alpha",
+        "--file",
+        "readme:profile/examples/settings.yaml"
+      ],
+      "label": "learn/alpha/manifest.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 1;event\": \"learn.start\";sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.yaml 80 92eefb5498c0435a",
+          "learn/alpha/manifest.json 402 33fe7b3af81c2bbf",
+          "sensitive-terms.txt 28 bdbe8655b9c66541"
+        ],
+        "stdout": "[REDACTED]: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

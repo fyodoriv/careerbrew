@@ -237,7 +237,12 @@ fn approvals_decide_matches_python() {
             ("settings.yaml", "timezone: Asia/Tokyo\n"),
         ]),
     });
-    for home in [&plain, &zoned] {
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-records",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![("approvals.json", RECORDS)]),
+    });
+    for home in [&plain, &zoned, &sealed] {
         let decide = ["approvals", "decide", "aaaa0001", "approved"];
         assert_same_env(home, &decide, OWNER, true, "approvals.decide");
         let noted = [
@@ -262,17 +267,10 @@ fn approvals_decide_refuses_before_any_write() {
         cli: &[],
         files: files(vec![PLAIN, ("approvals.json", RECORDS)]),
     });
-    let sealed = prepare_setup(&Setup {
-        id: "sealed-records",
-        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
-        files: files(vec![("approvals.json", RECORDS)]),
-    });
-    let cases: [(&Home, &[&str]); 4] = [
+    let cases: [(&Home, &[&str]); 3] = [
         // Already decided, and an unknown id: Python's errors.
         (&plain, &["approvals", "decide", "aaaa0002", "approved"]),
         (&plain, &["approvals", "decide", "nosuch", "rejected"]),
-        // A sealed write differs on every run.
-        (&sealed, &["approvals", "decide", "aaaa0001", "approved"]),
         // Not a listed choice: argparse's usage error.
         (&plain, &["approvals", "decide", "aaaa0001", "maybe"]),
     ];
@@ -282,11 +280,7 @@ fn approvals_decide_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run, so only the
-        // plaintext home compares whole runs.
-        if std::ptr::eq(home, &plain) {
-            assert_same_env(home, args, OWNER, false, "approvals.decide");
-        }
+        assert_same_env(home, args, OWNER, false, "approvals.decide");
     }
 }
 
@@ -349,22 +343,21 @@ fn config_unset_refuses_writes_it_cannot_match() {
         cli: &[],
         files: files(vec![PLAIN, ("settings.yaml", "- a\n- b\n")]),
     });
-    for (home, key) in [
-        (&spaced, "serve_port"),
-        (&sealed, "serve_port"),
-        (&listed, "ladder"),
-    ] {
-        let args = ["config", "unset", key];
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
-        let direct = observe_env(home, &args, &Side::Native, &[]);
-        assert_eq!(direct.code, Some(64), "{key} must refuse");
-        assert_eq!(direct.files, before, "{key} wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run.
-        if !std::ptr::eq(home, &sealed) {
-            assert_same(home, &args, false, "config.unset");
-        }
+    for home in [&spaced, &sealed] {
+        assert_same(
+            home,
+            &["config", "unset", "serve_port"],
+            true,
+            "config.unset",
+        );
     }
+    let args = ["config", "unset", "ladder"];
+    let before = observe_env(&listed, &["approvals", "list"], &Side::Python, &[]).files;
+    let direct = observe_env(&listed, &args, &Side::Native, &[]);
+    assert_eq!(direct.code, Some(64));
+    assert_eq!(direct.files, before);
+    assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    assert_same(&listed, &args, false, "config.unset");
     // The same homes still serve an unset that writes nothing.
     assert_same(
         &spaced,
@@ -533,6 +526,101 @@ fn config_show_refuses_team_settings_it_cannot_layer() {
     }
 }
 
+/// A base that is not installed, or a cycle, orders nothing; a plugin with
+/// no `team_settings` gives no default; a sealed store reads the same.
+#[test]
+fn config_show_orders_and_skips_plugins_as_python() {
+    strict(NOW);
+    let unknown = prepare_setup(&Setup {
+        id: "extends-unknown",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1","extends":"nosuch"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+        ]),
+    });
+    let cycle = prepare_setup(&Setup {
+        id: "extends-cycle",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"aa-squad":{"name":"aa-squad","version":"1","extends":"base-co"},"base-co":{"name":"base-co","version":"1","extends":"aa-squad"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+        ]),
+    });
+    let no_teams = prepare_setup(&Setup {
+        id: "defaults-without-teams",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            (
+                "plugins/base-co/careerbrew-plugin.yaml",
+                "name: base-co\nversion: '1'\nsettings_defaults: {work_start: '08:00'}\n",
+            ),
+        ]),
+    });
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-team-settings",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![
+            TEAM_LOCK,
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+            ("settings.yaml", "selected_team: team-a\n"),
+        ]),
+    });
+    for home in [&unknown, &cycle, &no_teams, &sealed] {
+        assert!(assert_same(home, &["config", "show"], true, "config.show"));
+    }
+}
+
+#[test]
+fn config_show_refuses_a_missing_or_invalid_team_file() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        ("team-file-missing", &[]),
+        (
+            "team-file-invalid",
+            &[("plugins/base-co/teams.yaml", "- not\n- a map\n")],
+        ),
+    ];
+    for (id, team_file) in cases {
+        let mut list = vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            BASE_MANIFEST,
+        ];
+        list.extend_from_slice(team_file);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files(list),
+        });
+        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
+        assert_same(&home, &["config", "show"], false, "config.show");
+    }
+}
+
 #[test]
 fn config_set_matches_python() {
     strict(NOW);
@@ -619,17 +707,28 @@ fn config_set_refuses_before_any_write() {
         ],
         files: &[],
     });
-    let cases: [(&Home, &[&str]); 7] = [
+    assert_same(
+        &sealed,
+        &["config", "set", "serve_port", "8800"],
+        true,
+        "sealed config",
+    );
+    for (home, key, value) in [
+        (&plain, "pm_report_title", "Two words"),
+        (&plain, "timezone", "Europe/Berlin"),
+        (&spaced, "serve_port", "8800"),
+    ] {
+        assert_same(
+            home,
+            &["config", "set", key, value],
+            true,
+            "settings strings",
+        );
+    }
+    let cases: [(&Home, &[&str]); 3] = [
         // Validators that call workday modules or tzdata stay in Python.
         (&plain, &["config", "set", "work_steps", "synthetic"]),
         (&plain, &["config", "set", "standup_tz", "UTC"]),
-        // A value outside the YAML subset written byte-equal to PyYAML.
-        (&plain, &["config", "set", "pm_report_title", "Two words"]),
-        (&plain, &["config", "set", "timezone", "Europe/Berlin"]),
-        // The file already holds such a value.
-        (&spaced, &["config", "set", "serve_port", "8800"]),
-        // A sealed write differs on every run.
-        (&sealed, &["config", "set", "serve_port", "8800"]),
         // A missing value: argparse's usage error.
         (&plain, &["config", "set", "work_start"]),
     ];
@@ -639,10 +738,7 @@ fn config_set_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run.
-        if !std::ptr::eq(home, &sealed) {
-            assert_same(home, args, false, "config.set");
-        }
+        assert_same(home, args, false, "config.set");
     }
 }
 
@@ -670,7 +766,7 @@ fn telemetry_off_matches_python() {
 }
 
 #[test]
-fn telemetry_off_refuses_before_any_write() {
+fn telemetry_off_preserves_spaced_and_sealed_settings() {
     strict(NOW);
     let spaced = prepare_setup(&Setup {
         id: "spaced-value",
@@ -689,15 +785,8 @@ fn telemetry_off_refuses_before_any_write() {
         ],
         files: &[],
     });
-    for home in [&spaced, &sealed] {
-        let args = ["telemetry", "off"];
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
-        let direct = observe_env(home, &args, &Side::Native, &[]);
-        assert_eq!(direct.code, Some(64), "telemetry off must refuse");
-        assert_eq!(direct.files, before, "telemetry off wrote before refusing");
-        assert!(direct.stdout.is_empty() && direct.events.is_empty());
-    }
-    assert_same(&spaced, &["telemetry", "off"], false, "telemetry.off");
+    assert_same(&sealed, &["telemetry", "off"], true, "sealed opt-out");
+    assert_same(&spaced, &["telemetry", "off"], true, "telemetry.off");
 }
 
 /// A profile whose `sensitive` list names words these commands print.

@@ -78,6 +78,7 @@ __pycache__/
 !/crates/
 /crates/*
 !/crates/setup/
+!/crates/setup/tests/plugin_lock.rs
 !/crates/sources/
 !/crates/career/
 /crates/career/*
@@ -102,13 +103,31 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/inbox.rs
+!/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
+!/crates/day/src/log_parts.rs
+!/crates/day/src/pm_text.rs
+!/crates/day/src/log_detail.rs
+!/crates/day/src/pm_report.rs
+!/crates/day/src/promises/
+/crates/day/src/promises/*
+!/crates/day/src/promises/resolution.rs
+!/crates/day/src/promises/view.rs
 !/crates/day/src/bin/
 /crates/day/src/bin/*
 !/crates/day/src/bin/pm-cut-seed.rs
 !/crates/day/src/bin/pm-sent-coverage.rs
 !/crates/day/tests/
 /crates/day/tests/*
+!/crates/day/tests/log_parts.rs
+!/crates/day/tests/log_detail.rs
+!/crates/day/tests/pm_report.rs
+!/crates/day/tests/fixtures/
+/crates/day/tests/fixtures/*
+!/crates/day/tests/fixtures/log_detail.json
+!/crates/day/tests/fixtures/log_parts.json
+!/crates/day/tests/fixtures/pm_report.json
 !/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
@@ -147,6 +166,7 @@ __pycache__/
 !/crates/vault/src/sync.rs
 !/crates/vault/src/transfer.rs
 !/crates/vault/src/synthetic_transfer.rs
+!/crates/vault/src/write_mark.rs
 !/crates/vault/src/bin/
 !/crates/depvec/
 /crates/depvec/*
@@ -229,7 +249,9 @@ __pycache__/
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
+!/crates/cbcli/tests/step_rust1249.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
+!/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
 !/crates/cbcli/tests/ai_track.rs
@@ -337,6 +359,7 @@ __pycache__/
 !/xtask/tests/catalog_successors.rs
 !/xtask/tests/i01_fixture.rs
 !/xtask/tests/resources.rs
+!/xtask/tests/commit_files.rs
 !/xtask/tests/baseline.rs
 !/xtask/tests/synthetic_fixtures.rs
 !/xtask/tests/decide.rs
@@ -465,6 +488,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/release_oracle.rs
 !/xtask/tests/support/browser.rs
 
 !/docs/plans/2026-11-05-rust-data-fault-schema.json

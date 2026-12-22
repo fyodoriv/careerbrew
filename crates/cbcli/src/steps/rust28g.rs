@@ -59,7 +59,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let terms = ctx.say_terms()?;
     let out = match name {
-        "telemetry.users" => return users(args),
+        "telemetry.users" => return users(args, ctx),
         "indie.dashboard" if personal(ctx) && !args.flag("json") => dashboard(args, ctx),
         "career.gains" if personal(ctx) => return gains(args, ctx, &terms),
         "career.gain.judge" if personal(ctx) => judge(args, ctx),
@@ -108,7 +108,7 @@ fn quote(text: &str) -> String {
 
 // ---------- telemetry users ----------
 
-fn users(args: &Parsed) -> Option<Outcome> {
+fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `_users_days`: whole ASCII digits from 1 to 365 (argparse refuses others).
     let days = match args.get("days") {
         Value::Text(text) | Value::Number(text) => text.as_str(),
@@ -132,6 +132,11 @@ fn users(args: &Parsed) -> Option<Outcome> {
             && project.bytes().all(|b| b.is_ascii_digit()));
     if !valid {
         return out(String::new(), format!("{note}error: {BAD_PROJECT}\n"), 1);
+    }
+    if super::rust24::posthog_destination("CAREERBREW_POSTHOG_API_URL") {
+        if let Some(why) = super::rust24::posthog_refusal(ctx)? {
+            return out(String::new(), format!("{note}error: {why}\n"), 1);
+        }
     }
     if std::env::var_os("CAREERBREW_POSTHOG_API_URL").is_some() {
         return None;

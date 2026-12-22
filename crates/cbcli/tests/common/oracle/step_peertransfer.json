@@ -1,0 +1,108 @@
+{
+  "cases": {
+    "route302_export#0": {
+      "args": [
+        "peer",
+        "export"
+      ],
+      "label": "peer.export",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "peer/experiments.jsonl 388 d5fd3b5e0be3a732",
+          "repo/skills/careerbrew-work-day/LESSONS.md 60 2a53f1e2778e7f0f"
+        ],
+        "stdout": "- [L-work-5] verify the result (metric step_minutes: 3.5 -> 2, KEEP)\n- [L-indie-2] declined: check the queue (metric step_fail_rate: 1 -> 2, REVERT)\n"
+      },
+      "served": true
+    },
+    "route302_export#1": {
+      "args": [
+        "peer",
+        "export"
+      ],
+      "label": "safe export with profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.export\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "peer/experiments.jsonl 388 d5fd3b5e0be3a732",
+          "profile.yaml 16 6d5d7170f80d15df",
+          "repo/skills/careerbrew-work-day/LESSONS.md 60 2a53f1e2778e7f0f"
+        ],
+        "stdout": "- [L-work-5] verify the result (metric step_minutes: 3.5 -> 2, KEEP)\n- [L-indie-2] declined: check the queue (metric step_fail_rate: 1 -> 2, REVERT)\n"
+      },
+      "served": true
+    },
+    "route302_import#0": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        "<root>/transfer.txt"
+      ],
+      "label": "peer.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 15 792977e1bf551cc3",
+          "repo/skills/careerbrew-work-day/LESSONS.md 210 afa9e77a2ff68051"
+        ],
+        "stdout": "imported 2 lesson line(s)\n"
+      },
+      "served": true
+    },
+    "route302_import#1": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        "<root>/transfer.txt"
+      ],
+      "label": "import status",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 15 792977e1bf551cc3",
+          "profile.yaml 22 bef83dcc6ed13f59",
+          "repo/skills/careerbrew-work-day/LESSONS.md 210 afa9e77a2ff68051"
+        ],
+        "stdout": "[REDACTED] 2 lesson line(s)\n"
+      },
+      "served": true
+    },
+    "route302_import#2": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        "<root>/transfer.txt"
+      ],
+      "label": "duplicate",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 15 792977e1bf551cc3",
+          "repo/skills/careerbrew-work-day/LESSONS.md 60 2a53f1e2778e7f0f"
+        ],
+        "stdout": "imported 0 lesson line(s)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

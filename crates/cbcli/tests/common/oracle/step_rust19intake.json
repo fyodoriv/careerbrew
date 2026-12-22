@@ -1,0 +1,440 @@
+{
+  "cases": {
+    "route302_new_proofs#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 943 00c42e71d2caef81"
+        ],
+        "stdout": "proofs saved: 2 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#1": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "work.proofs.save",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 943 00c42e71d2caef81"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#10": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 1;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 657"
+        ],
+        "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#11": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "snapshot",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 3;event\": \"work.proofs\";merged\": 0;skipped\": 1;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1769"
+        ],
+        "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#12": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 888 3a4b7cd02bb6dc3c"
+        ],
+        "stdout": "proofs [REDACTED]: 2 [REDACTED], 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#13": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "work.proofs.save",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 888 3a4b7cd02bb6dc3c"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#14": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 888 3a4b7cd02bb6dc3c"
+        ],
+        "stdout": "proofs [REDACTED]: 2 [REDACTED], 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#15": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 888 3a4b7cd02bb6dc3c"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#16": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 1;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 427 ccb4b4af4fc2de15"
+        ],
+        "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#17": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "snapshot",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 3;event\": \"work.proofs\";merged\": 0;skipped\": 1;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 36 070744e81e6654d4",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1248 5f2ef8e236791320"
+        ],
+        "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#2": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 943 00c42e71d2caef81"
+        ],
+        "stdout": "proofs imported: 2 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#3": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 943 00c42e71d2caef81"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#4": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "merge",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 1;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 1;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 482 65e043d5e08f877a"
+        ],
+        "stdout": "{\"added\": 1, \"ids\": [\"p1649f957d4\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 1}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#5": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "snapshot",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 3;event\": \"work.proofs\";merged\": 0;skipped\": 1;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1303 e0379cf14b6d10f9"
+        ],
+        "stdout": "{\"added\": 3, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\", \"pd39967bf28\"], \"merged\": 0, \"retired\": 0, \"skipped\": 1, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": false
+    },
+    "route302_new_proofs#6": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1277"
+        ],
+        "stdout": "proofs saved: 2 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#7": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/save.json",
+        "--json"
+      ],
+      "label": "work.proofs.save",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"save\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1277"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#8": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache"
+      ],
+      "label": "proof summary",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1277"
+        ],
+        "stdout": "proofs imported: 2 added, 0 merged, 0 unchanged, 0 skipped; 0 new snapshot(s)\n"
+      },
+      "served": true
+    },
+    "route302_new_proofs#9": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/cache",
+        "--json"
+      ],
+      "label": "work.proofs.import",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;event\": \"work.proofs\";merged\": 0;skipped\": 0;snapshots\": 0;status\": \"ok\";unchanged\": 0;v\": \"0.1.0\";",
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/proofs/.records.jsonl.lock 0 cbf29ce484222325",
+          "work/proofs/records.jsonl 1277"
+        ],
+        "stdout": "{\"added\": 2, \"ids\": [\"p1649f957d4\", \"pbca7e2a562\"], \"merged\": 0, \"retired\": 0, \"skipped\": 0, \"snapshots\": 0, \"unchanged\": 0}\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

@@ -1,0 +1,204 @@
+{
+  "cases": {
+    "plugin_commands_match_python#0": {
+      "args": [
+        "goals",
+        "set",
+        "Synthetic goal"
+      ],
+      "label": "installed plugin command parity",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"goals.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 99 5c49c91ebd34e388",
+          "plugins/demo/careerbrew-plugin.yaml 53 ff5cf4d3813f442f",
+          "plugins/demo/terms.txt 30 26b1451cb568f9ad",
+          "work/projects.yaml 78 c7e193d347a2a02f"
+        ],
+        "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
+      },
+      "served": true
+    },
+    "plugin_commands_match_python#1": {
+      "args": [
+        "work",
+        "project",
+        "set",
+        "alpha",
+        "--title",
+        "Synthetic title"
+      ],
+      "label": "installed plugin command parity",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 99 5c49c91ebd34e388",
+          "plugins/demo/careerbrew-plugin.yaml 53 ff5cf4d3813f442f",
+          "plugins/demo/terms.txt 30 26b1451cb568f9ad",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 76 12efe556c9d03582"
+        ],
+        "stdout": "alpha: parent none, links none, group none\n"
+      },
+      "served": true
+    },
+    "plugin_commands_match_python#2": {
+      "args": [
+        "web",
+        "rotate-token"
+      ],
+      "label": "installed plugin command parity",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"web.rotate-token\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 99 5c49c91ebd34e388",
+          "plugins/demo/careerbrew-plugin.yaml 53 ff5cf4d3813f442f",
+          "plugins/demo/terms.txt 30 26b1451cb568f9ad",
+          "work/projects.yaml 78 c7e193d347a2a02f"
+        ],
+        "stdout": "this signs out every open web app tab and bookmark (they need a new link from `careerbrew open`); rerun with --yes to confirm\n"
+      },
+      "served": true
+    },
+    "plugin_commands_match_python#3": {
+      "args": [
+        "indie",
+        "bet",
+        "missing"
+      ],
+      "label": "installed plugin command parity",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.bet\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 99 5c49c91ebd34e388",
+          "plugins/demo/careerbrew-plugin.yaml 53 ff5cf4d3813f442f",
+          "plugins/demo/terms.txt 30 26b1451cb568f9ad",
+          "work/projects.yaml 78 c7e193d347a2a02f"
+        ],
+        "stdout": "error: no [REDACTED] missing (careerbrew indie [REDACTED]s; careerbrew indie scan finds new repos) (breaks US-112)\n"
+      },
+      "served": true
+    },
+    "plugin_commands_match_python#4": {
+      "args": [
+        "cards",
+        "review",
+        "--count",
+        "0"
+      ],
+      "label": "installed plugin command parity",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"cards.review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 99 5c49c91ebd34e388",
+          "plugins/demo/careerbrew-plugin.yaml 53 ff5cf4d3813f442f",
+          "plugins/demo/terms.txt 30 26b1451cb568f9ad",
+          "work/projects.yaml 78 c7e193d347a2a02f"
+        ],
+        "stdout": "session done: 0 card(s); due now 0, [REDACTED]ed today 0\n"
+      },
+      "served": true
+    },
+    "signed_plugin_planner_parity#0": {
+      "args": [
+        "work",
+        "focus"
+      ],
+      "label": "signed plugin work focus",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "event\": \"work.focus\";horizons\": 5;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.focus\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "Right now: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nToday: [REDACTED]\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
+      },
+      "served": true
+    },
+    "signed_plugin_planner_parity#1": {
+      "args": [
+        "day",
+        "next"
+      ],
+      "label": "signed plugin planner handoff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.suggestions.jsonl.lock 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "day/suggestions.jsonl 66 2f0cfa8fc7750291",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "next: Work on [REDACTED] now (450 min free).\nwhy: impact 3\n"
+      },
+      "served": false
+    },
+    "signed_plugin_planner_parity#2": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "signed plugin planner handoff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 1;v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/plan-2026-11-30.json 425 2d2c7f331161c833",
+          "plugins.lock.json 477 69ba1e5baf83968a",
+          "plugins/demo/careerbrew-plugin.yaml 51 446d485d96af9d41",
+          "plugins/demo/terms.txt 22 80e60155b4ac222e",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/tasks.yaml 75 a84588d1c6dc28ec"
+        ],
+        "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  [REDACTED]  (title hidden; run in your terminal)  (impact 3)\n"
+      },
+      "served": false
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

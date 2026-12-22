@@ -10,7 +10,7 @@
 //! read before any write.
 //!
 //! Readers refuse (exit 64, Python runs it) when Python could
-//! show business text (a terminal, or a plugin lock), when the
+//! show business text (a terminal or a policy grant), when the
 //! clock is a form the two sides read differently (`rust16::pin_clock`),
 //! and when a stored value has a type or shape Python would print, sort or
 //! fail on differently. The promise writers (`add`, `done`, `dropped`,
@@ -51,12 +51,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name.starts_with("learn.") {
         return learnw::run(name, args, ctx);
     }
-    // `may_show_business()` reads a plugin lock, and a plugin adds steps.
-    if ctx.plugins_present() {
-        return None;
-    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
+    let reads_business =
+        name == "work.promise.list" || (name == "day.results" && args.flag("show"));
+    if reads_business
+        && careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?
+    {
+        return None;
+    }
     let json = args.flag("json");
     match name {
         // The readers print one `say` text per row: the guarded form.
@@ -526,6 +532,13 @@ fn save_pm_projects(
 /// transaction starts, an error ends this invocation without a retry.
 fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = ctx.root.as_path();
+    let context = store_of()?;
+    let store = context.store();
+    // The clock reader can create a key. Never replace a missing key for
+    // encrypted settings while deciding whether to serve the command.
+    if store.encryption_enabled() {
+        store.read_bytes(&root.join("settings.yaml"), false).ok()?;
+    }
     pin_clock(root)?;
     let day = match args.text("day") {
         // Python takes any text; only the plain form is served (it is
@@ -542,13 +555,11 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Python's to report.
     let bytes = std::fs::read(file).ok()?;
     let body = String::from_utf8(bytes).ok()?;
-    let context = store_of()?;
-    let shown = context
-        .store()
+    let shown = store
         .read_json(
-            &root.join(format!("day/pm-shown-{day}.json")),
+            &root.join(careerbrew_day::pm_learn::shown_relative(&day)),
             Canon::Map(Vec::new()),
-            true,
+            false,
         )
         .ok()?;
     if truthy(Some(&shown))? {
@@ -558,22 +569,44 @@ fn pm_sent(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         for key in ["raw", "shown"] {
             stored_text(lookup(fields, key).ok()?)?;
         }
-        if context.store().encryption_enabled()
-            || careerbrew_day::iso_day(&day).is_err()
-            || day.starts_with("0000")
-        {
+        if careerbrew_day::iso_day(&day).is_err() || day.starts_with("0000") {
             return None;
         }
         let path = root.join("work/projects.yaml");
         if path.exists() {
-            let initial = super::rust16::projects_load(&context.store(), &path)?;
+            let initial = super::rust16::projects_load(&store, &path)?;
             if !super::rust16::plain_canon(&Canon::Map(initial)) {
                 return None;
             }
         }
         let body = body.replace("\r\n", "\n").replace('\r', "\n");
+        // Manual saves can clear receipts and update promises before
+        // learning reads the history or looks up a sent message in the feed.
+        let check_records = || -> careerbrew_day::Result<()> {
+            if store.encryption_enabled() {
+                use careerbrew_feed::feed;
+                for relative in [
+                    pm_learn::sent_relative(&day).as_str(),
+                    pm_learn::receipt_relative(&day).as_str(),
+                    pm_learn::outcome_relative(&day).as_str(),
+                    pm_learn::HISTORY,
+                    pm_learn::RESETS,
+                    "work/sources.yaml",
+                    "work/connectors.yaml",
+                ] {
+                    store.read_bytes(&root.join(relative), false)?;
+                }
+                for path in [feed::events_path(root), feed::originals_path(root)] {
+                    store.read_bytes(&path, false)?;
+                }
+            }
+            Ok(())
+        };
+        check_records().ok()?;
+        store.prepare_write_key().ok()?;
         let writer = WithWriter(save_pm_projects);
         let result = pm_learn::with_sent_lock(root, &day, || {
+            check_records()?;
             pm_learn::save_sent_locked(root, &day, &body, None, &writer)?;
             pm_learn::learn_sent_locked(root, &day, &writer)
         });
@@ -1215,9 +1248,8 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// only (a repo source asks git), `learn tour add`, and the replay commands'
 /// errors before any git call (no staged repo, no replay task).
 ///
-/// Every write needs a plaintext data folder (a sealed write differs on
-/// every run). Each handler checks all it reads first and refuses before
-/// any write; helpers copied from `rust12` are private here.
+/// Read existing records through the vault before any write. A missing
+/// key for an existing record must not trigger creation of a new key.
 mod learnw {
     use super::super::rust16::pin_clock;
     use super::super::{said, say_text, Ctx, Said};
@@ -1385,10 +1417,6 @@ mod learnw {
 
     fn context() -> Option<careerbrew_vault::transfer::Context> {
         careerbrew_vault::transfer::Context::from_env().ok()
-    }
-
-    fn sealed() -> Option<bool> {
-        Some(context()?.store().encryption_enabled())
     }
 
     /// A string `str.strip` and `str::trim` read the same way and that the
@@ -1615,7 +1643,7 @@ mod learnw {
             Arg::Int(n) => Canon::Int((*n).into()),
             _ => return None,
         };
-        if sealed()? || !plain_text(project) || !plain_text(concept) {
+        if !plain_text(project) || !plain_text(concept) {
             return None;
         }
         let root = ctx.root.as_path();
@@ -1716,9 +1744,13 @@ mod learnw {
         ]);
         let context = context()?;
         let store = context.store();
+        store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
-        store.write_json(&model_path, &Canon::Map(model)).ok()?;
-        store.append_jsonl(&log_path, &[new_row]).ok()?;
+        if store.write_json(&model_path, &Canon::Map(model)).is_err()
+            || store.append_jsonl(&log_path, &[new_row]).is_err()
+        {
+            return fail(ctx, "learn.answer", "oserror", "could not save the answer");
+        }
         emit(ctx, "learn.answer", &[("status", F::S(result))]);
         let mut out = format!("{concept}: {result}");
         if is_mastered {
@@ -1816,9 +1848,6 @@ mod learnw {
                 "name at least one source: --repo PATH, --doc LABEL:FILE, --web URL:FILE, --context LABEL:FILE, or --file LABEL:FILE",
             );
         }
-        if sealed()? {
-            return None;
-        }
         // `old`: the stored sources by key (unique string keys).
         let mut new: Vec<(String, Canon)> = Vec::new();
         for source in manifest_sources(&manifest)? {
@@ -1914,20 +1943,38 @@ mod learnw {
         }
         let context = context()?;
         let store = context.store();
-        touch_dirs(root, std::slice::from_ref(&folder))?;
-        for (spec, same) in writes {
-            if !same {
-                store
-                    .write_text(&folder.join(&spec.file), &spec.text)
-                    .ok()?;
+        // Even a source whose hash is unchanged must be readable before
+        // --consume can remove the user's input file.
+        for (spec, _) in &writes {
+            if !dirs_ok(&folder, &["inputs", spec.kind]) {
+                return None;
             }
-            if consume {
-                std::fs::remove_file(&spec.src).ok()?;
+            store.read_bytes(&folder.join(&spec.file), false).ok()?;
+        }
+        store.prepare_write_key().ok()?;
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        for (spec, same) in &writes {
+            if !same
+                && store
+                    .write_text(&folder.join(&spec.file), &spec.text)
+                    .is_err()
+            {
+                return fail(ctx, "learn.start", "oserror", "could not save the source");
             }
         }
-        store
+        if store
             .write_json(&folder.join("manifest.json"), &record)
-            .ok()?;
+            .is_err()
+        {
+            return fail(ctx, "learn.start", "oserror", "could not save the manifest");
+        }
+        if consume {
+            for (spec, _) in writes {
+                if std::fs::remove_file(&spec.src).is_err() {
+                    return fail(ctx, "learn.start", "oserror", "could not remove the source");
+                }
+            }
+        }
         emit(
             ctx,
             "learn.start",
@@ -2224,9 +2271,6 @@ mod learnw {
                 "a tour name is lowercase letters, digits, and hyphens",
             );
         }
-        if sealed()? {
-            return None;
-        }
         let mut record = tour.to_vec();
         match record
             .iter_mut()
@@ -2241,20 +2285,20 @@ mod learnw {
         };
         let context = context()?;
         let store = context.store();
+        let path = folder.join("tours").join(format!("{name}.json"));
+        store.read_bytes(&path, false).ok()?;
+        store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
-        store
-            .write_json(
-                &folder.join("tours").join(format!("{name}.json")),
-                &Canon::Map(record),
-            )
-            .ok()?;
+        if store.write_json(&path, &Canon::Map(record)).is_err() {
+            return fail(ctx, "learn.tour", "oserror", "could not save the tour");
+        }
         emit(
             ctx,
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume {
-            std::fs::remove_file(file).ok()?;
+        if consume && std::fs::remove_file(file).is_err() {
+            return fail(ctx, "learn.tour", "oserror", "could not remove the source");
         }
         done(format!(
             "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"

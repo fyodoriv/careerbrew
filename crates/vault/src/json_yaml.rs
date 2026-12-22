@@ -605,6 +605,7 @@ struct Builder {
     docs: Vec<Canon>,
     error: Option<String>,
     strict_documents: bool,
+    editing_settings: bool,
     line: usize,
 }
 
@@ -620,7 +621,7 @@ impl Builder {
     }
 
     fn node(&mut self, anchor: usize, value: Canon) {
-        if self.strict_documents {
+        if self.strict_documents || self.editing_settings {
             if let Some(Frame::Map(_, pairs, None)) = self.stack.last() {
                 if !matches!(value, Canon::Str(_)) {
                     self.fail("expected a text key");
@@ -660,6 +661,24 @@ impl MarkedEventReceiver for Builder {
         if self.error.is_some() {
             return;
         }
+        // A settings rewrite cannot preserve object identity or explicit tags.
+        if self.editing_settings {
+            match &event {
+                Event::Scalar(_, _, anchor, tag)
+                | Event::SequenceStart(anchor, tag)
+                | Event::MappingStart(anchor, tag)
+                    if *anchor != 0 || tag.is_some() =>
+                {
+                    self.fail("anchored or tagged setting");
+                    return;
+                }
+                Event::Alias(_) => {
+                    self.fail("aliased setting");
+                    return;
+                }
+                _ => {}
+            }
+        }
         match event {
             Event::DocumentStart if self.strict_documents => self.anchors.clear(),
             Event::Scalar(text, TScalarStyle::Plain, _, None)
@@ -686,6 +705,7 @@ impl MarkedEventReceiver for Builder {
                         Ok(Canon::Str(text))
                     }
                     (Some(_), _) => Err("tags other than !!str are not supported".to_owned()),
+                    (None, TScalarStyle::Plain) if self.editing_settings => resolve_setting(&text),
                     (None, TScalarStyle::Plain) => resolve(&text),
                     (None, _) => Ok(Canon::Str(text)),
                 };
@@ -766,7 +786,25 @@ pub fn strict_documents(text: &str) -> Result<Vec<Canon>, String> {
 /// `yaml.load(text, Loader=SafeLoader)`: no document is None, more than one
 /// is an error.
 pub fn yaml_read(text: &str) -> Result<Canon, String> {
-    let mut builder = Builder::default();
+    single_document(text, false)
+}
+
+/// Restrict edits to values that round-trip through PyYAML. Inspect the
+/// parser events so quotes and comments may contain YAML punctuation.
+pub fn settings_for_edit(text: &str) -> Result<Canon, String> {
+    // PyYAML skips an initial BOM and treats the extra separators as
+    // line breaks. The event parser can instead swallow a key in a comment.
+    if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+        return Err("ambiguous separator or byte order mark in settings".into());
+    }
+    single_document(text, true)
+}
+
+fn single_document(text: &str, editing_settings: bool) -> Result<Canon, String> {
+    let mut builder = Builder {
+        editing_settings,
+        ..Builder::default()
+    };
     Parser::new_from_str(text)
         .load(&mut builder, true)
         .map_err(|_| "invalid YAML".to_owned())?;
@@ -788,6 +826,16 @@ pub fn yaml_error_line(text: &str) -> Option<usize> {
         .load(&mut builder, true)
         .err()
         .map(|error| error.marker().line())
+}
+
+fn resolve_setting(text: &str) -> Result<Canon, String> {
+    match resolve(text)? {
+        Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => {
+            Err("ambiguous settings scalar".into())
+        }
+        Canon::Int(n) if n.to_string() != text => Err("nondecimal settings integer".into()),
+        value => Ok(value),
+    }
 }
 
 /// PyYAML's implicit resolvers for a plain scalar, in its order: bool,

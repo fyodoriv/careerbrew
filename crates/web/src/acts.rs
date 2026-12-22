@@ -19,6 +19,9 @@
 //!   shared receipt IO (`careerbrew_vault::receipts`).
 //! - `POST /api/teach/draft`: `teacher.save_draft`.
 //! - `POST /api/teach/feedback`: `teacher.feedback`.
+//! - `POST /api/pm/draft`: `daylog.save_pm_draft`, when no project is ranked,
+//!   no plugin is installed and every PR and ticket in the text is a link.
+//!   Anything else is Python's, which also words the refusal.
 //!
 //! Rare shapes (rust-29m): a text number, a bool or a float where Python
 //! calls `int()` or `float()`, and the `ValueError` or `TypeError` text it
@@ -68,6 +71,7 @@ pub fn post(ctx: &Context, path: &str, body: &Value) -> Option<Answer> {
         ["", "api", "approvals", id, "decide"] => approval_decide(ctx, &unquote(id)?, body),
         ["", "api", "teach", "draft"] => teach_draft(ctx, body),
         ["", "api", "teach", "feedback"] => teach_feedback(ctx, body),
+        ["", "api", "pm", "draft"] => pm_draft(ctx, body),
         _ => None,
     }
 }
@@ -80,7 +84,7 @@ fn text(s: &str) -> Canon {
 
 /// `str(body.get(name, ""))` for a missing field, a string, an integer, a
 /// bool or null; None otherwise (a float's `repr`, a list, an object).
-fn text_field(body: &Body, name: &str) -> Option<String> {
+pub(crate) fn text_field(body: &Body, name: &str) -> Option<String> {
     Some(match body.get(name) {
         None => String::new(),
         Some(Value::String(s)) => s.clone(),
@@ -92,7 +96,7 @@ fn text_field(body: &Body, name: &str) -> Option<String> {
 }
 
 /// `repr(s)` for printable ASCII with no quote or backslash; None else.
-fn plain_repr(s: &str) -> Option<String> {
+pub(crate) fn plain_repr(s: &str) -> Option<String> {
     s.chars()
         .all(|c| (' '..='~').contains(&c) && c != '\'' && c != '\\')
         .then(|| format!("'{s}'"))
@@ -126,7 +130,7 @@ fn type_name(value: &Value) -> &'static str {
 
 /// Python's `int(value)`: Ok, Err(Some(message)) for its `ValueError` or
 /// `TypeError`, Err(None) to forward.
-fn py_int(value: &Value) -> Result<i64, Option<String>> {
+pub(crate) fn py_int(value: &Value) -> Result<i64, Option<String>> {
     match value {
         Value::Bool(b) => Ok(i64::from(*b)),
         Value::Number(n) if big(n) => Err(None),
@@ -180,7 +184,7 @@ fn value_repr(value: &Value) -> Option<String> {
 }
 
 /// A conversion's refusal as the handler's 400, or a forward.
-fn refusal(error: Option<String>) -> Option<Answer> {
+pub(crate) fn refusal(error: Option<String>) -> Option<Answer> {
     error.map(|message| bad_request(&message))
 }
 
@@ -190,7 +194,7 @@ fn in_range(h: f64) -> bool {
 }
 
 /// `f"bad request: {exc}"[:300]`: a `ValueError` the handler turns into 400.
-fn bad_request(message: &str) -> Answer {
+pub(crate) fn bad_request(message: &str) -> Answer {
     Err((
         400,
         format!("bad request: {message}")
@@ -372,6 +376,72 @@ fn timing(ctx: &Context, body: &Body) -> Option<Answer> {
         ],
     );
     Some(Ok(json::obj(vec![("logged", J::Bool(true))])))
+}
+
+// ---------- /api/pm/draft ----------
+
+/// `daylog.save_pm_draft`: keep the owner's PM update for one day (an empty
+/// text drops it), then learn from the edit. Every check comes before the
+/// first write.
+fn pm_draft(ctx: &Context, body: &Body) -> Option<Answer> {
+    let day = text_field(body, "day")?;
+    let note = text_field(body, "text")?;
+    // Python reads more date forms, and `str.strip` more spaces.
+    if !iso_date(&day) || note.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+        return None;
+    }
+    // A ranked project (or a plugin's) changes which words are ticket keys.
+    if ctx.root.join("plugins.lock.json").exists() {
+        return None;
+    }
+    let settings = crate::views::effective_values(ctx)?;
+    let (_, ranked) = settings.iter().find(|(key, _)| key == "project_priority")?;
+    if ranked.as_array().is_none_or(|rows| !rows.is_empty()) {
+        return None;
+    }
+    if !reads_like_python(&note) || careerbrew_day::pm_checks::unlinked_refs(&note) > 0 {
+        return None;
+    }
+    // The lesson reads these files: a shape it cannot read is Python's.
+    careerbrew_day::pm_learn::rules(&ctx.root, None).ok()?;
+    let path = sub(&ctx.root, &format!("day/pm-{day}.md"))?;
+    let edited = !note.trim().is_empty();
+    if edited {
+        ctx.store().write_text(&path, &note).ok()?;
+    } else if path.exists() {
+        careerbrew_vault::write_mark::mark();
+        std::fs::remove_file(&path).ok()?;
+    }
+    // The lesson is extra: a failure here never fails the save (issue #185).
+    if careerbrew_day::pm_learn::record(&ctx.root, &day, &note, "web").is_err() {
+        emit(
+            &ctx.root,
+            "day.pm.learned",
+            vec![("status", text("error")), ("error", text("OSError"))],
+        );
+    }
+    emit(
+        &ctx.root,
+        "day.pm.draft",
+        vec![("status", text("ok")), ("edited", Canon::Bool(edited))],
+    );
+    Some(Ok(json::obj(vec![
+        ("saved", J::Bool(true)),
+        ("edited", J::Bool(edited)),
+    ])))
+}
+
+/// False when Python's reference check can see a line or a number that
+/// `unlinked_refs` cannot: `splitlines` breaks at more characters than
+/// `lines`, and `\d` matches digits outside ASCII.
+fn reads_like_python(text: &str) -> bool {
+    let line_break = |c| matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    !text.contains(line_break)
+        && !text.replace("\r\n", "").contains('\r')
+        && !text
+            .split('#')
+            .skip(1)
+            .any(|rest| rest.starts_with(|c: char| !c.is_ascii() && c.is_numeric()))
 }
 
 // ---------- /api/tasks ----------

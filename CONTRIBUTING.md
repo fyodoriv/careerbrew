@@ -115,8 +115,36 @@ Run `cargo xtask check-xtask-sources` from the checkout root before
 committing Rust changes. It suggests literal allowlist entries or asks
 you to rename a file with non-printable characters.
 `cargo xtask policy-no-io` checks policy library sources and dependencies.
-The driver under `src/bin/` may read fixtures. Both checks also run via
-the existing scripts until the hook and gate switch.
+The driver under `src/bin/` may read fixtures. The hook uses the Rust source checker on a match.
+The gate runs the policy check directly.
+
+### Retire the Python source guard (#303, #1236)
+
+**Hypothesis.** Both pre-commit routes can reject ignored Rust sources
+without Python. A clean index should need only Git. A violation should
+produce the same diagnostics as the pinned Python guard.
+
+**Measurement.** Record the clean and violating cases at
+`f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0`. Compare exit status and
+both streams. Run the checks below and replay the source cases in UTC
+and Asia/Tokyo with no Python on PATH and no virtual environment.
+
+```sh
+heavy-run cargo test --locked -p careerbrew-xtask --test repository_checks --test hook_checks --test portable_hooks
+git ls-files '*.py' | wc -l
+```
+
+**Success.** One fewer tracked Python file. One fewer Rust suite starts
+Python. Zero changed diagnostics, missed rejections or clean-path Cargo
+builds. **Pivot.** Retain the Python guard for any mismatch, skipped
+check, or failure that allows a commit through.
+
+**Anchor.** [Original source guard](https://github.com/fyodoriv/careerbrew/blob/f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0/scripts/check-xtask-sources.py) (2026).
+
+To renew the source guard's two synthetic observations, run
+`heavy-run env CB_RECORD_SOURCE_GUARD=1 cargo test --locked -p careerbrew-xtask --test repository_checks ignored_paths`.
+Only the recorder loads the old script from the pinned commit. Replay
+with `heavy-run scripts/replay-source-guard.sh` in a clean checkout.
 
 ## Portable hook checks (#303)
 

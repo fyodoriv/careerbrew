@@ -228,13 +228,17 @@ fn exercises_sync_matches_python() {
         true,
         "exercises.sync empty list file",
     );
-    // A sealed home: the write differs on every run.
     let sealed = Setup {
         id: "exercises-sync-sealed",
         cli: &[],
         files: &[],
     };
-    refuses(&sealed, &["exercises", "sync", "two-sum"], "sync sealed");
+    assert_same(
+        &prepare_setup(&sealed),
+        &["exercises", "sync", "two-sum"],
+        true,
+        "sync sealed",
+    );
     // Negative control: a corporate machine refuses (RoleError in Python).
     let corporate = Setup {
         id: "exercises-sync-corporate",

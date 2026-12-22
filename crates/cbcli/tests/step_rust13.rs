@@ -3,6 +3,19 @@
 //! handlers below) match Python in
 //! synthetic homes (stdout, exit code, data-root files, event rows).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut h = seed::prepare_setup(setup);
+    native_checkout(&mut h);
+    h
+}
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
 
 use common::*;
 
@@ -63,12 +76,12 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
             "rules: [{name: alerts, when: {source: slack}, triage: noise}]\n",
         )],
     });
-    assert!(!assert_same(
+    assert_same(
         &rules,
         &["work", "feed", "rules"],
         false,
-        "work.feed.rules own rules"
-    ));
+        "work.feed.rules own rules",
+    );
     // A stored events file: Python loads and ranks it.
     let events = prepare_setup(&Setup {
         id: "feed-events",
@@ -79,7 +92,7 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
         ("work.feed.show", ["work", "feed", "show"]),
         ("work.feed.links", ["work", "feed", "links"]),
     ] {
-        assert!(!assert_same(&events, &args, false, label));
+        assert_same(&events, &args, false, label);
     }
     // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
@@ -87,24 +100,24 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
         cli: &[],
         files: &[ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &profile,
         &["work", "feed", "rules"],
         false,
-        "work.feed.rules profile"
-    ));
+        "work.feed.rules profile",
+    );
     // A plugin lock: a plugin policy may allow business reading.
     let plugin = prepare_setup(&Setup {
         id: "feed-plugin",
         cli: &[],
         files: &[("plugins.lock.json", "{}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &plugin,
         &["work", "feed", "open", "ev-1"],
         false,
-        "work.feed.open plugin lock"
-    ));
+        "work.feed.open plugin lock",
+    );
 }
 
 const ADD_SAM: &[&str] = &["work", "team", "add", "Sam Lee", "--chat", "U0SAM"];
@@ -169,24 +182,24 @@ fn team_list_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[("work/team.yaml", "team:\n  - {name: Sam Lee, chat: 1234}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &raw,
         &["work", "team", "list"],
         false,
-        "work.team.list number field"
-    ));
+        "work.team.list number field",
+    );
     let plugin = prepare_setup(&Setup {
         id: "team-plugin",
         cli: &[ADD_SAM],
         // A valid empty lock: Python's `work team add` reads `plugins`.
         files: &[("plugins.lock.json", "{\"plugins\": {}}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &plugin,
         &["work", "team", "list"],
         false,
-        "work.team.list plugin lock"
-    ));
+        "work.team.list plugin lock",
+    );
     // Still served with one teammate (the control for the refusals above).
     assert_same(&odd, &["work", "team", "list"], true, "work.team.list one");
 }
@@ -203,7 +216,7 @@ fn a_different_home_gives_a_different_observation() {
     });
     let args = ["work", "team", "list"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&roster, &args, &Side::Python);
+    let want = oracle::control(&roster, &args);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -299,12 +312,11 @@ fn team_add_matches_python() {
 #[test]
 fn team_add_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A sealed write differs on every run.
-    let sealed = empty("add-refuse-sealed");
-    assert!(!assert_same(
+    let sealed = empty("add-sealed");
+    assert!(assert_same(
         &sealed,
         &["work", "team", "add", "Sam Lee"],
-        false,
+        true,
         "work.team.add sealed write"
     ));
     // Feed events: the retriage after a change reads them.
@@ -313,20 +325,20 @@ fn team_add_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[PLAIN, ("work/feed/events.jsonl", "")],
     });
-    assert!(!assert_same(
+    assert_same(
         &events,
         &["work", "team", "add", "Sam Lee"],
         false,
-        "work.team.add feed events"
-    ));
+        "work.team.add feed events",
+    );
     // A quote in the email: its repr is not plain single quotes.
     let fresh = plain("add-refuse-quote", &[]);
-    assert!(!assert_same(
+    assert_same(
         &fresh,
         &["work", "team", "add", "X", "--email", "o'x"],
         false,
-        "work.team.add quoted email"
-    ));
+        "work.team.add quoted email",
+    );
     // A number in the roster: Python's `str(value)` is not repeated.
     let number = prepare_setup(&Setup {
         id: "add-refuse-number",
@@ -336,12 +348,12 @@ fn team_add_refuses_what_it_cannot_repeat() {
             ("work/team.yaml", "team:\n  - {name: Sam Lee, chat: 1234}\n"),
         ],
     });
-    assert!(!assert_same(
+    assert_same(
         &number,
         &["work", "team", "add", "Pat"],
         false,
-        "work.team.add number field"
-    ));
+        "work.team.add number field",
+    );
 }
 
 #[test]
@@ -374,10 +386,10 @@ fn team_remove_matches_python() {
         true,
         "work.team.remove sealed error",
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &sealed,
         &["work", "team", "remove", "Sam Lee"],
-        false,
+        true,
         "work.team.remove sealed write"
     ));
 }
@@ -412,12 +424,12 @@ fn team_feed_and_feed_retriage_match_python() {
         cli: &[],
         files: &[("settings.yaml", "project_priority: [alpha]\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &settings,
         &["work", "team", "feed"],
         false,
-        "work.team.feed settings"
-    ));
+        "work.team.feed settings",
+    );
     let events = prepare_setup(&Setup {
         id: "team-feed-events",
         cli: &[],
@@ -427,7 +439,7 @@ fn team_feed_and_feed_retriage_match_python() {
         ("work.team.feed events", ["work", "team", "feed"]),
         ("work.feed.retriage events", ["work", "feed", "retriage"]),
     ] {
-        assert!(!assert_same(&events, &args, false, label));
+        assert_same(&events, &args, false, label);
     }
     let rules = prepare_setup(&Setup {
         id: "retriage-rules",
@@ -437,12 +449,12 @@ fn team_feed_and_feed_retriage_match_python() {
             "rules: [{name: alerts, when: {source: slack}, triage: noise}]\n",
         )],
     });
-    assert!(!assert_same(
+    assert_same(
         &rules,
         &["work", "feed", "retriage"],
         false,
-        "work.feed.retriage rules"
-    ));
+        "work.feed.retriage rules",
+    );
 }
 
 #[test]
@@ -484,24 +496,24 @@ fn feed_mark_and_research_match_python() {
     let text = file("text.json");
     let missing = file("missing.json");
     for path in [&text, &missing] {
-        assert!(!assert_same(
+        assert_same(
             &home,
             &["work", "feed", "research", "ev-1", path.as_str()],
             false,
-            "work.feed.research refused"
-        ));
+            "work.feed.research refused",
+        );
     }
     let events = prepare_setup(&Setup {
         id: "mark-events",
         cli: &[],
         files: &[("work/feed/events.jsonl", "")],
     });
-    assert!(!assert_same(
+    assert_same(
         &events,
         &["work", "feed", "mark", "ev-1", "done"],
         false,
-        "work.feed.mark events"
-    ));
+        "work.feed.mark events",
+    );
 }
 
 /// Negative control for the wave 4 handlers: a home with a teammate and one
@@ -513,7 +525,7 @@ fn a_different_roster_gives_a_different_removal() {
     let roster = plain("control-remove-roster", &[ADD_SAM]);
     let args = ["work", "team", "remove", "Sam Lee"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&roster, &args, &Side::Python);
+    let want = oracle::control(&roster, &args);
     assert_ne!(got, want);
 }
 
@@ -645,7 +657,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         ),
     ];
     for (label, args) in refused {
-        assert!(!assert_same(&home, args, false, label));
+        assert_same(&home, args, false, label);
     }
     // A tool map and a transcript that exists: Python reads it.
     let mapped = plain("feed-refuse-mapped", &[TOOLS]);
@@ -657,7 +669,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         ),
         ("work.feed.cycle tools", &["work", "feed", "cycle"]),
     ] {
-        assert!(!assert_same(&mapped, args, false, label));
+        assert_same(&mapped, args, false, label);
     }
     // Owner live sources: Python reads and checks them.
     let live = prepare_setup(&Setup {
@@ -665,24 +677,24 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         cli: &[],
         files: &[PLAIN, ("work/live-sources.yaml", "sources: []\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &live,
         &["work", "feed", "cycle"],
         false,
-        "work.feed.cycle live sources"
-    ));
+        "work.feed.cycle live sources",
+    );
     // Python's `say` cannot read the terms of a profile that is not a map.
     let redact = prepare_setup(&Setup {
         id: "feed-refuse-redact",
         cli: &[],
         files: &[ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &redact,
         &["work", "feed", "cycle"],
         false,
-        "work.feed.cycle redact"
-    ));
+        "work.feed.cycle redact",
+    );
 }
 
 /// Negative control: an input with no events and one whose first line is
@@ -696,7 +708,7 @@ fn a_not_json_line_gives_a_different_add_error() {
         &[("in/empty.jsonl", ""), ("in/words.jsonl", "hello\n")],
     );
     let got = observe(&home, &["work", "feed", "add", &files[0]], &Side::Native);
-    let want = observe(&home, &["work", "feed", "add", &files[1]], &Side::Python);
+    let want = oracle::control(&home, &["work", "feed", "add", &files[1]]);
     assert_ne!(got, want);
 }
 
@@ -791,10 +803,7 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
             cli: &[],
             files,
         });
-        assert!(
-            !assert_same(&home, &["day", "inbox"], false, id),
-            "{id} served"
-        );
+        assert_same(&home, &["day", "inbox"], false, id);
     }
 }
 
@@ -912,12 +921,11 @@ fn work_task_matches_python() {
 #[test]
 fn work_task_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A sealed folder: the written task would differ on every run.
     let sealed = empty("task-sealed");
-    assert!(!assert_same(
+    assert!(assert_same(
         &sealed,
         &["work", "task", "T", "--why", "x"],
-        false,
+        true,
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);
@@ -937,10 +945,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         &["work", "task", "Caf\u{e9}", "--why", "x"],
     ];
     for args in refused {
-        assert!(
-            !assert_same(&fresh, args, false, "work.task refused"),
-            "{args:?}"
-        );
+        assert_same(&fresh, args, false, "work.task refused");
     }
     // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
@@ -948,12 +953,12 @@ fn work_task_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[PLAIN, ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &profile,
         &["work", "task", "T", "--why", "x"],
         false,
-        "work.task profile"
-    ));
+        "work.task profile",
+    );
     // A tasks file in another form than `safe_dump` writes.
     let hand = prepare_setup(&Setup {
         id: "task-hand",
@@ -963,12 +968,12 @@ fn work_task_refuses_what_it_cannot_repeat() {
             ("work/tasks.yaml", "tasks: [{id: t001, title: x}]\n"),
         ],
     });
-    assert!(!assert_same(
+    assert_same(
         &hand,
         &["work", "task", "T", "--why", "x"],
         false,
-        "work.task hand"
-    ));
+        "work.task hand",
+    );
 }
 
 #[test]
@@ -996,7 +1001,7 @@ fn a_second_task_gets_another_id() {
     let one = plain("task-control-one", &[ADD_FIRST]);
     let args = ["work", "task", "Next", "--why", "x"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&one, &args, &Side::Python);
+    let want = oracle::control(&one, &args);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -1043,24 +1048,14 @@ fn work_promo_refuses_what_it_cannot_repeat() {
     strict(NOW);
     // A known ladder and level: the document's summary may come from a model.
     let fresh = plain("promo-doc", &[]);
-    assert!(!assert_same(
-        &fresh,
-        &["work", "promo"],
-        false,
-        "work.promo doc"
-    ));
+    assert_same(&fresh, &["work", "promo"], false, "work.promo doc");
     // A ladder setting that is not text.
     let odd = prepare_setup(&Setup {
         id: "promo-odd",
         cli: &[],
         files: &[("settings.yaml", "ladder: 5\n")],
     });
-    assert!(!assert_same(
-        &odd,
-        &["work", "promo"],
-        false,
-        "work.promo odd"
-    ));
+    assert_same(&odd, &["work", "promo"], false, "work.promo odd");
 }
 
 #[test]
@@ -1072,11 +1067,7 @@ fn another_level_gives_another_ladder_error() {
         &["work", "promo", "--level", "wizard"],
         &Side::Native,
     );
-    let want = observe(
-        &home,
-        &["work", "promo", "--level", "sorcerer"],
-        &Side::Python,
-    );
+    let want = oracle::control(&home, &["work", "promo", "--level", "sorcerer"]);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -1129,8 +1120,12 @@ fn failed_inbox_write_does_not_replay_the_task() {
     let day = home.data.join("day");
     let original = day.metadata().unwrap().permissions();
     std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let mut cmd = python(&home, &["work", "task", "One task", "--why", "test"]);
-    let result = cmd.env("CAREERBREW_NATIVE_BIN", BIN).output().unwrap();
+    let mut cmd = oracle::setup_command(&home, &["work", "task", "One task", "--why", "test"]);
+    let result = cmd
+        .env_remove("CAREERBREW_NATIVE")
+        .env("CAREERBREW_NATIVE_BIN", BIN)
+        .output()
+        .unwrap();
     std::fs::set_permissions(&day, original).unwrap();
     let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
     assert_eq!(tasks.matches("title: One task").count(), 1);
@@ -1211,12 +1206,12 @@ fn route302_feed_review() {
         );
     }
     for invalid in ["{}", r#"{"summary":"ok","project":"","needs_user":1}"#] {
-        assert!(!assert_same(
+        assert_same(
             &home,
             &["work", "feed", "analyze", "a", "--json", invalid],
             false,
-            "invalid"
-        ));
+            "invalid",
+        );
     }
 }
 
@@ -1328,4 +1323,585 @@ fn lines_are_redacted_as_say_does() {
     let text = native(&roster, &json);
     assert_eq!(text.matches("\"[REDACTED]\": ").count(), 3, "{text}");
     assert!(!text.contains("login"), "{text}");
+}
+
+/// Synthetic inbox with every item type, a group of three, a dismissed item,
+/// an accepted one and an expired one (#1255).
+const INBOX_FILES: &[(&str, &str)] = &[
+    (
+        "day/inbox.json",
+        r##"{
+  "items": [
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t001",
+        "title": "synthetic agent task 1",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-1",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t002",
+        "title": "synthetic agent task 2",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-2",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "agent",
+        "task": "t003",
+        "title": "synthetic agent task 3",
+        "why": "synthetic reason"
+      },
+      "id": "agent-task-3",
+      "kind": "agent-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "an agent added it: synthetic reason"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "accept": "Do the synthetic step.",
+        "link": "Doc=https://example.com/doc",
+        "plugin": "acme",
+        "ref": "r1",
+        "task": "synthetic plugin task",
+        "what": "synthetic idea"
+      },
+      "id": "plugin-1",
+      "kind": "plugin",
+      "origin": "plugin:acme",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "accept": "Keep it",
+        "link": "",
+        "plugin": "acme",
+        "ref": "r2",
+        "task": "",
+        "what": "synthetic note"
+      },
+      "id": "plugin-2",
+      "kind": "plugin",
+      "origin": "plugin:acme",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "tracker",
+        "parent": "SYN-1",
+        "project": "synth",
+        "ref": "SYN-7",
+        "title": "synthetic child",
+        "via": ""
+      },
+      "id": "source-1",
+      "kind": "source",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "key": "SYN-9",
+        "title": "SYN-9: synthetic ticket"
+      },
+      "id": "new-task-1",
+      "kind": "new-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "date": "2027-02-01",
+        "kind": "promotion",
+        "minutes_per_day": 30,
+        "title": "Close the synthetic gap"
+      },
+      "id": "goal-1",
+      "kind": "goal",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "rule": {
+          "name": "r",
+          "triage": "fyi",
+          "when": {
+            "channel": "synthetic",
+            "source": "chat"
+          }
+        },
+        "source": "chat",
+        "where": "#synthetic"
+      },
+      "id": "feed-rule-1",
+      "kind": "feed-rule",
+      "status": "open",
+      "text": "Treat chat messages from #synthetic as fyi, not asks",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "event": "ev-1",
+        "project": "synth",
+        "title": "synthetic follow-up"
+      },
+      "id": "feed-task-1",
+      "kind": "feed-task",
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "task": "t004",
+        "title": "synthetic open task"
+      },
+      "id": "task-done-1",
+      "kind": "task-done",
+      "maybe_done": {
+        "what": "synthetic pull request merged"
+      },
+      "status": "open",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "pr",
+        "title": "synthetic shipped change"
+      },
+      "id": "impact-1",
+      "kind": "impact",
+      "status": "open",
+      "text": "What was the impact?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "tracker",
+        "ref": "SYN-8"
+      },
+      "id": "project-1",
+      "kind": "project",
+      "status": "open",
+      "text": "Which project?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "source": "user",
+        "task": "t004"
+      },
+      "id": "competency-1",
+      "kind": "competency",
+      "status": "open",
+      "text": "Which competency?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "project": "synth"
+      },
+      "id": "memory-1",
+      "kind": "memory",
+      "status": "open",
+      "text": "Where should notes go?",
+      "type": "question"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "kind": "repo",
+        "project": "synth",
+        "ref": "acme/old"
+      },
+      "decided_at": "2026-11-18T09:00:00+00:00",
+      "id": "dismissed-1",
+      "kind": "source",
+      "status": "dismissed",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "key": "SYN-2",
+        "title": "SYN-2: synthetic"
+      },
+      "decided_at": "2026-11-18T09:00:00+00:00",
+      "decided_group": "grp-x@2026-11-18T09:00:00+00:00",
+      "id": "accepted-1",
+      "kind": "new-task",
+      "status": "accepted",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    },
+    {
+      "created_at": "2026-11-18T09:00:00+00:00",
+      "data": {
+        "task": "t009",
+        "title": "synthetic old task"
+      },
+      "expired": {
+        "at": "2026-11-18T09:00:00+00:00",
+        "what": "synthetic merged"
+      },
+      "id": "expired-1",
+      "kind": "agent-task",
+      "status": "expired",
+      "text": "synthetic text",
+      "type": "proposal",
+      "why": "synthetic why"
+    }
+  ]
+}"##,
+    ),
+    (
+        "work/tasks.yaml",
+        r##"tasks:
+- id: t001
+  title: synthetic agent task 1
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t002
+  title: synthetic agent task 2
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t003
+  title: synthetic agent task 3
+  status: proposed
+  source: agent
+  why: synthetic reason
+  competencies: []
+  links: []
+- id: t004
+  title: synthetic open task
+  status: open
+  source: user
+  why: ''
+  competencies: []
+  links: []
+"##,
+    ),
+    (
+        "work/projects.yaml",
+        r##"projects:
+  synth:
+    sources:
+    - kind: repo
+      ref: acme/tool
+      checked_at: null
+      status: ''
+    tasks:
+    - t004
+"##,
+    ),
+    (
+        "work/connectors.yaml",
+        r##"connectors:
+- kind: jira
+  base_url: https://jira.example.com/
+- kind: github
+"##,
+    ),
+    (
+        "settings.yaml",
+        r##"project_priority:
+- synth=SYN-*|acme/*
+"##,
+    ),
+];
+
+fn inbox_home() -> Home {
+    prepare_setup(&Setup {
+        id: "inbox-every-type",
+        cli: &[],
+        files: INBOX_FILES,
+    })
+}
+
+#[test]
+fn day_decisions_match_python() {
+    strict(NOW);
+    let home = inbox_home();
+    let served: &[(&str, &[&str])] = &[
+        ("accept agent task", &["day", "accept", "agent-task-1"]),
+        ("accept plugin task", &["day", "accept", "plugin-1"]),
+        ("accept plugin note", &["day", "accept", "plugin-2"]),
+        ("accept source", &["day", "accept", "source-1"]),
+        ("accept new task", &["day", "accept", "new-task-1"]),
+        ("accept task done", &["day", "accept", "task-done-1"]),
+        ("accept goal", &["day", "accept", "goal-1"]),
+        ("accept question", &["day", "accept", "impact-1"]),
+        ("accept unknown", &["day", "accept", "nothing-1"]),
+        ("accept decided", &["day", "accept", "dismissed-1"]),
+        ("dismiss agent task", &["day", "dismiss", "agent-task-2"]),
+        ("dismiss question", &["day", "dismiss", "memory-1"]),
+        ("reopen expired", &["day", "reopen", "expired-1"]),
+        ("reopen open", &["day", "reopen", "goal-1"]),
+        (
+            "answer impact",
+            &[
+                "day",
+                "answer",
+                "impact-1",
+                "cut  the synthetic time by 20%",
+            ],
+        ),
+        ("answer project", &["day", "answer", "project-1", "synth"]),
+        (
+            "answer unknown project",
+            &["day", "answer", "project-1", "nope"],
+        ),
+        (
+            "answer unknown competency",
+            &["day", "answer", "competency-1", "nope"],
+        ),
+        (
+            "answer memory",
+            &["day", "answer", "memory-1", "/synthetic/notes.md"],
+        ),
+        ("answer blank", &["day", "answer", "memory-1", " "]),
+        ("answer proposal", &["day", "answer", "goal-1", "yes"]),
+    ];
+    for (label, args) in served {
+        let command = format!("day.{}", args[1]);
+        assert_same(&home, args, true, &format!("{command}: {label}"));
+    }
+    // These still need Python.
+    for args in [
+        &["day", "accept", "feed-rule-1"],
+        &["day", "accept", "feed-task-1"],
+    ] {
+        assert_refused(&home, args, "inbox refusal");
+    }
+}
+
+#[test]
+fn day_group_decisions_match_python() {
+    strict(NOW);
+    let home = inbox_home();
+    let group = group_probe(&home, "from careerbrew import store; print('grp-' + store.digest('agent-task', 'agent', 'synthetic reason', '', None)[:10])");
+    let group = group.as_str();
+    for sub in ["accept-all", "dismiss-all"] {
+        for rest in [
+            &[][..],
+            &["--yes", "--count", "2"],
+            &["--yes", "--count", "3"],
+        ] {
+            let mut args = vec!["day", sub, group];
+            args.extend_from_slice(rest);
+            assert_same(&home, &args, true, &format!("day.{sub}"));
+        }
+        assert_same(
+            &home,
+            &["day", sub, "grp-nothing"],
+            true,
+            &format!("day.{sub}"),
+        );
+    }
+}
+
+/// Three children of one project, and no project of that name: every member
+/// of the group fails.
+const GONE_PROJECT: (&str, &str) = (
+    "day/inbox.json",
+    r##"{"items": [
+{"id": "source-a", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-1"}},
+{"id": "source-b", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-2"}},
+{"id": "source-c", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "gone", "ref": "SYN-3"}}
+]}"##,
+);
+
+/// One member of three fails in Python: a repo link given as a tracker key.
+const ONE_BAD_MEMBER: (&str, &str) = (
+    "day/inbox.json",
+    r##"{"items": [
+{"id": "source-a", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "SYN-1"}},
+{"id": "source-b", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "SYN-2"}},
+{"id": "source-c", "type": "proposal", "kind": "source", "status": "open", "text": "synthetic", "data": {"kind": "tracker", "project": "synth", "ref": "https://github.com/acme/tool"}}
+]}"##,
+);
+
+const SYNTH_PROJECT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  synth:\n    sources: []\n",
+);
+
+fn first_group(home: &Home) -> String {
+    group_probe(
+        home,
+        "from careerbrew.day import inbox; print(inbox.view()['groups'][0]['id'])",
+    )
+}
+
+fn group_probe(home: &Home, code: &str) -> String {
+    restore(home);
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    let key = format!("group/{}", oracle::next_case());
+    let inputs = careerbrew_day::sha256_hex(&serde_json::json!([code, files]).to_string());
+    let saved = oracle::answer(&key, || {
+        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+        base(&mut cmd, home);
+        let out = cmd.args(["-c", code]).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
+    });
+    assert_eq!(
+        saved["inputs"], inputs,
+        "{key}: stale inbox probe, record again"
+    );
+    saved["group"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn a_group_with_failing_members_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-gone-project",
+        cli: &[],
+        files: &[GONE_PROJECT, SYNTH_PROJECT],
+    });
+    let group = first_group(&home);
+    let args = ["day", "accept-all", &group, "--yes", "--count", "3"];
+    assert_same(&home, &args, true, "day.accept-all: every member fails");
+
+    let home = prepare_setup(&Setup {
+        id: "inbox-one-bad-member",
+        cli: &[],
+        files: &[ONE_BAD_MEMBER, SYNTH_PROJECT],
+    });
+    let group = first_group(&home);
+    let args = ["day", "accept-all", &group, "--yes", "--count", "3"];
+    assert_refused(&home, &args, "one member Python rejects");
+}
+
+#[test]
+fn day_decisions_hide_terms_as_python_does() {
+    strict(NOW);
+    let files: Vec<(&str, &str)> = INBOX_FILES
+        .iter()
+        .copied()
+        .chain([("sensitive-terms.txt", "synthetic\nagent-task\n")])
+        .collect();
+    let home = prepare_setup(&Setup {
+        id: "inbox-hidden-terms",
+        cli: &[],
+        files: Box::leak(files.into_boxed_slice()),
+    });
+    let group = first_group(&home);
+    for args in [
+        &["day", "accept", "agent-task-1"][..],
+        &["day", "accept", "synthetic-gone"],
+        &["day", "accept-all", &group],
+    ] {
+        let command = format!("day.{}", args[1]);
+        assert_same(&home, args, true, &command);
+    }
+}
+
+#[test]
+fn inbox_values_python_reads_another_way_refuse() {
+    strict(NOW);
+    const TITLE: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "open", "data": {"title": 5}}]}"##,
+    )];
+    const TEXT: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "open", "text": 5, "data": {"title": "synthetic"}}]}"##,
+    )];
+    const LINK: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "plugin", "status": "open", "data": {"link": 5, "task": "synthetic", "plugin": "acme"}}]}"##,
+    )];
+    for (id, files, sub) in [
+        ("inbox-number-title", TITLE, "dismiss"),
+        ("inbox-number-text", TEXT, "accept"),
+        ("inbox-number-link", LINK, "accept"),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused(&home, &["day", sub, "a"], id);
+    }
+    // The signal inputs are read for a group decision.
+    const DECIDED_NUMBER: &[(&str, &str)] = &[(
+        "day/inbox.json",
+        r##"{"items": [{"id": "a", "type": "proposal", "kind": "new-task", "status": "dismissed", "decided_at": 20261101, "data": {}}]}"##,
+    )];
+    const LIST_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "[1]")];
+    const NULL_RESETS: &[(&str, &str)] = &[GONE_PROJECT, ("day/signal-resets.json", "null")];
+    for (id, files) in [
+        ("inbox-decided-number", DECIDED_NUMBER),
+        ("inbox-resets-list", LIST_RESETS),
+        ("inbox-resets-null", NULL_RESETS),
+    ] {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused(&home, &["day", "accept-all", "grp-nothing"], id);
+    }
 }

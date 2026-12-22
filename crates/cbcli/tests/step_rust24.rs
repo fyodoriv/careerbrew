@@ -85,8 +85,6 @@ fn time_baseline_matches_python() {
     let home = prepare_setup(&Setup {
         id: "time-plain",
         cli: &[],
-        // Without the marker the data folder may be sealed (the hosted
-        // Linux runner), and a sealed write is left to Python.
         files: &[PLAIN],
     });
     for (args, label) in [
@@ -128,7 +126,7 @@ fn time_baseline_matches_python() {
         cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
         files: &[],
     });
-    refused(
+    same(
         &encrypted,
         &["time", "baseline", "pm_update", "12"],
         "time.baseline sealed settings",
@@ -139,10 +137,10 @@ fn time_baseline_matches_python() {
         &["time", "baseline", "pm_update", "abc"],
         "time.baseline error in a sealed home",
     );
-    refused(
+    same(
         &empty_home("time-zone"),
         &["time", "baseline", "pm_update", "12"],
-        "time.baseline timezone outside the YAML subset",
+        "time.baseline with a time zone",
     );
     refused(
         &redact_home("time-redact"),
@@ -708,7 +706,7 @@ fn work_project_next_matches_python() {
         ],
         files: &[],
     });
-    refused(
+    same(
         &sealed,
         &["work", "project", "next", "alpha", "t001"],
         "work.project.next sealed write",
@@ -1500,6 +1498,31 @@ fn work_project_show_matches_python() {
 }
 
 #[test]
+fn work_project_show_defers_only_for_a_matching_agent_reader() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "show-agent-reader",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", SHOWN),
+            ("work/tasks.yaml", SHOWN_TASKS),
+        ],
+    });
+    refused(
+        &home,
+        &["work", "project", "show", "alpha"],
+        "plugin reads the repo source",
+    );
+    same(
+        &home,
+        &["work", "project", "show", "beta"],
+        "no source uses a plugin reader",
+    );
+}
+
+#[test]
 fn work_project_show_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("show-refusals");
@@ -1528,10 +1551,10 @@ fn work_project_show_refuses_what_it_cannot_prove() {
     );
     let plugin = shown_home("show-plugin", SHOWN);
     plant(&plugin, "plugins.lock.json", "{\"plugins\": {}}\n");
-    refused(
+    same(
         &plugin,
         &["work", "project", "show", "alpha"],
-        "work.project.show with a plugin lock",
+        "work.project.show with an empty plugin lock",
     );
 }
 
@@ -1820,6 +1843,17 @@ fn signals_matches_python() {
         &["signals", "reset", "cut", "Nowhere"],
         "signals reset of an unknown PM label",
     );
+    let sealed = prepare_setup(&Setup {
+        id: "signals-sealed",
+        cli: &[],
+        files: &[ZONE],
+    });
+    plant(&sealed, "day/inbox.json", &signal_inbox());
+    same(
+        &sealed,
+        &["signals", "reset", "plugin", "plugin:acme"],
+        "signals reset into an encrypted folder",
+    );
 }
 
 #[test]
@@ -1831,17 +1865,6 @@ fn signals_refuses_what_it_cannot_prove() {
         files: &[ZONE, PLAIN, ODD_PROFILE],
     });
     refused(&redact, &["signals"], "signals with a redaction input");
-    let sealed = prepare_setup(&Setup {
-        id: "signals-sealed",
-        cli: &[],
-        files: &[ZONE],
-    });
-    plant(&sealed, "day/inbox.json", &signal_inbox());
-    refused(
-        &sealed,
-        &["signals", "reset", "plugin", "plugin:acme"],
-        "signals reset into an encrypted folder",
-    );
     let odd = signals_home("signals-odd-stamp", false, false);
     plant(
         &odd,
@@ -2008,6 +2031,110 @@ fn telemetry_home(id: &'static str, settings: &'static str, state_json: &'static
 
 const YES: &str = "telemetry_consent: 'yes'\n";
 const YES_TIME: &str = ", \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\"";
+
+fn machine_telemetry_home(machine: &'static str) -> Home {
+    prepare_setup(&Setup {
+        id: "corporate-telemetry",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("machine.yaml", machine),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    })
+}
+
+#[test]
+fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
+    strict(NOW);
+    let no_role = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
+    for (machine, reason) in [
+        (
+            "role: corporate\n",
+            "PostHog is disabled on corporate machines",
+        ),
+        (
+            "role: [\n",
+            "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry.",
+        ),
+        ("", no_role),
+        ("label: test\n", no_role),
+        ("role: unknown\n", no_role),
+    ] {
+        let home = machine_telemetry_home(machine);
+        for sub in ["on", "send", "status"] {
+            let args = ["telemetry", sub];
+            let got = observe_env(&home, &args, &Side::Native, TRACK_NO_KEY);
+            assert_eq!(got.code, Some(if sub == "on" { 2 } else { 0 }));
+            let line = match sub {
+                "on" => format!("error: {reason}"),
+                "send" => format!("nothing sent: {reason}"),
+                _ => format!("telemetry: off ({reason})"),
+            };
+            assert_eq!(got.stdout.lines().next(), Some(line.as_str()));
+            if sub == "on" {
+                assert!(got.events.is_empty());
+                assert!(!home.data.join(".settings.yaml.lock").exists());
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("settings.yaml")).unwrap(),
+                    YES
+                );
+                assert_eq!(
+                    std::fs::read_to_string(home.data.join("telemetry.json")).unwrap(),
+                    state(YES_TIME)
+                );
+            }
+            same_env(&home, &args, TRACK_NO_KEY, true, "corporate guard");
+        }
+    }
+}
+
+#[test]
+fn corporate_guard_accepts_personal_files_without_rewriting_them() {
+    strict(NOW);
+    for machine in [
+        "role: personal\nday: 2026-12-22\n",
+        "role: personal\nweight: 1.25\n",
+        "\u{feff}role: personal\n",
+    ] {
+        let home = machine_telemetry_home(machine);
+        let args = ["telemetry", "on"];
+        same_env(&home, &args, TRACK_NO_KEY, true, "personal role");
+        let got = observe_env(&home, &args, &Side::Native, TRACK_NO_KEY);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("machine.yaml")).unwrap(),
+            machine
+        );
+    }
+}
+
+#[test]
+fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
+    strict(NOW);
+    for machine in [
+        "<<: {role: personal}\n",
+        "role: personal\r\n",
+        "label: test\u{85}role: personal\n",
+        "label: test\u{2028}role: personal\n",
+        "label: test\u{2029}role: personal\n",
+    ] {
+        let home = machine_telemetry_home(machine);
+        let args = ["telemetry", "on"];
+        assert!(!same_env(
+            &home,
+            &args,
+            TRACK_NO_KEY,
+            false,
+            "ambiguous role"
+        ));
+        assert_eq!(
+            observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code,
+            Some(0)
+        );
+    }
+}
 
 #[test]
 fn telemetry_status_matches_python() {
@@ -2185,9 +2312,6 @@ fn telemetry_on_matches_python() {
 fn telemetry_on_refuses_before_any_write() {
     strict(NOW);
     for (home, extra, label) in [
-        // A new yes stamps the wall clock.
-        (telemetry_home("on-new", "{}\n", state("")), NO_KEY, "telemetry.on new yes"),
-        (telemetry_home("on-notime", YES, state("")), NO_KEY, "telemetry.on no time"),
         // The install event would leave now.
         (
             telemetry_home(
@@ -2209,14 +2333,6 @@ fn telemetry_on_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{label}");
         assert_eq!(direct.files, before, "{label}: wrote before refusing");
     }
-    // A sealed data folder (no plaintext marker).
-    let sealed = prepare_setup(&Setup {
-        id: "on-sealed",
-        cli: &[&["config", "set", "telemetry_consent", "yes"]],
-        files: &[],
-    });
-    let direct = observe_env(&sealed, &["telemetry", "on"], &Side::Native, NO_KEY);
-    assert_eq!(direct.code, Some(64), "telemetry.on sealed");
 }
 
 /// Terms these commands print. `stale after` matches the flag name across
@@ -2534,4 +2650,77 @@ fn route302_project_status() {
         &["work", "project", "deactivate", "alpha", "--reason", "hold"],
         "encrypted",
     );
+}
+
+#[test]
+fn telemetry_status_and_on_obey_the_plugin_denial() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "telemetry-plugin-denied",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    });
+    for args in [&["telemetry", "status"], &["telemetry", "on"]] {
+        same_env(&h, args, TRACK_NO_KEY, true, "plugin denies telemetry");
+        let direct = observe_env(&h, args, &Side::Native, TRACK_NO_KEY);
+        assert!(
+            direct
+                .stdout
+                .contains("a plugin policy forbids telemetry on this machine"),
+            "{direct:?}"
+        );
+    }
+}
+
+#[test]
+fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects:\n  alpha:\n    title: Synthetic project\n    standing_rules: Synthetic standing rule\n    sources: []\n    tasks: []\n"),
+            ("day/pm-edits.jsonl", PM_EDITS),
+        ],
+    });
+    for args in [
+        &["signals"][..],
+        &["work", "project", "list"],
+        &["work", "project", "rules", "alpha"],
+        &["work", "project", "sync"],
+    ] {
+        assert_plugin_refusal_before_writes(&home, args, "business reading grant");
+    }
+}
+
+#[test]
+fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-plugin-resources",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
+    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+}
+
+fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
+    restore(home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(64), "{reason}: {got:?}");
+    assert!(
+        got.stdout.is_empty() && got.events.is_empty(),
+        "{reason}: {got:?}"
+    );
+    assert_eq!(got.files, before, "{reason}");
 }
