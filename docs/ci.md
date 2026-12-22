@@ -270,16 +270,24 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 ## No new Python
 
 The `python-growth` step (`cargo xtask python-growth`, issue #1392) runs early in the `checks` part.
-It prints the product Python line count (`src/**/*.py`) on each run.
-On a pull request it also judges the change:
+Product Python is every `*.py` file outside `tests/`: `src`, `scripts`, tools and root files.
+The step prints its line count on each run.
+
+**Only the hosted gate judges a change.**
+A local run of `scripts/check.sh` has no pull request, so it prints the count and passes.
+
+On a pull request:
 
 - A feature adds no net line of product Python. A move or a deletion passes.
 - A `fix:` or `security:` title may add at most 150 net lines. Split a larger fix.
 - A merge train (a `train/` branch, or "merge train" in the title) passes when each member passes.
   A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
   The train's own commits that add Python must be fixes. The step prints the net total of the train.
-- A change that was open at the decision is in `config/python-growth-allowed.csv`, by number and first commit.
+- A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
+  A row names the number, the first own commit, the most net lines and the last day.
   The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
+- The step reads the rows from main, where the branch left it.
+  So a pull request cannot add its own row. Merge main into an older branch to use its row.
 
 The step reads the pull request from the event file of the runner.
 No variable or label of the repository skips it.
@@ -287,8 +295,8 @@ A re-run keeps the old title, so push a commit after you change the title.
 `scripts/metrics.sh` prints the line count for the weekly review.
 
 **Hypothesis.** A gate step stops the growth, because most of it came from features.
-**Measurement.** `git ls-files 'src/**/*.py' | xargs cat | wc -l` on main, each Monday.
-**Success.** At most 47,980 lines plus the allowed old changes on 4 January 2027, and fewer on each Monday after it.
+**Measurement.** `git ls-files -- '*.py' ':(exclude)tests/' | xargs cat | wc -l` on main, each Monday.
+**Success.** At most 55,224 lines plus the allowed rows on 4 January 2027, and fewer on each Monday after it.
 **Pivot.** If fixes alone add more than 500 lines in one week, port the module they touch first.
 **Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
 

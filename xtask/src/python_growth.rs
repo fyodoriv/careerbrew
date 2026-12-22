@@ -1,14 +1,15 @@
 //! `cargo xtask python-growth`: the gate step that stops new Python features
 //! (issue #1392, owner decision of 22 December 2026; the rule is in AGENTS.md).
 //!
-//! It always prints the product Python line count (`src/**/*.py`). On a pull
-//! request it also judges the change: a feature adds no net product Python, a
+//! It always prints the product Python line count (every `*.py` outside
+//! `tests/`). On a pull request it also judges the change: a feature adds no net product Python, a
 //! `fix:` or `security:` change adds at most `FIX_LIMIT` net lines. A merge
 //! train is judged one member at a time, and its net total is printed.
 //!
 //! The pull request comes from the event file GitHub writes on the runner, so
 //! no variable or label of this repository skips the step.
 
+use chrono::NaiveDate;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
@@ -17,9 +18,12 @@ use std::{
 
 /// The most net product Python lines one fix may add.
 const FIX_LIMIT: i64 = 150;
-/// Changes open at the decision that may still land: `<number>,<first commit>,<note>`.
+/// Changes open at the decision that may still land:
+/// `<number>,<first commit>,<most net lines>,<last day>,<note>`.
 const ALLOWED: &str = "config/python-growth-allowed.csv";
-const PRODUCT: &str = ":(glob)src/**/*.py";
+const PRODUCT: [&str; 2] = [":(glob)**/*.py", ":(exclude)tests/"];
+const NO_BASE: &str = "cannot find where this pull request left main. \
+    Run `git fetch origin main`, or set `fetch-depth: 0` in the checkout.";
 const MAIN: &str = "refs/remotes/origin/main";
 const ADVICE: &str = "Write it in Rust or TypeScript, or make it a fix (title `fix:` or `security:`). \
     After a new title, push a commit: a re-run keeps the old title. See AGENTS.md, \"No new Python features\".";
@@ -40,6 +44,30 @@ impl Pull {
 struct Allowed {
     number: u64,
     commit: String,
+    lines: i64,
+    until: NaiveDate,
+}
+
+impl Allowed {
+    /// Whether the row still covers a change of `net` lines; if not, say why.
+    fn covers(&self, net: i64) -> bool {
+        let number = self.number;
+        if chrono::Utc::now().date_naive() > self.until {
+            println!(
+                "python-growth: the row of #{number} in {ALLOWED} ended on {}",
+                self.until
+            );
+            false
+        } else if net > self.lines {
+            println!(
+                "python-growth: the row of #{number} in {ALLOWED} allows {} net lines, not {net}",
+                self.lines
+            );
+            false
+        } else {
+            true
+        }
+    }
 }
 
 /// One commit of the pull request that is not a merge and not on main.
@@ -80,7 +108,7 @@ fn net(numstat: &str) -> i64 {
 
 /// The number `wc -l` gives for every tracked product Python file.
 pub(crate) fn product_lines(root: &Path) -> Result<usize, String> {
-    let files = git(root, &["ls-files", "-z", "--", PRODUCT])?;
+    let files = git(root, &[&["ls-files", "-z", "--"][..], &PRODUCT].concat())?;
     files
         .split('\0')
         .filter(|path| !path.is_empty())
@@ -154,21 +182,30 @@ fn pull_request(event: &Path) -> Result<Pull, String> {
     }
 }
 
-/// The allowed list of the checked-out tree; a missing file allows nothing.
-fn allowed(root: &Path) -> Result<Vec<Allowed>, String> {
-    let Ok(text) = std::fs::read_to_string(root.join(ALLOWED)) else {
+/// The allowed list as main had it where the change left it, so a change
+/// cannot allow itself; no file there allows nothing.
+fn allowed(root: &Path, base: &str) -> Result<Vec<Allowed>, String> {
+    if git(root, &["ls-tree", "--name-only", base, "--", ALLOWED])?.is_empty() {
+        if root.join(ALLOWED).is_file() {
+            println!("python-growth: {ALLOWED} is not on main where this branch left it; merge main to use a row");
+        }
         return Ok(Vec::new());
-    };
-    text.lines()
+    }
+    git(root, &["show", &format!("{base}:{ALLOWED}")])?
+        .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
         .map(|line| {
-            let mut fields = line.splitn(3, ',');
+            let mut fields = line.splitn(5, ',');
             let number = fields.next().and_then(|n| n.parse().ok());
             let commit = fields.next().filter(|c| c.len() == 40);
-            match (number, commit) {
-                (Some(number), Some(commit)) => Ok(Allowed {
+            let lines = fields.next().and_then(|n| n.parse().ok());
+            let until = fields.next().and_then(|d| d.parse().ok());
+            match (number, commit, lines, until) {
+                (Some(number), Some(commit), Some(lines), Some(until)) => Ok(Allowed {
                     number,
                     commit: commit.to_owned(),
+                    lines,
+                    until,
                 }),
                 _ => Err(format!("{ALLOWED}: bad row: {line}")),
             }
@@ -186,18 +223,15 @@ fn commits(root: &Path, range: &[&str]) -> Result<BTreeSet<String>, String> {
 fn change(root: &Path, commit: &str) -> Result<Change, String> {
     let message = git(root, &["log", "-1", "--format=%s%x00%b", commit])?;
     let (subject, body) = message.split_once('\0').unwrap_or((&message, ""));
-    let numstat = git(
-        root,
-        &[
-            "show",
-            "--no-renames",
-            "--numstat",
-            "--format=",
-            commit,
-            "--",
-            PRODUCT,
-        ],
-    )?;
+    let show = [
+        "show",
+        "--no-renames",
+        "--numstat",
+        "--format=",
+        commit,
+        "--",
+    ];
+    let numstat = git(root, &[&show[..], &PRODUCT].concat())?;
     Ok(Change {
         subject: subject.to_owned(),
         body: body.to_owned(),
@@ -250,20 +284,13 @@ fn members(
 
 fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
     let head = pull.head.as_str();
-    let base = git(root, &["merge-base", MAIN, head])?.trim().to_owned();
-    let total = net(&git(
-        root,
-        &[
-            "diff",
-            "--no-renames",
-            "--numstat",
-            &base,
-            head,
-            "--",
-            PRODUCT,
-        ],
-    )?);
-    let allowed = allowed(root)?;
+    let base = git(root, &["merge-base", MAIN, head])
+        .map_err(|_| NO_BASE.to_owned())?
+        .trim()
+        .to_owned();
+    let diff = ["diff", "--no-renames", "--numstat", &base, head, "--"];
+    let total = net(&git(root, &[&diff[..], &PRODUCT].concat())?);
+    let allowed = allowed(root, &base)?;
     let on_main = format!("^{MAIN}");
     let all = commits(root, &[head, &on_main])?;
     println!(
@@ -273,10 +300,10 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
     if !pull.is_train() {
         let once = allowed
             .iter()
-            .any(|a| a.number == pull.number && all.contains(&a.commit));
+            .any(|a| a.number == pull.number && all.contains(&a.commit) && a.covers(total));
         if once {
             println!(
-                "python-growth: #{} was open at the decision and is allowed once ({ALLOWED})",
+                "python-growth: #{} was open at the decision and is allowed ({ALLOWED})",
                 pull.number
             );
             return Ok(Vec::new());
@@ -300,9 +327,12 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         let sum: i64 = changes.iter().map(|c| c.net).sum();
         counted += sum;
         // The pinned first commit proves which pull request this is; a title or a merge message cannot.
-        if let Some(a) = allowed.iter().find(|a| own.contains(&a.commit)) {
+        if let Some(a) = allowed
+            .iter()
+            .find(|a| own.contains(&a.commit) && a.covers(sum))
+        {
             println!(
-                "python-growth: train member #{}: {sum:+} lines, allowed once ({ALLOWED})",
+                "python-growth: train member #{}: {sum:+} lines, allowed ({ALLOWED})",
                 a.number
             );
             continue;
@@ -345,7 +375,7 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
 
 fn run(root: &Path, event: Option<&Path>) -> Result<Vec<String>, String> {
     println!(
-        "python-growth: product Python lines (src/**/*.py): {}",
+        "python-growth: product Python lines (*.py outside tests/): {}",
         product_lines(root)?
     );
     match event {

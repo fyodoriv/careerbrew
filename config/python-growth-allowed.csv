@@ -1,5 +1,8 @@
 # Changes open when new Python features stopped (22 December 2026, issue #1392).
-# Each may land once. Do not add a pull request opened after that day.
-# <pull request number>,<its first commit>,<what it is>
-1390,41d5abd2564aba6367d3fe9e531a5701470b8713,owner's profession change: grow into AI engineering (US-133)
-1398,72a0e35319aacc70f05b42cb0e1bd2e77e81073a,owner's teacher change: drills and teach complete (#1310 #1329 #1330)
+# Do not add a pull request opened after that day.
+# The gate reads this file from main, so a pull request cannot allow itself.
+# <pull request>,<its first own commit>,<most net lines>,<last day, UTC>,<what it is>
+1386,62c75905fe97371da0d1e1803d5194a25b1a3636,146,2027-01-04,job-switch plan checks (#1331)
+1389,2d3f7b27ae248f09f356f4f6a1b2ab88ae1eb7eb,163,2027-01-04,owner's teacher change: stronger exercise tests (#1311)
+1390,41d5abd2564aba6367d3fe9e531a5701470b8713,243,2027-01-04,owner's profession change: grow into AI engineering (US-133)
+1398,72a0e35319aacc70f05b42cb0e1bd2e77e81073a,297,2027-01-04,owner's teacher change: drills and teach complete (#1310 #1329 #1330)

@@ -25,7 +25,7 @@ non-goals and kill criteria decide every trade-off.
 
 Until 8 February 2027, do not add Python features: careerbrew must run without Python by then, and each new line is written twice (#1236, owner decision of 22 December 2026).
 Write new work in Rust or TypeScript.
-The `python-growth` gate step allows net new lines in `src/**/*.py` only in a `fix:` or `security:` pull request, at most 150 ([`docs/ci.md`](docs/ci.md), "No new Python").
+The hosted `python-growth` step allows net new lines in `*.py` outside `tests/` only in a `fix:` or `security:` pull request, at most 150 ([`docs/ci.md`](docs/ci.md), "No new Python").
 
 ## Commands
 

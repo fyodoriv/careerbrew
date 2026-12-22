@@ -101,7 +101,7 @@ fn a_feature_with_new_python_fails_and_says_what_to_do() {
     let out = check(root, 2000, "feat: new thing", "work");
     fails(&out, "adds 3 net lines of product Python and is not a fix");
     assert!(said(&out).contains("Write it in Rust or TypeScript, or make it a fix"));
-    assert!(said(&out).contains("product Python lines (src/**/*.py): 103"));
+    assert!(said(&out).contains("product Python lines (*.py outside tests/): 103"));
 }
 
 #[test]
@@ -187,39 +187,77 @@ fn a_train_commit_that_adds_a_feature_fails() {
     );
 }
 
-fn allow(root: &Path, number: u64, first: &str) {
-    let file = root.join(".git/info/exclude");
-    fs::write(file, "config/\n").unwrap();
-    fs::create_dir_all(root.join("config")).unwrap();
-    fs::write(
-        root.join("config/python-growth-allowed.csv"),
-        format!("# comment\n{number},{first},old change\n"),
-    )
-    .unwrap();
+/// Commit the allowed list on main: one row for #1390.
+fn allow(root: &Path, first: &str, lines: i64, until: &str) {
+    git(root, &["checkout", "-q", "main"]);
+    let file = root.join("config/python-growth-allowed.csv");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let row = format!("# comment\n1390,{first},{lines},{until},old change\n");
+    fs::write(file, row).unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "chore: list"]);
+    git(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+}
+
+/// An old feature of 300 lines on branch `old`, which then merges main's list row.
+fn old_change(root: &Path, lines: i64, until: &str) {
+    branch(root, "old");
+    let first = commit(root, "src/app/old.py", 300, "feat: old thing");
+    allow(root, &first, lines, until);
+    git(root, &["checkout", "-q", "old"]);
+    merge(root, "main", "chore: merge main");
 }
 
 #[test]
 fn an_allowed_old_pull_request_passes_alone_and_in_a_train() {
     let dir = repo();
     let root = dir.path();
-    branch(root, "old");
-    let first = commit(root, "src/app/old.py", 300, "feat: old thing");
-    allow(root, 1390, &first);
+    old_change(root, 300, "2999-01-01");
     passes(&check(root, 1390, "feat: old thing", "old"));
     branch(root, "train/a");
     merge(root, "old", "chore: merge #1390 into the train");
     let out = check(root, 2100, "chore: merge train A", "train/a");
     passes(&out);
-    assert!(said(&out).contains("train member #1390: +300 lines, allowed once"));
+    assert!(said(&out).contains("train member #1390: +300 lines, allowed"));
+}
+
+#[test]
+fn a_row_ends_at_its_line_limit_and_its_last_day() {
+    for (lines, until, why) in [
+        (299, "2999-01-01", "allows 299 net lines, not 300"),
+        (300, "2000-01-01", "ended on 2000-01-01"),
+    ] {
+        let dir = repo();
+        let root = dir.path();
+        old_change(root, lines, until);
+        fails(&check(root, 1390, "feat: old thing", "old"), why);
+        branch(root, "train/a");
+        merge(root, "old", "chore: merge #1390 into the train");
+        fails(&check(root, 2100, "chore: merge train A", "train/a"), why);
+    }
+}
+
+#[test]
+fn a_pull_request_cannot_allow_itself() {
+    let dir = repo();
+    let root = dir.path();
+    let first = commit(root, "src/app/new.py", 3, "feat: new thing");
+    fs::create_dir_all(root.join("config")).unwrap();
+    fs::write(
+        root.join("config/python-growth-allowed.csv"),
+        format!("1390,{first},999,2999-01-01,mine\n"),
+    )
+    .unwrap();
+    git(root, &["add", "-A"]);
+    git(root, &["commit", "-q", "-m", "feat: allow myself"]);
+    fails(&check(root, 1390, "feat: new thing", "work"), "not a fix");
 }
 
 #[test]
 fn a_new_pull_request_that_copies_an_allowed_number_fails() {
     let dir = repo();
     let root = dir.path();
-    branch(root, "old");
-    let first = commit(root, "src/app/old.py", 1, "feat: old thing");
-    allow(root, 1390, &first);
+    old_change(root, 999, "2999-01-01");
     branch(root, "new");
     commit(root, "src/app/new.py", 3, "feat: new thing (#1390)");
     fails(
@@ -237,6 +275,31 @@ fn a_new_pull_request_that_copies_an_allowed_number_fails() {
 }
 
 #[test]
+fn python_outside_src_counts_and_python_in_tests_does_not() {
+    let dir = repo();
+    let root = dir.path();
+    commit(root, "tests/unit/test_new.py", 500, "test: cover it");
+    passes(&check(root, 2000, "feat: new thing", "work"));
+    commit(root, "scripts/feature.py", 2, "feat: in scripts");
+    commit(root, "tool.py", 1, "feat: at the root");
+    fails(
+        &check(root, 2000, "feat: new thing", "work"),
+        "adds 3 net lines",
+    );
+}
+
+#[test]
+fn a_missing_base_says_to_fetch_main() {
+    let dir = repo();
+    let root = dir.path();
+    git(root, &["update-ref", "-d", "refs/remotes/origin/main"]);
+    let out = check(root, 2000, "feat: new thing", "work");
+    fails(&out, "git fetch origin main");
+    assert!(said(&out).contains("fetch-depth: 0"), "{}", said(&out));
+    assert!(!said(&out).contains("Write it in Rust"), "{}", said(&out));
+}
+
+#[test]
 fn a_run_without_a_pull_request_only_prints_the_count() {
     let dir = repo();
     let out = Command::new(XTASK)
@@ -246,7 +309,7 @@ fn a_run_without_a_pull_request_only_prints_the_count() {
         .output()
         .unwrap();
     passes(&out);
-    assert!(said(&out).contains("product Python lines (src/**/*.py): 100"));
+    assert!(said(&out).contains("product Python lines (*.py outside tests/): 100"));
 }
 
 #[test]
