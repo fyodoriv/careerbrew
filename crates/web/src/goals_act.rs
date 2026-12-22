@@ -299,56 +299,6 @@ fn with_upcoming(data: &Saved, value: &Value) -> Option<Vec<Value>> {
     Some(queue)
 }
 
-/// `goals.set_long_term`.
-fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -> Option<Answer> {
-    let mut rows = Vec::new();
-    for item in items {
-        let item = item.as_object()?;
-        let line = match item.get("text") {
-            None => String::new(),
-            Some(text) if plain_text(text) => text
-                .as_str()?
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" "),
-            Some(_) => return None,
-        };
-        if line.is_empty() {
-            continue;
-        }
-        let id = match item.get("id") {
-            None | Some(Value::Null) => goals::slug(&line),
-            Some(Value::String(id)) if id.is_empty() => goals::slug(&line),
-            Some(Value::String(id)) => id.clone(),
-            Some(_) => return None,
-        };
-        let by = item.get("by").unwrap_or(&Value::Null);
-        if !plain_date(by) {
-            return None;
-        }
-        rows.push(Canon::Map(vec![
-            (s("id"), Canon::Str(id)),
-            (
-                s("text"),
-                Canon::Str(line.chars().take(300).collect::<String>()),
-            ),
-            (
-                s("by"),
-                by.as_str().filter(|d| !d.is_empty()).map_or(Canon::Null, s),
-            ),
-        ]));
-    }
-    let count = rows.len();
-    data.long_term = Canon::List(rows);
-    let answer = json::obj(saved_fields(&data)?);
-    let text = file_text(&data)?;
-    if let Err(e) = save(ctx, path, &text) {
-        return Some(Err(e));
-    }
-    updated(ctx, "long_term", count);
-    Some(Ok(answer))
-}
-
 /// Owner CLI edits use the same planner and commit as the Goals page.
 /// A refusal is possible only before the first write.
 pub fn set_owner_goal(
@@ -414,6 +364,56 @@ pub fn set_owner_goal(
             Some(line)
         },
     )
+}
+
+/// `goals.set_long_term`.
+fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -> Option<Answer> {
+    let mut rows = Vec::new();
+    for item in items {
+        let item = item.as_object()?;
+        let line = match item.get("text") {
+            None => String::new(),
+            Some(text) if plain_text(text) => text
+                .as_str()?
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+            Some(_) => return None,
+        };
+        if line.is_empty() {
+            continue;
+        }
+        let id = match item.get("id") {
+            None | Some(Value::Null) => goals::slug(&line),
+            Some(Value::String(id)) if id.is_empty() => goals::slug(&line),
+            Some(Value::String(id)) => id.clone(),
+            Some(_) => return None,
+        };
+        let by = item.get("by").unwrap_or(&Value::Null);
+        if !plain_date(by) {
+            return None;
+        }
+        rows.push(Canon::Map(vec![
+            (s("id"), Canon::Str(id)),
+            (
+                s("text"),
+                Canon::Str(line.chars().take(300).collect::<String>()),
+            ),
+            (
+                s("by"),
+                by.as_str().filter(|d| !d.is_empty()).map_or(Canon::Null, s),
+            ),
+        ]));
+    }
+    let count = rows.len();
+    data.long_term = Canon::List(rows);
+    let answer = json::obj(saved_fields(&data)?);
+    let text = file_text(&data)?;
+    if let Err(e) = save(ctx, path, &text) {
+        return Some(Err(e));
+    }
+    updated(ctx, "long_term", count);
+    Some(Ok(answer))
 }
 
 /// `goals.set_queue`.
