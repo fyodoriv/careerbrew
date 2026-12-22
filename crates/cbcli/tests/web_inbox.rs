@@ -349,9 +349,10 @@ fn a_failure_after_a_write_answers_500() {
     // The inbox cannot be written, after the task list was.
     let home = Home::new(&record, "plain");
     let day = home.data().join("day");
-    for lock in [".inbox.lock", ".pm-sent.lock"] {
-        std::fs::write(day.join(lock), "").unwrap();
-    }
+    // A served refusal first: it creates the lock files, which a read-only
+    // folder could not.
+    let unknown = home.post("/api/inbox/nobody/dismiss", &json!({}));
+    assert_eq!(served(&unknown).0, 400);
     std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
     let dismiss = format!("/api/inbox/{}/dismiss", ids[0]);
     let output = home.post(&dismiss, &json!({}));
