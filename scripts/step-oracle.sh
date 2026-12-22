@@ -133,6 +133,9 @@ case "$mode" in
         if [[ ${1:-} == --trace ]]; then
             trace_replay=true
             shift
+        elif [[ -n ${CI:-} ]]; then
+            echo 'CI replay requires --trace' >&2
+            exit 2
         fi
         [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; }
         ;;

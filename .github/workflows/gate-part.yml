@@ -213,7 +213,16 @@ jobs:
       - name: Replay recorded Rust steps without Python or a virtual environment
         if: inputs.rust_group == 'cli-nextest'
         run: |
+          status=0
+          CI=true scripts/step-oracle.sh replay 2>"$RUNNER_TEMP/plain-replay.err" || status=$?
+          if [[ $status != 2 || $(<"$RUNNER_TEMP/plain-replay.err") != 'CI replay requires --trace' ]]; then
+            echo 'Plain replay must refuse on CI before running any suites' >&2
+            exit 1
+          fi
+          echo 'Plain replay refused on CI with exit 2'
           if ! command -v strace; then
+            cargo build --locked -p careerbrew-xtask --bin wait-for-apt
+            sudo timeout 120s target/debug/wait-for-apt
             sudo apt-get update -qq
             sudo apt-get install -y strace
           fi
