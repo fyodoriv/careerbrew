@@ -288,7 +288,7 @@ GET /api/today,init,python,forwarded
 GET /api/week,init,python,forwarded
 GET /api/daylog,init,python,forwarded
 GET /api/daylog/*,init,native,ported
-GET /api/inbox,init,python,forwarded
+GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
 GET /api/jobs/search,init,python,forwarded
 GET /api/interviews,init,native,ported
@@ -980,7 +980,7 @@ GET /api/today,tty,python,forwarded
 GET /api/week,tty,python,forwarded
 GET /api/daylog,tty,python,forwarded
 GET /api/daylog/*,tty,native,ported
-GET /api/inbox,tty,python,forwarded
+GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
 GET /api/jobs/search,tty,python,forwarded
 GET /api/interviews,tty,native,ported

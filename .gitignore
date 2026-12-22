@@ -103,6 +103,8 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/inbox.rs
+!/crates/day/src/signals.rs
 !/crates/day/src/log_view.rs
 !/crates/day/src/log_parts.rs
 !/crates/day/src/pm_text.rs

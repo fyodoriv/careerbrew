@@ -8524,3 +8524,34 @@ plugin tests supply a synthetic machine role directly through the store.
 They create the local plugin before supplying the profile and redaction
 terms for the tested command. Proof history checks the native refusal on
 a real pseudoterminal. No Python PTY process runs in replay.
+
+### The day inbox in the shared library (#1255)
+
+`careerbrew-day` holds the inbox (`inbox.rs`) and its signal weights (`signals.rs`).
+The CLI and the web app use the same code.
+
+Native for every item type except the refusals below: `day accept`, `day dismiss`, `day reopen`, `day answer`, `day accept-all`, `day dismiss-all` and `GET /api/inbox`.
+Before, the six commands were native only for decisions that change nothing but the inbox file.
+`day inbox` was already native and now reads through the library.
+
+Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
+Both answer with the whole day log, which has no Rust code yet.
+
+Rust refuses before its first write, and Python then runs the command:
+
+- accepting a `feed-task` or a `feed-rule` item;
+- a `tasks.yaml` that Python would rewrite in another form, or one with an old `link` field;
+- a source ref that Python would rewrite;
+- a memory answer that names a folder, `~` or `MEMORY.md`;
+- an unusual Jira or GitHub web host;
+- an inbox item with an unexpected shape, an unreadable time or a time that is not text;
+- an inbox `text`, `title` or `link` that is not text;
+- a `signal-resets.json` that is not a map with a map of resets;
+- a task or project that is gone, a ladder that is not text, or an unknown competency with unusual characters;
+- on the web route only, an installed plugin (`plugins.lock.json`).
+
+- **Hypothesis**: One inbox library makes the inbox decisions and `GET /api/inbox` native with the same output, files and event rows as Python.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust13 --test step_rust16` and `uv run pytest tests/unit/test_rust25_component.py` on hosted Linux.
+- **Success**: 100% of the compared cases match and 0 writes happen before a refusal.
+- **Pivot**: More than 3 item types that need a refusal stop the port. The count now is 2.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
