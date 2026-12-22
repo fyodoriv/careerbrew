@@ -1286,7 +1286,8 @@ const ACRONYMS: Record<string, string> = { ai: "AI", ml: "ML", llm: "LLM", sql: 
 function sectionLabel(section: string): string {
   if (section.startsWith("knowledge:")) {
     const topic = section.slice("knowledge:".length);
-    return `Interview knowledge · ${ACRONYMS[topic] ?? `${topic.charAt(0).toUpperCase()}${topic.slice(1)}`}`;
+    const words = topic.split(" ").map((w, i) => ACRONYMS[w] ?? (i ? w : `${w.charAt(0).toUpperCase()}${w.slice(1)}`));
+    return `Interview knowledge · ${words.join(" ")}`;
   }
   return SECTION_LABELS[section] ?? section;
 }

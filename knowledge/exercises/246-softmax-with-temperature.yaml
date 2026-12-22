@@ -28,6 +28,7 @@ tests:
 - {args: [[1000, 1000], 1.0], expected: [0.5, 0.5], note: large scores must not overflow}
 - {args: [[0, 0, 0, 0], 0.5], expected: [0.25, 0.25, 0.25, 0.25]}
 - {args: [[5, 0], 0.01], expected: [1.0, 0.0], note: a very low temperature}
+- {args: [[1000, 0], 1.0], expected: [1.0, 0.0], note: scores far apart must not overflow}
 hints:
 - math.exp(x - top) is at most 1, so it cannot overflow.
 - Handle temperature 0 before you divide.

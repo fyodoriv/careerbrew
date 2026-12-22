@@ -155,7 +155,7 @@ cards:
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-73e27b057b49
-  question: How do you estimate the load and cost of an LLM feature in a design interview?
+  question: How do you estimate the load and cost of an LLM feature in a design review?
   answer: Count requests per day, then the peak per second. Tokens give the cost. Peak rate times seconds
     per request gives how many run at once.
   topic: ai engineering
@@ -202,7 +202,8 @@ cards:
     if the budget were halved, such as shorter context or a smaller model.
 
     '
-  match: []
+  match:
+  - 73e27b057b49
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-2afc32881aba
@@ -412,7 +413,7 @@ cards:
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-32ff36c6e8f4
-  question: How do you name success metrics for an LLM feature in a design interview?
+  question: How do you name success metrics for an LLM feature in a design review?
   answer: Give a user outcome, a quality measure, safety and system limits, and a counter-metric that
     must not get worse.
   topic: ai engineering
@@ -459,7 +460,8 @@ cards:
     Set numbers and say what you would do if missed. Follow-ups ask how you measure them before launch.
 
     '
-  match: []
+  match:
+  - 32ff36c6e8f4
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-a7c0e5c69d0a
@@ -655,7 +657,7 @@ cards:
     \ >= limit\n\nprint(too_many_repeats([\"search:x\", \"search:x\"], \"search:x\"))\n```\n\n## Common\
     \ mistakes\n- Asking the model in the prompt not to loop and nothing else.\n- No step or cost cap.\n\
     - Stopping silently with no handover.\n\n## In the interview\nGive the hard limit first, then detection,\
-    \ then better feedback. Interviewers may ask how you would find the cause in traces.\n"
+    \ then better feedback. Reviewers may ask how you would find the cause in traces.\n"
   match: []
   prompt: 1f344914
   refreshed: 835056fa
@@ -779,7 +781,7 @@ cards:
 
     ## In the interview
 
-    Show a step by step isolation. Interviewers like that you separate retrieval from generation and change
+    Show a step by step isolation. Reviewers like that you separate retrieval from generation and change
     one thing at a time.
 
     '
@@ -939,7 +941,7 @@ cards:
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-298c21e55177
-  question: What do you clarify first in an LLM system design interview?
+  question: What do you clarify first in an LLM system design review?
   answer: The user, the task, whether the system only answers or also acts, scale, latency, cost, privacy
     and what errors are worst. Then state non-goals.
   topic: ai engineering
@@ -949,7 +951,7 @@ cards:
   explanation: '## In plain words
 
     Designing before asking is like building a house before asking who lives there. A few questions change
-    the whole design. Write the answers where the interviewer can see them, and come back to them when
+    the whole design. Write the answers where the reviewer can see them, and come back to them when
     you choose between two designs. This shows that your choices follow from the goal.
 
 
@@ -963,7 +965,7 @@ cards:
 
     - What data and permissions exist?
 
-    - State assumptions if the interviewer gives none.
+    - State assumptions if the request gives none.
 
 
     ## Example
@@ -987,7 +989,8 @@ cards:
     to see if you adapt.
 
     '
-  match: []
+  match:
+  - 298c21e55177
   prompt: 1f344914
   refreshed: 835056fa
 - id: kb-da45c47b70e3
@@ -2109,7 +2112,7 @@ cards:
 
     ## In the interview
 
-    Interviewers reward restraint. Name the cheapest design first and the trigger that would make you
+    Reviewers reward restraint. Name the cheapest design first and the trigger that would make you
     add more.
 
     '

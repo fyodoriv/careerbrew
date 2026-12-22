@@ -26,6 +26,7 @@ const STEP: &[&str] = &[
     "title",
     "why",
     "started",
+    "drill",
     "approval",
     "setup",
     "mistake",
@@ -41,7 +42,10 @@ const STEP: &[&str] = &[
     "job",
     "tier",
     "checklist",
+    "retry",
 ];
+const DRILL: &[&str] = &["id", "topic", "teach", "prompt", "minutes", "criteria"];
+const CRITERION: &[&str] = &["id", "text"];
 const SUMMARY: &[&str] = &["steps", "minutes", "by_kind", "mistake_repeat_rate"];
 const EXERCISE: &[&str] = &[
     "id",
@@ -114,6 +118,8 @@ fn built(name: &str) -> Option<&'static [&'static str]> {
         "mistakes" => MISTAKE,
         "summary" => SUMMARY,
         "exercise" => EXERCISE,
+        "drill" => DRILL,
+        "criteria" => CRITERION,
         "example" | "worked_example" => EXAMPLE,
         "tests" => TEST,
         _ => return None,
@@ -379,6 +385,41 @@ pub fn read(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Answer> {
     Some(Ok(out(&view, "", &stored)?))
 }
 
+/// The current step, its stable id and its JSON in Python's key order.
+pub struct Current {
+    pub step: Value,
+    pub id: String,
+    pub json: J,
+}
+
+/// `teach next` for the CLI: the next step, read only.
+pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Current> {
+    if std::env::var_os("CAREERBREW_EXERCISES").is_some_and(|dir| dir.is_empty()) {
+        return None;
+    }
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    let step = teacher::next_step(&ctx).ok()?;
+    let id = teacher::step_id(&ctx, &step).ok()?;
+    let stored = Stored::load(&ctx, vault, step["kind"].as_str()?);
+    let mut json = out(&step, "step", &stored)?;
+    if let J::Obj(fields) = &mut json {
+        fields.push(("id".into(), J::Str(id.clone())));
+    }
+    Some(Current { step, id, json })
+}
+
+/// `teacher._started`: when the learner started a step claimed to take
+/// `seconds`, and the seconds to credit.
+pub fn started(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    seconds: i64,
+) -> Option<(chrono::DateTime<chrono::FixedOffset>, i64)> {
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    careerbrew_teacher::study::started(&ctx, seconds).ok()
+}
+
 /// A field that is missing or text.
 fn optional_text(value: &Value) -> bool {
     value.is_null() || value.is_string()
@@ -402,7 +443,22 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
         )
     };
     Some(match step["kind"].as_str()? {
+        _ if result["skip"] == true => {
+            step["kind"] != "resume" || named(&step["job"]["posting_id"])
+        }
         "goal" | "done" => true,
+        "drill" => {
+            let id = step["drill"]["id"].as_str()?;
+            let met = result["met"].as_array()?;
+            let known = step["drill"]["criteria"].as_array()?;
+            result["answer"]
+                .as_str()
+                .is_some_and(|answer| !answer.trim().is_empty())
+                && met
+                    .iter()
+                    .all(|m| known.iter().any(|c| m.is_string() && c["id"] == *m))
+                && teacher::item_exists(ctx, id).ok()?
+        }
         "approve" => {
             let id = step["approval"]["id"].as_str()?;
             matches!(result["decision"].as_str(), Some("approved" | "rejected"))

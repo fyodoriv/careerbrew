@@ -33,6 +33,9 @@ tests:
     {role: system, content: s, tokens: 20}], note: the system message alone is over budget}
 - {args: [[{role: user, content: a, tokens: 5}, {role: user, content: b, tokens: 5}], 5], expected: [
     {role: user, content: b, tokens: 5}]}
+- {args: [[{role: user, content: a, tokens: 1}, {role: user, content: b, tokens: 1}], 5], expected: [{role: user,
+        content: a, tokens: 1}, {role: user, content: b, tokens: 1}], note: the oldest message is kept when
+      it fits}
 hints:
 - Count the system tokens first; they are spent no matter what.
 - Walk the other messages from the end and break at the first that does not fit.

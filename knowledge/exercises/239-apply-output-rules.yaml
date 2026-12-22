@@ -41,6 +41,8 @@ tests:
     cut removes the later match}
 - {args: [a+b a+b, [{id: s, type: banned_phrase, value: a+b, action: redact}]], expected: {action: redact,
     reply: '[redacted] [redacted]', hits: [s]}, note: 'the phrase is text, not a pattern'}
+- {args: [hello, [{id: len, type: max_length, value: 5, action: block}]], expected: {action: allow, reply: hello,
+      hits: []}, note: exactly the limit is allowed}
 hints:
 - re.escape turns the phrase into a safe pattern, and re.IGNORECASE ignores case.
 - Keep a flag for block, and keep applying rules.

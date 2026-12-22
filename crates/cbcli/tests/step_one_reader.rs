@@ -395,6 +395,11 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "refuses a home with plugins",
     ),
     (
+        "crates/web/src/goals_act.rs",
+        [0, 0, 0, 1, 0],
+        "refuses queue changes in a home with plugins",
+    ),
+    (
         "crates/web/src/jobs_views.rs",
         [0, 0, 0, 1, 0],
         "refuses a home with plugins",
