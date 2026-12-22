@@ -88,7 +88,7 @@ local	store.write_yaml	store.write_text	1	write_text(path,
 local	store.read_json	store.read_text	1	read_text(path)
 local	store.write_json	store.write_text	1	write_text(path,
 local	calendar.now_utc	calendar.now	2	now()
-local	calendar.now	calendar.local_tz	6	local_tz()
+local	calendar.now	calendar.local_tz	8	local_tz()
 local	keyfile.load_key	keyfile.key_path	2	key_path()
 unresolved	config.set_value	4	DEFAULTS[key][1](raw)	setting registry selects a validator
 unresolved	cli.main	21	args.fn(args)	parser selects the command implementation

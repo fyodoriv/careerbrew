@@ -35,6 +35,8 @@ tests:
     word}
 - {args: [[It is NOT safe!], [it is safe]], expected: {exact: 0.0, f1: 0.8571}, note: 'high F1, opposite
     meaning'}
+- {args: [[hello], ['']], expected: {exact: 0.0, f1: 0.0}, note: words where none are expected}
+- {args: [[a, b, c], [a, x, y]], expected: {exact: 0.3333, f1: 0.3333}, note: rounded to 4 decimals}
 hints:
 - collections.Counter(a) & collections.Counter(b) is the multiset intersection.
 - Handle the case of two empty lists before the F1 formula.
