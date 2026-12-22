@@ -910,7 +910,9 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
                 return None;
             }
             if sport != 0 && super::ping(sport, &tok, 2) {
-                return Some(false);
+                // A server of another kind is Python's to replace: refuse before any write.
+                let kind = get_pair(&pairs, "kind");
+                return (!super::other_server(vault, kind, sport, spid)).then_some(false);
             }
             false
         }

@@ -25,6 +25,8 @@ fn start_backend(python: PathBuf, state: Arc<server::State>) {
         // The front owns the sole writer for this child-instance pipe.
         // It never writes. The OS closes it even if the front receives SIGKILL.
         .env("CAREERBREW_WEB_PARENT_PIPE", "1")
+        // The handler is Python: routed to the Rust CLI, `serve` would start this front again.
+        .env("CAREERBREW_NATIVE", "off")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())

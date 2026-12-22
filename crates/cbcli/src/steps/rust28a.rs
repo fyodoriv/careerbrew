@@ -188,9 +188,14 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
-    let reused = stored
+    let answers = stored
         .as_ref()
         .filter(|tok| sport != 0 && ping(sport, tok, 2));
+    // A server of another kind is Python's to replace (#1499).
+    if answers.is_some() && other_server(&vault, field(&state, "kind"), sport, spid) {
+        return None;
+    }
+    let reused = answers;
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
@@ -218,6 +223,22 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         url = format!("{base}#/{}&{frag}", view.trim_matches('/'));
     }
     Some((port, url))
+}
+
+/// The kind of server `web_server` names, as `server.start_background` saves it.
+fn wanted_kind(vault: &Context) -> &'static str {
+    let saved = token::settings(vault);
+    match saved.as_ref().and_then(|saved| field(saved, "web_server")) {
+        Some(Canon::Str(value)) if value == "native" => "native",
+        _ => "python",
+    }
+}
+
+/// True when Python would replace the tracked server: its saved kind is not
+/// the wanted one and its pid holds the port, so the stop can be proven.
+pub(super) fn other_server(vault: &Context, kind: Option<&Canon>, port: u16, pid: i64) -> bool {
+    !matches!(kind, Some(Canon::Str(kind)) if kind == wanted_kind(vault))
+        && listening_pids(port).contains(&pid)
 }
 
 /// `server._write_token(token_urlsafe(32), "first")`; never printed.
@@ -280,6 +301,7 @@ fn start_server(
             Ok(())
         });
     }
+    let kind = wanted_kind(vault);
     let mut child = cmd.spawn().ok()?;
     let pair = |pid: i64| {
         Canon::Map(vec![
@@ -288,6 +310,7 @@ fn start_server(
                 Canon::Str("port".into()),
                 Canon::Int(i64::from(port).into()),
             ),
+            (Canon::Str("kind".into()), Canon::Str(kind.into())),
         ])
     };
     if vault
