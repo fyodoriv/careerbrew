@@ -416,11 +416,20 @@ def test_bad_rows_are_named_never_dropped_silently():
     assert len(got["measures"]) == 2, "a measure with a gap still shows, next to its problem"
 
 
-def test_a_week_over_the_weekly_hour_limit_is_a_plan_problem(monkeypatch):
-    _switch("2026-12-02", {"version": 1, "weeks": [{"week": 1, "date": "2026-12-07", "hours": 12}, {"week": 2, "date": "2026-12-14", "hours": 8}]})
-    got = center.switch(TODAY, 8.0)
-    assert got is not None and got["plan_problems"] == ["week 1: 12 h is over your limit of 8 h a week", center.COVERAGE_MISSING, center.RULES_MISSING], "8 h on an 8 h limit is fine"
-    assert center.build(TODAY)["switch"]["plan_problems"] == got["plan_problems"], "the page reads the owner's limit (default 8 h)"
+@pytest.mark.parametrize(
+    ("pace", "hours", "flagged"),
+    [(None, [6, 7], [2]), (5, [4, 5, 6, 7.5], [3, 4]), (10, [10], [])],
+)
+def test_study_plan_flags_exactly_the_weeks_over_the_saved_pace(pace, hours, flagged):
+    if pace is not None:
+        search.start(day=TODAY.isoformat(), hours_per_week=pace)
+    weeks = [{"week": i + 1, "date": (TODAY + timedelta(weeks=i)).isoformat(), "hours": hours_this_week} for i, hours_this_week in enumerate(hours)]
+    _switch("2026-12-02", {**SWITCH, "weeks": weeks, "loop_coverage": dict.fromkeys(center.LOOP_PARTS, [1])})
+    expected = [f"week {i}: {hours[i - 1]:g} h is over your limit of {pace or 6:g} h a week" for i in flagged]
+    assert center.switch(TODAY)["plan_problems"] == expected
+    assert center.build(TODAY)["switch"]["plan_problems"] == expected
+    if pace == 10:
+        assert search.build_plan()["max_week_hours"] == 10
 
 
 def test_hours_that_are_not_a_finite_number_are_left_out():

@@ -31,7 +31,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 <a name="search"></a>
 ### Job-search command center
 
-**Job search · Rank 1.** Command center, `careerbrew jobs plan`. [Workflow guide](web.md).
+**Job search · Rank 1.** Command center flags study weeks over your hours. Set your pace with `careerbrew jobs search-start --hours-per-week`. [Workflow guide](web.md).
 
 **Setup (2/5)** — Personal role and search target.
 
@@ -238,6 +238,7 @@ Accepting a suggestion to mark a task done closes it without recording hours.
 
 **Setup (1/5)** — A company, stage, interview context or story.
 
+- **Behavioral check** — Six complete stories covering four distinct competencies.
 - **Actions** — `prep.check`, `prep.story`, `jobs.interview-gaps`
 - **Stories** — `US-18`
 

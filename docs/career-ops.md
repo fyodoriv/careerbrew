@@ -215,6 +215,12 @@ Run these steps on the personal machine:
    `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
    your start day. Without this entry, careerbrew uses
    application stages recorded before week 1.
+
+   Set your available study and search time with `jobs search-start
+   --hours-per-week 5`, or choose **Search start** in Actions. A pace
+   change keeps your start day. The default is 6 hours a week. Command
+   center flags study weeks above your pace. The cap for search tracking
+   and `jobs plan` is 8 hours or your pace, whichever is higher.
 9. Run `uv run careerbrew jobs plan`. A saved switch strategy supplies the
    dates and hours. Without a strategy or a `jobs/preferences-2027.yaml`
    file, the 13-week starter plan uses the start from step 8.
