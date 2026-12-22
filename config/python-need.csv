@@ -291,6 +291,7 @@ GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,python,forwarded
 GET /api/jobs,init,native,ported
 GET /api/jobs/search,init,python,forwarded
+GET /api/jobs/profession,init,python,forwarded
 GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
 GET /api/work,init,python,forwarded
@@ -341,6 +342,7 @@ POST /api/teach/feedback,init,native,ported
 POST /api/goals,init,python,forwarded
 POST /api/jobs/choose,init,python,forwarded
 POST /api/jobs/unchoose,init,python,forwarded
+POST /api/jobs/profession,init,python,forwarded
 POST /api/approvals/*,init,native,ported
 POST /api/cards/*,init,python,forwarded
 POST /api/explanations/*,init,native,ported
@@ -637,6 +639,7 @@ GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,python,forwarded
 GET /api/jobs,plugin,native,ported
 GET /api/jobs/search,plugin,python,forwarded
+GET /api/jobs/profession,plugin,python,forwarded
 GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
 GET /api/work,plugin,python,forwarded
@@ -687,6 +690,7 @@ POST /api/teach/feedback,plugin,native,ported
 POST /api/goals,plugin,python,forwarded
 POST /api/jobs/choose,plugin,python,forwarded
 POST /api/jobs/unchoose,plugin,python,forwarded
+POST /api/jobs/profession,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,python,forwarded
 POST /api/explanations/*,plugin,native,ported
@@ -983,6 +987,7 @@ GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,python,forwarded
 GET /api/jobs,tty,native,ported
 GET /api/jobs/search,tty,python,forwarded
+GET /api/jobs/profession,tty,python,forwarded
 GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported
 GET /api/work,tty,python,forwarded
@@ -1033,6 +1038,7 @@ POST /api/teach/feedback,tty,native,ported
 POST /api/goals,tty,python,forwarded
 POST /api/jobs/choose,tty,python,forwarded
 POST /api/jobs/unchoose,tty,python,forwarded
+POST /api/jobs/profession,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,python,forwarded
 POST /api/explanations/*,tty,native,ported
