@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from careerbrew import actions, cli, connectors, machine, privacy, report, runs, store
-from careerbrew.jobs import profession, search, strategy
+from careerbrew.jobs import career_ops, profession, search, strategy
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 CANARIES = ("CANARY-PERSON-7Q", "CANARY-EMPLOYER-3X", "PROJECTZEBRA")
@@ -159,7 +159,7 @@ def test_labeling_reads_no_public_source(home, sources):
 
 def test_pay_is_one_currency_with_base_and_total_apart(home, sources):
     inputs(current_base=100000)
-    pay = verdict(check())["pay"]
+    pay = verdict(label_all(check()))["pay"]
     assert pay["currency"] == "CAD"
     # 150,000 to 190,000 CAD, and 100,000 to 120,000 USD at 1.25: 125,000 to 150,000 CAD.
     assert (pay["base"]["postings"], pay["base"]["low"], pay["base"]["high"]) == (2, 125000, 190000)
@@ -175,7 +175,7 @@ def test_one_job_posted_per_country_uses_the_version_of_this_country(home, sourc
     here = job(2, "Sample One", salary={"min": 150000, "max": 190000, "currency": "CAD"}) | {"posted_ms": 1_000}
     monkeypatch.setitem(REPLY, "postings", [us, here] if us_first else [here, us])
     rep = check()
-    base = verdict(rep)["pay"]["base"]
+    base = verdict(label_all(rep))["pay"]["base"]
     assert (base["postings"], base["low"], base["median"], base["high"]) == (1, 150000, 170000, 190000)
     for rule in (MEANING, "pay"):
         assert [r["url"] for r in rep["samples"][rule]] == [here["url"]], rule
@@ -196,9 +196,149 @@ def test_a_middle_pay_that_rests_on_one_employer_says_so(home, sources, monkeypa
     usual = [paid(n, f"Sample {n}", middle) for n, middle in enumerate((110000, 111000, 112000, 113000, 130000, 131000, 132000))]
     high = [paid(8, "Sample High", 300000) | {"title": "Senior AI Engineer"}, paid(9, "Sample High", 320000)]
     monkeypatch.setitem(REPLY, "postings", usual + high)
-    assert middle_cell(check()) == "130,000 (without Sample High: 113,000, -13.1%)"
+    assert middle_cell(label_all(check())) == "130,000 (without Sample High: 113,000, -13.1%)"
     monkeypatch.setitem(REPLY, "postings", usual[:4])
-    assert middle_cell(check(fresh=True)) == "111,500"
+    assert middle_cell(label_all(check(fresh=True))) == "111,500"
+
+
+def test_a_pay_row_marked_wrong_feeds_no_number(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [paid(1, "Sample One", 150000), paid(2, "Sample Two", 160000), paid(3, "Sample High", 900000)])
+    rep = label_all(check())
+    row = next(i for i, r in enumerate(rep["samples"]["pay"]) if r["company"] == "Sample High")
+    base = verdict(label_all(rep, wrong={("pay", row)}))["pay"]["base"]
+    assert (base["postings"], base["high"]) == (2, 170000)
+    base = verdict(label_all(rep, wrong={("pay", i) for i in range(3)}))["pay"]["base"]
+    assert (base["postings"], base["high"]) == (0, None)
+
+
+def test_an_education_row_marked_wrong_feeds_no_share(home, sources, monkeypatch):
+    inputs(education="bachelor")
+    monkeypatch.setitem(REPLY, "postings", [job(1, "Sample One", text="PhD required"), job(2, "Sample Two", text="Bachelor's degree required")])
+    rep = label_all(check())
+    assert (verdict(rep)["education"]["enough"], verdict(rep)["education"]["read"]) == (1, 2)
+    row = next(i for i, r in enumerate(rep["samples"]["education"]) if r["company"] == "Sample One")
+    edu = verdict(label_all(rep, wrong={("education", row)}))["education"]
+    assert (edu["enough"], edu["read"]) == (1, 1)
+
+
+def test_a_row_that_is_not_an_opening_feeds_no_pay(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [paid(1, "Sample One", 150000), paid(2, "Sample High", 900000)])
+    rep = label_all(check())
+    row = next(i for i, r in enumerate(rep["samples"][MEANING]) if r["company"] == "Sample High")
+    assert verdict(label_all(rep, wrong={(MEANING, row)}))["pay"]["base"]["high"] == 160000
+
+
+def test_too_many_wrong_rows_withhold_the_verdict(home, sources, monkeypatch):
+    monkeypatch.setitem(REPLY, "postings", [job(n, f"Sample {n}") for n in range(9)])
+    rep = check()
+    v = verdict(label_all(rep, wrong={(MEANING, i) for i in range(6)}))
+    assert v["estimate"] is None
+    assert v["openings"]["value"] is None
+    assert "not shown" in v["text"]
+
+
+def test_a_job_posted_in_nine_cities_counts_once_and_an_opening_that_fits_is_never_denied(home, sources, monkeypatch):
+    inputs(education="bachelor")
+    abroad = [job(n, "Sample Abroad", location=f"City {n}, Germany", text="PhD required") for n in range(10, 19)]
+    monkeypatch.setitem(REPLY, "postings", [job(1, "Sample One", text="Bachelor's degree required"), *abroad])
+    v = verdict(label_all(check()))
+    assert (v["education"]["enough"], v["education"]["read"]) == (1, 2)
+    assert "none fits" not in v["text"]
+    assert v["inputs"]["jobs_high"] >= 1
+
+
+def test_none_fits_is_said_only_when_no_opening_here_fits(home, sources, monkeypatch):
+    inputs(education="bachelor")
+    monkeypatch.setitem(REPLY, "postings", [job(1, "Sample One", text="PhD required")])
+    assert "none fits the education you have now" in verdict(label_all(check()))["text"]
+
+
+def test_no_pay_or_education_number_shows_before_its_sample_is_checked(home, sources):
+    inputs(education="bachelor", current_base=100000)
+    rep = check()
+    v = verdict(rep)
+    assert {v["pay"][basis][k] for basis in ("base", "total") for k in ("postings", "low", "median", "high", "change_pct")} == {None}
+    assert v["education"]["enough"] is None
+    table = next(t for t in runs.profession_switch(rep).tables if t.title == "Posted yearly pay against yours")
+    assert table.rows[0][3:7] == ["-", "-", "-", "-"]
+
+
+def test_when_every_source_fails_nothing_is_cached_or_saved(home, sources, monkeypatch):
+    rep = label_all(check())
+    down = {**REPLY, "boards": [{**b, "error": "503"} for b in REPLY["boards"]], "postings": []}
+    working = profession._bridge
+    monkeypatch.setattr(profession, "_bridge", lambda _home, _request: down)
+    with pytest.raises(career_ops.CareerOpsError, match="no job source could be read"):
+        check(fresh=True)
+    assert profession.load()["samples"] == rep["samples"]
+    monkeypatch.setattr(profession, "_bridge", working)
+    assert verdict(check())["openings"]["found"] == 2
+
+
+def test_a_first_check_during_an_outage_is_not_cached(home, sources, monkeypatch):
+    working = profession._bridge
+    monkeypatch.setattr(profession, "_bridge", lambda _home, _request: {**REPLY, "boards": [{"name": "Down", "provider": "ashby", "read": 0, "error": "503"}], "postings": []})
+    with pytest.raises(career_ops.CareerOpsError):
+        check()
+    assert profession.saved() == []
+    monkeypatch.setattr(profession, "_bridge", working)
+    assert verdict(check())["openings"]["found"] == 2
+
+
+def test_labels_outlive_a_check_that_misses_their_rows(home, sources, monkeypatch):
+    label_all(check())
+    rows = REPLY["postings"]
+    monkeypatch.setitem(REPLY, "postings", [])
+    check(fresh=True)
+    monkeypatch.setitem(REPLY, "postings", rows)
+    back = check(fresh=True)
+    assert verdict(back)["openings"]["status"] == "checked"
+    # A label the owner clears stays cleared.
+    n = len(back["samples"][MEANING])
+    profession.label(back["id"], MEANING, "-" * n)
+    assert verdict(check(fresh=True))["openings"]["labelled"] == 0
+
+
+def test_the_job_bank_is_asked_for_job_titles_not_for_the_label(home, sources):
+    check(given=["Building products on models=ai engineer,llm engineer,applied ai engineer,genai engineer@15-2051.00"])
+    request = next(json.loads(s) for s in sources if s.startswith("{"))
+    bank = next(e for e in request["entries"] if e["name"] == "jobbankca")
+    assert bank["jobbankca"]["keywords"] == ["ai engineer", "llm engineer", "applied ai engineer"]
+    assert "Building products" not in "".join(sources)
+
+
+def test_each_pay_value_keeps_its_own_currency(home, sources):
+    store.write_yaml(profession.paths.sub(*search.PREFERENCES_FILE), {"current_pay_cad_year": 125000})
+    inputs(currency="USD")
+    total = verdict(check())["pay"]["total"]
+    assert total["current"] == 100000, "125,000 CAD at 1.25"
+
+
+def test_a_pay_value_with_no_currency_is_named(home, sources):
+    inputs(pay_floor=100000)
+    assert "Your pay has no currency, so it was read as CAD" in " ".join(check()["result"]["unread"])
+    inputs(pay_floor=100000, currency="CAD")
+    assert "no currency" not in " ".join(check()["result"]["unread"])
+
+
+def test_a_slow_posting_reader_is_a_plain_error(home, sources, monkeypatch, capsys):
+    def slow(*_a, **_kw):
+        raise profession.subprocess.TimeoutExpired("node", 600)
+
+    monkeypatch.undo()
+    monkeypatch.setattr(profession.subprocess, "run", slow)
+    with pytest.raises(career_ops.CareerOpsError, match="more than 10 minutes"):
+        profession._bridge("/checkout", {})
+
+
+def test_the_json_output_hides_a_sensitive_term(job_home, sources, monkeypatch, capsys):
+    monkeypatch.setitem(REPLY, "boards", [{"name": f"{CANARIES[1]} Careers", "provider": "ashby", "read": 0, "error": "404"}, *REPLY["boards"]])
+    check()
+    capsys.readouterr()
+    assert cli.main(["jobs", "profession", "show", "--json"]) == 0
+    out = capsys.readouterr().out
+    assert CANARIES[1] not in out
+    assert json.loads(out)["result"]["unread"]
 
 
 def test_no_opening_found_is_never_a_zero_percent_chance(home, sources):

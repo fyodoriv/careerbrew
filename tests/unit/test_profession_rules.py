@@ -40,6 +40,29 @@ def test_a_remote_job_must_name_the_country_or_a_region_that_holds_it(location, 
     assert rules.place_ok(job(location=location, workplace="remote"), "CA", "remote")[0] is ok
 
 
+@pytest.mark.parametrize(
+    ("location", "countries"),
+    [
+        ("Toronto, ON, CA", {"CA"}),
+        ("London, ON, Canada", {"CA"}),
+        ("London, Ontario", {"CA"}),
+        ("London, UK", {"GB"}),
+        ("Berlin, DE", {"DE"}),
+        ("Wilmington, DE", {"US"}),
+        ("Bangalore, IN", {"IN"}),
+        ("Indianapolis, Indiana", {"US"}),
+        ("Vancouver, WA", {"US"}),
+        ("San Francisco, CA", {"US"}),
+        ("San Francisco, CA, Toronto, ON", {"US", "CA"}),
+        ("New York, NY; Toronto, ON", {"US", "CA"}),
+        ("Vancouver (BC), Canada", {"CA"}),
+        ("Austria", set()),
+    ],
+)
+def test_a_place_code_is_read_beside_its_city(location, countries):
+    assert rules.countries_in(location) == countries
+
+
 # ---------- mistake 2: pay was read only from the text ----------
 
 
@@ -52,6 +75,21 @@ def test_pay_reads_the_board_field_and_the_text_and_keeps_currency_and_region():
     assert {(r["currency"], r["low"], r["high"], r["from"]) for r in ranges} == {("CAD", 150000, 190000, "board"), ("USD", 210000, 260000, "board"), ("GBP", 90000, 120000, "text")}
     here = rules.pay_here(ranges, "CA")
     assert here and (here["currency"], here["low"]) == ("CAD", 150000)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Salary range (US): USD 200,000 - 240,000. Salary range (Canada): CAD 150,000 - 190,000.",
+        "Salary range (Canada): CAD 150,000 - 190,000. Salary range (US): USD 200,000 - 240,000.",
+        "USD 200,000 - 240,000 in the US; CAD 150,000 - 190,000 in Canada",
+        "US: $200,000 - $240,000 USD, Canada: $150,000 - $190,000 CAD",
+        "USD 200,000 - 240,000. Canada: CAD 150,000 - 190,000",
+    ],
+)
+def test_two_ranges_on_one_line_keep_their_own_region(text):
+    here = rules.pay_here(rules.pay_ranges(job(text=text)), "CA")
+    assert here and (here["currency"], here["low"], here["high"]) == ("CAD", 150000, 190000)
 
 
 def test_pay_for_another_region_is_never_used():
@@ -91,6 +129,20 @@ def test_pay_converts_through_one_rates_table():
         ("Nice to have:\n- Rust\nRequirements:\n- Master's degree in Statistics", 3),
         ("Bachelor's degree required, PhD preferred", 2),
         ("You will master our data plan and work with the scrum master", 0),
+        # The full stop of an abbreviation does not end the sentence.
+        ("Ph.D. in Computer Science preferred", 0),
+        ("M.Sc. or Ph.D. preferred", 0),
+        ("B.Sc. or equivalent experience", 0),
+        ("Requires a B.S. A PhD is a plus.", 2),
+        ("Ph.D. in Physics required. Dental plan.", 4),
+        ("M.S. in Computer Science required", 3),
+        ("B.S. in Computer Science required", 2),
+        # A soft word inside a requirement does not start a "nice to have" part.
+        ("5 years of Python (Go preferred)\nPhD in Computer Science", 4),
+        ("Preferred Experience and Skills\n- PhD in Statistics", 0),
+        # People with a degree are not a requirement.
+        ("We are a team of PhD researchers", 0),
+        ("We help high school students\nMaster's degree required", 3),
     ],
 )
 def test_education_is_the_lowest_level_that_is_really_required(text, level):
@@ -99,6 +151,11 @@ def test_education_is_the_lowest_level_that_is_really_required(text, level):
 
 def test_the_education_quote_holds_the_degree_in_a_one_line_posting():
     assert "PhD" in rules.education("word " * 400 + "PhD in Physics required")["quote"]
+
+
+def test_the_education_quote_shows_the_whole_line():
+    line = "Ph.D. in Computer Science preferred, or 5 years of experience"
+    assert rules.education(line)["quote"] == line
 
 
 # ---------- mistake 4: Hacker News matches were counted as openings ----------
@@ -168,6 +225,7 @@ def test_the_verdict_names_a_condition_only_when_an_input_models_it():
     assert bare.startswith("Estimate: ")
     assert "pay" not in bare
     assert "education" not in bare
+    assert "accept the education you have now" in rules.verdict_text("AI engineer", rules.estimate(INPUTS), {**INPUTS, "education": "bachelor"})
     full = {**INPUTS, "pay_floor": 1, "education": "bachelor"}
     assert "floor" in rules.verdict_text("AI engineer", rules.estimate(full), full)
     assert rules.unmodelled("a remote job that pays above the floor", INPUTS) == ["pay"]
@@ -216,6 +274,16 @@ def test_a_finished_sample_corrects_the_count():
     c = rules.checked(200, picked)
     assert (c["status"], c["value"]) == ("checked", 180)
     assert c["low"] < 180 < c["high"] <= 200
+
+
+@pytest.mark.parametrize(("wrong", "status"), [(5, "checked"), (6, "too many wrong")])
+def test_six_wrong_rows_of_30_stop_the_count(wrong, status):
+    picked = [{**r, "label": "wrong" if i < wrong else "right"} for i, r in enumerate(rules.sample(rows(200), "openings", "seed"))]
+    c = rules.checked(200, picked)
+    assert c["status"] == status
+    assert (c["value"] is None) == (status != "checked")
+    if status != "checked":
+        assert rules.count_text(c) == "not shown (6 of 30 sample rows wrong)"
 
 
 def test_a_small_set_that_was_fully_read_gives_an_exact_count():
