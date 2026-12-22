@@ -4,6 +4,7 @@
 use crate::{day_views, focus_views, json, token, version, work_page, work_rest, work_views};
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -63,6 +64,9 @@ impl View {
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
+    /// The data version the warmer last built; `None` before it ran.
+    warmed: Mutex<Option<String>>,
+    warming: AtomicBool,
     asks_rebuild: Mutex<()>,
     projects_rebuild: Mutex<()>,
     work_rebuild: Mutex<()>,
@@ -116,7 +120,26 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version, ttl);
+            let _ = self.response(ctx, View::Asks, View::ASKS, version.clone(), ttl);
+        }
+        if let Ok(mut warmed) = self.warmed.lock() {
+            *warmed = Some(version);
+        }
+    }
+
+    pub(crate) fn warmer_starts(&self) {
+        self.warming.store(true, Ordering::SeqCst);
+    }
+
+    /// `ResponseCache.warm_state`: `off` with no warmer, `busy` while new
+    /// data waits for it, `done` when it built the current version.
+    pub(crate) fn warm_state(&self, ctx: &Context) -> &'static str {
+        match self.warmed.lock().ok().and_then(|w| w.clone()) {
+            // Python's warmer is busy from its start to the first build.
+            None if self.warming.load(Ordering::SeqCst) => "busy",
+            None => "off",
+            Some(built) if built == version::cache_version(&ctx.root) => "done",
+            Some(_) => "busy",
         }
     }
 

@@ -24,7 +24,8 @@ from careerbrew import __version__
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust25.py"
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json").read_text())
-NATIVE = {c["id"] for c in FIXTURE["cases"] if c["owner"] == "native"}
+# native-live: answered natively, but not a record case (its body depends on the warmer).
+NATIVE = {c["id"] for c in FIXTURE["cases"] if c["owner"] in {"native", "native-live"}}
 FORWARDED = {c["id"] for c in FIXTURE["cases"] if c["owner"] == "python"}
 
 
@@ -123,7 +124,7 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
     rows = [json.loads(line) for line in run([sys.executable, "-I", "-B", str(ORACLE), "--forward", str(candidate)], env).splitlines()]
     assert {r["case"] for r in rows} == NATIVE | FORWARDED
     for row in rows:
-        if row["case"] == "forward-ping":  # the warmer's progress is a race between two servers, not the front
+        if row["case"] == "live-ping":  # the warmer's progress is a race between two servers, not the front
             for side in ("python", "native"):
                 row[side]["body"].pop("warm", None)
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "content-length"]
@@ -192,6 +193,9 @@ def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> No
 
     assert server._SERVE_CMD.search("/repo/target/release/web-component serve --port 8765 --python /v/bin/python")
     assert server._SERVE_CMD.search("/v/bin/python -m careerbrew serve --port 8765")
+    assert server._SERVE_CMD.search("/repo/target/release/careerbrew-native serve --port 8765")
+    assert not server._SERVE_CMD.search("/repo/target/release/careerbrew-native open")
+    assert not server._SERVE_CMD.search("/repo/target/release/careerbrew-nativex serve")
     assert not server._SERVE_CMD.search("/repo/target/release/web-component --all")
     assert not server._SERVE_CMD.search("node web-server serve")
 
@@ -224,6 +228,9 @@ def test_front_shutdown_stops_python_handler(candidate: Path, tmp_path: Path, st
     )
     try:
         oracle._wait(port, token, proc)
+        # The front answers ping itself: a forwarded request proves the handler is up.
+        case = {"method": "POST", "path": "/api/no-such-control", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]], "body": "{}"}
+        assert oracle.send_raw(port, oracle.request_bytes(case, port, token)).split()[1] == b"404"
         # Signal only the front. Python inherits stderr, so EOF also requires
         # the handler to release its copy. Waiting on the front alone can pass.
         proc.send_signal(stop_signal)
@@ -976,7 +983,7 @@ def _native_answer(candidate: Path, env: dict[str, str], request: dict[str, str]
             assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
             assert b"(native)" in proc.stdout.readline()
             if python != "/nonexistent":
-                oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
+                oracle._wait(port, token, proc)  # the front is up; a forwarded request waits for its Python child
             case = {**request, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
