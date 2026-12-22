@@ -28,6 +28,15 @@ The text is our own. No guide is copied.
 - **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
   The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
 - **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).
+  It has 68 concepts. Seven of them teach the platform around an agent:
+
+| Topic | Concepts |
+|---|---|
+| MCP server and tool permissions | `ag-mcp`, `ag-tool-permissions` |
+| Agent memory, per user and deleted on time | `cx-memory`, `cx-memory-scope` |
+| LLM gateway: routing, limits, cost, backup model | `pr-gateway` |
+| Cloud AI host: what it runs and what stays your job | `pr-host` |
+| Continue after a crash without doing a step twice | `ag-resume` |
 
 ## The text is also read at work
 
