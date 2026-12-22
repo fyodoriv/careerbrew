@@ -1,5 +1,84 @@
 {
   "cases": {
+    "a_plugin_that_grants_business_reading_refuses#1": {
+      "args": [
+        "work",
+        "agent",
+        "show"
+      ],
+      "label": "plugin grant",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no agent activity yet: an agent reports each step with careerbrew work agent event <agent> \"<what it did>\" [--project <name>] [--url <link>]; --status done ends the run\n"
+      },
+      "served": false
+    },
+    "a_plugin_without_a_business_grant_is_served#1": {
+      "args": [
+        "work",
+        "claim",
+        "list"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.claim\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "claims: 0 held\n"
+      },
+      "served": true
+    },
+    "a_plugin_without_a_business_grant_is_served#2": {
+      "args": [
+        "work",
+        "agent",
+        "show"
+      ],
+      "label": "plugin home",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.agent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no agent activity yet: an agent reports each step with careerbrew work agent event <agent> \"<what it did>\" [--project <name>] [--url <link>]; --status done ends the run\n"
+      },
+      "served": true
+    },
     "draft_check_matches_python#0": {
       "args": [
         "draft",
@@ -2215,6 +2294,94 @@
         "stdout": "error: [REDACTED] sess-1 holds no claim on browser:sso ([REDACTED] work claim list) (breaks US-107)\n"
       },
       "served": true
+    },
+    "setup/a_plugin_that_grants_business_reading_refuses#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/demo-business/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+        },
+        "plugins/demo-business/terms.txt": {
+          "sealed": false,
+          "text": "working\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-business"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/a_plugin_without_a_business_grant_is_served#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/acme/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+        },
+        "plugins/acme/evidence.yaml": {
+          "sealed": false,
+          "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+        },
+        "plugins/acme/job-sources.yaml": {
+          "sealed": false,
+          "text": "sources: []\n"
+        },
+        "plugins/acme/knowledge/acme-items.yaml": {
+          "sealed": false,
+          "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+        },
+        "plugins/acme/ladders/acme-eng.yaml": {
+          "sealed": false,
+          "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+        },
+        "plugins/acme/rules.md": {
+          "sealed": false,
+          "text": "- Use the internal ladder for promotion docs.\n"
+        },
+        "plugins/acme/sensitive-terms.txt": {
+          "sealed": false,
+          "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-acme"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
     },
     "setup/lines_are_redacted_as_say_does#0": {
       "files": {
