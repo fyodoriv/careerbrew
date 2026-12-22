@@ -306,6 +306,7 @@ pub fn set_owner_goal(
     ctx: &Context,
     repo: &Path,
     goal: &Value,
+    before_save: impl FnOnce(&goals::QueueEdit),
     after_save: impl FnOnce(),
 ) -> Option<Result<String, (u16, String)>> {
     let teacher = teacher(repo)?;
@@ -337,7 +338,10 @@ pub fn set_owner_goal(
     apply_queue(
         ctx,
         &teacher,
-        data,
+        || {
+            before_save(&edit);
+            reload_queue(ctx, &data, &now)
+        },
         &edit.queue,
         &now,
         after_save,
@@ -459,7 +463,7 @@ fn set_queue(
     apply_queue(
         ctx,
         teacher,
-        data,
+        || reload_queue(ctx, &data, now),
         queue,
         now,
         || {},
@@ -471,10 +475,17 @@ fn set_queue(
     )
 }
 
+// A legacy writer may have saved another list during validation.
+// Preserve that edit. If the queue itself changed, do not replace it.
+fn reload_queue(ctx: &Context, before: &Saved, now: &DateTime<FixedOffset>) -> Option<Saved> {
+    let latest = load(ctx, &ctx.root.join("goals.yaml"), now.date_naive())?;
+    (latest.queue == before.queue).then_some(latest)
+}
+
 fn apply_queue<T>(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
-    mut data: Saved,
+    read_for_save: impl FnOnce() -> Option<Saved>,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
     after_save: impl FnOnce(),
@@ -499,6 +510,8 @@ fn apply_queue<T>(
         return None;
     }
     let after = current(&rows, now.date_naive())?;
+    let (day, inputs) = plan_inputs(ctx, teacher, &rows, now)?;
+    let mut data = read_for_save()?;
     if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
         let replaced = match &after {
             Some(after) => get(after, "id")? != get(before, "id")?,
@@ -522,7 +535,6 @@ fn apply_queue<T>(
     let count = rows.len();
     data.upcoming = after;
     data.queue = rows;
-    let (day, inputs) = plan_inputs(ctx, teacher, &data.queue, now)?;
     // The file keeps 20 history rows, and the answer reads it back.
     let keep = data.history.len().saturating_sub(20);
     data.history.drain(..keep);

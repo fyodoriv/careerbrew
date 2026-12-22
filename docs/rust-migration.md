@@ -10915,6 +10915,10 @@ reason for each row and split the work by reason.
 
 #### Owner goal queue (#1574, #303)
 
+After validation the writer reads the file again under the lock. It keeps
+new long-term goals and history. If the queue changed, Rust hands over
+before saving. Keeping a nearer interview leaves the replacement empty.
+
 - **Hypothesis** — Sharing the queue decision and the web planner lets the native command keep a nearer goal when the owner sets a later one.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-queue -f part=native-cli`. Compare CLI output, the saved queue, history, plan and events with Python for the six #828 cases.
 - **Success** — All six cases match, zero files change on hand-over and one Python test file retires.

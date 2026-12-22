@@ -2518,6 +2518,44 @@ fn in_goal_home(name: &str, edit: impl FnOnce(&careerbrew_vault::transfer::Conte
 }
 
 #[test]
+fn keeping_the_onsite_preserves_a_late_long_term_goal() {
+    in_goal_home(
+        "keeping_the_onsite_preserves_a_late_long_term_goal",
+        |ctx| {
+            let path = ctx.root.join("goals.yaml");
+            let queue =
+                "queue: [{id: onsite, title: Onsite, kind: interview, date: '2026-12-14'}]\n";
+            std::fs::write(&path, queue).unwrap();
+            let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
+            careerbrew_web::goals_act::set_owner_goal(
+                ctx,
+                &repo(),
+                &goal,
+                |edit| {
+                    assert_eq!(edit.kept["id"], "onsite");
+                    assert!(edit.replaced.is_null(), "kept and replaced the same goal");
+                    // Model an older writer that does not take the directory lock.
+                    std::fs::write(
+                        &path,
+                        format!("{queue}long_term: [{{id: later, text: Teach graphs}}]\n"),
+                    )
+                    .unwrap();
+                },
+                || {},
+            )
+            .unwrap()
+            .unwrap();
+            let saved = careerbrew_setup::value::yaml_read(&std::fs::read_to_string(path).unwrap())
+                .unwrap();
+            assert_eq!(saved["long_term"][0]["text"], "Teach graphs");
+            assert_eq!(saved["queue"][0]["title"], "Onsite");
+            assert_eq!(saved["queue"][1]["title"], "Learn graphs");
+            assert_eq!(saved["history"], serde_json::json!([]));
+        },
+    );
+}
+
+#[test]
 fn goal_replan_includes_a_task_added_at_save() {
     in_goal_home("goal_replan_includes_a_task_added_at_save", |ctx| {
         let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
@@ -2536,7 +2574,7 @@ fn goal_replan_includes_a_task_added_at_save() {
             )
             .unwrap();
         };
-        careerbrew_web::goals_act::set_owner_goal(ctx, &repo(), &goal, add_task)
+        careerbrew_web::goals_act::set_owner_goal(ctx, &repo(), &goal, |_| {}, add_task)
             .unwrap()
             .unwrap();
         let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
