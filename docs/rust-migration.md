@@ -3339,6 +3339,18 @@ Retire one Python suite.
 **Anchor.** [Rust 1.83 symlink metadata](https://doc.rust-lang.org/1.83.0/std/fs/fn.symlink_metadata.html)
 (2024) describes how to examine a link without following the last component.
 
+The same preflight also checks paths in the default work command (#933).
+**Hypothesis.** Selecting the default command when the Agentfile is absent
+lets Rust distinguish required paths from placeholders and fallback paths.
+**Measurement.** Run
+`cargo test --locked -p careerbrew-setup --lib command_paths`
+against all 15 examples with a temporary home.
+**Success.** Match 15 decisions and all expected row values. Retire a
+second Python test file.
+**Pivot.** Keep that suite on any difference in a decision or count.
+**Anchor.** [CommonMark 0.31.2 on emphasis](https://spec.commonmark.org/0.31.2/#emphasis-and-strong-emphasis)
+(2024) explains how emphasis delimiters surround text.
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.
