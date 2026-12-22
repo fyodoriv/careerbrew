@@ -5789,6 +5789,14 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 30 calls in 23 step files
 (33 in 26 before, −9.1% and −11.5%).
 
+#### Refuse unusable job choices (#302, #836, #837, 2026-12-21)
+
+- **Hypothesis**: Checking only the report number lets Rust save a choice that Python rejects. Checking the score, duplicate numbers and interview history before writing will prevent those choices.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust19 jobs_choose`. Compare the exit code, message, files and events with Python in synthetic homes.
+- **Success**: All three refusal cases exit 1 and match Python exactly. No rejected choice changes the saved picks or emits a success event. Valid choices still exit 0.
+- **Pivot**: At one mismatch, narrow the native path for that input before it writes.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
 - **Depends on:** `rust-26`, `rust-27`.
