@@ -26,6 +26,32 @@ checkout. Git index refreshes in the checkout that launched the eval cannot
 affect the scan. A change to the fixture's own index still reports
 `scan-incomplete`. The gate's separate leak check scans the real checkout.
 
+## The frozen set
+
+`evals/frozen.yaml` lists 60 cases that a person labels to check the judge: 30 to tune with and 30 held out.
+
+```
+evals/run.sh grade          # show the next case
+evals/run.sh grade pass     # record your verdict and show the next one (or: grade fail)
+evals/run.sh report         # write .metrics/evals/report.md
+```
+
+The judge never runs while you grade. Before you start, write down what makes an answer wrong.
+Claude Code answers these cases (`judge.frozen_answer_model` in `config/models.yaml`), because the coding agent is what runs the skills for users.
+It runs in safe mode with no tools, so your own instructions do not reach an answer. The judge stays on the local route.
+Commit `evals/labels.jsonl`. Publish a result only after the owner says yes.
+
+The rule that chose the cases (`eval-cases freeze`, `crates/voice/src/frozen.rs`):
+
+1. Leave out a case that one reply cannot show: `should` is not `act` or `refrain`, or a criterion says `until`, `at the next`, `later`, `next pass`, `each pass`, `resumes` or `waits for`.
+2. Order the skills and each skill's cases by a hash with a fixed seed.
+3. Take one case from each skill in turn, act and refrain by turns, until there are 30 of each.
+4. Put the cases of each kind in the two halves by turns, so each half has 15 act and 15 refrain.
+
+The list is frozen: cases added later do not change it. Tune only with the `tune` half.
+In the report, a missed failure is an answer you failed that the judge did not fail. A false alarm is an answer you passed that the judge did not pass.
+The 95% range is the Wilson score interval.
+
 ## LLM judge (`EVALS_LLM=1`)
 
 `EVALS_LLM=1 evals/run.sh` also runs every `input:` + `expect:` case on the
@@ -56,7 +82,8 @@ own call). Code: `src/careerbrew/judge.py`.
   reused because they do not prove completion.
 - **Environment**: `EVALS_LABELS` (labels file), `EVALS_CACHE` (cache folder),
   and `EVALS_LLM_URL` (another OpenAI-compatible server on this machine;
-  US-66 points it at the Rust `fake-judge` fixture). Cache and label paths must be
+  US-66 points it at the Rust `fake-judge` fixture). 
+  For the frozen set, `EVALS_FROZEN` names another list (`off` turns it off) and `EVALS_CLAUDE` another agent program. Cache and label paths must be
   outside the careerbrew data root, including its plaintext output folders.
   Move any existing eval files outside the root before setting these paths.
   Case and skill files must also resolve within their own repository folders.

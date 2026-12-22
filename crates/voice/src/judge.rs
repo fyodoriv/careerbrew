@@ -1,6 +1,7 @@
 //! `careerbrew.judge`: the eval judge adapter (answer, grade, cache, labels,
 //! agreement) behind the typed [`Transport`] seam.
 
+use crate::host;
 use crate::models::{
     self, index_first, index_key, on_this_machine, post_payload, Route, Transport, TransportError,
 };
@@ -413,6 +414,33 @@ impl Judge {
         ))
     }
 
+    /// The judge the frozen cases use: `judge.frozen_answer_model` in
+    /// models.yaml names the coding agent's model that answers them.
+    pub fn frozen_from_config() -> Result<Self> {
+        let mut judge = Self::from_config(None, None)?;
+        let cfg =
+            careerbrew_tutor::read_yaml_abs(&models::config_dir().join("models.yaml"), json!({}))?;
+        if let Some(model) = field(&cfg, "judge")
+            .and_then(|j| field(j, "frozen_answer_model"))
+            .filter(|value| truthy(Some(value)))
+        {
+            let model = py_str(model);
+            judge.answer_route = Route::new("host", host::PROVIDER, &model, false, host::PROVIDER);
+        }
+        Ok(judge)
+    }
+
+    /// The model id behind a cached answer, when the route reports one.
+    pub fn cached_model(&self, case: &Value) -> Result<String> {
+        let route = &self.answer_route;
+        let payload = Self::payload(route, &answer_messages(case)?, ANSWER_TOKENS);
+        let stored = read(&self.path(route, &payload))
+            .ok()
+            .and_then(|body| serde_json::from_str::<Value>(&body).ok())
+            .and_then(|body| body["model"].as_str().map(str::to_owned));
+        Ok(stored.unwrap_or_else(|| route.model.clone()))
+    }
+
     pub fn payload(route: &Route, messages: &Value, max_tokens: u64) -> Value {
         let mut payload = json!({
             "model": route.model,
@@ -453,6 +481,14 @@ impl Judge {
             return Ok(hit);
         }
         checked_path(&self.path(route, &payload))?;
+        if route.provider == host::PROVIDER {
+            let text = |i: usize| messages[i]["content"].as_str().unwrap_or_default();
+            let (reply, model) = host::answer(&route.model, text(0), text(1))?;
+            self.calls += 1;
+            let body = dumps(&json!({"text": reply, "model": model}));
+            write(&self.path(route, &payload), &body)?;
+            return Ok(reply);
+        }
         let url = format!("{}/chat/completions", route.base_url.trim_end_matches('/'));
         let (name, base) = (&route.name, &route.base_url);
         let slow = || {
@@ -638,6 +674,17 @@ pub fn today() -> Result<String> {
 }
 
 pub fn add_label(case: &Value, answer: &str, label: &str, path: Option<&Path>) -> Result<usize> {
+    add_label_by(case, answer, label, path, None)
+}
+
+/// [`add_label`], also keeping which model wrote the answer.
+pub fn add_label_by(
+    case: &Value,
+    answer: &str,
+    label: &str,
+    path: Option<&Path>,
+    model: Option<&str>,
+) -> Result<usize> {
     if !LABELS.contains(&label) {
         return Err(Error::value("label must be pass or fail"));
     }
@@ -659,9 +706,12 @@ pub fn add_label(case: &Value, answer: &str, label: &str, path: Option<&Path>) -
         "label": label,
         "labeled": today()?,
     });
-    let Value::Object(row) = row else {
+    let Value::Object(mut row) = row else {
         unreachable!("a JSON object literal")
     };
+    if let Some(model) = model {
+        row.insert("model".into(), json!(model));
+    }
     match rows.iter().position(|r| label_text(r, "case") == id) {
         Some(at) => rows[at] = row,
         None => rows.push(row),
