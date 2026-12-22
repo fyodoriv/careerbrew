@@ -1,5 +1,10 @@
 //! Backup, pairing and sync safety on fresh synthetic homes.
-use careerbrew_vault::{backup, bulk, open, seal, store::Store, sync, transfer::Context};
+use careerbrew_vault::{
+    backup, bulk, open, seal,
+    store::Store,
+    sync,
+    transfer::{Context, TransferError},
+};
 use std::{fs, os::unix::fs::symlink, path::Path, process::Command};
 
 fn home() -> tempfile::TempDir {
@@ -28,6 +33,20 @@ fn export(root: &Path, pair: &Path, dest: &Path) -> Result<(), sync::SyncError> 
 
 #[test]
 fn new_and_existing_keys_under_the_root_are_untouched() {
+    const TEST: &str = "new_and_existing_keys_under_the_root_are_untouched";
+    if let Ok(kind) = std::env::var("CB_KEY_CHILD") {
+        let ctx = Context::from_env().unwrap();
+        if kind == "backup" {
+            outside(&ctx.cmd_backup_create().unwrap_err().message);
+        } else {
+            outside(
+                &sync::pair_init(&ctx.pair_file, &ctx.root)
+                    .unwrap_err()
+                    .message,
+            );
+        }
+        return;
+    }
     let dir = home();
     let root = dir.path().join("records");
     let link = dir.path().join("alias");
@@ -36,12 +55,28 @@ fn new_and_existing_keys_under_the_root_are_untouched() {
         for kind in ["backup", "pair"] {
             let path = base.join("keys").join(kind);
             let refuse = || {
-                if kind == "backup" {
-                    let err = backup::load_key(&root, &path, true).unwrap_err();
-                    outside(&err.message(&path));
+                let setting = if kind == "backup" {
+                    "CAREERBREW_KEY_FILE"
                 } else {
-                    outside(&sync::pair_init(&path, &root).unwrap_err().message);
-                }
+                    "CAREERBREW_PAIR_KEY_FILE"
+                };
+                let output = Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", TEST])
+                    .env_clear()
+                    .env("CB_KEY_CHILD", kind)
+                    .env("HOME", dir.path())
+                    .env("CAREERBREW_HOME", &root)
+                    .env("CAREERBREW_BACKUP_DIRS", dir.path().join("backups"))
+                    .env("CAREERBREW_EVENTS", "off")
+                    .env(setting, &path)
+                    .current_dir(dir.path())
+                    .output()
+                    .unwrap();
+                let log = String::from_utf8_lossy(&output.stdout);
+                assert!(
+                    output.status.success() && log.contains("1 passed"),
+                    "{kind}: {log}"
+                );
             };
             refuse();
             assert!(!path.try_exists().unwrap());
@@ -157,8 +192,11 @@ fn a_bundle_blocks_bulk_encryption_before_any_mutation() {
         fs::write(&marker, b"synthetic marker").unwrap();
         let keys = |_| Ok(saved.clone());
         let store = Store::new(&root, true, &keys);
-        assert!(
-            matches!(bulk::encrypt_all(&store), Err(bulk::BulkError::Bundle)),
+        let error = bulk::encrypt_all(&store).unwrap_err();
+        assert!(matches!(error, bulk::BulkError::Bundle), "{kind}");
+        assert_eq!(
+            TransferError::from(error).message,
+            "move backup and sync bundles outside the data folder before encryption",
             "{kind}"
         );
         assert_eq!(fs::read(record).unwrap(), b"synthetic record");
