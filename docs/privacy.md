@@ -386,8 +386,8 @@ They do not install hooks or start the test suite.
 
 ## Corporate telemetry checks (#1306)
 
-- **Hypothesis**: Checking the current machine role before consent and each PostHog request prevents a restored yes or a role change from bypassing the destination rule.
-- **Measurement**: Hosted Linux runs `uv run pytest tests/unit/test_telemetry.py -k corporate` and `cargo test --locked -p careerbrew-cli --test step_rust24 corporate`. Use stubs or loopback only.
-- **Success**: 0 requests in all 6 cases covering saved yes, opt-in, restored settings, later role change, unreadable role and manual send. The personal cases keep their existing behavior.
-- **Pivot**: Stop and compare with #282 if more than 2 existing tests require a changed answer.
+- **Hypothesis**: Reading the role without rewriting YAML will keep valid personal files usable. Requiring a named plugin host will prevent a corporate machine from sending to an unapproved proxy.
+- **Measurement**: Hosted Linux runs `uv run pytest tests/unit/test_telemetry.py -k corporate` and `cargo test --locked -p careerbrew-cli --test step_rust24 corporate`. Cover the original six cases, three personal files, two missing-role files, an unlisted proxy and an explicitly listed sink. Check destinations on redirects and API queries with stubbed transports.
+- **Success**: 13 of 13 scenarios match. Expect 0 unauthorized requests, 0 writes on denied opt-in and 3 personal-file matches with Python.
+- **Pivot**: Stop on 1 unauthorized request or compare with #282 if more than 2 existing tests require a changed answer.
 - **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).
