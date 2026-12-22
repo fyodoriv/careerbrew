@@ -26,7 +26,7 @@ expect "$json" '"private": true' "a private row is marked"
 
 # Each median comes from its own postings. The Toronto sample counts jobs open to all of Canada,
 # so a company with a Canadian range must be in it.
-uv run --project "$ROOT" python -I - "$ROOT/knowledge/job-market.yaml" <<'PY' || fail "a median does not match its postings"
+uv run --project "$ROOT" python -I - "$ROOT/knowledge/job-market.yaml" <<'PY' || fail "the check of medians against postings failed (reason above)"
 import statistics
 import sys
 
@@ -39,6 +39,12 @@ groups = {}
 for post in facts["postings"]:
     groups.setdefault(key(post), []).append(post)
 bad = []
+for group, posts in groups.items():
+    names = [company(post) for post in posts]
+    if len(names) != len(set(names)):
+        bad.append(f"{group}: a company has two postings")
+    if not [pay for pay in facts["pay"] if pay.get("basis") == "postings" and not pay.get("company") and key(pay) == group]:
+        bad.append(f"{group}: postings with no median row")
 for pay in facts["pay"]:
     if pay.get("basis") != "postings":
         continue
