@@ -74,7 +74,7 @@ fn sync_export_refuses_every_error_case() {
         cli: &[],
         files: &[("settings.yaml", SETTINGS)],
     });
-    assert!(!export(&unpaired, &bundle(&unpaired), false));
+    assert!(export(&unpaired, &bundle(&unpaired), true));
     let corporate = prepare_setup(&Setup {
         id: "sync-corporate",
         cli: &[&["pair", "init"], &["machine", "set", "corporate"]],

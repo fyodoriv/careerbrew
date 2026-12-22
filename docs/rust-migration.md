@@ -8976,6 +8976,9 @@ A pinned `CAREERBREW_NOW` without a zone is local time.
 A value that is not a time stays with Python, which prints its own error.
 `Ctx::python_error` prints the answer of an error that `cli.main` catches.
 `backup verify` with a backup is not recorded: the backup name holds the wall clock.
+The second batch answers bad input files: `draft fit`, `draft route` and `draft judge` on text that is not JSON, `learn tour add`, `peer import`, `work proofs save` and `import`, `learn note` and an unpaired `sync export`.
+Each parser answer is given only when its text is certain, for example when `json.loads` stops at the first character.
+Other bad input still goes to Python.
 
 **Narrower plugin guards, second part (#1248).** A plugin lock alone no longer
 sends these to Python: the `rust04` commands, `draft` and `work claim` /

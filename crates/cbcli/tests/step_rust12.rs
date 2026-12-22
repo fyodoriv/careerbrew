@@ -241,6 +241,12 @@ fn learn_note_refuses_what_it_cannot_repeat() {
     let crlf = in_home(&home, "in/crlf.md");
     extend(&home, &[("in/crlf.md", "line one\r\nline two\r\n")], &[]);
     let crlf = crlf.to_str().unwrap();
+    assert_same(
+        &home,
+        &["learn", "note", "nobody", "01-core.md"],
+        true,
+        "learn.note unknown project",
+    );
     let refused = [
         // `Path.read_text` turns `\r\n` into `\n`.
         vec!["learn", "note", "alpha", "01-core.md", "--set", crlf],
@@ -248,7 +254,6 @@ fn learn_note_refuses_what_it_cannot_repeat() {
         vec!["learn", "note", "alpha", "../x.md"],
         vec!["learn", "note", "alpha", "notes.txt"],
         vec!["learn", "note", "alpha", "missing.md"],
-        vec!["learn", "note", "nobody", "01-core.md"],
         // `if a.set:` reads an empty value as no value: a read of a missing note.
         vec!["learn", "note", "alpha", "missing.md", "--set", ""],
     ];

@@ -812,6 +812,27 @@
       "args": [
         "learn",
         "note",
+        "nobody",
+        "01-core.md"
+      ],
+      "label": "learn.note unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_note_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "note",
         "alpha",
         "01-core.md",
         "--set",
@@ -832,7 +853,7 @@
       },
       "served": false
     },
-    "learn_note_refuses_what_it_cannot_repeat#2": {
+    "learn_note_refuses_what_it_cannot_repeat#3": {
       "args": [
         "learn",
         "note",
@@ -853,7 +874,7 @@
       },
       "served": false
     },
-    "learn_note_refuses_what_it_cannot_repeat#3": {
+    "learn_note_refuses_what_it_cannot_repeat#4": {
       "args": [
         "learn",
         "note",
@@ -874,7 +895,7 @@
       },
       "served": false
     },
-    "learn_note_refuses_what_it_cannot_repeat#4": {
+    "learn_note_refuses_what_it_cannot_repeat#5": {
       "args": [
         "learn",
         "note",
@@ -892,27 +913,6 @@
           "learn/alpha/manifest.json 637"
         ],
         "stdout": "error: no note missing.md in alpha\n"
-      },
-      "served": false
-    },
-    "learn_note_refuses_what_it_cannot_repeat#5": {
-      "args": [
-        "learn",
-        "note",
-        "nobody",
-        "01-core.md"
-      ],
-      "label": "learn.note refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/manifest.json 637"
-        ],
-        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
       "served": false
     },
