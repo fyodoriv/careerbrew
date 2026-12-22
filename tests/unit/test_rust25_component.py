@@ -50,7 +50,7 @@ def synthetic_env(root: Path) -> dict[str, str]:
         "CAREERBREW_NATIVE": "off",
         "CAREERBREW_NOW": "2026-11-20T10:00:00+00:00",
         "PYTHONHASHSEED": "0",
-        "TZ": "UTC",
+        "TZ": os.environ.get("CAREERBREW_TEST_ZONE", "UTC"),
         "LC_ALL": "C",
         "PATH": "/usr/bin:/bin",
     }
@@ -836,7 +836,7 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     assert (body["cards-review-negative-base"]["review"]["lapses"], body["cards-review-negative-base"]["review"]["leech"]) == (3, True)
 
 
-STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared")
+STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared", "standup-new-york", "standup-kolkata", "standup-bad-query")
 
 
 def test_the_standup_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
@@ -854,19 +854,89 @@ def test_the_standup_view_answers_like_python_with_no_python_at_all(candidate: P
     assert (body["standup-proofs"]["counts"]["passed"], body["standup-proofs"]["counts"]["failed"]) == (2, 2)
     assert "failed" not in body["standup-proofs"] and body["standup-cleared"]["cleared"] is True
     assert body["standup-rows"]["feed_health"]["row_review"]["status"] == "current"
+    new_york, kolkata = (json.loads(actual[c])["body"] for c in ("standup-new-york", "standup-kolkata"))
+    assert (new_york["window"]["tz"], new_york["counts"]["talked"]) == ("America/New_York", 1)
+    assert (kolkata["window"]["tz"], kolkata["counts"]["passed"], kolkata["counts"]["failed"]) == ("Asia/Kolkata", 2, 2)
 
 
-def test_the_standup_view_redacts_a_planted_term(candidate: Path, tmp_path: Path) -> None:
-    """#1280: a private term never leaves in the native standup answer."""
+def _standup_setup(root: Path, env: dict[str, str], case_id: str, plugin: Path | None = None) -> None:
+    """Write one standup case into the data home, as the parity harness does, and add a company plugin if given."""
+    code = (
+        "import importlib.util, sys; from pathlib import Path\n"
+        "spec = importlib.util.spec_from_file_location('o', sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)\n"
+        "root = Path(sys.argv[2]); o.seed(root)\n"
+        "o.apply_setup(root, next(c for c in o.fixture()['cases'] if c['id'] == sys.argv[3]).get('setup'))\n"
+        "if sys.argv[4]:\n"
+        "    from careerbrew import plugins; plugins.add(sys.argv[4])\n"
+    )
+    run([sys.executable, "-B", "-c", code, str(ORACLE), str(root / "data"), case_id, str(plugin or "")], env)
+
+
+def _standup_python(env: dict[str, str]) -> Any:
+    code = "from careerbrew import server; print(server._encode(server.standup_view()).decode())"
+    return json.loads(run([sys.executable, "-B", "-c", code], env), object_pairs_hook=list)
+
+
+def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.executable) -> tuple[int, str]:
+    oracle = _oracle_module()
+    token = "synthetic-standup-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and b"(native)" in proc.stdout.readline()
+            case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return int(head.split()[1]), body.decode()
+
+
+@pytest.mark.parametrize("case_id", ["standup-notes", "standup-proofs"])
+def test_the_standup_view_keeps_the_key_order_and_text_of_python(candidate: Path, tmp_path: Path, case_id: str) -> None:
+    """#1280: the raw answers hold the same keys in the same order, and a private term shows as Python shows it."""
     env = synthetic_env(tmp_path)
-    (tmp_path / "data" / "sensitive-terms.txt").write_text("invoice\nsearch\n")
-    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    body = json.loads(actual["standup-rows"])["body"]
-    text = json.dumps({"rows": body["rows"], "groups": body["groups"]}).replace('"ids": ', '"x": ')
-    for row in body["rows"]:
-        row.pop("actions")
-    assert body["rows"][0]["title"] == "Faster [REDACTED]"
-    assert "[REDACTED]" in text
+    _standup_setup(tmp_path, env, case_id)
+    (tmp_path / "data" / "sensitive-terms.txt").write_text("search\n")
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Faster search" in body
+
+
+def test_the_standup_view_with_a_company_plugin_shows_a_private_term_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#1280: with a company plugin the request goes to Python, so both show the same text."""
+    env = synthetic_env(tmp_path)
+    plugin = tmp_path / "demo-plugin"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text("name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n")
+    (plugin / "terms.txt").write_text("billing\n")
+    _standup_setup(tmp_path, env, "standup-rows", plugin)
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Billing cleanup" in body
+
+
+def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candidate: Path, tmp_path: Path) -> None:
+    """#1280: America/New_York leaves daylight time on 2026-11-01, the start day here."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": "2026-11-02T18:00:00+00:00", "CAREERBREW_EVENTS": "on"}
+    _standup_setup(tmp_path, env, "standup-rows")
+    data = tmp_path / "data"
+    run([sys.executable, "-B", "-c", "from careerbrew import store, paths; store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': 'America/New_York', 'standup_days': [6]})"], env)
+
+    def files() -> dict[str, bytes]:
+        return {str(p.relative_to(data)): p.read_bytes() for sub in ("work", "logs") for p in (data / sub).rglob("*") if p.is_file()}
+
+    before = files()
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer this day itself"
+    assert files() == before
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

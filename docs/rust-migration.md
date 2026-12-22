@@ -6930,9 +6930,11 @@ live bet or a goal.
 moved from the CLI binary to `crates/day/src/standup.rs`, so
 `careerbrew work standup` and the route share them. `career::standup` now also
 returns the rows and groups the page reads. `GET /api/feed/health` is native
-with saved rows too: it computes the row review itself. Every text in the
-standup answer passes `privacy.redact`. A shape Rust does not serve stays
-with Python: the route only reads.
+with saved rows too: it computes the row review itself, so saved rows no
+longer send that route to Python. Like Python, the standup answer shows your
+own titles without `privacy.redact`, and it keeps Python's key order. A shape
+Rust does not serve stays with Python, such as a clock change on the start
+day: the route only reads.
 
 **rust-29e, tutor views (2026-12-03, #452):** the native web front now
 answers seven tutor GET routes and one control itself
