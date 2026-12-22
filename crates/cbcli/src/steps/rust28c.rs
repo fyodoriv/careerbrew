@@ -1232,9 +1232,9 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
     Some(super::rust16::out(line, 0))
 }
 
-pub(super) fn log_today(ctx: &Ctx) -> Option<(String, bool)> {
+pub(super) fn log_today(ctx: &Ctx, show: bool) -> Option<(String, bool)> {
     let today = DayPlan::new(wall_now(ctx)?).day;
-    let Some(saved) = daylog::save_today(ctx)? else {
+    let Some(saved) = daylog::save_today(ctx, show)? else {
         return Some((String::new(), false));
     };
     let line = format!(

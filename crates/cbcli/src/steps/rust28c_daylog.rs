@@ -53,8 +53,14 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
 /// is a failed save.
-pub(super) fn save_today(ctx: &Ctx) -> Option<Option<Saved>> {
-    if !hidden_view(ctx)? {
+pub(super) fn save_today(ctx: &Ctx, show: bool) -> Option<Option<Saved>> {
+    // Only `--show` prints the log, and on a terminal Python prints all of it.
+    let served = if ctx.terminal() {
+        !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
+    } else {
+        hidden_view(ctx)?
+    };
+    if !served {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -67,6 +73,8 @@ pub(super) fn save_today(ctx: &Ctx) -> Option<Option<Saved>> {
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
             || output_terms_file(rel)
             || data_file(rel)
+            // The empty lists `careerbrew init` writes.
+            || crate::steps::rust15::initial_list_ok(root, rel)
     })?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
     if root.join(PROJECTS).exists() && !week_gates_read(ctx, &today, &planner) {

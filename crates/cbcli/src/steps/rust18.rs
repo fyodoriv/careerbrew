@@ -1651,7 +1651,7 @@ fn day_log(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         out.push('\n');
         out
     } else if args.text("date").is_none() {
-        let (mut line, saved) = super::rust28c::log_today(ctx)?;
+        let (mut line, saved) = super::rust28c::log_today(ctx, args.flag("show"))?;
         if !saved {
             return Some(Outcome {
                 stdout: "error: could not save today's log (breaks US-59)\n".into(),

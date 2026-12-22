@@ -9152,6 +9152,8 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 
 `crates/day/src/log_build.rs` builds the day dict and the owner's launch posts and check-ins.
 `day log` without `--date` uses it.
+A home as `init` leaves it is served, on a terminal too: the `day.log` `init` and `tty` rows are native.
+`day log --show` on a terminal prints the log, so Python runs it.
 These homes stay with Python before any write: a ranked project priority, a project source to check, a remote calendar, a setting or a file the planner does not read.
 `day log --date` for a day with no kept log, `day end` and `GET /api/daylog` stay with Python.
 The narrow writer in `rust28c.rs` still serves `start`, `day pm-grade` and `day send`.
