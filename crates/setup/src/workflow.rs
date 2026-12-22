@@ -147,6 +147,51 @@ fn selected_paths(data: &Value, field: &str, default: &str) -> Result<Vec<String
         .collect())
 }
 
+/// A linked home is valid. Resolve the parent before checking the file
+/// against its owning folder. Only an absent path can be skipped.
+pub(crate) fn agentfile(path: &Path) -> Result<Option<Value>, String> {
+    const ERROR: &str = "unreadable Agentfile";
+    match path.symlink_metadata() {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(ERROR.into()),
+        Ok(_) => {}
+    }
+    let parent = path.parent().ok_or(ERROR)?;
+    let owner = if parent.as_os_str().is_empty() {
+        Path::new(".")
+    } else {
+        parent
+    };
+    let selected = owned(path.file_name().ok_or(ERROR)?.as_ref(), owner)?;
+    if !selected.is_file() {
+        return Err(ERROR.into());
+    }
+    let text = std::fs::read_to_string(selected).map_err(|_| ERROR)?;
+    value::yaml_read(&text).map(Some)
+}
+
+/// Read the one work command selected by the checkout, including its
+/// default commands folder when the Agentfile omits that declaration.
+pub fn work_command(repo: &Path) -> crate::Result<Option<(PathBuf, String)>> {
+    let inventory = repository(repo)?;
+    let mut choices = inventory.entries.into_iter().filter(|entry| {
+        entry.kind == Kind::Command && entry.path.file_name().is_some_and(|n| n == "work.md")
+    });
+    let Some(command) = choices.next() else {
+        return Ok(None);
+    };
+    if !inventory.problems.is_empty() || choices.next().is_some() {
+        return Ok(None);
+    }
+    let Ok(bytes) = read(&command.path, repo, None) else {
+        return Ok(None);
+    };
+    Ok(Some((
+        command.path.canonicalize()?,
+        String::from_utf8_lossy(&bytes).into_owned(),
+    )))
+}
+
 /// Read one invocation's current inventory. Configuration and source problems
 /// stay in `problems`, so the caller can fail its own resolution closed.
 pub fn repository(checkout: &Path) -> crate::Result<Inventory> {
@@ -154,21 +199,15 @@ pub fn repository(checkout: &Path) -> crate::Result<Inventory> {
         .canonicalize()
         .map_err(|_| crate::SetupError::value("owning checkout is unreadable"))?;
     let config_path = checkout.join("Agentfile.yaml");
-    let data = if config_path.is_file() {
-        match std::fs::read_to_string(&config_path)
-            .ok()
-            .and_then(|text| value::yaml_read(&text).ok())
-        {
-            Some(data @ Value::Object(_)) => data,
-            _ => {
-                return Ok(Inventory {
-                    problems: vec!["owning Agentfile workflow declarations are unreadable".into()],
-                    ..Default::default()
-                })
-            }
+    let data = match agentfile(&config_path) {
+        Ok(None) => Value::Object(Default::default()),
+        Ok(Some(data @ Value::Object(_))) => data,
+        _ => {
+            return Ok(Inventory {
+                problems: vec!["owning Agentfile workflow declarations are unreadable".into()],
+                ..Default::default()
+            })
         }
-    } else {
-        Value::Object(Default::default())
     };
     let mut inventory = Inventory::default();
     for (kind, field, default) in [

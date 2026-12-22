@@ -776,6 +776,45 @@ fn missing_paths(text: &str, home: &Path) -> (Vec<String>, Vec<String>) {
     (required, optional)
 }
 
+/// One diagnostic per distinct missing step. Only the count belongs in
+/// the public plan. A malformed file must never supply diagnostic text.
+pub fn unplanned_steps(declared: &[Value], agentfiles: &[PathBuf]) -> BTreeSet<String> {
+    let planned = declared
+        .iter()
+        .filter_map(|step| value::get(step, "step").and_then(Value::as_str))
+        .collect::<BTreeSet<_>>();
+    let mut lost = BTreeSet::new();
+    let mut report = |name: &str| {
+        lost.insert(format!("unplanned Agentfile step: {name}"));
+    };
+    for path in agentfiles {
+        let data = match crate::workflow::agentfile(path) {
+            Ok(Some(data)) => data,
+            Ok(None) => continue,
+            Err(_) => {
+                report("unreadable Agentfile");
+                continue;
+            }
+        };
+        let Some(steps) = data.get("workSteps") else {
+            continue;
+        };
+        let Some(steps) = steps.as_array() else {
+            report("invalid workSteps");
+            continue;
+        };
+        for entry in steps {
+            let raw = entry.get("step").unwrap_or(entry).as_str();
+            match raw.and_then(|name| crate::plugins::step_name(name).ok()) {
+                Some(name) if !planned.contains(name.as_str()) => report(&name),
+                None => report("invalid step name"),
+                _ => {}
+            }
+        }
+    }
+    lost
+}
+
 /// Read-only command and plan completeness check over the current files.
 pub fn workflow_check(
     declared: &[Value],
@@ -784,61 +823,37 @@ pub fn workflow_check(
     report: &Value,
     required: &BTreeSet<String>,
 ) -> Result<Vec<Value>> {
-    let agentfile = std::fs::read_to_string(repo.join("Agentfile.yaml"))?;
-    let config = value::yaml_read(&agentfile).map_err(SetupError::plugin)?;
-    let commands = value::strings(value::get(&config, "commands"));
-    let source = repo.join("commands/work.md");
-    let selected = commands.len() == 1 && source.is_file();
-    let want = if selected {
-        std::fs::read_to_string(&source).unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let ready =
-        selected && (required.is_empty() || command_report_ready(report, &source, required));
-    let installed = if selected {
-        reported_bodies(report, &source, required)
-    } else {
-        Vec::new()
-    };
     let home = std::env::var_os("HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/"));
+    workflow_check_at(declared, repo, agentfiles, report, required, &home)
+}
+
+fn workflow_check_at(
+    declared: &[Value],
+    repo: &Path,
+    agentfiles: &[PathBuf],
+    report: &Value,
+    required: &BTreeSet<String>,
+    home: &Path,
+) -> Result<Vec<Value>> {
+    let command = crate::workflow::work_command(repo)?;
+    let (ready, want, installed) = match command {
+        Some((source, text)) => (
+            required.is_empty() || command_report_ready(report, &source, required),
+            text,
+            reported_bodies(report, &source, required),
+        ),
+        None => (false, String::new(), Vec::new()),
+    };
     let mut missing = Vec::new();
     let mut optional = Vec::new();
     for text in std::iter::once(&want).chain(installed.iter()) {
-        let (required, soft) = missing_paths(text, &home);
+        let (required, soft) = missing_paths(text, home);
         missing.extend(required);
         optional.extend(soft);
     }
-    let planned = declared
-        .iter()
-        .filter_map(|step| value::get(step, "step").and_then(Value::as_str))
-        .collect::<BTreeSet<_>>();
-    let mut lost = 0;
-    for path in agentfiles {
-        if !path.exists() {
-            continue;
-        }
-        let Ok(data) = value::yaml_read(&std::fs::read_to_string(path)?) else {
-            lost += 1;
-            continue;
-        };
-        let Some(steps) = value::get(&data, "workSteps").and_then(Value::as_array) else {
-            continue;
-        };
-        for entry in steps {
-            let name = if entry.is_string() {
-                entry.as_str().unwrap_or("").to_owned()
-            } else {
-                value::text(value::get(entry, "step"))
-            };
-            let normalized = format!("/{}", name.trim_start_matches('/'));
-            if name.is_empty() || !planned.contains(normalized.as_str()) {
-                lost += 1;
-            }
-        }
-    }
+    let lost = unplanned_steps(declared, agentfiles).len();
     let unresolved = declared
         .iter()
         .filter(|step| {
@@ -880,6 +895,112 @@ pub fn facts(entries: &BTreeMap<String, Value>) -> Value {
 mod tests {
     use super::{fallback_line, missing_paths};
     use std::path::Path;
+
+    #[test]
+    fn command_paths_in_the_default_work_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path();
+        let commands = repo.join("commands");
+        std::fs::create_dir(&commands).unwrap();
+        std::fs::write(repo.join("there.md"), "x").unwrap();
+        let check = |text: &str, ok: bool, value: &str| {
+            std::fs::write(commands.join("work.md"), format!("{text}\n")).unwrap();
+            let rows = super::workflow_check_at(
+                &[],
+                repo,
+                &[],
+                &serde_json::json!({"version": 1, "commands": []}),
+                &Default::default(),
+                repo,
+            )
+            .unwrap();
+            let row = rows.iter().find(|r| r["check"] == "command-paths").unwrap();
+            assert_eq!(row["ok"], ok, "{text}");
+            assert_eq!(row["value"], value, "{text}");
+        };
+        for text in [
+            "Write `~/.cache/<plugin>/fixes-<day>.json` first.",
+            "Read ~/.cache/{plugin}/fixes.json first.",
+            "Read ~/.cache/plugin-*/fixes.json first.",
+            "Read ~/.cache/<plugin>/ first.",
+            "Read everything in ~/.cache/plugin/* first.",
+            "Follow **~/there.md** now.",
+        ] {
+            check(text, true, "0 missing path(s)");
+        }
+        for text in [
+            "When no such skill is installed, read ~/.never-installed/skill.md instead.",
+            "Fallback: read `~/.never-installed/skill.md`.",
+            "Optional: also read ~/.never-installed/skill.md.",
+        ] {
+            check(
+                text,
+                true,
+                "0 missing path(s), 1 optional path(s) not found",
+            );
+        }
+        for text in [
+            "Follow ~/missing-work-checkout/file.md",
+            "See <~/missing-work-checkout/file.md>",
+            "Optional extras are listed below.\nFollow ~/missing-work-checkout/file.md",
+            "Follow **~/missing-work-checkout/file.md** now.",
+            "Follow __~/missing-work-checkout/file.md__ now.",
+            "Follow *~/missing-work-checkout/file.md*.",
+        ] {
+            check(text, false, "1 missing path(s)");
+        }
+    }
+
+    #[test]
+    fn agentfile_under_a_linked_parent_must_stay_in_its_folder() {
+        use serde_json::json;
+        use std::{fs, os::unix::fs::symlink};
+
+        let tmp = tempfile::tempdir().unwrap();
+        let repo = tmp.path().join("repo");
+        let real = tmp.path().join("real/.config/agentbrew");
+        let home = tmp.path().join("home");
+        fs::create_dir(&repo).unwrap();
+        fs::write(repo.join("Agentfile.yaml"), "commands: []").unwrap();
+        fs::create_dir_all(&real).unwrap();
+        symlink(tmp.path().join("real"), &home).unwrap();
+        let path = home.join(".config/agentbrew/Agentfile.yaml");
+        let check = |expected: &[&str]| {
+            let declared = [json!({"step":"/careerbrew", "path":null})];
+            let details = super::unplanned_steps(&declared, std::slice::from_ref(&path));
+            assert_eq!(
+                details.iter().map(String::as_str).collect::<Vec<_>>(),
+                expected
+            );
+            let rows = super::workflow_check(
+                &declared,
+                &repo,
+                std::slice::from_ref(&path),
+                &json!({"version":1,"commands":[]}),
+                &Default::default(),
+            )
+            .unwrap();
+            let row = rows
+                .iter()
+                .find(|row| row["check"] == "plan-steps")
+                .unwrap();
+            assert_eq!(row["ok"], expected.is_empty());
+            let count = expected.len();
+            assert_eq!(row["value"], format!("{count} missing legacy step(s)"));
+        };
+        check(&[]);
+        fs::write(&path, "workSteps: [/careerbrew, /lost]").unwrap();
+        check(&["unplanned Agentfile step: /lost"]);
+        fs::remove_file(&path).unwrap();
+        let outside = tmp.path().join("outside.yaml");
+        fs::write(&outside, "workSteps: [/careerbrew]").unwrap();
+        symlink(&outside, &path).unwrap();
+        check(&["unplanned Agentfile step: unreadable Agentfile"]);
+        fs::remove_file(&path).unwrap();
+        fs::write(real.join("local.yaml"), "workSteps: [/lost, {step: lost}]").unwrap();
+        symlink("local.yaml", &path).unwrap();
+        check(&["unplanned Agentfile step: /lost"]);
+    }
 
     #[test]
     fn placeholder_paths_are_not_missing() {
