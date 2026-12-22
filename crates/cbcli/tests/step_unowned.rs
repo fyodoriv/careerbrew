@@ -974,3 +974,15 @@ fn review_matches_python_in_an_initialized_home() {
         all,
     );
 }
+
+/// `review` ignores the settings keys that Python ignores.
+#[test]
+fn review_serves_a_setting_it_does_not_read() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "review-ignored-setting",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "work_start: '09:00'\n")],
+    });
+    assert!(assert_same(&home, &["review"], true, "ignored setting"));
+}

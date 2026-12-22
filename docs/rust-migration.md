@@ -7365,8 +7365,10 @@ drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
 team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
 that is not a known zone name, and the two drills for a plugin with team
-settings or a `settings.yaml` that is not a map. The source check never makes a
-new encryption key.
+settings, a `settings.yaml` that is not a map or a `goals.yaml` they cannot
+read, and `drill session` for an AI engineering goal. A zone with no file in
+`/usr/share/zoneinfo` also exits 64. The source check never makes a new
+encryption key.
 
 **What still needs Python, even for native commands:**
 

@@ -198,3 +198,39 @@ fn ops_status_matches_python_in_an_initialized_home() {
         assert_refused_unwritten(&home, &["ops", "status"], id);
     }
 }
+
+/// A scenario id, its files, and whether native serves it.
+type ZoneCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// A pin without a zone makes Python read the `timezone` setting.
+#[test]
+fn ops_status_reads_the_zone_as_python_does() {
+    strict("2026-11-20T09:00:00+00:00");
+    let cases: [ZoneCase; 2] = [
+        (
+            "ops-naive-zone",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Europe/Paris\n"),
+            ],
+            true,
+        ),
+        (
+            "ops-naive-bad-zone",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Not/AZone\n"),
+            ],
+            false,
+        ),
+    ];
+    for (id, files, served) in cases {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+        assert_eq!(assert_same(&home, &["ops", "status"], served, id), served);
+    }
+}

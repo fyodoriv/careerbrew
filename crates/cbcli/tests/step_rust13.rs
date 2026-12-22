@@ -2061,3 +2061,34 @@ fn a_group_keeps_the_members_saved_before_a_failed_write() {
     assert_eq!(inbox.matches("\"accepted\"").count(), 1, "{inbox}");
     assert_eq!(tasks.matches("title: synthetic ").count(), 3, "{tasks}");
 }
+
+/// A scenario id, its files, and whether native serves it.
+type ZoneCase = (&'static str, &'static [(&'static str, &'static str)], bool);
+
+/// A pin without a zone makes Python read the `timezone` setting.
+#[test]
+fn team_feed_reads_the_zone_as_python_does() {
+    strict(NOW);
+    let cases: [ZoneCase; 2] = [
+        (
+            "team-feed-naive-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Europe/Paris\n")],
+            true,
+        ),
+        (
+            "team-feed-naive-bad-zone",
+            &[PLAIN, ("settings.yaml", "timezone: Not/AZone\n")],
+            false,
+        ),
+    ];
+    for (id, files, served) in cases {
+        let mut home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+        let args = ["work", "team", "feed"];
+        assert_eq!(assert_same(&home, &args, served, id), served);
+    }
+}

@@ -157,6 +157,13 @@ pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
     Some(name)
 }
 
+/// `zone_name` for a zone this machine also has a file for, so Python's
+/// `ZoneInfo` loads it.
+pub(super) fn zone_file_name(ctx: &Ctx) -> Option<String> {
+    let name = zone_name(ctx)?;
+    super::rust20::zone_ok(&name, &name).then_some(name)
+}
+
 /// `calendar.now()`, truncated to whole seconds (every caller here prints
 /// `isoformat(timespec="seconds")` or a date).
 pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {

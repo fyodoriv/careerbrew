@@ -1639,7 +1639,7 @@ fn pin_shape(pin: &str) -> Option<bool> {
 
 /// A zone name that Python's `ZoneInfo` (the system zone files) and the
 /// domain crate both resolve to the same zone.
-fn zone_ok(name: &str, resolved: &str) -> bool {
+pub(super) fn zone_ok(name: &str, resolved: &str) -> bool {
     let plain = !name.is_empty()
         && !name.starts_with('/')
         && name.split('/').all(|part| {
@@ -1854,6 +1854,7 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
     if format!("{:?}", files.yaml("goals.yaml")?).contains("\"ai engineering\"") {
         return None;
     }
+    super::rust21::goals_readable(files.vault)?;
     let plan = files.json("jobs/strategy.json")?;
     // Python resolves configured targets, including team settings.
     let settings = files.yaml("settings.yaml")?;

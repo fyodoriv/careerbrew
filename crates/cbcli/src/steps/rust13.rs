@@ -924,7 +924,7 @@ fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     // Python stops on a time zone it does not know.
-    super::rust18::zone_name(ctx)?;
+    super::rust18::zone_file_name(ctx)?;
     make_dirs(root, &["work", "feed"])?;
     done(format!(
         "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"

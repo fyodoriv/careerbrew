@@ -243,21 +243,37 @@ pub fn assert_parity_after_init_with(
     }
 }
 
-/// Checks that a native refusal leaves the whole file tree as it was. The
-/// inbox lock is left out: it is taken before the items are read, as Python
-/// does.
+/// Checks that a native refusal leaves the whole tree, folders included, and
+/// the event log as they were. The inbox lock is left out: it is taken before
+/// the items are read, as Python does.
 #[allow(dead_code)]
 pub fn assert_refused_unwritten(home: &Home, args: &[&str], label: &str) {
+    fn folders(root: &Path, dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).into_iter().flatten() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                out.push(format!("{}/", path.strip_prefix(root).unwrap().display()));
+                folders(root, &path, out);
+            }
+        }
+    }
+    let tree = || {
+        let mut rows = Vec::new();
+        walk(&home.data, &home.data, &mut rows);
+        folders(&home.data, &home.data, &mut rows);
+        rows.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+        rows.sort();
+        let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+            .unwrap_or_default()
+            .lines()
+            .count();
+        (rows, events)
+    };
     restore(home);
-    let mut before = Vec::new();
-    walk(&home.data, &home.data, &mut before);
-    before.sort();
+    let before = tree();
     let direct = observe(home, args, &Side::Native);
     assert_eq!(direct.code, Some(64), "{label}: {args:?} served natively");
-    let mut after = direct.files;
-    after.retain(|row| !row.starts_with("day/inbox.lock 0 "));
-    before.retain(|row| !row.starts_with("day/inbox.lock 0 "));
-    assert_eq!(after, before, "{label}: {args:?} wrote");
+    assert_eq!(tree(), before, "{label}: {args:?} wrote");
 }
 
 /// Checks one argv in a prepared home: the native binary must serve it

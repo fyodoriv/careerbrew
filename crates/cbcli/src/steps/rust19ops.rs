@@ -2,7 +2,7 @@
 //! errors to CLI errors. A run exposes raw script exits, including 64,
 //! so Python still runs scripts to avoid a second invocation.
 use super::rust16::out;
-use super::rust18::{peek_map_yaml, read_map_yaml, same_repo, zone_name};
+use super::rust18::{peek_map_yaml, read_map_yaml, same_repo, zone_file_name};
 use super::rust28b::start::which;
 use super::Ctx;
 use crate::{args::Parsed, Outcome};
@@ -236,7 +236,7 @@ fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Ou
                 return None;
             }
             // Python stops on a time zone it does not know.
-            zone_name(ctx)?;
+            zone_file_name(ctx)?;
             let result = status(true)?;
             fs::create_dir_all(ctx.root.join("jobs")).ok()?;
             Some(result)

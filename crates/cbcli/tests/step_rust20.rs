@@ -1924,3 +1924,49 @@ fn drill_refuses_a_plugin_default_and_settings_that_are_not_a_map() {
         }
     }
 }
+
+/// `next_item` loads the goals on each pass: an AI engineering goal picks
+/// other topics, and Python stops on a damaged file.
+#[test]
+fn drill_refuses_an_ai_goal_and_a_damaged_goals_file() {
+    strict(NOW);
+    let ai = prepare_setup(&Setup {
+        id: "drill-ai-goal",
+        cli: &[],
+        files: &[
+            PLAIN,
+            (
+                "goals.yaml",
+                "queue: [{id: g, kind: job-search, title: x, topics: [ai engineering]}]\n",
+            ),
+        ],
+    });
+    let damaged = prepare_setup(&Setup {
+        id: "drill-damaged-goals",
+        cli: &[],
+        files: &[PLAIN, ("goals.yaml", "queue: [\n")],
+    });
+    for (home, label) in [(&ai, "AI goal"), (&damaged, "damaged goals")] {
+        for args in [["drill", "next"], ["drill", "session"]] {
+            assert!(!assert_same(home, &args, false, label), "{label}");
+            common::assert_refused_unwritten(home, &args, label);
+        }
+    }
+}
+
+/// A level below staff keeps the core topics.
+#[test]
+fn drill_next_serves_a_senior_target() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-senior",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "target_level: senior\n")],
+    });
+    assert!(assert_same(
+        &home,
+        &["drill", "next"],
+        true,
+        "senior target"
+    ));
+}
