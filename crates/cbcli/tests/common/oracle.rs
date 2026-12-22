@@ -331,8 +331,44 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     );
     assert_eq!(case["label"], label, "{key}: stale case");
     let direct = common::observe(home, args, &Side::Native);
+    if args.first() == Some(&"checkup") && common::repo().join("web/dist/index.html").is_file() {
+        return checkup_with_a_web_build(case, direct, label);
+    }
     let served = compare(case, &direct, must_serve, label);
     (direct, served)
+}
+
+/// `checkup` has a row for the web build of this checkout. The answers were
+/// recorded without a build, and the replay step of `native-cli` runs before
+/// one exists, so it compares every byte. The later nextest run has a build,
+/// which changes that row, the counts and the page. Compare the rest there.
+fn checkup_with_a_web_build(case: &Value, native: Observed, label: &str) -> (Observed, bool) {
+    let served = native.code != Some(64);
+    let was_served = case["served"].as_bool().expect("recorded dispatch");
+    assert!(!was_served || served, "{label}: native coverage regressed");
+    if !served {
+        return (native, false);
+    }
+    let names = |files: &[String]| -> Vec<String> {
+        let name = |line: &String| line.split(' ').next().unwrap().to_owned();
+        files.iter().map(name).collect()
+    };
+    let want = observed(case["python"].clone());
+    assert_eq!(names(&native.files), names(&want.files), "{label}: files");
+    assert_eq!(native.events.len(), want.events.len(), "{label}: events");
+    let rows = |text: &str| -> Vec<String> {
+        let row = |line: &&str| line.starts_with("pass  ") || line.starts_with("FAIL  ");
+        let web = |line: &str| line.contains("web app built (web/dist)");
+        let shown = |line: &str| (if web(line) { "web build" } else { line }).to_owned();
+        text.lines().filter(row).map(shown).collect()
+    };
+    let recorded = rows(&want.stdout);
+    assert_eq!(rows(&native.stdout), recorded, "{label}: rows");
+    // The web build row alone can turn exit 1 into exit 0.
+    if recorded.iter().any(|row| row.starts_with("FAIL  ")) {
+        assert_eq!(native.code, want.code, "{label}: exit");
+    }
+    (native, true)
 }
 
 #[test]

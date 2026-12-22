@@ -1481,6 +1481,40 @@ failed `unicode-version` case and runs no vector case. Cases are
   file; a registered set the file lacks is refused. `baseline` still runs
   the oracle's `--all`; `measure` still refuses the step.
 
+#### Synthetic vector controls without Python (#303, #1236)
+
+**Hypothesis.** A recorded generator and driver can exercise the real
+vector comparison in both roles without a Python interpreter.
+
+**Measurement.** Run `heavy-run scripts/replay-source-guard.sh record-vectors`
+twice from the same pin and compare both files. Run
+`heavy-run scripts/replay-source-guard.sh` in a checkout without a virtual
+environment. Count tracked Python files with `git ls-files '*.py' | wc -l`.
+
+**Success.** All eight original tests pass in UTC and Tokyo. One byte of
+vector drift fails. Both recordings are identical. Retire two Python files.
+
+**Pivot.** Keep the live fixtures for a single mismatch, a missed planted
+defect or a lost check of the shared vector file.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The recorder reads only the two old fixtures from the revision in
+`scripts/replay-source-guard.sh`. Use Python 3.12 to record. Commit both
+JSON files together after reviewing the differences. The Rust test checks
+the generator digest and supplies the exact Unicode version and driver
+answers through a per-test symlink to a shared read-only script. Each test
+keeps its own answers beside the link. It checks that the driver receives
+the generated file unchanged. The real vector harness still launches
+each process and checks the file after every run.
+
+**Concurrency prediction.** If every case uses the same preinstalled
+driver, parallel child processes cannot inherit a writable descriptor
+for a new executable. Run `heavy-run cargo test --locked -p careerbrew-xtask --test vecdriver`.
+Require one shared executable, separate response directories and zero
+launch errors in ten parallel test runs. Revisit the launch protocol
+if a single run fails.
+
 #### Oracle and generator (rust-04c)
 
 - Generator: `python -I tests/oracles/rust04_vectors.py <new-file>` writes
@@ -3476,7 +3510,8 @@ to Python.
 - **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
 - **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
 
-The plaintext inbox refresh reuses the proposal built by `work task`.
+The inbox refresh reuses the proposal built by `work task` in plaintext
+and encrypted homes.
 It checks pull request references in a task title, links and reason.
 A matching merge can expire a request to merge. A reference only in the
 reason can suggest completion. It cannot expire the request. The owner
@@ -8458,6 +8493,39 @@ The table records the original assignments. The lists below track retirements.
 - Assertions it ports (3 test files, the files themselves are listed under `rust-27`): `us-63-today-open-asks.sh`, `us-78-team-feed.sh`, `test_issue_180.py`
 - Native crate it adds (`keep-native` in the inventory): `crates/feed/` (`feed.rs`, `sources.rs`, `transcript.rs`, `cli.rs`, `synthetic.rs`, `lib.rs` and `bin/feed-component.rs`), plus `crates/feed/tests/component.rs`, `tests/oracles/rust13.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust13.rs` and `xtask/tests/rust13.rs`.
 
+#### Inbox refresh in encrypted homes (#1277)
+
+- **Hypothesis**: The existing inbox refresh can seal its output with the vault once it checks the old inputs before creating a key or lock. The existing candidate and grouping rules stay unchanged.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_inbox`, inspect the decrypted inbox, compare all paths and bytes after key failures, and refresh `cargo xtask python-need --write`. Hosted Linux runs the full `step_rust13` suite.
+- **Success**: 8 of 8 fresh and existing inbox refreshes match Python across plaintext and encrypted homes with and without terms. Expect 0 unsealed inboxes in encrypted homes and 0 changes on missing or wrong keys.
+- **Pivot**: Stop on 1 unsafe write or 1 change to an unsupported candidate source.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A supported `day inbox` now uses the vault for either storage mode.
+Rust gathers candidates, evidence and feed signals before taking the
+inbox lock. It checks the merge first, reads the inbox under the lock and
+repeats the merge if another writer changed the file. It prepares the key
+only after the final merge. All eight original refreshes matched Python. The four encrypted saves matched the plaintext bytes
+after decryption. Missing or wrong keys on the inbox, tasks, evidence,
+settings, feed events and user ladders left every path and byte unchanged
+in 12 cases. Unsupported candidate sources and grouping still use Python.
+
+#### Merge concurrent decisions before saving (#1322)
+
+- **Hypothesis**: Rebuilding the refresh from the locked inbox preserves a concurrent decision. Checking inputs before creating keys and locks lets both writers refuse damaged records without changing the home.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_inbox step_sealed_ask` against the pinned Python checkout. Compare folder snapshots and key presence for each refusal. Hosted Linux runs the complete Rust steps.
+- **Success**: 1 concurrent decision survives, both damaged plaintext inputs leave 0 changes, and 0 decisions reopen. The sealed proposal matches Python. Damaged ciphertext, an answered item with a proposal and a linked sealed task with no key cause 0 writes.
+- **Pivot**: Stop on 1 lost decision, 1 unexpected plaintext output or 1 new path after a refusal.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A competing dismissal now survives the refresh. Rust bases the output
+and event counts on the saved decision. An agent proposal alongside an
+accepted, dismissed or answered item still needs Python for ordering.
+The sealed proposal and the already dismissed goal both matched the
+pinned answers. A malformed inbox, truncated ciphertext and a symlink to
+a sealed task without a key all left the home unchanged. The task reader
+opens existing records without creating a key.
+
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
 - `src/careerbrew/` (1): `notify.py`
@@ -8487,6 +8555,12 @@ All four link rechecks saved the same day bytes after decryption. A
 missing or incorrect key on the session, project, current day or oldest
 carried day left the folder unchanged in all eight cases. The fresh-home
 probe has no open session, so it does not exercise this save.
+
+Before creating either lock, the question writer checks the carried
+records and validates today's JSON, key order and question list. It
+repeats the checks under the project and day locks. Only then does it
+prepare a key. Three damaged plaintext cases in keyless homes returned
+64 without changing any files or directories (#1322).
 
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
@@ -8811,7 +8885,8 @@ Rust stops, names the plugin, and does not hand the command to Python.
 
 The test replays the answers of `privacy.sensitive_terms()` and `privacy.redact` for the same made-up home.
 Record them again with `heavy-run scripts/step-oracle.sh record step_one_reader`.
-The test also fails when a source outside the reader names one of its inputs and gives no reason.
+The test also counts how often each source names one of the reader's inputs, and fails above the allowed count.
+An error names the input that failed and how to repair it, and holds no term.
 Python does not treat a Cyrillic look-alike letter as the Latin one, so Rust does not either.
 
 ## Recorded plugin, connector and proof tests (#1236 package 1)
@@ -8986,3 +9061,34 @@ clock and usage masks. Record the notification case on macOS so the record
 includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
+
+## Recorded YAML emitter comparisons (#303, #1236)
+
+**Hypothesis.** A digest for each Python output lets all 24,000 synthetic
+cases check the native YAML emitter without installing Python. One input
+digest binds the typed corpus and its order to the expected answers.
+
+**Measurement.** Run `heavy-run scripts/yaml-oracle.sh record` twice, once
+with `TZ=UTC` and once with `TZ=Asia/Tokyo`. Compare the files with `cmp`.
+Run `heavy-run scripts/yaml-oracle.sh replay` before environment setup.
+
+**Success.** Stable records, at least 90% of values emitted natively, zero
+output mismatches and one fewer Python file. Reject a planted wrong answer
+and a changed corpus. Keep both explicit refusal checks.
+
+**Pivot.** Keep the live oracle if any threshold fails or replay needs Python.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run `heavy-run scripts/yaml-oracle.sh replay` in a checkout without a
+virtual environment. The test binary runs with an empty executable path.
+Each seed file starts with the Python revision and the SHA-256 digest
+of the ordered typed input. Each subsequent line gives the digest of
+one complete UTF-8 YAML response, including its trailing newline. The
+reference covers refused values too, so new native support is checked
+on its first run.
+
+To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
+This reads the emitter and locked dependencies from the commit named
+in the script. Keep that revision and `PIN` in the Rust test in sync.
+Review the changed records and replay before committing them.

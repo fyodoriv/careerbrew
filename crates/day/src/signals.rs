@@ -13,7 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const WEIGHT_MIN: f64 = 0.1;
 /// Decisions older than this no longer count.
 pub const WINDOW_DAYS: i64 = 90;
-const DECIDED: [&str; 3] = ["accepted", "dismissed", "answered"];
+/// Decisions that can change the order of inbox suggestions.
+pub const DECIDED: [&str; 3] = ["accepted", "dismissed", "answered"];
 
 /// (kind, source).
 pub type Key = (String, String);
