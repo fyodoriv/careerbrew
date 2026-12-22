@@ -6,12 +6,14 @@
 // Request: {entries: [portals.yml rows], phrases: ["ai engineer"], hn_months: 3}
 // Result:  {boards: [{name, provider, read, error}], postings: [...], hn: [...], hn_months: [...]}
 //
-// Four small additions, each a gap in career-ops v1.41.0:
+// Five small additions, each a gap in career-ops v1.41.0:
 // - its Ashby reader keeps one pay range per posting, so the per-region tiers come from the reply it fetched;
 // - its Hacker News reader keeps the first line of the newest thread only, so the full comments of
 //   `hn_months` threads are read here, with its own comment parser;
 // - Job Bank Canada resets career-ops's custom TLS connection, and its reader drops the salary, so that one
 //   fixed host is read with Node's own fetch (career-ops still builds the URL, waits 5 s and parses the feed);
+// - its HTML-to-text step joins a whole posting into one line, so line breaks are kept here: a rule must see
+//   which heading a line stands under;
 // - only postings whose title holds every word of a phrase are returned (a board can be 60 MB).
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -46,6 +48,15 @@ function payTiers(tiers) {
     .map((c) => ({ region: c.region, currency: c.currencyCode || '', min: c.minValue || c.maxValue, max: c.maxValue || c.minValue }));
 }
 
+// career-ops collapses white space, so a mark that is not white space stands before each block tag until it is done.
+const BREAK = '\uE000';
+function markBreaks(value) {
+  if (typeof value === 'string') return value.replace(/(?:<|&lt;)(?=\/?(?:p|div|li|ul|ol|h[1-6]|br|tr)\b)/gi, `${BREAK}$&`);
+  if (Array.isArray(value)) return value.map(markBreaks);
+  return value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, markBreaks(v)])) : value;
+}
+const withBreaks = (text) => text.replace(new RegExp(`\\s*${BREAK}[\\s${BREAK}]*`, 'g'), '\n').trim();
+
 const YEARLY = { hour: 2080, week: 52, biweek: 26, month: 12, annual: 1, year: 1 };
 
 /** Job Bank writes "$33.08 to $40.00 hourly" in a feed entry: a yearly range in Canadian dollars, or null. */
@@ -72,7 +83,7 @@ async function board(row) {
   ctx.fetchJson = async (url, opts) => {
     const reply = await fetchJson(url, opts);
     if (provider.id === 'ashby' && Array.isArray(reply?.jobs)) for (const j of reply.jobs) tiers.set(j.jobUrl, j.compensation?.compensationTiers);
-    return reply;
+    return markBreaks(reply);
   };
   if (provider.id === 'jobbankca') {
     ctx.fetchText = async (url) => {
@@ -94,7 +105,7 @@ async function board(row) {
         url: j.url,
         location: provider.id === 'jobbankca' ? `${j.location || ''}, Canada` : j.location || '',
         workplace: j.workplaceType || '',
-        text: j.description || '',
+        text: withBreaks(j.description || ''),
         posted_ms: j.postedAt ?? null,
         salary: j.salary || salaries.get(j.url) || null,
         pay_tiers: payTiers(tiers.get(j.url)),

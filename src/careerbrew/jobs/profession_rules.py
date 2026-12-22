@@ -72,8 +72,8 @@ COUNTRIES: dict[str, tuple[str, str, str, str, str]] = {
 }
 _NAMES = {code: re.compile(c[2]) for code, c in COUNTRIES.items()}
 _CITIES = {code: re.compile(rf"\b(?:{c[3]})\b", re.I) for code, c in COUNTRIES.items()}
-_CODE = re.compile(r"\s*([A-Z]{2})(?=\s*(?:$|[\d()–-]))")
-_STATE_NAME, _PROVINCE_NAME = (re.compile(rf"\s*(?:{names})\b", re.I) for names in (_STATE_NAMES, _PROVINCE_NAMES))
+_CODE = re.compile(r"\s*(?!US-)([A-Z]{2})\b")  # "US-Remote" is a place of its own
+_STATE_NAME, _PROVINCE_NAME = (re.compile(rf"\b(?:{names})\b", re.I) for names in (_STATE_NAMES, _PROVINCE_NAMES))
 
 
 def _one_place(parts: Sequence[str]) -> set[str]:
@@ -83,13 +83,13 @@ def _one_place(parts: Sequence[str]) -> set[str]:
         return named
     cities = {code for code, rx in _CITIES.items() if rx.search(text)}
     codes = [m.group(1) for p in parts[1:] if (m := _CODE.match(p))]
-    if any(_PROVINCE_NAME.match(p) for p in parts):
+    if _PROVINCE_NAME.search(text):
         return {"CA"}
     if own := {c for c in codes if c in cities}:  # "Berlin, DE" is Germany; "Wilmington, DE" is Delaware
         return own
     if any(c in _PROVINCES for c in codes):  # "Toronto, ON, CA"
         return {"CA"}
-    if any(c in _STATES for c in codes) or any(_STATE_NAME.match(p) for p in parts):
+    if any(c in _STATES for c in codes) or _STATE_NAME.search(text):
         return {"US"}
     return {c for c in codes if c in COUNTRIES} or cities
 
@@ -97,11 +97,11 @@ def _one_place(parts: Sequence[str]) -> set[str]:
 def countries_in(text: str) -> set[str]:
     """Every country a location names. "New York, NY; Toronto, ON" names two."""
     out: set[str] = set()
-    for segment in re.split(r"[;|\n]|\s/\s", text):
+    for segment in re.split(r"[;|·•\n]|\s/\s", text):
         place: list[str] = []
         for part in segment.split(","):
             # A code, a state, a province or a country belongs to the city before it; anything else starts a new place.
-            belongs = _CODE.match(part) or _STATE_NAME.match(part) or _PROVINCE_NAME.match(part) or any(rx.match(part.strip()) for rx in _NAMES.values())
+            belongs = _CODE.match(part) or _STATE_NAME.match(part.strip()) or _PROVINCE_NAME.match(part.strip()) or any(re.match(rf"(?:{rx.pattern})(?!-)", part.strip()) for rx in _NAMES.values())
             if place and not belongs:
                 out |= _one_place(place)
                 place = []
@@ -118,7 +118,7 @@ def workplace(row: dict[str, Any]) -> str:
     blob = f"{row.get('location') or ''} | {row.get('title') or ''}"
     if re.search(r"\bhybrid\b", blob, re.I):
         return "hybrid"
-    if re.search(r"\bremote\b", blob, re.I) and not re.search(r"\b(?:no|not|non)[ -]remote\b|\bremote\W{0,3}no\b", blob, re.I):
+    if re.search(r"\bremote\b|\bhome[- ]based\b", blob, re.I) and not re.search(r"\b(?:no|not|non)[ -]remote\b|\bremote\W{0,3}no\b", blob, re.I):
         return "remote"
     return "onsite" if re.search(r"\bon-?site\b|\bin[- ]office\b", blob, re.I) else ""
 
@@ -173,36 +173,58 @@ def hn_row(post: dict[str, Any], phrases: Sequence[str]) -> dict[str, Any] | Non
 # ---------- education ----------
 
 # "PhD researchers" and "high school students" are people, not a requirement.
-_PEOPLE = r"(?![\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"
+_PEOPLE = r"(?!\.?(?:[’']s)?[\s-]+(?:level\s+)?(?:students?|researchers?|scientists?|engineers?|interns?|teachers?|learners?|experts?)\b)"
 _DEGREE = {
     level: re.compile(rf"(?:{words}){_PEOPLE}", re.I)
     for level, words in {
         PHD: r"\bph\.?\s?d\b\.?|\bdoctorate\b|\bdoctoral degree\b",
-        MASTER: r"\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|\bMS\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate) degree\b",
-        BACHELOR: r"\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|\bB[SA]\b(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b",
-        DIPLOMA: r"\bhigh school\b|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b",
+        MASTER: r"\bmaster(?:[’']?s)\b(?!\s+(?:service|plan|data|agreement))|\bmaster(?= (?:degree|in|of|or)\b)|(?<=/ )master\b|\bM\.?Sc\b\.?|\bM\.\s?[SA]\b\.?|(?-i:\bMS\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:advanced|graduate|post-?graduate|law|medical|J\.?D\.?) degree\b|\bdegree from [^.;]{0,20}\blaw school\b|\bJ\.D\b\.?|\bjuris doctor\b",
+        BACHELOR: r"\bbachelor(?:[’']?s)?\b|\bB\.?Sc\b\.?|\bB\.\s?[SA]\b\.?|(?-i:\bB[SA]\b)(?=\s*(?:[/,)]|or\b|in\b|degree))|\b(?:undergraduate|college|university|four-year|4-year) degree\b|\bor (?:an)?other (?:\w+ )?degree\b",
+        DIPLOMA: r"\bhigh school\b(?! (?:and|to|through) (?:university|college))|\bsecondary school diploma\b|\bGED\b|\bassociate(?:[’']?s)? degree\b|\bcollege diploma\b",
     }.items()
 }
 _ANY_DEGREE = re.compile(r"\bdegree (?:in|or equivalent)\b", re.I)  # no level named: a bachelor's
 _SOFT = re.compile(
-    r"prefer|recommend|nice[- ]to[- ]have|\bbonus\b|\ba plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|\bequivalent\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b",
+    r"prefer(?!ably (?:in|with|from)\b)|recommend|\balternative (?:\w+ )?path\b|\bor experience\b|\boptional|nice[- ]to[- ]have|\bbonus\b|\ba plus\b|\bis plus\b|\bideal|\basset\b|\badvantage|desir|not (?:required|necessary)|\bno\b[^.]{0,20}\brequired|(?<!foreign )\bequivalent\b(?! (?:bachelor|master|ph\.?d|[bm]\.?\s?(?:s|a|sc)\b|(?:(?!experience|work)[\w.]+ ){0,2}(?:degree|field|discipline)\b))|\bcounts? (?:for|as|towards?)\b|\bor (?:related|relevant|comparable|similar)\b[^.]{0,30}\bexperience|\bin lieu\b",
     re.I,
 )
-_SOFT_WORDS = r"nice[- ]to[- ]haves?|bonus|preferred|good to have|pluses|extra credit|even better|great if|ideal(?:ly)?"
-# A soft heading ends in ":" or holds nothing but heading words, so "5 years of Python (Go preferred)" is not one.
-_SOFT_HEAD = re.compile(
-    rf"(?=.*\b(?:{_SOFT_WORDS})\b)(?:.*:\s*|(?:\W*\b(?:{_SOFT_WORDS}|qualifications?|skills?|experiences?|requirements?|education|knowledge|background|points|candidates?|and|or|if|you|have|has|our|the|some|your|also)\b)+\W*)",
+_MUST = re.compile(r"\b(?:is |are )?required\b|\bmust have\b", re.I)  # said in the line itself, this beats a soft heading
+_SOFT_WORDS = r"nice[- ]to[- ]haves?|bonus(?: points)?|preferred|desired|desirable|good to have|pluses|extra credit|even better|great if|ideal candidate also"
+# A heading that starts the optional part: it opens with a soft word, or says what makes a person stand out. No digit,
+# so "5 years of Python (Go preferred)" is not one.
+_SOFT_HEAD = re.compile(rf"\W*(?:(?:additional|other|some|our|your|examples of)\s+)?(?:{_SOFT_WORDS})\b\D*|\D*\b(?:{_SOFT_WORDS}|stand out|sets? you apart)\b\D*:|\D*\b(?:stand out|sets? you apart)\b\D*", re.I)
+_PART = r"requirements?|qualifications?|skills?|experience|education|knowledge|abilities|background|responsibilities"
+_HEAD = re.compile(
+    rf":\s*$|^(?:(?:minimum|basic|key|required|core|technical|essential|your|the|our)\s+)*(?:{_PART})(?:\s*(?:,|&|/|and)\s*(?:{_PART}))*\s*$"
+    r"|^(?:benefits|compensation|about\b.*|what (?:you|we)\b.*|who (?:you|we) are|logistics|you (?:have|bring|will)\b.*|must[- ]haves?)\s*$",
     re.I,
 )
-_HEAD = re.compile(r":\s*$|^(?:minimum |basic |key |required )?(?:requirements?|qualifications?|responsibilities|benefits|compensation|about\b.*|what you.*|who you are|you (?:have|bring|will).*|must[- ]haves?)\s*$", re.I)
 # The full stop of "Ph.D." or "M.Sc." ends a sentence only before a word that starts one.
-_CLAUSE = re.compile(r";|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))", re.I)
+_CLAUSE = re.compile(
+    r";(?!\s*or\b)|(?<=[a-z)]\.)(?<!\.[a-z]\.)(?<!\. [a-z]\.)(?<!\.sc\.)\s+(?=(?-i:[^a-z]))|(?<=\.)\s+(?=(?-i:An?|The|We|You|Our|This|It)\s)|,\s+(?=(?:and |but )?(?:an? )?(?:ph\.?\s?d|master|advanced)[^,;.]*(?:prefer|plus|bonus|ideal|asset))",
+    re.I,
+)
 
 
-def _around(line: str, clause: str, levels: Sequence[int]) -> str:
+_FIRM = re.compile(r"\bdegree (?:is )?required\b", re.I)  # "Bachelor's degree required, technical background preferred"
+# "Bachelor's degree (Master's preferred)": the words in brackets are a wish of their own.
+_WISH_IN_BRACKETS = re.compile(r"\(([^()]*(?:prefer|plus|bonus|ideal|asset)[^()]*)\)", re.I)
+_YEARS_OR = re.compile(r"\byears?\b.*\bor\b(?:[^,;—]{0,30}| \d+\+? years?\b[^;]*)$", re.I)  # "5 years of experience, or a PhD": the years alone are enough
+
+
+def _around(line: str, clause: str, first: int) -> str:
     """The line that holds the degree, so a reader sees what stands around it. At most 300 characters: some boards return a whole posting as one line."""
-    at = line.find(clause) + min(m.start() for rx in (_ANY_DEGREE, *(_DEGREE[level] for level in levels)) if (m := rx.search(clause)))
+    at = max(0, line.find(clause)) + first
     return line[max(0, at - 120) if len(line) > 300 else 0 :][:300].strip()
+
+
+def _clauses(line: str) -> list[str]:
+    """The parts of a line that each say one thing about education."""
+    wishes = [w for w in _WISH_IN_BRACKETS.findall(line) if any(rx.search(w) for rx in _DEGREE.values())]
+    rest = line
+    for w in wishes:
+        rest = rest.replace(f"({w})", "")
+    return [*_CLAUSE.split(rest), *wishes]
 
 
 def education(text: str) -> dict[str, Any]:
@@ -213,23 +235,24 @@ def education(text: str) -> dict[str, Any]:
     """
     required: list[tuple[int, str]] = []
     wished = ""
-    soft_part = False
-    for line in (ln.strip(" \t•*-–·") for ln in (text or "").splitlines()):
+    heading, soft_part = "", False
+    for line in (ln.strip(" \t•*-–·") for ln in re.sub(r"https?://\S+", "", text or "").splitlines()):
         named = any(rx.search(line) for rx in (_ANY_DEGREE, *_DEGREE.values()))
         if len(line) <= 70 and not named:
-            if _SOFT_HEAD.fullmatch(line):
-                soft_part = True
-            elif _HEAD.search(line):
-                soft_part = False
+            soft = bool(_SOFT_HEAD.fullmatch(line))
+            if soft or _HEAD.search(line):
+                heading, soft_part = line.rstrip(": "), soft
             continue
-        for clause in _CLAUSE.split(line) if named else ():
+        for clause in _clauses(line) if named else ():
             levels = [level for level, rx in _DEGREE.items() if rx.search(clause)] or ([BACHELOR] if _ANY_DEGREE.search(clause) else [])
             if not levels:
                 continue
-            if soft_part or _SOFT.search(clause):
-                wished = wished or _around(line, clause, levels)
+            first = min(m.start() for rx in (_ANY_DEGREE, *(_DEGREE[level] for level in levels)) if (m := rx.search(clause)))
+            quote = f"{heading}: {_around(line, clause, first)}" if heading else _around(line, clause, first)
+            if (soft_part and not _MUST.search(clause)) or (_SOFT.search(clause) and not (_FIRM.search(clause) and not re.search(r"\bno\b", clause, re.I))) or _YEARS_OR.search(clause[:first]):
+                wished = wished or quote
             else:
-                required.append((min(levels), _around(line, clause, levels)))
+                required.append((min(levels), quote))
     level, quote = min(required, key=lambda r: r[0]) if required else (NONE, wished)
     return {"level": level, "quote": quote, "wished": bool(wished) and not required}
 
@@ -240,7 +263,11 @@ _SYMBOL = {"ca$": "CAD", "c$": "CAD", "us$": "USD", "€": "EUR", "£": "GBP"}
 _CODES = r"CAD|USD|EUR|GBP|AUD|SEK|PLN|INR|CDN"
 _CUR = rf"(?:CA\$|C\$|US\$|(?:{_CODES})\s?\$?|[$€£])"
 _NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?|\d+(?:\.\d{1,2})?"
-_RANGE = re.compile(rf"({_CUR})?\s?({_NUM})\s?(k)?\s*({_CUR})?\s*(?:-|–|—|to)\s*({_CUR})?\s?({_NUM})\s?(k)?\s*({_CODES})?\b", re.I)
+# "a minimum salary of $1, a midpoint of $2, and a maximum salary of $3" is one range too.
+_TO_MAX = rf",?\s*(?:an?\s)?mid-?point of {_CUR}?\s?(?:{_NUM})\s?(?:{_CODES})?\s*,?\s*and an?\smaximum(?:\s\w+){{0,2}} of"
+_RANGE = re.compile(rf"({_CUR})?\s?({_NUM})\s?(k)?\s*({_CUR})?\s*(?:-|–|—|to|and(?=\s*{_CUR}\s?(?:{_NUM})(?!\s?k?\s*[-–—]))|{_TO_MAX})\s*({_CUR})?\s?({_NUM})\s?(k)?\s*({_CODES})?\b", re.I)
+_SENTENCE = re.compile(r"(?:(?<!\bU\.S)\.|[;|])\s")
+_NOT_PAY = re.compile(r"(?<!excluding )\b(?:equity|sign(?:ing|[- ]on) bonus|stipend|refresh|target variable)\b[^.;]{0,40}$", re.I)
 _TOTAL = re.compile(r"\bOTE\b|on[- ]target|total (?:target )?(?:cash|comp|reward|pay)", re.I)
 
 
@@ -254,39 +281,62 @@ def _currency(m: re.Match[str], near: str) -> str:
     return codes.pop() if len(codes) == 1 else ""  # a bare "$" names no currency
 
 
-def _pay_region(before: str, after: str) -> str:
-    """The countries that the words nearest to a range name: the words before it first, then the words after it."""
-    for piece in (*reversed(re.split(r"[.;|]\s", before)), re.split(r"[.;|]\s", after)[0]):
-        if found := countries_in(piece):
-            return ", ".join(COUNTRIES[c][0] for c in sorted(found))
-    return ""
+def _pay_region(before: str, after: str, currency: str) -> tuple[str, bool]:
+    """The countries that the words nearest to a range name, and whether they stand after it.
+
+    First the words before it in its own sentence, then the words after it, then earlier sentences. An earlier
+    sentence never gives a range in one country's currency to another country ("Our office is in Austin. Pay: CAD 1 - 2").
+    """
+    own, *earlier = reversed(_SENTENCE.split(before))
+    behind = _SENTENCE.split(after)[0]
+    for piece, is_after in ((own, False), (behind, True), *((p, False) for p in earlier)):
+        found = countries_in(piece)
+        if piece in earlier and currency and all(COUNTRIES[c][1] != currency for c in found):
+            continue
+        if found:
+            return ", ".join(COUNTRIES[c][0] for c in sorted(found)), is_after
+    return "", False
 
 
 def _text_pay(text: str) -> list[dict[str, Any]]:
     out = []
     matches = list(_RANGE.finditer(text or ""))
     money = [m for m in matches if any(m.group(i) for i in (1, 4, 5, 8))]
+    read = 0  # the words up to here gave an earlier range its region
     for m in matches:
         # Words on the far side of another range belong to that range.
         start = max((o.end() for o in money if o.end() <= m.start()), default=0)
+        fresh = read > start
+        start = max(start, read)
         end = min((o.start() for o in money if o.start() >= m.end()), default=len(text))
         before, after = text[max(start, m.start() - 90) : m.start()], text[m.end() : min(end, m.end() + 40)]
-        before, after = before.rsplit("\n", 1)[-1], after.split("\n", 1)[0]
-        if start and start >= m.start() - 90:
-            before = re.split(r"[.;|]\s", before)[-1]  # "... in the US; CAD 1 - 2": the first words end the other range
+        label = text[max(start, m.start() - 250) : m.start()].rstrip()  # a range alone on its line has its label on the line above
+        before = before.rsplit("\n", 1)[-1] if before.rsplit("\n", 1)[-1].strip() else label.rsplit("\n", 1)[-1]
+        after = after.split("\n", 1)[0]
+        if start and not fresh and start >= m.start() - 90:
+            before = _SENTENCE.split(before)[-1]  # "... in the US; CAD 1 - 2": the first words end the other range
         if end < len(text) and after.rstrip().endswith(":"):
             after = ""  # "..., Canada:" names the next range
         near = before + m.group(0) + after
         if not any(m.group(i) for i in (1, 4, 5, 8)) and not re.search(rf"\b(?:{_CODES})\b", near):
             continue
+        if re.search(r"\d\D* and \D*\d", m.group(0)) and "maximum" not in m.group(0).lower() and not re.search(r"\bbetween\W*$", before, re.I):
+            continue  # two amounts, not a range
         low, high = (float(m.group(i).replace(",", "")) for i in (2, 6))
         low, high = low * (1000 if m.group(3) or m.group(7) and low < 1000 else 1), high * (1000 if m.group(7) else 1)
         unit = re.match(r"\W*(?:(?:per|an?|/)\W*)?(hour|hr|month)", after, re.I)
         times = {"hour": HOURS_YEAR, "hr": HOURS_YEAR, "month": 12}[unit.group(1).lower()] if unit else 1
         low, high = low * times, high * times
-        if not 10_000 <= low <= high <= 3_000_000:
+        if not 10_000 <= low <= high <= 3_000_000 or _NOT_PAY.search(before):
             continue
-        out.append({"currency": _currency(m, near), "low": round(low), "high": round(high), "region": _pay_region(before, after), "basis": "total" if _TOTAL.search(near) else "base", "from": "text", "quote": " ".join(near.split())[:200]})
+        currency = _currency(m, near)
+        region, is_after = _pay_region(before, after, currency)
+        if not currency and "$" in m.group(0) and len(named := countries_in(_SENTENCE.split(before)[-1])) == 1:
+            own = COUNTRIES[named.pop()][1]  # "Canada pay range: $1 - $2": a "$" beside one country is its own dollar
+            currency = own if own.endswith("D") else ""
+        if is_after:
+            read = m.end() + len(after)
+        out.append({"currency": currency, "low": round(low), "high": round(high), "region": region, "basis": "total" if _TOTAL.search(near) else "base", "from": "text", "quote": " ".join(near.split())[:200]})
     return out
 
 
