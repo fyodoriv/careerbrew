@@ -1,0 +1,84 @@
+# Open-source guides of the AI engineering reading course (docs/ai-engineering.md).
+# We cite them and explain in our own words; we copy none of their text.
+# start.sh reads name, repo and commit, so keep one key per line.
+guides:
+  - name: agents-course
+    repo: huggingface/agents-course
+    licence: Apache-2.0
+    commit: cab39fb8dc2e9ea60fa356040c7e8f6e5bbd196a
+    checked: "2026-12-21"
+    areas: [python, agents, production, models]
+  - name: course
+    repo: huggingface/course
+    licence: Apache-2.0
+    commit: 8b893f0ede6c781045692a7f892f25a0c92b4805
+    checked: "2026-12-21"
+    areas: [models]
+  - name: ai-agents-for-beginners
+    repo: microsoft/ai-agents-for-beginners
+    licence: MIT
+    commit: f0de570ad689264df1af32b379bc1c1fce498363
+    checked: "2026-12-21"
+    areas: [context, agents, production]
+  - name: generative-ai-for-beginners
+    repo: microsoft/generative-ai-for-beginners
+    licence: MIT
+    commit: 899f0de456385848e639b37ec639ad6ea097f97a
+    checked: "2026-12-21"
+    areas: [python, model-calls, retrieval]
+  - name: claude-cookbooks
+    repo: anthropics/claude-cookbooks
+    licence: MIT
+    commit: 6456e20168a6041444f863c702f8b742497b27a1
+    checked: "2026-12-21"
+    areas: [python, model-calls, retrieval, production]
+  - name: Prompt-Engineering-Guide
+    repo: dair-ai/Prompt-Engineering-Guide
+    licence: MIT
+    commit: 57673726396dd94acb23bdb1e67f27c78ee85a8e
+    checked: "2026-12-21"
+    areas: [model-calls, context]
+  - name: evals-skills
+    repo: hamelsmu/evals-skills
+    licence: MIT
+    commit: 22418da2bfb159f28a1b0dcf64e969e14ae56c99
+    checked: "2026-12-21"
+    areas: [retrieval, evals]
+  - name: ai-engineering-interview-questions
+    repo: amitshekhariitbhu/ai-engineering-interview-questions
+    licence: Apache-2.0
+    commit: c42b9ba774ccc8a8a9b2eb417e5b72a5e20607e8
+    checked: "2026-12-21"
+    areas: [system-design]
+    note: Questions for practice. No concept cites it.
+  - name: AIMLInterviews
+    repo: alirezadir/AIMLInterviews
+    licence: MIT
+    commit: b1646ddd734c85bdd6013aada22f753e74c688fd
+    checked: "2026-12-21"
+    areas: [models, system-design]
+  - name: minbpe
+    repo: karpathy/minbpe
+    licence: MIT
+    commit: 1acefe89412b20245db5a22d2a02001e547dc602
+    checked: "2026-12-21"
+    areas: [models]
+  - name: 12-factor-agents
+    repo: humanlayer/12-factor-agents
+    licence: CC-BY-SA-4.0
+    commit: d20c728368bf9c189d6d7aab704744decb6ec0cc
+    checked: "2026-12-21"
+    areas: [agents]
+    note: Text and images CC BY-SA 4.0; code Apache-2.0.
+  - name: owasp-llm-top10
+    repo: OWASP/www-project-top-10-for-large-language-model-applications
+    licence: CC-BY-SA-4.0
+    commit: 99f4395589bdbd120ae961f9cd179e79d7f9b27f
+    checked: "2026-12-21"
+    areas: [safety, production]
+# Link only: no open licence, so no concept cites these and start.sh does not clone them.
+link_only:
+  - url: https://github.com/chiphuyen/aie-book
+    reason: "link only: no open licence"
+  - url: https://hamel.dev
+    reason: "link only: no open licence"

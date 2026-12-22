@@ -1,0 +1,83 @@
+id: agent-memory
+order: 234
+pattern: agents and tools
+difficulty: medium
+title: Give an agent a small memory
+lesson: |
+  A model forgets everything between calls, so an agent needs its own store of facts.
+  A memory needs four actions: add, search, forget and a size limit.
+  Replace a fact when the same key arrives again, or old and new facts both come back.
+  The trap: keeping everything makes search noisy, and users must be able to delete what you saved about them.
+statement: |
+  Write the class `AgentMemory`:
+
+  - `AgentMemory(limit)`: keeps at most `limit` facts (0 keeps none).
+  - `add(key, text)`: save a fact. Adding a key that exists replaces its text and makes it the newest. When there are more than `limit` facts, drop the oldest.
+  - `search(query)`: return the keys of facts that share at least one word with the query. Words are the runs of `[a-z0-9]+` in lowercased text. Order: most shared different words first, then newest first. Searching does not change the age.
+  - `forget(key)`: remove it; return `True` if it was there.
+  - `size()`: number of facts.
+
+  `add` returns `None`.
+function: AgentMemory
+signature: 'class AgentMemory:'
+starter: |
+  class AgentMemory:
+      def __init__(self, limit: int):
+          pass
+
+      def add(self, key: str, text: str) -> None:
+          pass
+
+      def search(self, query: str) -> list[str]:
+          pass
+
+      def forget(self, key: str) -> bool:
+          pass
+
+      def size(self) -> int:
+          pass
+tests:
+- {ops: [AgentMemory, add, add, search, size], args: [[10], [diet, likes green tea], [pet, has a cat],
+    [tea or coffee], []], expected: [null, null, null, [diet], 2]}
+- {ops: [AgentMemory, search, size, forget], args: [[5], [anything], [], [x]], expected: [null, [], 0,
+    false], note: empty memory}
+- {ops: [AgentMemory, add, add, add, search], args: [[2], [a, red one], [b, red two], [c, red three],
+    [red]], expected: [null, null, null, null, [c, b]], note: the oldest is dropped}
+- {ops: [AgentMemory, add, add, add, add, search, size], args: [[2], [a, old cat], [b, dog], [a, new cat],
+    [c, fish], [cat dog fish], []], expected: [null, null, null, null, null, [c, a], 2], note: replacing
+    makes a fact newest}
+- {ops: [AgentMemory, add, add, search], args: [[5], [one, blue car], [two, 'Blue, blue bike!'], [BLUE
+        car]], expected: [null, null, null, [one, two]], note: more shared words first}
+- {ops: [AgentMemory, add, forget, search, size], args: [[5], [k, secret], [k], [secret], []], expected: [
+    null, null, true, [], 0], note: forgotten facts do not return}
+- {ops: [AgentMemory, add, size], args: [[0], [a, x], []], expected: [null, null, 0], note: a limit of
+    0}
+hints:
+- A dict keeps insertion order, so delete a key before adding it again to make it newest.
+- next(iter(d)) is the oldest key.
+- Sort matches by (-shared_words, -age_position).
+solution: |
+  import re
+
+
+  class AgentMemory:
+      def __init__(self, limit):
+          self.limit = limit
+          self.facts = {}
+
+      def add(self, key, text):
+          self.facts.pop(key, None)
+          self.facts[key] = set(re.findall(r"[a-z0-9]+", text.lower()))
+          while len(self.facts) > self.limit:
+              del self.facts[next(iter(self.facts))]
+
+      def search(self, query):
+          wanted = set(re.findall(r"[a-z0-9]+", query.lower()))
+          hits = [(len(words & wanted), age, key) for age, (key, words) in enumerate(self.facts.items())]
+          return [key for count, age, key in sorted(hits, key=lambda h: (-h[0], -h[1])) if count]
+
+      def forget(self, key):
+          return self.facts.pop(key, None) is not None
+
+      def size(self):
+          return len(self.facts)

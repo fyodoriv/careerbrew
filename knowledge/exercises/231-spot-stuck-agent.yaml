@@ -1,0 +1,55 @@
+id: spot-stuck-agent
+order: 231
+pattern: agents and tools
+difficulty: medium
+title: Notice when an agent is going in circles
+lesson: |
+  Agents sometimes repeat the same failing call, or jump between two calls, and never finish.
+  Watch the recent calls and results, and stop or change strategy when nothing new happens.
+  This saves money and tells you the agent needs help.
+  The trap: calling the same tool again is fine when the result changes, as with a job you wait for.
+statement: |
+  Write `find_stuck(calls, repeat)`. Each call is `{"name", "args", "result"}`; `args` is a dict and `result` a string.
+  Two calls are the **same** when name, args and result are all equal. `repeat` is at least 2.
+
+  Scan the calls from the first. At each position `i`, check in this order:
+
+  1. `"repeat"`: the last `repeat` calls up to `i` are all the same.
+  2. `"cycle"`: the last `2 * repeat` calls up to `i` alternate between two different calls (A B A B ...).
+
+  Return `{"stuck": True, "at": i, "kind": k}` for the first position that matches (positions start at 0),
+  else `{"stuck": False, "at": None, "kind": None}`.
+function: find_stuck
+signature: 'def find_stuck(calls: list[dict], repeat: int) -> dict:'
+starter: |
+  def find_stuck(calls: list[dict], repeat: int) -> dict:
+      pass
+tests:
+- {args: [[{name: s, args: {q: a}, result: '0'}, {name: s, args: {q: a}, result: '0'}, {name: s, args: {
+          q: a}, result: '0'}], 3], expected: {stuck: true, at: 2, kind: repeat}}
+- {args: [[], 2], expected: {stuck: false, at: null, kind: null}, note: no calls}
+- {args: [[{name: poll, args: {}, result: 10%}, {name: poll, args: {}, result: 50%}, {name: poll, args: {},
+        result: 90%}], 2], expected: {stuck: false, at: null, kind: null}, note: progress is not stuck}
+- {args: [[{name: a, args: {}, result: x}, {name: b, args: {}, result: y}, {name: a, args: {}, result: x},
+      {name: b, args: {}, result: y}], 2], expected: {stuck: true, at: 3, kind: cycle}}
+- {args: [[{name: f, args: {a: 1, b: 2}, result: e}, {name: f, args: {b: 2, a: 1}, result: e}], 2], expected: {
+    stuck: true, at: 1, kind: repeat}, note: argument order does not matter}
+- {args: [[{name: a, args: {}, result: x}, {name: b, args: {}, result: y}, {name: c, args: {}, result: z},
+      {name: a, args: {}, result: x}], 2], expected: {stuck: false, at: null, kind: null}}
+hints:
+- Dicts compare equal whatever their key order, so compare the call dicts directly.
+- For the cycle, every call in the window must equal the one two places earlier, and the first two must
+  differ.
+- Return at the first position that matches.
+solution: |
+  def find_stuck(calls: list[dict], repeat: int) -> dict:
+      for i in range(len(calls)):
+          if i + 1 >= repeat:
+              window = calls[i + 1 - repeat : i + 1]
+              if all(c == window[0] for c in window):
+                  return {"stuck": True, "at": i, "kind": "repeat"}
+          if i + 1 >= 2 * repeat:
+              window = calls[i + 1 - 2 * repeat : i + 1]
+              if window[0] != window[1] and all(window[j] == window[j - 2] for j in range(2, len(window))):
+                  return {"stuck": True, "at": i, "kind": "cycle"}
+      return {"stuck": False, "at": None, "kind": None}

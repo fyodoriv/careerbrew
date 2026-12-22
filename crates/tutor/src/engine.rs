@@ -139,7 +139,23 @@ pub fn rubrics(
 }
 
 pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeMap<String, Value>> {
+    Ok(ordered_items(root, repo_root, plugin)?.0)
+}
+
+/// The items, and their ids in the order Python's dict keeps them.
+fn ordered_items(
+    root: &Path,
+    repo_root: &Path,
+    plugin: &Resources,
+) -> Result<(BTreeMap<String, Value>, Vec<String>)> {
     let mut out = BTreeMap::new();
+    let mut order = Vec::new();
+    let mut add = |out: &mut BTreeMap<String, Value>, item: Value| {
+        let id = text(field(&item, "id"));
+        if out.insert(id.clone(), item).is_none() {
+            order.push(id);
+        }
+    };
     let base = read_yaml_abs(&repo_root.join("knowledge/topics.yaml"), json!({}))?;
     for item in field(&base, "items")
         .and_then(Value::as_array)
@@ -148,7 +164,7 @@ pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeM
     {
         let mut item = item;
         item["origin"] = json!("base");
-        out.insert(text(field(&item, "id")), item);
+        add(&mut out, item);
     }
     for (origin, path) in plugin {
         if !matches!(
@@ -165,7 +181,7 @@ pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeM
         {
             let mut item = item;
             item["origin"] = json!(origin);
-            out.insert(text(field(&item, "id")), item);
+            add(&mut out, item);
         }
     }
     let generated = read_yaml(root, gap_items_path(), json!({}))?;
@@ -176,9 +192,9 @@ pub fn items(root: &Path, repo_root: &Path, plugin: &Resources) -> Result<BTreeM
     {
         let mut item = item;
         item["origin"] = json!("generated");
-        out.insert(text(field(&item, "id")), item);
+        add(&mut out, item);
     }
-    Ok(out)
+    Ok((out, order))
 }
 
 pub fn add_gap_items(root: &Path, skills: &[String]) -> Result<Vec<String>> {
@@ -242,6 +258,40 @@ pub fn attempts(root: &Path) -> Result<Vec<Value>> {
     read_jsonl(root, attempts_path())
 }
 
+/// `engine.AI_DRILL_TOPICS`.
+const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+
+/// `engine.goal_topics`: whether the current goal (the nearest dated one still
+/// ahead, else the first undated one) asks for AI engineering.
+fn goal_teaches_ai(root: &Path, at: DateTime<FixedOffset>) -> Result<bool> {
+    let data = read_yaml(root, "goals.yaml", json!({}))?;
+    let queue = match data.get("queue") {
+        Some(queue) if !queue.is_null() => queue.as_array().cloned().unwrap_or_default(),
+        _ => data.get("upcoming").cloned().into_iter().collect(),
+    };
+    let today = at
+        .with_timezone(&crate::local_zone(root))
+        .format("%Y-%m-%d")
+        .to_string();
+    let date = |goal: &Value| {
+        goal.get("date")
+            .and_then(Value::as_str)
+            .filter(|date| !date.is_empty())
+            .map(str::to_owned)
+    };
+    let current = queue
+        .iter()
+        .filter(|goal| date(goal).is_some_and(|date| date >= today))
+        .min_by_key(|goal| date(goal))
+        .or_else(|| queue.iter().find(|goal| date(goal).is_none()));
+    Ok(current.is_some_and(|goal| {
+        goal["kind"] != "promotion"
+            && goal["topics"]
+                .as_array()
+                .is_some_and(|topics| topics.iter().any(|topic| topic == "ai engineering"))
+    }))
+}
+
 pub fn next_item(
     root: &Path,
     repo_root: &Path,
@@ -249,7 +299,7 @@ pub fn next_item(
     focus_topics: &[String],
     at: DateTime<FixedOffset>,
 ) -> Result<Option<Value>> {
-    let items = items(root, repo_root, plugin)?;
+    let (items, order) = ordered_items(root, repo_root, plugin)?;
     let cards = cards(root)?;
     let mut due = cards
         .iter()
@@ -267,7 +317,25 @@ pub fn next_item(
         .filter(|item| !cards.contains_key(&text(field(item, "id"))))
         .cloned()
         .collect::<Vec<_>>();
-    if !focus_topics.is_empty() {
+    let teaches_ai = goal_teaches_ai(root, at)?;
+    // The AI drills are a separate track: only its goal, or an explicit focus, gets them.
+    if !teaches_ai {
+        new.retain(|item| {
+            let topic = text(field(item, "topic"));
+            !AI_DRILL_TOPICS.contains(&topic.as_str()) || focus_topics.contains(&topic)
+        });
+    }
+    let ai = if teaches_ai {
+        new.iter()
+            .filter(|item| AI_DRILL_TOPICS.contains(&text(field(item, "topic")).as_str()))
+            .cloned()
+            .collect::<Vec<_>>()
+    } else {
+        Vec::new()
+    };
+    if !ai.is_empty() {
+        new = ai;
+    } else if !focus_topics.is_empty() {
         let focus = new
             .iter()
             .filter(|item| focus_topics.contains(&text(field(item, "topic"))))
@@ -292,8 +360,15 @@ pub fn next_item(
             .get(&right_topic)
             .and_then(Value::as_f64)
             .unwrap_or(0.0);
+        // An AI goal learns in file order (the worked example first); others by id.
+        let place = |item: &Value| {
+            teaches_ai
+                .then(|| order.iter().position(|id| *id == text(field(item, "id"))))
+                .flatten()
+        };
         left_score
             .total_cmp(&right_score)
+            .then(place(left).cmp(&place(right)))
             .then(text(field(left, "id")).cmp(&text(field(right, "id"))))
     });
     let mut item = new.remove(0);
