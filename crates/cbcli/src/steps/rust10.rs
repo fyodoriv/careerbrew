@@ -18,8 +18,9 @@
 //! any write and redacts the same way (`steps::said`). `draft fit` appends
 //! its event row itself, so it redacts each text inside the handler. A
 //! `--json` text is a plain `print` and stays as it is, except the one of
-//! `work agent show`, which Python prints with `say`. A plugin lock still
-//! refuses: `may_show_business()` reads the plugin policy.
+//! `work agent show`, which Python prints with `say`. A plugin that grants
+//! business reading refuses; `research page` and `mail scan` refuse any
+//! plugin lock.
 //! The work itself is the rust-10 component (`careerbrew_sessions`).
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
@@ -54,7 +55,13 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
+    let blocked = if matches!(name, "research.page" | "mail.scan") {
+        // The plugin policy names the hosts and connectors these may use.
+        ctx.plugins_present()
+    } else {
+        ctx.plugins_grant_business()
+    };
+    if blocked {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.

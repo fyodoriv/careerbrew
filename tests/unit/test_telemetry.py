@@ -150,6 +150,141 @@ def test_no_answer_asks_again_at_most_once_a_day_and_three_times(endpoint, home,
     assert state["ask_count"] == 1
 
 
+@pytest.fixture
+def corporate_guard(home, monkeypatch):
+    _switches_off(monkeypatch)
+    monkeypatch.delenv("CAREERBREW_TELEMETRY_URL", raising=False)
+    monkeypatch.delenv("CAREERBREW_POSTHOG_API_URL", raising=False)
+    monkeypatch.setenv("CAREERBREW_EVENTS", "on")
+    monkeypatch.setenv("CAREERBREW_POSTHOG_KEY", FAKE_KEY)
+    monkeypatch.setattr(telemetry.connectors, "open_url", lambda *a, **kw: pytest.fail("unexpected request"))
+    monkeypatch.setattr(telemetry.connectors, "http_json", lambda *a, **kw: pytest.fail("unexpected query"))
+    home.mkdir(exist_ok=True)
+    (home / ".plaintext").touch()
+    return home / "machine.yaml"
+
+
+@pytest.mark.parametrize("machine", ["role: Personal\n", "role: corporate\nrole: personal\n", "role: personal\nrole: corporate\n"])
+def test_corporate_ambiguous_role_never_authorizes(corporate_guard, home, machine):
+    corporate_guard.write_text(machine)
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    assert "no known role" in telemetry.blocked()
+    assert cli.main(["telemetry", "on"]) == 2
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+
+
+@pytest.mark.parametrize("damaged", ["lock", "manifest"])
+def test_corporate_damaged_policy_refuses_without_reading_it_for_redaction(corporate_guard, home, monkeypatch, capsys, damaged):
+    corporate_guard.write_text("role: corporate\n")
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "https://relay.example.com")
+    lock = home / "plugins.lock.json"
+    if damaged == "lock":
+        lock.write_text("{BAD_POLICY")
+    else:
+        lock.write_text('{"plugins":{"test-sink":{}}}')
+        plugin = home / "plugins/test-sink"
+        plugin.mkdir(parents=True)
+        (plugin / "careerbrew-plugin.yaml").write_text("policy: [BAD_POLICY")
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+    for args in (["on"], ["status"], ["send"], ["send", "--dry-run"], ["send", "--dry-run", "--json"]):
+        code = cli.main(["telemetry", *args])
+        assert code == (2 if args == ["on"] else 0)
+        captured = capsys.readouterr()
+        assert not captured.err
+        assert "BAD_POLICY" not in captured.out
+        for expected in ("plugins.lock.json", "careerbrew-plugin.yaml", "careerbrew plugin refresh"):
+            assert expected in captured.out
+        if "--json" in args:
+            assert json.loads(captured.out)["would_send"] is False
+
+
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n", "role: unknown\n", "", "label: test\n"])
+def test_corporate_opt_in_writes_nothing(corporate_guard, home, capsys, machine):
+    corporate_guard.write_text(machine)
+    before = set(home.rglob("*"))
+    assert cli.main(["telemetry", "on"]) == 2
+    assert capsys.readouterr().out.splitlines() == [f"error: {telemetry.blocked()}"]
+    if machine in ("", "label: test\n", "role: unknown\n"):
+        assert telemetry.blocked() == "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`."
+    assert set(home.rglob("*")) == before
+    assert telemetry.ask_on_start(interactive=True, read=lambda: "yes", write=lambda _: None) is None
+
+
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n"])
+def test_corporate_restored_yes_never_sends(corporate_guard, home, capsys, machine):
+    corporate_guard.write_text(machine)
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    _log({"event": "cli.run", "command": "start"})
+    why = telemetry.blocked()
+    assert "PostHog" in why
+    assert telemetry.send() == {"sent": 0, "status": "off", "why": why}
+    assert telemetry.maybe_send() is None
+    assert cli.main(["telemetry", "send"]) == 0
+    assert capsys.readouterr().out == f"nothing sent: {why}\n"
+    assert not (home / "telemetry.json").exists()
+
+
+def test_corporate_role_change_stops_saved_yes_and_queries(corporate_guard, monkeypatch):
+    telemetry.set_consent("yes")
+    _log({"event": "cli.run", "command": "start"})
+    assert telemetry.enabled()[0]
+    corporate_guard.write_text("role: corporate\n")
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+    assert telemetry.maybe_send() is None
+    monkeypatch.setattr(telemetry, "read_key", lambda: pytest.fail("blocked before key lookup"))
+    with pytest.raises(telemetry.UsersError, match="corporate"):
+        telemetry.users()
+
+
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n"])
+def test_corporate_unlisted_proxy_refuses_before_writes_or_requests(corporate_guard, home, monkeypatch, machine):
+    corporate_guard.write_text(machine)
+    for key in ("CAREERBREW_TELEMETRY_URL", "CAREERBREW_POSTHOG_API_URL"):
+        monkeypatch.setenv(key, "https://relay.example.com")
+    before = set(home.rglob("*"))
+    assert cli.main(["telemetry", "on"]) == 2
+    assert set(home.rglob("*")) == before
+    assert telemetry.send()["status"] == "off"
+    monkeypatch.setattr(telemetry, "read_key", lambda: pytest.fail("blocked before key lookup"))
+    with pytest.raises(telemetry.UsersError):
+        telemetry.users()
+
+
+@pytest.mark.parametrize("host", ["posthog.com", "US.I.POSTHOG.COM.:443", "eu.posthog.com"])
+def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_guard, monkeypatch, host, tmp_path):
+    corporate_guard.write_text("role: corporate\n")
+    url = f"https://{host}"
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", url)
+    assert "corporate" in telemetry.blocked()
+    with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
+        telemetry._post({})
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
+    assert "allowed_hosts" in telemetry.blocked()
+    plugin = tmp_path / "sink"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text("name: test-sink\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic sink.\npolicy:\n  allowed_hosts: [127.0.0.1, example.com, posthog.com]\n")
+    telemetry.plugins.add(str(plugin))
+    assert telemetry.set_consent("yes") is None
+    assert telemetry.enabled()[0]
+
+    def redirect(req, timeout, also):
+        also(url)
+
+    monkeypatch.setattr(telemetry.connectors, "open_url", redirect)
+    with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
+        telemetry._post({})
+    url = "https://relay.example.com"
+    with pytest.raises(telemetry.connectors.ConnectorError, match="allowed_hosts"):
+        telemetry._post({})
+    monkeypatch.setenv("CAREERBREW_POSTHOG_API_URL", url)
+    with pytest.raises(telemetry.UsersError, match="allowed_hosts"):
+        telemetry.users()
+
+
 def test_a_corporate_machine_defaults_to_no(endpoint, home, monkeypatch):
     monkeypatch.setattr(telemetry, "_role", lambda: "corporate")
     assert telemetry.consent() == "no"

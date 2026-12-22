@@ -1,0 +1,189 @@
+//! `work/focus.py` `build` over the native planner: the ids and titles of the
+//! horizons `work focus` and the day log print. It writes nothing; the caller
+//! keeps `next_step`'s plan and emits the `day.plan` rows in Python's order.
+
+use crate::planner::{self as plan, DAY_US};
+use careerbrew_vault::canon::Canon;
+use chrono::{DateTime, FixedOffset};
+
+/// What `next_step` reads from today's saved plan.
+pub struct Saved<'a> {
+    /// The task of each kept block, in plan order.
+    pub ids: &'a [String],
+    /// Kept study blocks: each id and its planned end (local wall-clock
+    /// microseconds).
+    pub study_ends: &'a [(String, i64)],
+}
+
+/// One build at `now`.
+pub struct Build {
+    /// Right now: `next_step`'s pick; None after work hours.
+    pub now_task: Option<plan::NextTask>,
+    /// The plan `next_step` builds and keeps, and its item count.
+    pub kept: Option<(Canon, usize)>,
+    /// Items of the Today horizon's fresh build.
+    pub today_n: usize,
+    pub today_first: Option<String>,
+    /// This week's first item: id and title.
+    pub week_first: Option<(String, String)>,
+    /// This month's first item, by ranked index.
+    pub month_first: Option<usize>,
+    /// This quarter's first item: competency id and title.
+    pub quarter_first: Option<(String, String)>,
+    /// This year's first competency id.
+    pub year_first: Option<String>,
+    /// This company's first competency id.
+    pub company_first: Option<String>,
+}
+
+impl Build {
+    /// `day.log.build`'s focus advice: This week, then This quarter.
+    pub fn advice(&self) -> Vec<String> {
+        [
+            ("This week", &self.week_first),
+            ("This quarter", &self.quarter_first),
+        ]
+        .into_iter()
+        .filter_map(|(label, item)| item.as_ref().map(|(_, title)| format!("{label}: {title}")))
+        .collect()
+    }
+}
+
+/// The ladder horizons of `generic-swe` at `senior`.
+struct Ladder {
+    quarter: Option<(String, String)>,
+    year: Option<String>,
+    company: Option<String>,
+}
+
+/// None when the ladder cannot be assessed.
+fn ladder(at: &DateTime<FixedOffset>) -> Option<Ladder> {
+    let asm = careerbrew_career::promo::assess("generic-swe", "senior", at).ok()?;
+    let gaps = careerbrew_career::promo::gaps(&asm);
+    let quarter = gaps.first().map(|gap| {
+        let how = if gap.how_to_close.is_empty() {
+            "add evidence for this competency"
+        } else {
+            &gap.how_to_close
+        };
+        (gap.id.clone(), format!("{}: {how}", gap.name))
+    });
+    // This year skips both of This quarter's gaps.
+    let taken: Vec<&str> = gaps.iter().take(2).map(|g| g.id.as_str()).collect();
+    let short = |r: &careerbrew_career::promo::Row| (r.need - r.credit) * r.weight_f;
+    let year = asm
+        .rows
+        .iter()
+        .filter(|r| r.coverage < 1.0 && !taken.contains(&r.id.as_str()))
+        .min_by(|a, b| short(b).total_cmp(&short(a)).then_with(|| a.id.cmp(&b.id)))
+        .map(|r| r.id.clone());
+    let top = asm.rows.iter().map(|r| r.weight_f).fold(0.0, f64::max);
+    let company = asm
+        .rows
+        .iter()
+        .filter(|r| r.weight_f == top && top > 0.0)
+        .min_by(|a, b| {
+            a.coverage
+                .total_cmp(&b.coverage)
+                .then_with(|| a.id.cmp(&b.id))
+        })
+        .map(|r| r.id.clone());
+    Some(Ladder {
+        quarter,
+        year,
+        company,
+    })
+}
+
+/// `focus.build(now)`: `next_step`, then the Today, This week, This month
+/// and ladder horizons. `offset` writes a plan time with its zone offset;
+/// `at` is the clock the ladder assessment reads.
+pub fn build(
+    planner: &plan::Planner,
+    now: i64,
+    saved: Option<Saved>,
+    offset: &dyn Fn(i64) -> Option<String>,
+    at: &DateTime<FixedOffset>,
+) -> Option<Build> {
+    let day = now.div_euclid(DAY_US);
+
+    // Right now: `next_step`. With no meeting the window runs to work end.
+    let window = (plan::at(day, 0, planner.inputs.end_min) - now).div_euclid(60_000_000);
+    let mut kept: Option<(Canon, usize)> = None;
+    let now_task = if window <= 0 {
+        None
+    } else {
+        let ids = match saved {
+            // `_study_open`: a study block is open until its planned end.
+            Some(saved) => saved
+                .ids
+                .iter()
+                .filter(|id| {
+                    !saved
+                        .study_ends
+                        .iter()
+                        .any(|(s, end)| s == *id && *end <= now)
+                })
+                .cloned()
+                .collect(),
+            None => {
+                let built = planner.build(day, now);
+                let canon = planner.plan_canon(day, &built, offset)?;
+                let ids = planner.ids(day, &built);
+                kept = Some((canon, built.len()));
+                ids
+            }
+        };
+        planner.next_task(&ids, day, now, window)
+    };
+
+    // Today: the first three items of a fresh build.
+    let today = planner.build(day, now);
+    let mut used = planner.ids(day, &today);
+    used.truncate(3);
+    let today_first = used.first().cloned();
+    // This week: the week plan from now, minus Today's items, three at most.
+    let mut week_first = None;
+    let mut week_count = 0;
+    for (d, built) in (day..).zip(planner.week_built(day, now, 7)) {
+        let titles = built
+            .gates
+            .iter()
+            .map(|g| planner.gates(d)[g.0].title.as_str())
+            .chain(
+                built
+                    .schedule
+                    .iter()
+                    .map(|t| planner.tasks[planner.ranked[t.0].task].title.as_str()),
+            );
+        for (id, title) in planner.ids(d, &built).into_iter().zip(titles) {
+            if used.contains(&id) || week_count >= 3 {
+                continue;
+            }
+            week_count += 1;
+            week_first.get_or_insert_with(|| (id.clone(), title.to_string()));
+            used.push(id);
+        }
+    }
+    // This month: due within 31 days or 4h and more, not in Today or This week.
+    let month_first = (0..planner.ranked.len()).find(|ri| {
+        let t = &planner.tasks[planner.ranked[*ri].task];
+        if used.contains(&t.id) {
+            return false;
+        }
+        let due = t.due.as_deref().and_then(|d| plan::due_days(d, day));
+        due.is_some_and(|d| d <= 31) || t.est >= 4.0
+    });
+    let ladder = ladder(at)?;
+    Some(Build {
+        now_task,
+        kept,
+        today_n: today.len(),
+        today_first,
+        week_first,
+        month_first,
+        quarter_first: ladder.quarter,
+        year_first: ladder.year,
+        company_first: ladder.company,
+    })
+}

@@ -1,0 +1,1631 @@
+{
+  "cases": {
+    "appended-terms": {
+      "code": 0,
+      "events": [
+        "event\": \"data.encrypt\";items\": 1;status\": \"off\";v\": \"0.1.0\";",
+        "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        ".plaintext 84 f92981a6d026328f",
+        "sensitive-terms.txt 22 c3b5316e7b5ec0c0"
+      ],
+      "stdout": "decrypted 1 file(s); [REDACTED] at rest is off (`careerbrew data encrypt` turns it back on)\n"
+    },
+    "data_decrypt_matches_python#0": {
+      "args": [
+        "data",
+        "decrypt"
+      ],
+      "label": "data.decrypt no yes",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "this writes every data file as plaintext and turns encryption off; rerun with --yes to confirm\n"
+      },
+      "served": true
+    },
+    "data_decrypt_matches_python#1": {
+      "args": [
+        "data",
+        "decrypt",
+        "--yes"
+      ],
+      "label": "data.decrypt sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 3;status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 84 f92981a6d026328f",
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "decrypted 3 file(s); encryption at rest is off (`careerbrew data encrypt` turns it back on)\n"
+      },
+      "served": true
+    },
+    "data_decrypt_matches_python#2": {
+      "args": [
+        "data",
+        "decrypt",
+        "--yes"
+      ],
+      "label": "data.decrypt plaintext",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 0;status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 84 f92981a6d026328f",
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "decrypted 0 file(s); encryption at rest is off (`careerbrew data encrypt` turns it back on)\n"
+      },
+      "served": true
+    },
+    "data_decrypt_matches_python#3": {
+      "args": [
+        "data",
+        "decrypt",
+        "--yes"
+      ],
+      "label": "data.decrypt no key",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 0;status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 84 f92981a6d026328f",
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "decrypted 0 file(s); encryption at rest is off (`careerbrew data encrypt` turns it back on)\n"
+      },
+      "served": false
+    },
+    "data_decrypt_matches_python#4": {
+      "args": [
+        "data",
+        "decrypt"
+      ],
+      "label": "data.decrypt redaction input",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.decrypt\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 10 f088dded667200de"
+        ],
+        "stdout": "this writes every data file as [REDACTED] and turns encryption off; rerun with --yes to confirm\n"
+      },
+      "served": true
+    },
+    "data_encrypt_matches_python#0": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "data.encrypt plaintext",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 3;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "encrypted 3 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "served": true
+    },
+    "data_encrypt_matches_python#1": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "data.encrypt already on",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 0;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "encrypted 0 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "served": true
+    },
+    "data_encrypt_matches_python#2": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "encrypt with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 1;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 105"
+        ],
+        "stdout": "[REDACTED] 1 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "served": true
+    },
+    "data_encrypt_matches_python#3": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "data.encrypt no key yet",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 3;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "encrypted 3 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "served": false
+    },
+    "data_encrypt_matches_python#4": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "data.encrypt bundle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"data.encrypt\";error\": \"vaulterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "notes.txt 10 e3a9b307e58c3ab6",
+          "old.cbk 17 f3db1cac699a957e"
+        ],
+        "stdout": "error: move backup and sync bundles outside the data folder before encryption\n"
+      },
+      "served": false
+    },
+    "data_encrypt_matches_python#5": {
+      "args": [
+        "data",
+        "encrypt"
+      ],
+      "label": "data.encrypt token-like file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.encrypt\";items\": 1;status\": \"on\";v\": \"0.1.0\";",
+          "command\": \"data.encrypt\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "notes.txt 125"
+        ],
+        "stdout": "encrypted 1 file(s); encryption at rest is on. Keep the key (<home>/backup.key) in your password manager: without it the data cannot be opened\n"
+      },
+      "served": false
+    },
+    "data_set_matches_python#0": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set both fields",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 114 04d44f4f1190606e"
+        ],
+        "stdout": "saved profile.yaml fields: employer, name\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#1": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Pat O'Example"
+      ],
+      "label": "data.set name only",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 115 93cfa85ecedcf7a1"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#10": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set tab",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 10 05195bcbc851a9a6"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false
+    },
+    "data_set_matches_python#2": {
+      "args": [
+        "data",
+        "set",
+        "other.yaml",
+        "--name",
+        "Pat"
+      ],
+      "label": "data.set other file",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 110 cddd0b65231a37dc"
+        ],
+        "stdout": "data set supports only profile.yaml\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#3": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml"
+      ],
+      "label": "data.set no fields",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 110 cddd0b65231a37dc"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#4": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        ""
+      ],
+      "label": "data.set empty name",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 110 cddd0b65231a37dc"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#5": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set null name, appended employer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 59 d839acee010eb24f"
+        ],
+        "stdout": "saved profile.yaml fields: employer, name\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#6": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set missing profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#7": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--name",
+        "Café Example"
+      ],
+      "label": "data.set non-ASCII value",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 115 64be6a2d8ac8d36e"
+        ],
+        "stdout": "saved profile.yaml fields: name\n"
+      },
+      "served": false
+    },
+    "data_set_matches_python#8": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set encrypted folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.set\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 253"
+        ],
+        "stdout": "saved profile.yaml fields: employer, name\n"
+      },
+      "served": true
+    },
+    "data_set_matches_python#9": {
+      "args": [
+        "data",
+        "set",
+        "profile.yaml",
+        "--employer",
+        "field after",
+        "--name",
+        "Pat Example"
+      ],
+      "label": "data.set anchor",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"data.set\";status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"data.set\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".profile-set.lock 0 cbf29ce484222325",
+          "profile.yaml 22 147f5cacced67631"
+        ],
+        "stdout": "profile update failed; check the profile and encryption key, then use the editor if needed\n"
+      },
+      "served": false
+    },
+    "data_show_matches_python#0": {
+      "args": [
+        "data",
+        "show",
+        "notes.txt"
+      ],
+      "label": "data.show top file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 2;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "a synthetic note\nsecond line\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#1": {
+      "args": [
+        "data",
+        "show",
+        "jobs/leads.md"
+      ],
+      "label": "data.show jobs file",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 2;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "# Leads\n- synthetic co\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#10": {
+      "args": [
+        "data",
+        "show",
+        "notes.txt",
+        "--keys"
+      ],
+      "label": "data.show keys",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 0;status\": \"keys\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "notes.txt: text, plaintext on disk, 2 line(s) (no keys: not YAML, JSON, or JSONL)\n"
+      },
+      "served": false
+    },
+    "data_show_matches_python#11": {
+      "args": [
+        "data",
+        "show",
+        "jobs/../notes.txt"
+      ],
+      "label": "data.show dot dot",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 2;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "a synthetic note\nsecond line\n"
+      },
+      "served": false
+    },
+    "data_show_matches_python#12": {
+      "args": [
+        "data",
+        "show",
+        "notes.txt"
+      ],
+      "label": "data.show redaction input",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 1;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "notes.txt 16 c4da7c15c100d503",
+          "sensitive-terms.txt 11 5e7560ac77275227"
+        ],
+        "stdout": "[REDACTED] here\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#2": {
+      "args": [
+        "data",
+        "show",
+        "private/notes.txt"
+      ],
+      "label": "data.show private prefix",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 2;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "a synthetic note\nsecond line\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#3": {
+      "args": [
+        "data",
+        "show",
+        "work/plan.md"
+      ],
+      "label": "data.show business hidden",
+      "python": {
+        "code": 3,
+        "events": [
+          "event\": \"data.show\";status\": \"hidden\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "work/plan.md may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show work/plan.md --keys\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#4": {
+      "args": [
+        "data",
+        "show",
+        "missing.txt"
+      ],
+      "label": "data.show missing",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "no such data file: missing.txt (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#5": {
+      "args": [
+        "data",
+        "show",
+        "work"
+      ],
+      "label": "data.show folder",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 23 6a7fe7bca78ee09b",
+          "notes.txt 29 9d0367c746965a5d",
+          "work/plan.md 15 7398730f33bf8083"
+        ],
+        "stdout": "no such data file: work (paths are relative to the data root, e.g. profile.yaml)\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#6": {
+      "args": [
+        "data",
+        "show",
+        "jobs/market.yaml"
+      ],
+      "label": "data.show offers hidden",
+      "python": {
+        "code": 3,
+        "events": [
+          "event\": \"data.show\";status\": \"hidden\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/market.yaml 8 cc17704ab4195307"
+        ],
+        "stdout": "jobs/market.yaml may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. jobs/market.yaml is the exception: it holds your offers. For its structure: careerbrew data show jobs/market.yaml --keys\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#7": {
+      "args": [
+        "data",
+        "show",
+        "jobs/market.yaml",
+        "--keys"
+      ],
+      "label": "data.show offers keys",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 4;status\": \"keys\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/market.yaml 62 cadbbd863f7b9da6"
+        ],
+        "stdout": "jobs/market.yaml: yaml, plaintext on disk, 5 line(s)\npay: list[1]\npay[]: map\npay[].id: str\nunknown keys not shown: 2\n"
+      },
+      "served": false
+    },
+    "data_show_matches_python#8": {
+      "args": [
+        "data",
+        "show",
+        "notes.txt"
+      ],
+      "label": "data.show sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"data.show\";items\": 2;status\": \"text\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "a synthetic note\nsecond line\n"
+      },
+      "served": true
+    },
+    "data_show_matches_python#9": {
+      "args": [
+        "data",
+        "show",
+        "work/plan.md"
+      ],
+      "label": "data.show sealed hidden",
+      "python": {
+        "code": 3,
+        "events": [
+          "event\": \"data.show\";status\": \"hidden\";v\": \"0.1.0\";",
+          "command\": \"data.show\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "jobs/leads.md 125",
+          "notes.txt 125",
+          "work/plan.md 105"
+        ],
+        "stdout": "work/plan.md may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show work/plan.md --keys\n"
+      },
+      "served": true
+    },
+    "public/report_public_matches_python#10": {
+      "code": 0,
+      "events": [
+        "days\": 0;event\": \"report.public\";status\": \"ok\";steps\": 0;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [],
+      "stdout": "repo health, last 28 days: 0 gate run(s), 0/0 step run(s) failed, e2e 0/0, checkup none, 0 open PR(s)\n"
+    },
+    "public/report_public_matches_python#11": {
+      "code": 0,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\n"
+    },
+    "public/report_public_matches_python#3": {
+      "code": 0,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\n"
+    },
+    "public/report_public_matches_python#4": {
+      "code": 0,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "{\n \"daily\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ],\n \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n \"schema\": 1,\n \"steps\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ],\n \"summary\": {\n  \"checkup_at\": \"2026-11-20T08:00:00\",\n  \"checkup_blockers\": 1,\n  \"checkup_next\": 3,\n  \"checkup_status\": \"blocked\",\n  \"e2e_passed\": 2,\n  \"e2e_total\": 3,\n  \"failed_steps\": 2,\n  \"failure_rate\": 0.4,\n  \"gate_runs\": 2,\n  \"gate_seconds_avg\": 22.9,\n  \"open_prs\": 2,\n  \"step_runs\": 5\n },\n \"version\": \"0.1.0\",\n \"window_days\": 28\n}\n"
+    },
+    "public/report_public_matches_python#5": {
+      "code": 0,
+      "events": [
+        "days\": 1;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "repo health, last 1 days: 1 gate run(s), 1/3 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  docs           0/1 failed, 2.0 s on average\n  unit           0/1 failed, 12.2 s on average\n"
+    },
+    "public/report_public_matches_python#6": {
+      "code": 0,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+        "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+        "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 28\n  }\n ]\n}\n",
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "repo health, last 28 days: 2 gate run(s), 2/5 step run(s) failed, e2e 2/3, checkup blocked, 2 open PR(s)\n  lint           1/1 failed, 0.1 s on average\n  unit           1/2 failed, 21.1 s on average\n  docs           0/2 failed, 1.8 s on average\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+    },
+    "public/report_public_matches_python#7": {
+      "code": 0,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "<root>/live/public/daily.json: {\n \"rows\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ]\n}\n",
+        "<root>/live/public/steps.json: {\n \"rows\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ]\n}\n",
+        "<root>/live/public/summary.json: {\n \"rows\": [\n  {\n   \"checkup_at\": \"2026-11-20T08:00:00\",\n   \"checkup_blockers\": 1,\n   \"checkup_next\": 3,\n   \"checkup_status\": \"blocked\",\n   \"e2e_passed\": 2,\n   \"e2e_total\": 3,\n   \"failed_steps\": 2,\n   \"failure_rate\": 0.4,\n   \"gate_runs\": 2,\n   \"gate_seconds_avg\": 22.9,\n   \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n   \"open_prs\": 2,\n   \"step_runs\": 5,\n   \"window_days\": 7\n  }\n ]\n}\n",
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "{\n \"daily\": [\n  {\n   \"day\": \"2026-11-19\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 2\n  },\n  {\n   \"day\": \"2026-11-20\",\n   \"failed_steps\": 1,\n   \"gate_runs\": 1,\n   \"step_runs\": 3\n  }\n ],\n \"generated_at\": \"2026-11-20T09:00:00+00:00\",\n \"schema\": 1,\n \"steps\": [\n  {\n   \"failed\": 1,\n   \"failure_rate\": 1.0,\n   \"runs\": 1,\n   \"seconds_avg\": 0.1,\n   \"step\": \"lint\"\n  },\n  {\n   \"failed\": 1,\n   \"failure_rate\": 0.5,\n   \"runs\": 2,\n   \"seconds_avg\": 21.1,\n   \"step\": \"unit\"\n  },\n  {\n   \"failed\": 0,\n   \"failure_rate\": 0.0,\n   \"runs\": 2,\n   \"seconds_avg\": 1.8,\n   \"step\": \"docs\"\n  }\n ],\n \"summary\": {\n  \"checkup_at\": \"2026-11-20T08:00:00\",\n  \"checkup_blockers\": 1,\n  \"checkup_next\": 3,\n  \"checkup_status\": \"blocked\",\n  \"e2e_passed\": 2,\n  \"e2e_total\": 3,\n  \"failed_steps\": 2,\n  \"failure_rate\": 0.4,\n  \"gate_runs\": 2,\n  \"gate_seconds_avg\": 22.9,\n  \"open_prs\": 2,\n  \"step_runs\": 5\n },\n \"version\": \"0.1.0\",\n \"window_days\": 7\n}\nwrote <root>/live/public/summary.json\nwrote <root>/live/public/steps.json\nwrote <root>/live/public/daily.json\n"
+    },
+    "public/report_public_matches_python#8": {
+      "code": 1,
+      "events": [
+        "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562",
+        "profile.yaml 34 170fe02a22c08567"
+      ],
+      "stdout": "public export refused: the export holds one of your sensitive terms; nothing was written\n"
+    },
+    "public/report_public_matches_python#9": {
+      "code": 1,
+      "events": [
+        "days\": 2;event\": \"report.public\";status\": \"ok\";steps\": 3;v\": \"0.1.0\";",
+        "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+        "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "out/reports/repo-checkup-20261120-080000.json 242 75f311867688709f",
+        "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+      ],
+      "stdout": "public export refused: --out must be outside <root>/live/data: these files are meant to be published\n"
+    },
+    "report_latest_matches_python#0": {
+      "args": [
+        "report",
+        "latest"
+      ],
+      "label": "report.latest newest",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261120-090000.html\ncheckup: blocked at 2026-11-20T09:00:00: health: 4/5; 1 done, 2 blocker(s), 2 next action(s)\ndone     Ran doctor: 5 checks\nblocker  A check failed: the synthetic tool is missing -> fix: scripts/setup.sh\nblocker  Second blocker: no fix yet\nnext 1. Fix the tool\nnext 2. Rerun -> scripts/checkup.sh\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#1": {
+      "args": [
+        "report",
+        "latest",
+        "--json"
+      ],
+      "label": "report.latest json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "{\n \"id\": \"checkup-20261120-090000\",\n \"run\": \"checkup\",\n \"title\": \"Checkup caf\\u00e9\",\n \"status\": \"blocked\",\n \"at\": \"2026-11-20T09:00:00\",\n \"seq\": 2,\n \"headline\": \"health: 4/5\",\n \"counts\": {\n  \"failed\": 1,\n  \"minutes\": 1.5,\n  \"neg\": -2\n },\n \"done\": [\n  {\n   \"label\": \"Ran doctor\",\n   \"evidence\": \"5 checks\"\n  }\n ],\n \"blockers\": [\n  {\n   \"label\": \"A check failed\",\n   \"why\": \"the synthetic tool is missing\",\n   \"command\": \"scripts/setup.sh\"\n  },\n  {\n   \"label\": \"Second blocker\",\n   \"why\": \"no fix yet\",\n   \"command\": \"\"\n  }\n ],\n \"next\": [\n  {\n   \"label\": \"Fix the tool\"\n  },\n  {\n   \"label\": \"Rerun\",\n   \"command\": \"scripts/checkup.sh\"\n  }\n ],\n \"commands\": [\n  \"scripts/doctor.sh\"\n ]\n}\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#2": {
+      "args": [
+        "report",
+        "latest",
+        "--run",
+        "review"
+      ],
+      "label": "report.latest one run",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261119-080000.html\nreview: ok at 2026-11-19T08:00:00: 2 done, 0 blocker(s), 1 next action(s)\ndone     Read the metrics: 3 rows\ndone     Wrote the dashboard\nnext 1. Open the page -> careerbrew open --report latest\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#3": {
+      "args": [
+        "report",
+        "latest",
+        "--run",
+        "review",
+        "--json"
+      ],
+      "label": "report.latest one run json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "{\n \"run\": \"review\",\n \"title\": \"Review\",\n \"status\": \"ok\",\n \"at\": \"2026-11-19T08:00:00\",\n \"seq\": 1,\n \"headline\": \"\",\n \"counts\": {\n  \"metrics\": 3,\n  \"ratio\": 0.25\n },\n \"done\": [\n  {\n   \"label\": \"Read the metrics\",\n   \"evidence\": \"3 rows\"\n  },\n  {\n   \"label\": \"Wrote the dashboard\"\n  }\n ],\n \"blockers\": [],\n \"next\": [\n  {\n   \"label\": \"Open the page\",\n   \"command\": \"careerbrew open --report latest\"\n  }\n ],\n \"commands\": [],\n \"id\": \"review-20261119-080000\"\n}\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#4": {
+      "args": [
+        "report",
+        "latest",
+        "--run",
+        "start"
+      ],
+      "label": "report.latest missing run",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "no run page for start (runs with pages: checkup, review)\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#5": {
+      "args": [
+        "report",
+        "latest"
+      ],
+      "label": "report.latest no pages",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#6": {
+      "args": [
+        "report",
+        "latest",
+        "--run",
+        "review"
+      ],
+      "label": "report.latest no pages one run",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n"
+      },
+      "served": true
+    },
+    "report_latest_matches_python#7": {
+      "args": [
+        "report",
+        "latest"
+      ],
+      "label": "report.latest sort tie",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562",
+          "out/reports/start-20261119-080000.json 112 4b025ef6b0ceb553"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/start-20261119-080000.html\nstart: ok at 2026-11-19T08:00:00: 0 done, 0 blocker(s), 0 next action(s)\n"
+      },
+      "served": false
+    },
+    "report_latest_matches_python#8": {
+      "args": [
+        "report",
+        "latest",
+        "--json"
+      ],
+      "label": "report.latest exponent",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/start-20261119-080000.json 104 0d63bb08888b73a6"
+        ],
+        "stdout": "{\n \"run\": \"start\",\n \"status\": \"ok\",\n \"at\": \"x\",\n \"seq\": 1,\n \"n\": 100000.0,\n \"done\": [],\n \"blockers\": [],\n \"next\": [],\n \"id\": \"start-20261119-080000\"\n}\n"
+      },
+      "served": false
+    },
+    "report_latest_matches_python#9": {
+      "args": [
+        "report",
+        "latest"
+      ],
+      "label": "report.latest redaction input",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562",
+          "profile.yaml 29 38c4d958d9ea4be0"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/[REDACTED]-20261119-080000.html\n[REDACTED]: ok at 2026-11-19T08:00:00: 2 done, 0 blocker(s), 1 next action(s)\ndone     Read the [REDACTED]: 3 rows\ndone     Wrote the dashboard\nnext 1. Open the page -> careerbrew open --report latest\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#0": {
+      "args": [
+        "report",
+        "list"
+      ],
+      "label": "report.list default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "checkup-20261120-090000              blocked  1 done, 2 blocker(s), 2 next\nreview-20261119-080000               ok       2 done, 0 blocker(s), 1 next\n2 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#1": {
+      "args": [
+        "report",
+        "list",
+        "--top",
+        "1"
+      ],
+      "label": "report.list top 1",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "checkup-20261120-090000              blocked  1 done, 2 blocker(s), 2 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#2": {
+      "args": [
+        "report",
+        "list",
+        "--top",
+        "-1"
+      ],
+      "label": "report.list negative top",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "checkup-20261120-090000              blocked  1 done, 2 blocker(s), 2 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#3": {
+      "args": [
+        "report",
+        "list",
+        "--json"
+      ],
+      "label": "report.list json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "[\n {\n  \"id\": \"checkup-20261120-090000\",\n  \"run\": \"checkup\",\n  \"title\": \"Checkup caf\\u00e9\",\n  \"status\": \"blocked\",\n  \"at\": \"2026-11-20T09:00:00\",\n  \"seq\": 2,\n  \"headline\": \"health: 4/5\",\n  \"counts\": {\n   \"failed\": 1,\n   \"minutes\": 1.5,\n   \"neg\": -2\n  },\n  \"done\": [\n   {\n    \"label\": \"Ran doctor\",\n    \"evidence\": \"5 checks\"\n   }\n  ],\n  \"blockers\": [\n   {\n    \"label\": \"A check failed\",\n    \"why\": \"the synthetic tool is missing\",\n    \"command\": \"scripts/setup.sh\"\n   },\n   {\n    \"label\": \"Second blocker\",\n    \"why\": \"no fix yet\",\n    \"command\": \"\"\n   }\n  ],\n  \"next\": [\n   {\n    \"label\": \"Fix the tool\"\n   },\n   {\n    \"label\": \"Rerun\",\n    \"command\": \"scripts/checkup.sh\"\n   }\n  ],\n  \"commands\": [\n   \"scripts/doctor.sh\"\n  ]\n },\n {\n  \"run\": \"review\",\n  \"title\": \"Review\",\n  \"status\": \"ok\",\n  \"at\": \"2026-11-19T08:00:00\",\n  \"seq\": 1,\n  \"headline\": \"\",\n  \"counts\": {\n   \"metrics\": 3,\n   \"ratio\": 0.25\n  },\n  \"done\": [\n   {\n    \"label\": \"Read the metrics\",\n    \"evidence\": \"3 rows\"\n   },\n   {\n    \"label\": \"Wrote the dashboard\"\n   }\n  ],\n  \"blockers\": [],\n  \"next\": [\n   {\n    \"label\": \"Open the page\",\n    \"command\": \"careerbrew open --report latest\"\n   }\n  ],\n  \"commands\": [],\n  \"id\": \"review-20261119-080000\"\n }\n]\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#4": {
+      "args": [
+        "report",
+        "list",
+        "--json",
+        "--top",
+        "0"
+      ],
+      "label": "report.list json empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/notes.json 13 83fd1546f663332e",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "[]\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#5": {
+      "args": [
+        "report",
+        "list"
+      ],
+      "label": "report.list no pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no run pages yet: run scripts/checkup.sh, `careerbrew`, or `careerbrew review` (the run_pages setting must be on)\n"
+      },
+      "served": true
+    },
+    "report_list_matches_python#6": {
+      "args": [
+        "report",
+        "list"
+      ],
+      "label": "report.list text seq",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/start-20261119-080000.json 85 8d41bf15d370eb6a"
+        ],
+        "stdout": "start-20261119-080000                ok       0 done, 0 blocker(s), 0 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
+      },
+      "served": false
+    },
+    "report_list_matches_python#7": {
+      "args": [
+        "report",
+        "list",
+        "--to",
+        "1"
+      ],
+      "label": "report.list abbreviation",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"report.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "review-20261119-080000               ok       2 done, 0 blocker(s), 1 next\n1 run page(s) in <root>/live/data/out/reports; open one: careerbrew open --report <id>\n"
+      },
+      "served": false
+    },
+    "report_public_matches_python#0": {
+      "args": [
+        "report",
+        "public",
+        "--days",
+        "0"
+      ],
+      "label": "report.public days 0",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "public export refused: --days must be 1 to 366\n"
+      },
+      "served": true
+    },
+    "report_public_matches_python#1": {
+      "args": [
+        "report",
+        "public",
+        "--days",
+        "367",
+        "--json"
+      ],
+      "label": "report.public days 367",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "public export refused: --days must be 1 to 366\n"
+      },
+      "served": true
+    },
+    "report_public_matches_python#2": {
+      "args": [
+        "report",
+        "public",
+        "--days",
+        "0"
+      ],
+      "label": "report.public redaction input",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"report.public\";status\": \"refused\";v\": \"0.1.0\";",
+          "command\": \"report.public\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 8 6d501d3a86fd804b"
+        ],
+        "stdout": "public export [REDACTED]: --days must be 1 to 366\n"
+      },
+      "served": true
+    },
+    "review_comparison_detects_outcome_data#0": {
+      "args": [
+        "review"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 78 93675dd76d1b3f03",
+          "review.jsonl 882 71ea8112acee04fa",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nWATCH    promo_coverage           0.5      \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      }
+    },
+    "review_matches_python_in_a_folder_with_no_outcome_data#0": {
+      "args": [
+        "review"
+      ],
+      "label": "review fresh, pages on",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "review.jsonl 885 79dca48c08daceab"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "review_matches_python_in_a_folder_with_no_outcome_data#1": {
+      "args": [
+        "review"
+      ],
+      "label": "review fresh, pages off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "review.jsonl 885 79dca48c08daceab",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      },
+      "served": true
+    },
+    "review_matches_python_in_a_folder_with_no_outcome_data#2": {
+      "args": [
+        "review"
+      ],
+      "label": "review fresh, UTC zone",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2870 cf299fa3c66040bb",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "review.jsonl 885 79dca48c08daceab",
+          "settings.yaml 34 85324f9cd6987371"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "review_matches_python_in_a_folder_with_no_outcome_data#3": {
+      "args": [
+        "review"
+      ],
+      "label": "review again, pages off",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "review.jsonl 1770 23840db9f47dfb8d",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      },
+      "served": true
+    },
+    "review_matches_python_in_a_folder_with_no_outcome_data#4": {
+      "args": [
+        "review"
+      ],
+      "label": "review redaction input",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5973 f4521bf1a2c32fb2",
+          "out/reports/latest.json 2903 182221a938e9adc5",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2903 182221a938e9adc5",
+          "profile.yaml 37 1ca68b62de1face5",
+          "review.jsonl 885 79dca48c08daceab"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/[REDACTED]-20261120-090000.html\n[REDACTED]: ok: 15 [REDACTED](s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew [REDACTED] (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "review_refuses_what_it_cannot_prove#0": {
+      "args": [
+        "review",
+        "--html"
+      ],
+      "label": "review --html",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 17;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/dashboard.html 6285 19f3ed3bd8825090",
+          "out/reports/latest.html 6146 3fad31263c35c3a8",
+          "out/reports/latest.json 3038 d70d46222573fd39",
+          "out/reports/review-20261120-090000.html 6146 3fad31263c35c3a8",
+          "out/reports/review-20261120-090000.json 3038 d70d46222573fd39",
+          "review.jsonl 885 79dca48c08daceab"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 17 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": false
+    },
+    "review_refuses_what_it_cannot_prove#1": {
+      "args": [
+        "review"
+      ],
+      "label": "review encrypted folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "review.jsonl 1277",
+          "settings.yaml 17 4ad6317c02e51ed4"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      },
+      "served": true
+    },
+    "review_refuses_what_it_cannot_prove#2": {
+      "args": [
+        "review"
+      ],
+      "label": "review with outcome data",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 15;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 78 93675dd76d1b3f03",
+          "out/reports/latest.html 5901 4f853733251c7086",
+          "out/reports/latest.json 2765 2ef53cec34fef888",
+          "out/reports/review-20261120-090000.html 5901 4f853733251c7086",
+          "out/reports/review-20261120-090000.json 2765 2ef53cec34fef888",
+          "review.jsonl 882 71ea8112acee04fa"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 1 WATCH, 0 PIVOT, 14 no data; 15 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": false
+    },
+    "review_refuses_what_it_cannot_prove#3": {
+      "args": [
+        "review"
+      ],
+      "label": "review with earlier pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "out/reports/latest.html 5975 3cb078e96eb2c04d",
+          "out/reports/latest.json 2874 b284752090708bf4",
+          "out/reports/review-20261120-090000-2.html 5975 3cb078e96eb2c04d",
+          "out/reports/review-20261120-090000-2.json 2874 b284752090708bf4",
+          "out/reports/review-20261120-090000.html 5973 f4521bf1a2c32fb2",
+          "out/reports/review-20261120-090000.json 2870 cf299fa3c66040bb",
+          "review.jsonl 1770 23840db9f47dfb8d"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000-2.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": false
+    },
+    "review_refuses_what_it_cannot_prove#4": {
+      "args": [
+        "review"
+      ],
+      "label": "review other setting",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "review.jsonl 885 79dca48c08daceab",
+          "settings.yaml 37 da28cf850bb1287d"
+        ],
+        "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
+      },
+      "served": false
+    },
+    "review_refuses_what_it_cannot_prove#5": {
+      "args": [
+        "review"
+      ],
+      "label": "review own goals",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"review.run\";pivots\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"review\";done\": 16;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"review\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".review.jsonl.lock 0 cbf29ce484222325",
+          "goals.yaml 39 952ec3490e7c8e9e",
+          "out/reports/latest.html 5973 09fa58134d6b100c",
+          "out/reports/latest.json 2870 35f58f30a443470d",
+          "out/reports/review-20261120-090000.html 5973 09fa58134d6b100c",
+          "out/reports/review-20261120-090000.json 2870 35f58f30a443470d",
+          "review.jsonl 885 79dca48c08daceab"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/review-20261120-090000.html\nreview: ok: 15 metric(s): 0 KEEP, 0 WATCH, 0 PIVOT, 15 no data; 16 done, 0 blocker(s), 1 next action(s); next: careerbrew review (agents: careerbrew report latest --json)\n"
+      },
+      "served": false
+    },
+    "the_comparison_detects_a_planted_difference#0": {
+      "args": [
+        "report",
+        "latest"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "command\": \"report.latest\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/checkup-20261120-090000.json 566 ece9e5a32aa85ee1",
+          "out/reports/review-20261119-080000.json 362 2c0d758e4cf2e562"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261120-090000.html\ncheckup: blocked at 2026-11-20T09:00:00: health: 4/5; 1 done, 2 blocker(s), 2 next action(s)\ndone     Ran doctor: 5 checks\nblocker  A check failed: the synthetic tool is missing -> fix: scripts/setup.sh\nblocker  Second blocker: no fix yet\nnext 1. Fix the tool\nnext 2. Rerun -> scripts/checkup.sh\n"
+      }
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

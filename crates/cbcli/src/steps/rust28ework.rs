@@ -44,7 +44,7 @@
 //! `lower_same` does not list, an absorb with a project name or with projects saved
 //! (the absorb write path serves those), and a terms source
 //! (`sensitive-terms.txt`, `profile.yaml`, a plugin's terms) that
-//! `machine_facts::sensitive_terms` cannot read as Python does. Since
+//! `machine_facts::terms_for` cannot read as Python does. Since
 //! rust-29n every printed line goes through `privacy.redact` with those
 //! terms, as Python's `say` does, so an initialized home (its example
 //! `profile.yaml`) or a terms file no longer sends the run to Python.
@@ -113,7 +113,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 fn redaction_terms(ctx: &Ctx) -> Option<Vec<String>> {
     let plugins = super::machine_facts::plugins()?;
     // `sensitive_terms` already dedupes and sorts longest first.
-    super::machine_facts::sensitive_terms(ctx, &plugins)
+    super::machine_facts::terms_for(ctx, &plugins)
 }
 
 /// Python's `say` on each printed line: `print(privacy.redact(text))`.

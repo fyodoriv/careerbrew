@@ -1,0 +1,2646 @@
+{
+  "cases": {
+    "cache/git, pages off": [
+      {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 14 13fe2639a7fae7bb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1990 95f29437a62d7ff4",
+          "work/sources.yaml 202 e46c8cfdfa46a13c"
+        ],
+        "stdout": "evidence: 7 new, 7 total, 1 source error(s)\n  source error git: git failed in a configured repo (fix: check the path in work/sources.yaml): fatal: not a git repository ([REDACTED])\n"
+      },
+      [
+        "119ee767b3b57f95e898e600.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:all-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 10,\n      \"at\": \"2026-11-18T09:00:00-05:00\",\n      \"deleted\": 2,\n      \"files\": 1,\n      \"id\": \"git:all-repo:bbbbbbbbbbbb\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"docs: notes\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:all-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}",
+        "<home-cache>.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}"
+      ]
+    ],
+    "cache/git, pages on": [
+      {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 5030 cdea5f72aa4862b0",
+          "out/reports/latest.json 1294 90d3fa526a697df4",
+          "out/reports/work-collect-20261120-090000.html 5030 cdea5f72aa4862b0",
+          "out/reports/work-collect-20261120-090000.json 1294 90d3fa526a697df4",
+          "sensitive-terms.txt 14 13fe2639a7fae7bb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1990 95f29437a62d7ff4",
+          "work/sources.yaml 202 e46c8cfdfa46a13c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 7 new, 7 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      [
+        "119ee767b3b57f95e898e600.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:all-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 10,\n      \"at\": \"2026-11-18T09:00:00-05:00\",\n      \"deleted\": 2,\n      \"files\": 1,\n      \"id\": \"git:all-repo:bbbbbbbbbbbb\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"docs: notes\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:all-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"all-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}",
+        "<home-cache>.json \"value\": [\n    {\n      \"added\": 3,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:aaaaaaaaaaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"fix(api): latency incident\"\n    },\n    {\n      \"added\": 13,\n      \"at\": \"2026-11-17T08:00:00+00:00\",\n      \"deleted\": 4,\n      \"files\": 2,\n      \"id\": \"git:synth-repo:cccccccccccc\",\n      \"kind\": \"commit\",\n      \"repo\": \"synth-repo\",\n      \"title\": \"feat: design rfc\"\n    }\n  ]\n}"
+      ]
+    ],
+    "cache/line breaks": [
+      {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 236 6df3a8c281d64928",
+          "work/sources.yaml 57 0ef3b482f5cf8180"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      [
+        "75d73288a2dde005ffccd64a.json \"value\": [\n    {\n      \"added\": 1,\n      \"at\": \"2026-11-19T10:00:00+00:00\",\n      \"deleted\": 1,\n      \"files\": 1,\n      \"id\": \"git:repo:aaaa\",\n      \"kind\": \"commit\",\n      \"repo\": \"repo\",\n      \"title\": \"fix: one\"\n    }\n  ]\n}"
+      ]
+    ],
+    "day_run_usual_plan#0": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "day_run_usual_plan#1": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run steps",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 102 111c66d5d94c539c",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 3 step(s); 0 done, 0 running, 3 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\nwarn: /synth-review has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\nwarn: /synth-ship has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n  1. /careerbrew              waiting  stage 1  [11111111]\n  2. /synth-review            waiting  stage 2 (from settings)  [not installed here]\n  3. /synth-ship              waiting  stage 3 (from settings)  [not installed here]\nstages: 3; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "day_run_usual_plan#2": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run running",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 373 92f1bef129977b97",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 1 running, 0 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              running  stage 1  [overdue: run careerbrew day check]  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nhandled today: 1 checkout(s) or PR(s); later steps skip them\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "day_run_usual_plan#4": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run asked",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 441 2f01e5d64db1ef25",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1  [11111111]\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#0": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 32 d58c07fd66c19b5b"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#1": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day.run json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 32 d58c07fd66c19b5b"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#2": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 38 aac6faa714b7ce89"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#3": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day.run json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 38 aac6faa714b7ce89"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#4": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 ea716d0970783e4c"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#5": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day.run json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 37 ea716d0970783e4c"
+        ],
+        "stdout": "error: work_steps from settings must be a list of step names (breaks US-94)\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#6": {
+      "args": [
+        "day",
+        "run"
+      ],
+      "label": "day.run list",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 40 f189efd5f9f0d519",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 2 step(s); 0 done, 0 running, 2 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\nwarn: /standup has no `about` and its file has no description; add `about:` to its work step (docs/plugins.md)\n  1. /careerbrew              waiting  stage 1  [11111111]\n  2. /standup                 waiting  stage 2 (from settings)  [not installed here]\nstages: 2; why each step waits: careerbrew day run --json (steps[].why)\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "served": true
+    },
+    "day_run_with_a_work_steps_setting_that_is_no_list#7": {
+      "args": [
+        "day",
+        "run",
+        "--json"
+      ],
+      "label": "day.run default",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"start_of_day\": {\"command\": \"careerbrew day start\", \"rule\": \"Before stage 1, run `careerbrew day start` once: it fast-forwards every checkout below (never a reset; a checkout with local work is reported, not touched), checks the shell, and probes sign-in. Give every step's subagent the shell traps reference (`traps`) to read first. Ask the sign-in question (`questions`) right away, before stage 1: it is the day's only sign-in ask, and the steps that need sign-in run last.\", \"ran_at\": \"\", \"checkouts\": [{\"path\": \"<repo>\", \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"commit\": \"111111111111\", \"duplicate_of\": \"\"}], \"watch\": [\"<repo>\"], \"refresh\": [], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"traps\": \"<repo>/skills/careerbrew-work-day/shell-traps.md\", \"signin\": {\"status\": \"not run\", \"steps\": [], \"probe\": false}, \"questions\": [], \"handoff\": {\"from\": \"\", \"items\": []}, \"operator_turn\": [], \"operator_turn_blocked\": []}, \"day\": \"2026-11-20\", \"machine\": \"personal\", \"rule\": \"Personal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\", \"mode\": {\"role\": \"personal\", \"tracks\": [{\"id\": \"indie\", \"why\": \"personal machine: personal repos are income bets\", \"skills\": [\"$(careerbrew where)/skills/careerbrew-indie/SKILL.md\"], \"start\": \"careerbrew indie run --json\", \"done_when\": \"`careerbrew indie end` ran and `careerbrew indie review` wrote its page\"}], \"skipped\": [{\"track\": \"corporate-setup\", \"why\": \"personal machine\"}, {\"track\": \"work-day\", \"why\": \"personal machine: no company steps\"}, {\"track\": \"job-switch\", \"why\": \"no active job search (no job-search or interview goal ahead, no `jobs search-start`)\"}, {\"track\": \"learn\", \"why\": \"runs only when asked: `/work learn <topic>`\"}, {\"track\": \"plan\", \"why\": \"runs only when asked: `/work plan <plan>`\"}], \"argument\": \"\", \"refused\": \"\", \"arguments\": {\"setup\": \"corporate-setup\", \"corporate\": \"corporate-setup\", \"work\": \"work-day\", \"day\": \"work-day\", \"job\": \"job-switch\", \"study\": \"job-switch\", \"interview\": \"job-switch\", \"indie\": \"indie\", \"learn\": \"learn\", \"plan\": \"plan\"}, \"pass_through\": [\"end of day\", \"review\"]}, \"steps\": [{\"step\": \"/careerbrew\", \"from\": \"careerbrew\", \"scope\": [], \"after\": [], \"long_running\": false, \"operator_turn\": false, \"uses\": [], \"verify\": false, \"timeout\": 30, \"about\": \"Start careerbrew (watcher, web app, refresh), show the run page, and ask what to do next\", \"cycle\": false, \"watch\": [], \"path\": \"<repo>/commands/careerbrew.md\", \"user_only\": false, \"source\": {\"path\": \"<repo>\", \"commit\": \"111111111111\"}, \"stage\": 1, \"why\": \"declares no scope or uses: runs alone, in its declared place\", \"ready_when\": {\"after\": [], \"scope_free\": [], \"resources_free\": [], \"runs_alone\": true, \"signin_required\": false}, \"review_ask_cycle\": false}], \"about_missing\": [], \"stages\": [{\"stage\": 1, \"steps\": [\"/careerbrew\"], \"long_running\": false}], \"flow\": \"First run `start_of_day` (`careerbrew day start`). Run /careerbrew inline, then run start_of_day.operator_turn quick dispatchers in readiness order in the main session, in the owner's initial turn, before waiting on background results. If an initial-turn dispatcher requires sign-in, mark it blocked with the existing sign-in ask and continue independent work; do not run it later from a background-started turn. Then run `careerbrew day check --json` and start each step when its ready list names it; recheck whenever a step finishes or becomes blocked. stages are only an earliest-start view, never a barrier. ready_when explains prerequisites and resources. Long-running steps start when their own dependencies and resources are ready. Use only the host's exposed controls; if it cannot dispatch in this turn, record the blocker rather than claiming it started. Never stop to ask continue.\", \"truth\": \"Mark a row running when its step starts and done, blocked, or failed when it ends. A step with `verify` is done only when its verify command passes: `careerbrew day update <step> --status done` runs it and marks the row failed when it exits non-zero. blocked means the step waits on the user: pass --needs-you with the question. failed means something broke: pass --error-class env|auth|network|conflict|tool. Each such row's `next` is its next action. Before each dispatch and on every watch pass, run `careerbrew day check`: a running row past its `timeout` minutes goes back to waiting for one retry (run the step again), and is marked failed after the second timeout.\", \"handled_rule\": \"One step owns a checkout or a PR per day. Before a step works on one, skip it when `handled` lists it. After the step, record what it handled: `careerbrew day update <step> --handled checkout:<path> --handled pr:<repo>#<number>`.\", \"handled\": {}, \"stop_only_for\": [\"A merge conflict you cannot resolve.\", \"A destructive or public action that needs approval.\", \"A choice only the user can make.\"], \"questions\": \"A step never asks the user itself: it returns each question as a record and goes on. Save it with `careerbrew day question add <step> \\\"<the ask>\\\" --option <a> --option <b> --pick <your pick> --recheck <check>`, where the recheck says whether the item is still open: a command (exit 0 means still open; run without a shell, its output never read) or a link you check yourself. Put any follow-up goal text in the ask. Ask them all once, after the last step: first run `careerbrew day question recheck --json`, which runs every recheck, drops the closed items, and lists the rest with their age. Check each `agent` item's link and close a done one (`careerbrew day question close <id>`). The sign-in ask from `careerbrew day start` is the one exception: ask it right away. In one batched ask, say for each item what it is, how old it is, what each option does, and your pick; close each item the user answers.\", \"question_records\": [], \"watch\": \"After the steps, keep one watch loop: run `careerbrew day loop pass` and re-arm it at the `next pass at` time it prints (or keep `careerbrew day loop run` going in its own session); it runs the live feed and each step's `cycle` when its `watch` inputs change, so never start a step's own watch phase or a second timer. Record every cron, monitor, background agent, or session you start: `careerbrew day loop add --kind <kind> --id <id> --step <step>`. Run a long-running step in its own session, and any other step's long work in a background agent that returns only a short report.\", \"end_of_day\": [\"Wrap-up starts by clock (`wrap_up.at`: work_end minus work_wrap_minutes): the watch pass writes tomorrow's handoff and reminds the user once; keep the loop running.\", \"Add what only you know to the handoff: `careerbrew day handoff add <section> <text>` for each wait, lesson, and gotcha. Open PRs and open question records go in by themselves, each with its recheck.\", \"End the day with `careerbrew day end` (the first pass after work_end runs it by itself): it reads careerbrew's PM draft, writes the handoff, stops careerbrew's loops, and renders the page. Show its output; write no report of your own.\", \"Stop every loop it lists with its own tool, then `careerbrew day loop stop --id <id>`, until `careerbrew day loop end` exits 0.\"], \"wrap_up\": {\"at\": \"2026-11-20T17:00+00:00\", \"phase\": \"work\", \"command\": \"careerbrew day end\", \"hold\": false, \"end_at\": \"2026-11-20T17:30+00:00\"}, \"pm_promises\": {\"missing\": true, \"needs_recording\": false, \"from\": \"2026-11-19\", \"items\": [], \"rule\": \"If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.\"}, \"sessions\": \"/goal <item>: <end state>, verified by <check> (repeat for every assigned item on this line)\\nFill in line 1 before dispatch. Put it first in every brief, before any handoff. Start work-day children at the main session's effort. If that is the lowest level, request the next supported level. Verify the actual effort before dispatch. Use the session-start prompt to activate the goal. A cross-session message arrives as text and cannot start the native Stop hook. If activation for this goal is absent or unconfirmed, the child must load run-goal itself and follow its contract. Before accepting a stop report, the stop judge compares it to every item in the goal. Require verification for each done item. For each open item require Tried: the first attempt and at least two distinct authorized alternatives with their results, and Blocked because: the specific remaining dependency. Reject missing items, missing evidence or an untried available route. Continue independent work. Respect owner stops, wrap-up and access limits. Title the agent session `<emoji> <name>`, the emoji from `careerbrew work session list --json` (`attention`); re-title it each time your state changes: when you save an ask, when it is answered, when you go idle, and when you hand off. Deliver in full: branch, tests, docs, PR, green checks, merge. Never ask the owner mid-run: save each ask with `careerbrew work session ask <id> ...`. Claim a shared PR before you write it (`careerbrew work claim take pr:<owner>/<repo>#<n> --session <id>`). End with `careerbrew work session handoff <id> \\\"<status and next step>\\\"`. Project sessions: the main /work session runs only the work process (stages, rows, the watch loop, the one batched ask). Read `careerbrew work project list --json` first. Skip quiet projects and their owner questions until the return date; report any PM promise as deferred. Resume from the saved handoff. Each pressing project gets one long-lived session, reused all day: `careerbrew work session open <project> --id <session id>` records it or returns the live one (at most `work_session_cap` live; record nothing else for it with `day loop add`). Give that session the project's work and this contract. Read each task's full scope in its ticket or issue, not only the brief. Deliver tasks one at a time, in order. Finish every scope item, shipped and verified, before the next task. A plan, dry run, or list of questions alone is not delivery. Pause an affected task when blocked by an operator-only decision, approval, or outside wait; continue independent work. Batch foreseeable approvals up front, record blockers with `careerbrew work session ask`, and continue work that does not depend on them. Report each task with each scope item marked done or not done and its verification or blocker. After each subtask, state the goal status in one line and start or name the next goal step. End an owner reply with ranked next steps they can approve or pick now. If no owner action is needed, say so and name the next autonomous step; do not invent an ask. Before ending a turn, watch each external wait with a real monitor, scheduled wakeup, or the existing work-day loop with a recheck that covers it. Record new loops with `careerbrew day loop add`; do not create a second work-day timer. If the host cannot register a watch, say the wait is unwatched and why. Stop watching when work is done, blocked on the owner, or the work day ends. At the start of each project-session pass, read `careerbrew work project rules <project>`; if business-data policy refuses, block that project's pass and continue independent work. A project session writes through careerbrew, never through notes: each step `careerbrew work agent event <agent> \\\"<one line>\\\" --session <id>`, each project change `careerbrew work project update <project> <kind> \\\"<one line>\\\"`, each question `careerbrew work session ask <id> \\\"<the ask>\\\" --option ... --pick ... --recheck ...` (it never asks the user). Before it writes a shared thread or draft it claims it: `careerbrew work claim take slack-draft:<target> --session <id>` (exit 1: another session holds it, so skip it) and saves the draft with `careerbrew draft replace <target> --file <file> --session <id>`. Read every session with `careerbrew work session list --json`; the batched ask (`careerbrew day question recheck`) holds every session's questions. End of day: each session writes its project's handoff (`careerbrew work session handoff <id> \\\"<where it stands; the next step>\\\"`), then `careerbrew work session end --all` archives them and releases their claims.\", \"attention\": {\"now\": {\"emoji\": \"\\ud83d\\udd34\", \"means\": \"needs the owner now: an open ask is saved, or it is blocked on an owner answer, approval, purchase or sign-in\"}, \"soon\": {\"emoji\": \"\\ud83d\\udfe1\", \"means\": \"needs a look soon: idle with open work and no ask, or its PR is ready for the owner's review\"}, \"working\": {\"emoji\": \"\\ud83d\\udfe2\", \"means\": \"working: running, or waiting only on CI or a job it holds a claim or watcher for\"}, \"done\": {\"emoji\": \"\\u26aa\", \"means\": \"done: it handed off, and its PR merged or nothing is left\"}}, \"dashboard\": {\"title\": \"Work day Fri Nov 20\", \"statuses\": [\"waiting\", \"running\", \"done\", \"blocked\", \"failed\"], \"counts\": {\"waiting\": 1, \"running\": 0, \"done\": 0, \"blocked\": 0, \"failed\": 0, \"needs_you\": 0}, \"rows\": [{\"step\": \"/careerbrew\", \"status\": \"waiting\", \"at\": \"\", \"needs_you\": false, \"started\": \"\", \"attempt\": 0, \"overdue\": false, \"verify\": \"\", \"error_class\": \"\", \"next\": \"\", \"ended\": \"\", \"seconds\": null, \"median\": null, \"slow\": false}], \"update\": \"careerbrew day update <step> --status <status> [--summary \\\"<one line>\\\"] [--needs-you \\\"<ask>\\\"] [--error-class <class>] [--link <url>]\", \"check\": \"careerbrew day check\", \"render\": \"careerbrew day render\"}}\n"
+      },
+      "served": true
+    },
+    "indie_run_ranks_every_bet_and_writes_the_page#0": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "label": "indie day page",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 8;missing\": 1;v\": \"0.1.0\";",
+          "added\": 0;bets\": 9;event\": \"indie.run\";questions\": 4;sessions\": 3;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"indie-day\";done\": 5;event\": \"report.write\";next\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 1125 a754c7b3c664bf8d",
+          "indie/days.jsonl 311 c2666d2821112796",
+          "indie/measures.jsonl 249 f5a266fd5bacf9e3",
+          "out/reports/indie-day-20261120-090000.html 6979 0261ee414b3494fb",
+          "out/reports/indie-day-20261120-090000.json 3063 0bdbb5b31f0a6fe0",
+          "out/reports/latest.html 6979 0261ee414b3494fb",
+          "out/reports/latest.json 3063 0bdbb5b31f0a6fe0",
+          "settings.yaml 64 5010e307e40f905d"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/indie-day-20261120-090000.html\nindie-day: ok: indie day 2026-11-20: 3 session(s), 4 question(s) for you, 8/9 repos with a next action; 5 done, 0 blocker(s), 8 next action(s); next: careerbrew work session open beta (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "indie_run_ranks_every_bet_and_writes_the_page#1": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "label": "indie summary with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 8;missing\": 1;v\": \"0.1.0\";",
+          "added\": 0;bets\": 9;event\": \"indie.run\";questions\": 4;sessions\": 3;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"indie-day\";done\": 5;event\": \"report.write\";next\": 8;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 1125 a754c7b3c664bf8d",
+          "indie/days.jsonl 311 c2666d2821112796",
+          "indie/measures.jsonl 249 f5a266fd5bacf9e3",
+          "out/reports/indie-day-20261120-090000.html 6979 0261ee414b3494fb",
+          "out/reports/indie-day-20261120-090000.json 3123 1252fafb2a77f892",
+          "out/reports/latest.html 6979 0261ee414b3494fb",
+          "out/reports/latest.json 3123 1252fafb2a77f892",
+          "sensitive-terms.txt 11 371a8b7f9cbcf723",
+          "settings.yaml 64 5010e307e40f905d"
+        ],
+        "stdout": "[REDACTED]: <root>/live/data/out/reports/[REDACTED]-day-20261120-090000.html\n[REDACTED]-day: ok: [REDACTED] day 2026-11-20: 3 session(s), 4 question(s) for you, 8/9 repos with a next action; 5 done, 0 blocker(s), 8 next action(s); next: careerbrew work session open beta (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "indie_run_ranks_every_bet_and_writes_the_page#2": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "label": "indie day text",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 8;missing\": 1;v\": \"0.1.0\";",
+          "added\": 0;bets\": 9;event\": \"indie.run\";questions\": 4;sessions\": 2;v\": \"0.1.0\";",
+          "command\": \"indie.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "indie/bets.yaml 1125 a754c7b3c664bf8d",
+          "indie/days.jsonl 311 c2666d2821112796",
+          "indie/goal.yaml 31 c11a5377dc6e10b4",
+          "indie/income.jsonl 49 e5a92b8e422da808",
+          "indie/measures.jsonl 249 f5a266fd5bacf9e3",
+          "settings.yaml 75 736880537f787173"
+        ],
+        "stdout": "  1. beta                     SESSION   it has no measure command yet: measurement comes first -> build a command that prints the metric on its last line, then careerbrew indie bet beta --measure '<command>' and careerbrew indie measure beta\n  2. tools                    SESSION   not tried yet (2 outcome(s) in the last 28 days) -> deliver task at line 1 in TASKS.md\n  3. tools2                   active    not tried yet (2 outcome(s) in the last 28 days) -> no TASKS.md: add the first task for this bet, with its hypothesis and measurement\n  4. alpha                    active    2 outcome(s) in 3.2 agent-hour(s) over 2 session(s) -> deliver task a-3 in TASKS.md\n  5. heldb                    active    its metric was under the pivot line twice in a row: held -> owner: careerbrew indie decide heldb persevere|pivot|kill --yes\n  6. delta                    active    it lacks hypothesis, metric, success, pivot, measure: it gets no agent time -> owner: complete the bet (careerbrew indie bet delta ...)\n  7. gamma                    proposed  no income hypothesis yet: it gets no agent time -> owner: say how gamma leads to income (careerbrew indie bet gamma ..., then careerbrew indie decide gamma activate --yes)\n  8. paused                   paused    paused by the owner -> nothing until the owner decides again (careerbrew indie decide paused persevere --yes)\n  9. gone                     active    its folder is gone -> careerbrew indie decide gone kill --yes, or restore the folder\nindie day 2026-11-20: 2 session(s), 4 question(s) for you, 8/9 repos with a next action\n"
+      },
+      "served": true
+    },
+    "indie_run_refuses_on_a_corporate_machine#0": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "label": "indie.run corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.run\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: `indie` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": false
+    },
+    "indie_run_refuses_on_a_corporate_machine#1": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "control": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.run\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: `indie` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      }
+    },
+    "indie_run_refuses_on_a_corporate_machine#2": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie.run corporate",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.run\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: `indie` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      },
+      "served": false
+    },
+    "indie_run_refuses_on_a_corporate_machine#3": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "control": {
+        "code": 2,
+        "events": [
+          "command\": \"indie.run\";error\": \"roleerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "machine.yaml 16 e1724df6f39d0a08",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: `indie` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\n"
+      }
+    },
+    "indie_run_with_no_repos_and_a_word_for_the_session_cap#0": {
+      "args": [
+        "indie",
+        "run"
+      ],
+      "label": "indie.run",
+      "python": {
+        "code": 2,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: invalid literal for int() with base 10: 'many'\n"
+      },
+      "served": true
+    },
+    "indie_run_with_no_repos_and_a_word_for_the_session_cap#1": {
+      "args": [
+        "indie",
+        "run",
+        "--json"
+      ],
+      "label": "indie.run json",
+      "python": {
+        "code": 2,
+        "events": [
+          "added\": 0;event\": \"indie.scan\";found\": 0;missing\": 0;v\": \"0.1.0\";",
+          "command\": \"indie.run\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 106 add223e1b5e1446f"
+        ],
+        "stdout": "error: invalid literal for int() with base 10: 'many'\n"
+      },
+      "served": true
+    },
+    "peer_status_reads_this_checkouts_lessons#0": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer repo root",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 4;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 0 lesson(s) to review, 2 source commit(s) since the last review; 3 adopted, 0 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 4 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_reads_this_checkouts_lessons#1": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer repo root",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 4;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 3, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [\"L-indie-1\", \"L-indie-2\", \"L-indie-3\", \"L-indie-4\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_reads_this_checkouts_lessons#2": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work",
+        "--json"
+      ],
+      "label": "peer repo root",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 4;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [\"L-indie-1\", \"L-indie-2\", \"L-indie-3\", \"L-indie-4\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read L-indie-1 in skills/careerbrew-indie/LESSONS.md; trial it (careerbrew peer experiment --side work --start '<change>' --metric <metric> --lesson L-indie-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_reads_this_checkouts_lessons#3": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer repo root",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 0 lesson(s) to review, 2 source commit(s) since the last review; 3 adopted, 0 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#0": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: x-work-1\n  next: finish trial x-work-1 first: careerbrew peer experiment --side work --close\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#1": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"peer_metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#2": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work",
+        "--json"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#3": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#4": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: x-work-1\n  next: finish trial x-work-1 first: careerbrew peer experiment --side work --close\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#5": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"peer_metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#6": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work",
+        "--json"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 1;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": {\"id\": \"x-work-1\", \"metric\": \"step_fail_rate\", \"lesson\": \"L-indie-1\", \"started\": \"2026-11-15T09:00:00+00:00\", \"baseline\": 0.2}, \"metrics\": {\"step_fail_rate\": 0.25, \"step_blocked_rate\": 0.25, \"step_minutes\": 2.5}, \"peer_metrics\": {\"hours_per_outcome\": 3.5, \"asks_per_outcome\": 1.0, \"outcomes_per_week\": 1.0}, \"next\": [\"finish trial x-work-1 first: careerbrew peer experiment --side work --close\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_a_trial_history_and_bets#7": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer records",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/work-history.json 256 f410368cddf66b80",
+          "indie/bets.yaml 107 439f3cb97f5f2e82",
+          "indie/days.jsonl 176 413b98c295de3ac6",
+          "peer/experiments.jsonl 229 c3f34d5d5d94ef07",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#0": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer unknown marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#1": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer unknown marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#2": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work",
+        "--json"
+      ],
+      "label": "peer unknown marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#3": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer unknown marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#4": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer no marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 3;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 3 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#5": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer no marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 3;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-1\", \"L-work-2\", \"L-work-3\"], \"trials\": [], \"adopted\": 0, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#6": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work",
+        "--json"
+      ],
+      "label": "peer no marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_an_unknown_or_missing_marker#7": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer no marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 3;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 3 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 0 declined; trial: none\n  next: read L-work-1 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-1) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log --since=30.days -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#0": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer text",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "indie (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from work: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\nwork (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from indie: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#1": {
+      "args": [
+        "peer",
+        "status"
+      ],
+      "label": "peer text with profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 32 66ca7cdcf1bde261",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from [REDACTED]: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-[REDACTED]-3 in skills/careerbrew-[REDACTED]-day/LESSONS.md; trial it (careerbrew peer experiment --side [REDACTED] --start '<change>' --metric <metric> --lesson L-[REDACTED]-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED]-day src/careerbrew/[REDACTED]day), then move the marker line in skills/careerbrew-[REDACTED]/LESSONS.md\n[REDACTED] (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from [REDACTED]: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED] src/careerbrew/[REDACTED].py), then move the marker line in skills/careerbrew-[REDACTED]-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#2": {
+      "args": [
+        "peer",
+        "status",
+        "--json"
+      ],
+      "label": "peer json",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 32 66ca7cdcf1bde261",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}, {\"side\": \"work\", \"persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"peer\": \"indie\", \"peer_persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"unreviewed_lessons\": [], \"trials\": [], \"adopted\": 0, \"declined\": 1, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"2222222\", \"open_trial\": null, \"metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"peer_metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"next\": [\"read the 2 peer commit(s) (git log 2222222..HEAD -- commands/work.md skills/careerbrew-indie src/careerbrew/indie.py), then move the marker line in skills/careerbrew-work-day/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#3": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "work"
+      ],
+      "label": "peer work",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 0;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 32 66ca7cdcf1bde261",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] (the operator: careful, proves each step, keeps every promise, counts failed and blocked steps)\n  from [REDACTED]: 0 lesson(s) to review, 2 source commit(s) since the last review; 0 adopted, 1 declined; trial: none\n  next: read the 2 peer commit(s) (git log 2222222..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED] src/careerbrew/[REDACTED].py), then move the marker line in skills/careerbrew-[REDACTED]-day/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#4": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie",
+        "--json"
+      ],
+      "label": "peer indie json",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 32 66ca7cdcf1bde261",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\"sides\": [{\"side\": \"indie\", \"persona\": \"the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour\", \"peer\": \"work\", \"peer_persona\": \"the operator: careful, proves each step, keeps every promise, counts failed and blocked steps\", \"unreviewed_lessons\": [\"L-work-3\"], \"trials\": [\"L-work-2\"], \"adopted\": 1, \"declined\": 0, \"peer_commits\": [\"abc1234\", \"def5678\"], \"reviewed_at\": \"1111111\", \"open_trial\": null, \"metrics\": {\"hours_per_outcome\": null, \"asks_per_outcome\": null, \"outcomes_per_week\": null}, \"peer_metrics\": {\"step_fail_rate\": null, \"step_blocked_rate\": null, \"step_minutes\": null}, \"next\": [\"read L-work-3 in skills/careerbrew-work-day/LESSONS.md; trial it (careerbrew peer experiment --side indie --start '<change>' --metric <metric> --lesson L-work-3) or write a declined line with the reason\", \"read the 2 peer commit(s) (git log 1111111..HEAD -- commands/work.md skills/careerbrew-work-day src/careerbrew/workday), then move the marker line in skills/careerbrew-indie/LESSONS.md\"]}]}\n"
+      },
+      "served": true
+    },
+    "peer_status_with_known_markers#5": {
+      "args": [
+        "peer",
+        "status",
+        "--for",
+        "indie"
+      ],
+      "label": "peer indie",
+      "python": {
+        "code": 0,
+        "events": [
+          "commits\": 2;event\": \"peer.status\";trials\": 0;unreviewed\": 1;v\": \"0.1.0\";",
+          "command\": \"peer.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 32 66ca7cdcf1bde261",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] (the founder: bold, picks the bet that pays back, cuts what does not, counts outcomes per agent-hour)\n  from [REDACTED]: 1 lesson(s) to review, 2 source commit(s) since the last review; 1 adopted, 0 declined; trial: none\n  next: read L-[REDACTED]-3 in skills/careerbrew-[REDACTED]-day/LESSONS.md; trial it (careerbrew peer experiment --side [REDACTED] --start '<change>' --metric <metric> --lesson L-[REDACTED]-3) or write a declined line with the reason\n  next: read the 2 peer commit(s) (git log 1111111..HEAD -- commands/[REDACTED].md skills/careerbrew-[REDACTED]-day src/careerbrew/[REDACTED]day), then move the marker line in skills/careerbrew-[REDACTED]/LESSONS.md\n"
+      },
+      "served": true
+    },
+    "replay_measure_runs_real_prs#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>",
+        "--python",
+        "<root>/fake-bin/py"
+      ],
+      "label": "replay prs text",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 5;share\": 0.2;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  #7     yes  fails before, passes after\n  #6     no   only docs changed besides the tests\n  #5     no   no Python test file\n  #4     no   the tests fail on the PR itself: 1 failed in 0.01s\n  #3     no   the tests already pass before the PR\nreplay coverage: 1/5 small PRs make a runnable task (0.2)\n"
+      },
+      "served": true
+    },
+    "replay_measure_runs_real_prs#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>",
+        "--python",
+        "<root>/fake-bin/py",
+        "--json"
+      ],
+      "label": "replay prs json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 5;share\": 0.2;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n  \"prs\": 5,\n  \"runnable\": 1,\n  \"share\": 0.2,\n  \"rows\": [\n    {\n      \"pr\": 7,\n      \"runnable\": true,\n      \"why\": \"fails before, passes after\"\n    },\n    {\n      \"pr\": 6,\n      \"runnable\": false,\n      \"why\": \"only docs changed besides the tests\"\n    },\n    {\n      \"pr\": 5,\n      \"runnable\": false,\n      \"why\": \"no Python test file\"\n    },\n    {\n      \"pr\": 4,\n      \"runnable\": false,\n      \"why\": \"the tests fail on the PR itself: 1 failed in 0.01s\"\n    },\n    {\n      \"pr\": 3,\n      \"runnable\": false,\n      \"why\": \"the tests already pass before the PR\"\n    }\n  ]\n}\n"
+      },
+      "served": true
+    },
+    "replay_measure_runs_real_prs#2": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>",
+        "--python",
+        "<root>/fake-bin/py",
+        "--limit",
+        "1"
+      ],
+      "label": "replay prs limit",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 1;share\": 1.0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "  #7     yes  fails before, passes after\nreplay coverage: 1/1 small PRs make a runnable task (1.0)\n"
+      },
+      "served": true
+    },
+    "replay_measure_with_no_squash_merged_pr#0": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "replay text",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
+      },
+      "served": true
+    },
+    "replay_measure_with_no_squash_merged_pr#1": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>",
+        "--json",
+        "--limit",
+        "3"
+      ],
+      "label": "replay json",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "{\n  \"prs\": 0,\n  \"runnable\": 0,\n  \"share\": null,\n  \"rows\": []\n}\n"
+      },
+      "served": true
+    },
+    "replay_measure_with_no_squash_merged_pr#2": {
+      "args": [
+        "learn",
+        "replay",
+        "measure",
+        "--repo",
+        "<home>"
+      ],
+      "label": "replay empty log",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"measure\";event\": \"learn.replay\";prs\": 0;share\": 0;v\": \"0.1.0\";",
+          "command\": \"learn.replay\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "replay coverage: 0/0 small PRs make a runnable task (None)\n"
+      },
+      "served": true
+    },
+    "setup/day_run_usual_plan#3": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/.pm-sent-2026-11-19.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/.work-2026-11-20.json.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/work-2026-11-20.json": {
+          "sealed": false,
+          "text": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"q-28edfbea\",\n      \"options\": [\n        \"synth-a\",\n        \"synth-b\"\n      ],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.com/questions/pick-a-reviewer\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"pick a reviewer\"\n    }\n  ],\n  \"rows\": []\n}"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "question",
+            "add",
+            "/careerbrew",
+            "pick a reviewer",
+            "--option",
+            "synth-a",
+            "--option",
+            "synth-b",
+            "--recheck",
+            "https://example.com/questions/pick-a-reviewer"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_collect_in_a_sealed_home_and_with_an_example_profile#0": {
+      "files": {
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.evidence.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/evidence.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"id\": \"note:395163398757f3b69c1d8fca\", \"impact\": \"\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"seed note\"}\n"
+        },
+        "work/sources.yaml": {
+          "sealed": false,
+          "text": "sources:\n- kind: gh\n  author: \"@me\"\n  limit: 5\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "note",
+            "seed note"
+          ]
+        ],
+        "start": "b56bba2b4a502918b10cfba667880f17d06e53030e12bf1910ca14bfd65f3a82"
+      }
+    },
+    "terminal/work_collect_adds_the_feed_evidence#3": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "feed evidence, notes"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/synth.md 135 30b5f736bf380219",
+          "out/reports/latest.html 4730 9302b1bec9021679",
+          "out/reports/latest.json 1056 ae6e9485d1dedf7e",
+          "out/reports/work-collect-20261120-090000.html 4730 9302b1bec9021679",
+          "out/reports/work-collect-20261120-090000.json 1056 ae6e9485d1dedf7e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1124 24b5790ed35543db",
+          "work/feed/events.jsonl 604 f8f2993e6371985f",
+          "work/memory-sync.json 338 601ae88a45f99c27",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 4 new, 4 total, 0 source error(s); 2 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      }
+    },
+    "terminal/work_collect_on_a_terminal_with_projects#0": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, no notes file"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/projects.yaml 71 32437abe49f2cfee",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      }
+    },
+    "terminal/work_collect_on_a_terminal_with_projects#1": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, an index file"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/projects.yaml 116 f2717d1c73cb4324",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      }
+    },
+    "terminal/work_collect_on_a_terminal_with_projects#2": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, a note it cannot write"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.memory.out\";notes\": 0;projects\": 0;status\": \"error\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/memory-sync.json 85 f888453d53778010",
+          "work/projects.yaml 115 9d16b893e3ddab08",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      }
+    },
+    "terminal/work_collect_writes_project_notes_on_a_terminal#0": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, a new notes file"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 2;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/synth.md 135 30b5f736bf380219",
+          "out/reports/latest.html 4730 54dbb80e5ab4c0e3",
+          "out/reports/latest.json 1056 7842c1d8da405684",
+          "out/reports/work-collect-20261120-090000.html 4730 54dbb80e5ab4c0e3",
+          "out/reports/work-collect-20261120-090000.json 1056 7842c1d8da405684",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/memory-sync.json 338 601ae88a45f99c27",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 2 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      }
+    },
+    "terminal/work_collect_writes_project_notes_on_a_terminal#1": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, pages off"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "errors\": 0;event\": \"work.memory.out\";notes\": 1;projects\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/synth.md 135 30b5f736bf380219",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/memory-sync.json 338 601ae88a45f99c27",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\nproject memory: 1 note(s) written to 1 project(s)\n"
+      }
+    },
+    "terminal/work_collect_writes_project_notes_on_a_terminal#2": {
+      "inputs": [
+        [
+          "work",
+          "collect"
+        ],
+        "terminal, a second run"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "notes/synth.md 135 30b5f736bf380219",
+          "out/reports/latest.html 4507 56cc235c428d7d53",
+          "out/reports/latest.json 790 4e6f49ebe9d8231b",
+          "out/reports/work-collect-20261120-090000.html 4507 56cc235c428d7d53",
+          "out/reports/work-collect-20261120-090000.json 790 4e6f49ebe9d8231b",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/memory-sync.json 338 601ae88a45f99c27",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 0 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      }
+    },
+    "work_collect_adds_the_feed_evidence#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "feed evidence",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 4;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1124 24b5790ed35543db",
+          "work/feed/events.jsonl 604 f8f2993e6371985f",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 4 new, 4 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_adds_the_feed_evidence#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "feed evidence, no source",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 534 9a51fabea3a8228c",
+          "work/feed/events.jsonl 604 f8f2993e6371985f"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_adds_the_feed_evidence#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "feed evidence, stored",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/.memory-sync.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 534 9a51fabea3a8228c",
+          "work/feed/events.jsonl 604 f8f2993e6371985f"
+        ],
+        "stdout": "evidence: 1 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_gh_failures_pages_and_hosts#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect gh fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): \n"
+      },
+      "served": true
+    },
+    "work_collect_gh_failures_pages_and_hosts#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect replace",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 1 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_gh_failures_pages_and_hosts#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect pages",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_gh_failures_pages_and_hosts#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect host",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 f644f8b38b33baf3"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "crlf",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 218 49fa4786630a18a2",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 1 new, 1 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no number",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: 'number'\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no url",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: 'url'\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "odd numbers",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 372 06fbe532a0802182",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#4": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "killed",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): x\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_gh_answers#5": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "stored duplicate ids",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 696198305bd5ebad",
+          "out/reports/latest.json 915 8b5ae1331c37cf1b",
+          "out/reports/work-collect-20261120-090000.html 4629 696198305bd5ebad",
+          "out/reports/work-collect-20261120-090000.json 915 8b5ae1331c37cf1b",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 637 8d3184884f23de57",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 3 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_handles_odd_git_logs#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "short header",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 57 0ef3b482f5cf8180"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error git: not enough values to unpack (expected 4, got 3)\n"
+      },
+      "served": true
+    },
+    "work_collect_in_a_sealed_home_and_with_an_example_profile#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "sealed home",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 4629 696198305bd5ebad",
+          "out/reports/latest.json 915 8b5ae1331c37cf1b",
+          "out/reports/work-collect-20261120-090000.html 4629 696198305bd5ebad",
+          "out/reports/work-collect-20261120-090000.json 915 8b5ae1331c37cf1b",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1085",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 3 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_in_a_sealed_home_and_with_an_example_profile#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "example profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "profile.yaml 54 79c3c10e9144f07d",
+          "sensitive-terms.txt 23 bfb2e8ce81b599ce",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_in_a_sealed_home_and_with_an_example_profile#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "a sensitive term",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "sensitive-terms.txt 14 13fe2639a7fae7bb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_never_needs_python#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no python",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_never_needs_python#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no python, gh fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): synthetic failure\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_command_sources_and_connectors#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "command source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"command\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 54 69c4329c51867895"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 1 source error(s)\n  source error command: command sources from user need `careerbrew plugin add <src> --allow-exec`\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_command_sources_and_connectors#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "connectors file",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"command\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 5008 c51c4259b9fb1f8c",
+          "out/reports/latest.json 1260 1ca7639692c41724",
+          "out/reports/work-collect-20261120-090000.html 5008 c51c4259b9fb1f8c",
+          "out/reports/work-collect-20261120-090000.json 1260 1ca7639692c41724",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 68 9de9f3d60bac7937",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 2 new, 2 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_command_sources_and_connectors#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "a connector source",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"jira\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 63 6a356a19bd698f20"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error jira: 'token'\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_git_sources#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "git cache hit",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 7;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "cache/119ee767b3b57f95e898e600.json 510 531d488348213ab4",
+          "cache/<home-cache>.json 361 e68c08c0b025597b",
+          "out/reports/latest.html 5030 cdea5f72aa4862b0",
+          "out/reports/latest.json 1294 90d3fa526a697df4",
+          "out/reports/work-collect-20261120-090000.html 5030 cdea5f72aa4862b0",
+          "out/reports/work-collect-20261120-090000.json 1294 90d3fa526a697df4",
+          "sensitive-terms.txt 14 13fe2639a7fae7bb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 1990 95f29437a62d7ff4",
+          "work/sources.yaml 202 e46c8cfdfa46a13c"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 7 new, 7 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_git_sources#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no git",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 3;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 14 13fe2639a7fae7bb",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 202 e46c8cfdfa46a13c"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 3 source error(s)\n  source error git: [Errno 2] No such file or directory: 'git'\n  source error git: [Errno 2] No such file or directory: 'git'\n  source error git: [Errno 2] No such file or directory: 'git'\n"
+      },
+      "served": true
+    },
+    "work_collect_records_each_failing_source#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "fail text, pages off",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): HTTP 401: Bad credentials (https://api.example.test/graphql)\n"
+      },
+      "served": true
+    },
+    "work_collect_records_each_failing_source#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "fail text, pages on",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4869 7090ca415253a842",
+          "out/reports/latest.json 1130 d6038d19799ce31e",
+          "out/reports/work-collect-20261120-090000.html 4869 7090ca415253a842",
+          "out/reports/work-collect-20261120-090000.json 1130 d6038d19799ce31e",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_records_each_failing_source#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "one source fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4943 a8a5dc702683b79b",
+          "out/reports/latest.json 1207 5971e2468a3c51a3",
+          "out/reports/work-collect-20261120-090000.html 4943 a8a5dc702683b79b",
+          "out/reports/work-collect-20261120-090000.json 1207 5971e2468a3c51a3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 77 950b819832695635"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 2 new, 2 total, 1 source error(s); 1 done, 1 blocker(s), 3 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_records_each_failing_source#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "no gh",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4833 c806163930c2a872",
+          "out/reports/latest.json 1084 b0b43902174e1f48",
+          "out/reports/work-collect-20261120-090000.html 4833 c806163930c2a872",
+          "out/reports/work-collect-20261120-090000.json 1084 b0b43902174e1f48",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_redacts_every_line_with_the_profile_terms#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "real name, gh works",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 71 72a77b2a21eefeba",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_redacts_every_line_with_the_profile_terms#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "real name in gh's error",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 71 72a77b2a21eefeba",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 1 source error(s)\n  source error gh: gh failed (fix: run `gh auth status`): token for [REDACTED] at [REDACTED] expired ([REDACTED])\n"
+      },
+      "served": true
+    },
+    "work_collect_redacts_every_line_with_the_profile_terms#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "real name, gh works",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 2c5fe82859fac39a",
+          "out/reports/latest.json 915 913edbbe9177a4c0",
+          "out/reports/work-collect-20261120-090000.html 4629 2c5fe82859fac39a",
+          "out/reports/work-collect-20261120-090000.json 915 913edbbe9177a4c0",
+          "profile.yaml 71 72a77b2a21eefeba",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_redacts_every_line_with_the_profile_terms#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "real name in gh's error",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"gh\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4864 c5bef389ef340ebb",
+          "out/reports/latest.json 1125 8690278be5f54b7b",
+          "out/reports/work-collect-20261120-090000.html 4864 c5bef389ef340ebb",
+          "out/reports/work-collect-20261120-090000.json 1125 8690278be5f54b7b",
+          "profile.yaml 71 72a77b2a21eefeba",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_usual_gh_run#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect gh",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_usual_gh_run#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect stored",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 420 046fd049c1e91493",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 1 new, 3 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_usual_gh_run#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect twice",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 62 91fe3d3bcd81ef1a",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 44 a888727095d5d68d"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_usual_gh_run#3": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_with_a_source_that_has_no_kind#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.collect\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/sources.yaml 52 86a1db613c572f84"
+        ],
+        "stdout": "error: 'kind'\n"
+      },
+      "served": true
+    },
+    "work_collect_with_a_source_that_has_no_kind#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect git",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.collect.error\";source_kind\": \"git\";story\": \"us-08\";v\": \"0.1.0\";",
+          "errors\": 1;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4953 d0ec0470c8eabac7",
+          "out/reports/latest.json 1204 9eb3825c1951bd05",
+          "out/reports/work-collect-20261120-090000.html 4953 d0ec0470c8eabac7",
+          "out/reports/work-collect-20261120-090000.json 1204 9eb3825c1951bd05",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/sources.yaml 52 e912293194450e15"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: blocked: evidence: 0 new, 0 total, 1 source error(s); 1 done, 1 blocker(s), 2 next action(s); next: careerbrew work collect (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_with_a_source_that_has_no_kind#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "work.collect none",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4507 43d5cfa03f6982b9",
+          "out/reports/latest.json 790 e5c6e7c6b458aa51",
+          "out/reports/work-collect-20261120-090000.html 4507 43d5cfa03f6982b9",
+          "out/reports/work-collect-20261120-090000.json 790 e5c6e7c6b458aa51",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000.html\nwork-collect: ok: evidence: 0 new, 0 total, 0 source error(s); 1 done, 0 blocker(s), 1 next action(s); next: careerbrew work gaps (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_writes_into_a_full_page_store#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "page store",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/day-plan-20261102-090000.html 22 72b75b592b8fea36",
+          "out/reports/day-plan-20261102-090000.json 65 25d89641c2366037",
+          "out/reports/latest.html 4632 aae3e165174206b3",
+          "out/reports/latest.json 922 8e978b46748ba36d",
+          "out/reports/work-collect-20261101-090004.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090004.json 68 fed76873a8f6ff67",
+          "out/reports/work-collect-20261101-090005.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090005.json 68 f12a20ed186c75d3",
+          "out/reports/work-collect-20261101-090006.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090006.json 68 edd5e7a1ca12de87",
+          "out/reports/work-collect-20261101-090007.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090007.json 68 40783d056b44a3e3",
+          "out/reports/work-collect-20261101-090008.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090008.json 68 05877ad104397dc7",
+          "out/reports/work-collect-20261101-090009.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090009.json 68 3fd3aa29c13702ab",
+          "out/reports/work-collect-20261101-090010.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090010.json 69 1f3b8a4167572ba9",
+          "out/reports/work-collect-20261101-090011.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090011.json 69 a62c1fbf3ac1c9ef",
+          "out/reports/work-collect-20261101-090012.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090012.json 69 f53b4b976660162d",
+          "out/reports/work-collect-20261101-090013.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090013.json 69 50a9ff661c28f9c7",
+          "out/reports/work-collect-20261101-090014.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090014.json 69 c3beb885d801e3a1",
+          "out/reports/work-collect-20261101-090015.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090015.json 69 77a1c9da619eace7",
+          "out/reports/work-collect-20261101-090016.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090016.json 69 fa810da443bbc18d",
+          "out/reports/work-collect-20261101-090017.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090017.json 69 3b412e397e2d540f",
+          "out/reports/work-collect-20261101-090018.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090018.json 69 5d3e59e8dc03a3d9",
+          "out/reports/work-collect-20261101-090019.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090019.json 69 b3fe9281ad08659f",
+          "out/reports/work-collect-20261101-090020.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090020.json 69 f5a0388029a9552f",
+          "out/reports/work-collect-20261101-090021.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261101-090021.json 69 80e0b6a00e3b49e5",
+          "out/reports/work-collect-20261120-090000-51.html 4632 aae3e165174206b3",
+          "out/reports/work-collect-20261120-090000-51.json 922 8e978b46748ba36d",
+          "out/reports/work-collect-20261120-090000.html 22 72b75b592b8fea36",
+          "out/reports/work-collect-20261120-090000.json 69 639817c206c336e0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 590 88458ac8cc45352e",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261120-090000-51.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

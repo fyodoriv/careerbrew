@@ -125,11 +125,7 @@ fn host_of(value: &str) -> String {
 
 /// `privacy._read_terms` of the text written to `sensitive-terms.txt`.
 fn terms_of(text: &str) -> Vec<String> {
-    text.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#') && line.len() >= 3)
-        .map(str::to_owned)
-        .collect()
+    careerbrew_setup::redaction::term_lines(text, 3)
 }
 
 /// `report._clean`: whitespace folded, redacted, cut to 300 characters.

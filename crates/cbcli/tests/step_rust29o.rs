@@ -7,6 +7,11 @@
 //! saved day start (with a failed sign-in probe too), and a second
 //! checkout an agent sees only as its label.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+pub mod seed;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -48,9 +53,18 @@ fn run_home(id: &'static str, files: Files) -> Home {
         cli: &[],
         files,
     });
+    // Check preflight with the same synthetic PATH on both hosts.
+    h.path = "/nonexistent".into();
     fake_tools(
         &mut h,
-        &[("git", GIT), ("uv", "exit 0"), ("bash", "exit 0")],
+        &[
+            ("git", GIT),
+            ("uv", "exit 0"),
+            ("bash", "exit 0"),
+            ("true", "exit 0"),
+            ("sed", "echo GNU"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
     );
     let bin = h._dir.path().join("launcher-bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -62,6 +76,31 @@ fn run_home(id: &'static str, files: Files) -> Home {
     .unwrap();
     std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     let top = repo().display().to_string();
+    h.aliases.push((top.clone(), "<repo>"));
+    // Native workday steps resolve workflows from their build checkout.
+    // Each side must validate its own sources before we normalize the paths.
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    h.aliases.push((built.display().to_string(), "<repo>"));
+    if built != repo() {
+        // The pinned console supplies its own root. Restore the native
+        // build root so public_about can validate the compiled step paths.
+        let launcher = h._dir.path().join("day-run");
+        std::fs::write(
+            &launcher,
+            r#"#!/bin/sh
+export CAREERBREW_NATIVE_REPO="$BUILD_ROOT"
+exec "$DAY_BIN" "$@"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        with_env(&mut h, "BUILD_ROOT", built.to_str().unwrap());
+        with_env(&mut h, "DAY_BIN", BIN);
+        h.console_bin = launcher;
+    }
     with_env(&mut h, "FAKE_TOP", &top);
     with_env(
         &mut h,
@@ -73,22 +112,22 @@ fn run_home(id: &'static str, files: Files) -> Home {
     h
 }
 
-/// Runs Python commands once each and keeps the result as the state every
+/// Runs setup commands once each and keeps the result as the state every
 /// later run restores.
 fn after(h: &Home, commands: &[&[&str]]) {
-    for args in commands {
-        restore(h);
-        let done = python(h, args)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        assert!(done.status.success(), "{args:?}: {done:?}");
-        let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
-        let live = h.home.parent().unwrap();
-        let snap = live.with_file_name("snap");
-        std::fs::remove_dir_all(&snap).unwrap();
-        copy_tree(live, &snap);
+    restore(h);
+    let build = || {
+        for args in commands {
+            let done = oracle::setup_command(h, args).output().unwrap();
+            assert!(done.status.success(), "{args:?}: {done:?}");
+        }
+    };
+    if commands[0].starts_with(&["day", "start"]) {
+        build();
+    } else {
+        seed::seed(h, serde_json::json!(commands), build);
     }
+    seed::snapshot(h);
 }
 
 const NO_STEPS: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
