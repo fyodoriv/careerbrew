@@ -6207,6 +6207,13 @@ of the day before (`load_carry`) and the ratios (`load_ratios`), so the web
 server can call them. A whole-number ratio is served: an `int` median is
 written without a point, as Python writes it.
 
+Prep gates (#1256): `day plan`, `day next` and `work focus` also read
+`work/projects.yaml`. The open gates of events up to the next workday take
+the first free minutes (`planner.load_gates`), and a project's own ratio
+sets its tasks' estimates. A project with a source is refused (exit 64),
+because `day next` also reports stale sources. The day log and PM commands
+still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
 `day/cursors.json`, `day/notifications.json`, `day/web.json`,
