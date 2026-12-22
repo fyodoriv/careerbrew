@@ -10653,3 +10653,27 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## Day reads in a company plugin home (#1248)
+
+`day history`, `day next`, `day plan`, `day pm-grade` and `day send` run natively when a company plugin is installed.
+Their file checks now accept what `careerbrew plugin add` writes.
+
+A plugin goes to Python where Python would read something the binary does not:
+
+| Command | Goes to Python when a plugin |
+|---|---|
+| all five | grants agents business reading (`agent_may_read_business`) |
+| `day history` | declares `work_steps`: Python shows those steps by plugin and number |
+| `day next`, `day plan` | sets team work hours, has an Outlook evidence source, or has a ladder the binary cannot load |
+| `day pm-grade`, `day send` | has `team_settings`, or replaces the `generic-swe` ladder |
+
+`day send --yes` still goes to Python.
+
+`crates/cbcli/tests/step_plugin_day.rs` compares both sides live in a signed plugin home.
+
+- **Hypothesis**: a company-plugin user needs Python for five fewer day commands.
+- **Measurement**: `cargo xtask python-need`, rows with home `plugin`, and `cargo test --locked -p careerbrew-cli --test step_plugin_day` on hosted CI.
+- **Success**: the five rows move from `python` to `native` and no comparison differs.
+- **Pivot**: keep a command in Python when one plugin case differs.
+- **Anchor**: McKeeman, "Differential Testing for Software", Digital Technical Journal 10(1), 1998.
