@@ -369,6 +369,9 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Actions** — `work.project.explain`, `work.project.prd`
 - **Stories** — `US-56`
 - **Skills** — `careerbrew-project-explainer`
+- **Native coverage** — Rust checks ASCII requirements documents and writes
+  outlines for ordinary projects with no sources or one unchecked source.
+  Python still orders multiple sources and handles checked sources.
 
 <a name="job-mail"></a>
 ### Recruiter and interview mail triage

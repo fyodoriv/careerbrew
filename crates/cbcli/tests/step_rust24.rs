@@ -545,18 +545,16 @@ fn work_project_update_source_check_and_prd_match_python() {
     ] {
         same(&home, &args, label);
     }
-    for (args, label) in [
-        (
-            vec!["work", "project", "update", "alpha", "team", "Synthetic"],
-            "work.project.update real write",
-        ),
-        (
-            vec!["work", "project", "prd", "alpha", "--slot", "2"],
-            "work.project.prd scaffold",
-        ),
-    ] {
-        refused(&home, &args, label);
-    }
+    refused(
+        &home,
+        &["work", "project", "update", "alpha", "team", "Synthetic"],
+        "work.project.update real write",
+    );
+    same(
+        &home,
+        &["work", "project", "prd", "alpha", "--slot", "2"],
+        "work.project.prd scaffold",
+    );
 }
 
 /// What one side did, with the new record's random id masked.
@@ -2998,4 +2996,250 @@ fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str)
         "{reason}: {got:?}"
     );
     assert_eq!(got.files, before, "{reason}");
+}
+
+#[test]
+fn project_requirements_match_python() {
+    strict(NOW);
+    let fresh = prepare_setup(&Setup {
+        id: "requirements-new",
+        cli: &[&["init"], &["work", "project", "add", "billing"]],
+        files: &[ZONE],
+    });
+    let (first, _) = compare_live(
+        &fresh,
+        &["work", "project", "prd", "billing", "--slot", "2"],
+        true,
+        "first outline",
+    );
+    assert_eq!(first.code, Some(0));
+    assert!(first.stdout.contains("prd-billing.md"));
+    let file = fresh.data.join("out/prd-billing.md");
+    let doc = std::fs::read_to_string(&file).unwrap();
+    plant(&fresh, "out/prd-billing.md", &doc);
+    let (empty, _) = compare_live(
+        &fresh,
+        &[
+            "work",
+            "project",
+            "prd",
+            "billing",
+            "--check",
+            file.to_str().unwrap(),
+        ],
+        true,
+        "unfinished first outline",
+    );
+    assert_eq!(empty.code, Some(1));
+    assert!(empty.stdout.contains("prd check:"));
+    same(
+        &fresh,
+        &["work", "project", "prd", "billing"],
+        "blank plan slot",
+    );
+    let home = prepare_setup(&Setup {
+        id: "requirements",
+        cli: &[
+            &["work", "project", "add", "billing"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let rel = "out/prd-billing.md";
+    let path = home.data.join(rel);
+    let path = path.to_str().unwrap();
+    let write = ["work", "project", "prd", "billing", "--slot", "4"];
+    let (written, _) = compare_live(&home, &write, true, "requirements outline");
+    assert_eq!(written.code, Some(0));
+    assert!(written.stdout.contains("prd-billing.md"));
+    let doc = std::fs::read_to_string(path).unwrap();
+    assert!(doc.contains("Plan slot: 4 dev weeks"));
+    assert!(doc.contains("| S1 | primary | PROJ-1 | TODO |"));
+    assert!(!careerbrew_learn::prd::check(&doc).is_empty());
+    plant(&home, rel, &doc);
+    let check = |file: &str| {
+        compare_live(
+            &home,
+            &["work", "project", "prd", "billing", "--check", file],
+            true,
+            "requirements check",
+        )
+        .0
+    };
+    let bad = check(path);
+    assert_eq!(bad.code, Some(1));
+    assert!(bad.stdout.contains("prd check:"));
+    let good = check("skills/careerbrew-project-explainer/references/example-prd.md");
+    assert_eq!(good.code, Some(0));
+    assert!(good.stdout.contains("prd check: pass"));
+
+    let many = prepare_setup(&Setup {
+        id: "requirements-source-order",
+        cli: &[
+            &["work", "project", "add", "billing"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-1"],
+            &["work", "project", "source", "billing", "tracker", "PROJ-2"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let forwarded = observe(&many, &write, &Side::Native);
+    assert_eq!(forwarded.code, Some(64));
+    assert!(!many.data.join(rel).exists());
+    refused(&many, &write, "requirements with multiple sources");
+}
+
+fn skill_file(name: &str) -> String {
+    std::fs::read_to_string(
+        repo()
+            .join("skills/careerbrew-project-explainer")
+            .join(name),
+    )
+    .unwrap()
+}
+
+#[test]
+fn project_explainer_stays_in_core_and_uses_public_examples() {
+    let skill = skill_file("SKILL.md");
+    let description = skill
+        .strip_prefix("---\nname: careerbrew-project-explainer\ndescription: ")
+        .unwrap();
+    let (line, _) = description.split_once("\n---\n").unwrap();
+    assert!(!line.contains('\n') && line.split_once("Use when").unwrap().1.contains("Don't use"));
+    for mode in ["## Base", "## Deep mode", "## PRD rules"] {
+        assert!(skill.contains(mode));
+    }
+    let learn =
+        std::fs::read_to_string(repo().join("skills/careerbrew-learn-project/SKILL.md")).unwrap();
+    assert!(learn.contains("project-explainer"));
+    let allowed = [
+        "example.com",
+        "github.com",
+        "lucid.co",
+        "matklad.github.io",
+        "www.diataxis.fr",
+        "learn.chatgpt.com",
+        "www.computingatschool.org.uk",
+        "platform.claude.com",
+        "www.construx.com",
+    ];
+    let mut folders = vec![repo().join("skills/careerbrew-project-explainer")];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            let path = entry.path();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|ext| ext == "md") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                for prefix in ["http://", "https://"] {
+                    for (start, _) in text.match_indices(prefix) {
+                        let host = text[start + prefix.len()..]
+                            .split(|c: char| !c.is_alphanumeric() && !matches!(c, '_' | '.' | '-'))
+                            .next()
+                            .unwrap();
+                        assert!(
+                            host.is_empty()
+                                || allowed.contains(&host)
+                                || host.ends_with(".example.com"),
+                            "{path:?} has an unexpected host"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn deep_explanation_requires_a_command() {
+    use careerbrew_learn::explain::check;
+    let example = skill_file("references/example-careerbrew.md");
+    let heading = "## Invariants and boundaries";
+    let run = "## How it runs\n\n- Start everything with `uv run careerbrew`: it starts the watcher and the web app [S1].\n\n";
+    let deep = example.replace(heading, &format!("{run}{heading}"));
+    assert!(check(&example, false, false).is_empty());
+    assert!(check(&deep, false, true).is_empty());
+    assert!(check(&example, false, true)
+        .iter()
+        .any(|p| p.contains("How it runs") && p.contains("headings")));
+    let vague = deep.replace("with `uv run careerbrew`", "with the start command");
+    assert!(check(&vague, false, true)
+        .iter()
+        .any(|p| p.contains("How it runs: name the command")));
+}
+
+#[test]
+fn requirements_need_estimates_decisions_and_sources() {
+    use careerbrew_learn::prd::check;
+    let doc = skill_file("references/example-prd.md");
+    assert!(check(&doc).is_empty());
+    let missing = doc
+        .replace("## Requirements", "## Asks")
+        .replace("## Decisions", "## Choices");
+    assert!(check(&missing)
+        .iter()
+        .any(|p| p.contains("headings must be")
+            && p.contains("Requirements")
+            && p.contains("Decisions")));
+    let expect = |text: String, reason: &str| {
+        let problems = check(&text);
+        assert!(
+            problems.iter().any(|p| p.contains(reason)),
+            "{reason} in {problems:?}"
+        );
+    };
+    expect(
+        doc.replace(
+            "| decided | the owner | 2026-10-27 | [S1] |\n| Estimates",
+            "| maybe | the owner | 2026-10-27 | [S1] |\n| Estimates",
+        ),
+        "Decisions: State must be decided or proposed",
+    );
+    expect(
+        doc.replace(
+            "| Decision | State | Who | When | Source |",
+            "| Decision | State | Owner | When | Source |",
+        ),
+        "Decisions: the table needs State, Who, and When columns",
+    );
+    for unit in ["3 days", "2 sprints", "5 points", "40 hours", "2 weeks"] {
+        expect(
+            doc.replace("| 0.5 dev weeks |", &format!("| {unit} |")),
+            "R1: estimate in dev weeks",
+        );
+    }
+    expect(doc.replace("Plan slot: 1 dev week [S1]\n", ""), "Plan slot");
+    expect(
+        doc.replace("Plan slot: 1 dev week", "Plan slot: 1 sprint"),
+        "Plan slot",
+    );
+    let (before, after) = doc.split_once("## Pushback\n\n").unwrap();
+    let no_pushback = format!("{before}## {}", after.split_once("\n\n## ").unwrap().1);
+    expect(
+        no_pushback.clone(),
+        "Pushback: the requirements need 2.5 dev weeks but the plan slot is 1 dev week",
+    );
+    assert!(
+        check(&no_pushback.replace("Plan slot: 1 dev week", "Plan slot: 3 dev weeks")).is_empty()
+    );
+    let gap = doc
+        .lines()
+        .find(|line| line.starts_with("- The requirements add up"))
+        .unwrap();
+    expect(
+        doc.replace(gap, "- The plan is too big: cut something [S1]."),
+        "Pushback: name the gap",
+    );
+    expect(
+        doc.replace("Who: the owner", "ask around"),
+        "Open questions: each question names who can answer",
+    );
+    expect(
+        doc.replace(
+            "| Cut R2 when the slot stays 1 dev week | proposed | the owner | 2026-10-27 | [S1] |",
+            "| Cut R2 when the slot stays 1 dev week | proposed | the owner | 2026-10-27 | |",
+        ),
+        "no citation",
+    );
+    expect(doc.replace(" [S2]", " [S1]"), "S2: unused");
 }
