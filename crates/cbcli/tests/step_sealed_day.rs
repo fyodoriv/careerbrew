@@ -230,16 +230,23 @@ fn full_page_matches_python() {
     oracle::assert_same(&h, &["day", "render"], true, "full page");
 }
 
-/// `day start` names the checkout that holds the shell traps: the recording
-/// runs from a copy of the tree, so only that folder is masked. No checkout is
-/// refreshed, because the copy has no Git folder.
 /// A home `day start` serves. The trap rows name this machine's shell
-/// tools. Fix them, so an answer recorded on macOS holds on Linux.
+/// tools. Fake them, so an answer recorded on macOS holds on Linux. The rest
+/// of the path stays the suite's own, which the signature writes as
+/// `<tools>`.
 fn start_home() -> Home {
     let mut h = home(true);
-    h.path = "/usr/bin:/bin".to_owned();
     let gnu = "echo 'sed (GNU sed) 4.9'";
-    common::fake_tools(&mut h, &[("sed", gnu), ("bash", "echo 5")]);
+    common::fake_tools(
+        &mut h,
+        &[
+            ("sed", gnu),
+            ("bash", "echo 5"),
+            ("python3", "exit 0"),
+            // `command -v python3` runs in `sh`, which the replay path lacks.
+            ("sh", "exec /bin/sh \"$@\""),
+        ],
+    );
     common::with_env(&mut h, "SHELL", "/bin/zsh");
     let settings =
         "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nwork_checkouts: []\n";
@@ -247,6 +254,9 @@ fn start_home() -> Home {
     h
 }
 
+/// `day start` names the checkout that holds the shell traps: the recording
+/// runs from a copy of the tree, so only that folder is masked. No checkout is
+/// refreshed, because the copy has no Git folder.
 fn start_matches_python() {
     let h = start_home();
     let args = ["day", "start"];
