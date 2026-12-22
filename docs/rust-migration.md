@@ -4760,6 +4760,45 @@ Evidence limits (not observable as a differential case):
   `models.complete` returns `null` where Python returns the float.
 - Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
+#### Project source removal and undo (#1569, #303)
+
+- **Hypothesis** — Rust can remove one exact watch source and restore the same entry at its original position without losing a newer edit.
+- **Measurement** — In hosted `native-cli`, compare the real command with Python on synthetic project files. Check exit codes, messages, events and YAML after normalizing only the generated token. Replay the printed undo command.
+- **Success** — All four #424 cases agree. Each removal saves one version 4 token. Undo preserves the checked status, reference and order. Ambiguous, stale, repeated and duplicate requests make zero project changes.
+- **Pivot** — Keep Python assertions for any mismatch or command that still forwards. Refuse unsupported files before any write.
+- **Anchor** — [Python source removal and restoration](../src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
+
+The Rust handler for `work project source --remove` matches the exact saved
+reference. It asks for a kind if that reference occurs more than once.
+Check the whole source list before reporting ambiguity. Leave shared YAML
+nodes to Python. The project lock must precede key creation. A failed trace
+after a committed removal must still return one usable undo command. If
+either guard changes a file or the launcher retries, keep the change out
+of the train. Hosted `step_rust24` exercises both failure paths.
+The printed undo command restores the saved row at its old index. A later
+removal replaces the token. Re-adding the source prevents an overwrite.
+The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
+file and both command paths with Python.
+
+#### Restricted project watch list (#1573, #303)
+
+- **Hypothesis** — The Work page reader can produce the same active project JSON as Python for an agent without business access.
+- **Measurement** — Compare Python, the launcher and the native command in hosted `native-cli`. Exercise both Pages links from #424, a checked source, archived and inactive records, a private status reason and an update.
+- **Success** — All served outputs and events match exactly. Zero title, status, private reason or update text values leak. Both links keep their full path, query and fragment. Retire the remaining Python test file for #424.
+- **Pivot** — Keep Python for unsupported records and retain the test file for any missing assertion or mismatch.
+- **Anchor** — [Python project watch list](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+The restricted JSON list uses the Work page reader for active projects.
+Python handles prep projects so the JSON keeps their readiness gates.
+It selects the public fields of each row and source. The [command
+tests](../crates/cbcli/tests/step_rust24.rs) also repair a watch list and
+absorb a Pages URL that looks like an issue. The terminal, plugin,
+all-project and inactive listings still use Python for populated homes.
+The deletion target changed after review. Keep the Python Pages reader
+check while Python can still select a reader. With a GitHub plugin or an
+inactive filter, require exit 64 with zero native changes and compare the
+launcher with Python. A wrong reader or project blocks the port.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
