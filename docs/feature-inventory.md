@@ -312,6 +312,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Actions** — `learn.list`, `learn.start`, `learn.note`, `learn.concepts`, `learn.next`, `learn.answer`, `learn.status`, `learn.replay.list`, `learn.replay.start`, `learn.replay.check`, `learn.replay.measure`, `learn.tour.add`, `learn.tour.approve`, `learn.tour.export`
 - **Stories** — `US-80`, `US-83`
 - **Skills** — `careerbrew-learn-project`
+- **Ready-made course** — the [AI engineering track](ai-engineering.md): cited concepts over open-source guides, with cards and drills.
 
 <a name="indie-run"></a>
 ### Income bets, independent day and review

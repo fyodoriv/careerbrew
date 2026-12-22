@@ -1,0 +1,73 @@
+# The ten skill areas, in teaching order. `cargo xtask ai-coverage` reads this file.
+# pattern: the `pattern` of the graded exercises in knowledge/exercises/ (null: drills only).
+areas:
+  - id: python
+    title: "Python for AI work"
+    pattern: python for ai work
+    card_tag: ai-python
+    drills: []
+    guides: [agents-course, generative-ai-for-beginners, claude-cookbooks]
+    course_section: python
+  - id: model-calls
+    title: "Calling a model"
+    pattern: calling a model
+    card_tag: ai-model-calls
+    drills: []
+    guides: [generative-ai-for-beginners, claude-cookbooks, Prompt-Engineering-Guide]
+    course_section: model-calls
+  - id: context
+    title: "Prompts and context"
+    pattern: prompts and context
+    card_tag: ai-context
+    drills: []
+    guides: [ai-agents-for-beginners, Prompt-Engineering-Guide]
+    course_section: context
+  - id: retrieval
+    title: "Search and RAG"
+    pattern: search and retrieval
+    card_tag: ai-retrieval
+    drills: [ai-debug-rag-1]
+    guides: [generative-ai-for-beginners, claude-cookbooks, evals-skills]
+    course_section: retrieval
+  - id: evals
+    title: "Evals"
+    pattern: evals
+    card_tag: ai-evals
+    drills: [ai-debug-drift-1, ai-deep-evals-1]
+    guides: [evals-skills]
+    course_section: evals
+  - id: agents
+    title: "Agents and tools"
+    pattern: agents and tools
+    card_tag: ai-agents
+    drills: [ai-debug-loop-1]
+    guides: [agents-course, ai-agents-for-beginners, 12-factor-agents]
+    course_section: agents
+  - id: safety
+    title: "Safety"
+    pattern: safety
+    card_tag: ai-safety
+    drills: []
+    guides: [owasp-llm-top10]
+    course_section: safety
+  - id: production
+    title: "Cost, speed and logs"
+    pattern: cost speed and logs
+    card_tag: ai-production
+    drills: [ai-debug-cost-1]
+    guides: [agents-course, ai-agents-for-beginners, claude-cookbooks, owasp-llm-top10]
+    course_section: production
+  - id: models
+    title: "How models work"
+    pattern: how models work
+    card_tag: ai-models
+    drills: []
+    guides: [agents-course, course, AIMLInterviews, minbpe]
+    course_section: models
+  - id: system-design
+    title: "LLM system design"
+    pattern: null
+    card_tag: ai-system-design
+    drills: [ai-sd-support-1-worked, ai-sd-support-2-faded, ai-sd-support-3-solo, ai-sd-actions-1, ai-sd-evals-1, ai-sd-extract-1, ai-sd-gateway-1, ai-sd-search-1, ai-sd-code-1, ai-sd-voice-1, ai-deep-overview-1, ai-deep-failure-1, ai-deep-no-ai-1]
+    guides: [ai-engineering-interview-questions, AIMLInterviews]
+    course_section: system-design
