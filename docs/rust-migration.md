@@ -9256,3 +9256,28 @@ answers out of 8,000 each, in `SEEDS` order. Raise a count when more
 cases pass. Regenerating Python answers leaves the counts unchanged.
 When changing a recorder pin, edit its Rust reader in the same commit.
 The pin check covers the step, release and YAML recorders.
+
+## Watcher port: the feed pull reads over HTTP (#1281)
+
+The native `feed.pull` library read only recorded fixtures.
+With no `CAREERBREW_HTTP_FIXTURES` it now reads Slack, PagerDuty and Outlook over HTTP
+(`crates/sources/src/transport.rs`).
+It sends the same token headers as Python, refreshes a device sign-in for Outlook,
+keeps the host and redirect rules, and gives each source 60 seconds.
+It differs from Python in two ways: it reads the sources one after another,
+and it reads nothing while a proxy is set, because it uses none.
+
+No command calls it yet. `work feed pull` belongs to #1279.
+Still open in #1281: `research.refresh`, the inbox steps, the lock, the re-exec,
+the loop around `run_cycle`, `start` and `serve`.
+
+**Hypothesis.** The loop can pull the feed without starting Python.
+
+**Measurement.** `cargo test --locked -p careerbrew-feed --test component a_pull_without_fixtures`
+and `cargo test --locked -p careerbrew-sources transport`.
+
+**Success.** 1 loopback pull stores 1 event with 0 Python processes, and all 6 tests pass.
+
+**Pivot.** More than 0 requests that carry a token to another address: remove the redirect support.
+
+**Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
