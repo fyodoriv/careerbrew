@@ -50,6 +50,11 @@ const VECTORS: &[Vector] = &[
     ),
     ("cargo", "test --all", "unit"),
     ("cargo", "test --workspace --locked --offline", "unit"),
+    (
+        "cargo",
+        "test --quiet --locked -p careerbrew-xtask --lib session_contract",
+        "registry",
+    ),
     ("uv", "run ruff format --check .", "python"),
     ("uv", "run ruff check .", "python"),
     ("uv", "run --quiet pyright --version", "python"),
