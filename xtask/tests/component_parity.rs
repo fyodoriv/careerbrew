@@ -629,7 +629,8 @@ impl Step<'_> {
 const PIN: &str = "06dc61a5dc3d78192816f67ba9b383264dddf118";
 const RECORDS: &str = "xtask/tests/fixtures/oracle/components.json";
 const RECORDED: &[&str] = &[
-    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11",
+    "rust05", "rust06", "rust07", "rust08", "rust09", "rust10", "rust11", "rust13", "rust14",
+    "rust15", "rust17", "rust23",
 ];
 
 fn digest(text: &str) -> String {
@@ -741,6 +742,8 @@ fn parity(step: &str) {
     let (mut answers, mut reports, mut trees) = (Vec::new(), Vec::new(), Vec::new());
     // rust07 supplies a fixed MCP server map to both engines. Linux uses
     // the same rows as macOS because neither side discovers host configs.
+    // rust14 sets the Darwin platform hook on both engines and supplies a
+    // fake notifier. Linux must record the same synthetic osascript call.
     if recorded {
         for option in ["trees", "floats", "plants", "engines"] {
             assert!(
