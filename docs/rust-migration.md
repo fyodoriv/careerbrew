@@ -6163,6 +6163,14 @@ to 2001, checks consent against UTC wall time and compares every other
 state field, including the byte offset through the last complete event.
 Tracking stays disabled. A prior complete yes keeps its timestamp.
 
+Additional settings and consent comparisons
+
+- **Hypothesis**: Editing one key preserves nested settings, integers and long keys in PyYAML's output. The consent answer matches Python when tracking switches or key availability change.
+- **Measurement**: Use `scripts/step-oracle.sh record step_settings_edits` with four home variants, one compound settings edit and three consent environments. Compare the saved settings and consent state with the recorded Python answers.
+- **Success**: All 16 new comparisons match, with 0 network requests.
+- **Pivot**: Stop on 1 unexpected request. Investigate each byte difference before shipping.
+- **Anchor**: PyYAML 6.0.3 (2025), [SafeDumper emitter source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/emitter.py).
+
 All seven initialized-home probes now run natively. The same seven
 improve in a terminal. With a plugin only `config set` and `telemetry off`
 change. The `work priority remove` probe returns 2. The separate recording
