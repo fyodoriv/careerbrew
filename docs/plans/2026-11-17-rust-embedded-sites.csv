@@ -5,6 +5,7 @@ agent-command,commands/careerbrew.md,"commands/careerbrew.md",rust-27
 agent-command,commands/work.md,"commands/work.md",rust-27
 agent-hook,Agentfile.yaml,"command: 'f=""$HOME/apps/careerbrew/hooks/block-local-tests.sh""; [ ! -f ""$f"" ] || bash ""$f""'",rust-27
 agent-hook,Agentfile.yaml,"command: sh",rust-27
+agent-skill,skills/careerbrew-ai-lessons/SKILL.md,"skills/careerbrew-ai-lessons/SKILL.md",rust-27
 agent-skill,skills/careerbrew-best-practices/SKILL.md,"skills/careerbrew-best-practices/SKILL.md",rust-27
 agent-skill,skills/careerbrew-bet-options/SKILL.md,"skills/careerbrew-bet-options/SKILL.md",rust-27
 agent-skill,skills/careerbrew-browser-research/SKILL.md,"skills/careerbrew-browser-research/SKILL.md",rust-27
@@ -265,3 +266,7 @@ agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-comp
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
 agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27
 embedded,tests/e2e/us-133-corporate-growth.sh,"growth() { cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)[""growth""]))'; }",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"""$ROOT/.venv/bin/python"" - ""$ROOT/knowledge"" > ""$SCRATCH/lane-text"" <<'PY'",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"""$ROOT/.venv/bin/python"" -c '",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"left() { growth | ""$ROOT/.venv/bin/python"" -c 'import json,sys; print(json.load(sys.stdin)[""lane""][""minutes_left""])'; }",rust-27
+embedded,tests/e2e/us-133-corporate-growth.sh,"say ""$(CAREERBREW_WORK_ARGS=interview cb day run --json | ""$ROOT/.venv/bin/python"" -c 'import json,sys; got=json.load(sys.stdin); assert got[""mode""].pop(""refused""), ""not refused""; print(json.dumps(got))')""",rust-27
