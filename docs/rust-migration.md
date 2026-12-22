@@ -3572,6 +3572,14 @@ installed files unchanged. Retire the third suite.
 - **Pivot** — Keep the corresponding suite for any missing check, wrong value or status, command refusal or change to the first install time.
 - **Anchor** — [Story metrics in the Python review](../src/careerbrew/review.py) at `011bda764` (2026).
 
+The [story outcomes test](../crates/cbcli/tests/story_outcomes.rs) replaces
+`test_issue_186.py` and `test_story_metrics.py`. It runs the native plugin
+installer twice with a synthetic evidence row between installs. The native
+`day suggestions` command reads the same log as the review component.
+The test moves completion from 23:45 to midnight in Toronto and checks
+that the follow rate changes from 1 to 0. It seeds the stored inputs for
+the other metrics and calls the native review evaluator directly.
+
 ### rust-17: Port daily planning, results and PM learning
 
 - **Depends on:** `rust-09`, `rust-13`, `rust-15`, `rust-16`.
