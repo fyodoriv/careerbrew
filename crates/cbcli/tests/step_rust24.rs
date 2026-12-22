@@ -706,7 +706,7 @@ fn work_project_next_matches_python() {
         ],
         files: &[],
     });
-    refused(
+    same(
         &sealed,
         &["work", "project", "next", "alpha", "t001"],
         "work.project.next sealed write",
@@ -1818,6 +1818,17 @@ fn signals_matches_python() {
         &["signals", "reset", "cut", "Nowhere"],
         "signals reset of an unknown PM label",
     );
+    let sealed = prepare_setup(&Setup {
+        id: "signals-sealed",
+        cli: &[],
+        files: &[ZONE],
+    });
+    plant(&sealed, "day/inbox.json", &signal_inbox());
+    same(
+        &sealed,
+        &["signals", "reset", "plugin", "plugin:acme"],
+        "signals reset into an encrypted folder",
+    );
 }
 
 #[test]
@@ -1829,17 +1840,6 @@ fn signals_refuses_what_it_cannot_prove() {
         files: &[ZONE, PLAIN, ODD_PROFILE],
     });
     refused(&redact, &["signals"], "signals with a redaction input");
-    let sealed = prepare_setup(&Setup {
-        id: "signals-sealed",
-        cli: &[],
-        files: &[ZONE],
-    });
-    plant(&sealed, "day/inbox.json", &signal_inbox());
-    refused(
-        &sealed,
-        &["signals", "reset", "plugin", "plugin:acme"],
-        "signals reset into an encrypted folder",
-    );
     let odd = signals_home("signals-odd-stamp", false, false);
     plant(
         &odd,

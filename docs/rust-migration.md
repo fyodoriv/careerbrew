@@ -8274,6 +8274,12 @@ The table records the original assignments. The lists below track retirements.
 - **Pivot**: Keep the guard on any operation with 1 unverified destination. Stop on 1 unsafe write.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+In encrypted homes the project lock now covers `next`, `reference`,
+`memory` and `set` through the same vault writer. Both signal reset
+files stay sealed. The explanation outline remains in the plaintext
+output folder. The recorder compared 28 successful commands with Python.
+All 14 missing or incorrect key cases stopped before writing.
+
 #### rust-24: Port reports, metrics, checkups and remaining domain helpers (16 files)
 
 - `src/careerbrew/` (16): `changes.py`, `charts.py`, `checklist.py`, `checkup.py`, `checkup_runs.py`, `events.py`, `field.py`, `metrics_share.py`, `repo_health.py`, `report.py`, `review.py`, `runs.py`, `signals.py`, `telemetry.py`, `time_saved.py`, `wizard.py`

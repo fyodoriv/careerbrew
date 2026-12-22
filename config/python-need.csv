@@ -324,7 +324,7 @@ GET /api/exercises,init,native,ported
 GET /api/indie,init,native,ported
 POST /api/inbox/*,init,python,forwarded
 POST /api/inbox-group/*,init,python,forwarded
-POST /api/pm/draft,init,python,forwarded
+POST /api/pm/draft,init,native,ported
 POST /api/pm/send,init,python,forwarded
 POST /api/watch/*,init,python,forwarded
 POST /api/notifications/*,init,native,ported
@@ -342,7 +342,7 @@ POST /api/goals,init,python,forwarded
 POST /api/jobs/choose,init,python,forwarded
 POST /api/jobs/unchoose,init,python,forwarded
 POST /api/approvals/*,init,native,ported
-POST /api/cards/*,init,python,forwarded
+POST /api/cards/*,init,native,ported
 POST /api/explanations/*,init,native,ported
 watcher,init,python,exit-64
 actions,plugin,native,handled
@@ -670,7 +670,7 @@ GET /api/exercises,plugin,native,ported
 GET /api/indie,plugin,native,ported
 POST /api/inbox/*,plugin,python,forwarded
 POST /api/inbox-group/*,plugin,python,forwarded
-POST /api/pm/draft,plugin,python,forwarded
+POST /api/pm/draft,plugin,native,ported
 POST /api/pm/send,plugin,python,forwarded
 POST /api/watch/*,plugin,python,forwarded
 POST /api/notifications/*,plugin,native,ported
@@ -688,7 +688,7 @@ POST /api/goals,plugin,python,forwarded
 POST /api/jobs/choose,plugin,python,forwarded
 POST /api/jobs/unchoose,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
-POST /api/cards/*,plugin,python,forwarded
+POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
 watcher,plugin,python,exit-64
 actions,tty,native,handled
@@ -1016,7 +1016,7 @@ GET /api/exercises,tty,native,ported
 GET /api/indie,tty,native,ported
 POST /api/inbox/*,tty,python,forwarded
 POST /api/inbox-group/*,tty,python,forwarded
-POST /api/pm/draft,tty,python,forwarded
+POST /api/pm/draft,tty,native,ported
 POST /api/pm/send,tty,python,forwarded
 POST /api/watch/*,tty,python,forwarded
 POST /api/notifications/*,tty,native,ported
@@ -1034,6 +1034,6 @@ POST /api/goals,tty,python,forwarded
 POST /api/jobs/choose,tty,python,forwarded
 POST /api/jobs/unchoose,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
-POST /api/cards/*,tty,python,forwarded
+POST /api/cards/*,tty,native,ported
 POST /api/explanations/*,tty,native,ported
 watcher,tty,python,exit-64
