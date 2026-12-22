@@ -4,7 +4,7 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "b160b709f182acc1bd18b2202b2cd74742511a0a";
+const PIN: &str = "61643fe8e95bd0687feb613d5e63d542b3c6b9fb";
 // Recording always uses PIN. Replay may use a reviewed older tree while
 // independent suites move to the current Python revision.
 const REPLAY_PINS: &[&str] = &[PIN, "7a3aa98ffb12d28af038aab77113b62b2bfed486"];
