@@ -1,6 +1,6 @@
 //! Fixed Linux/arm64 observer probe. State belongs to one capture invocation.
 mod ownership;
-mod parser;
+pub(crate) mod parser;
 mod transport;
 use crate::capture_actions;
 use ownership::Owner;
