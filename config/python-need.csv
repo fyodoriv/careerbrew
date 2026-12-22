@@ -48,7 +48,7 @@ day.inbox,init,python,exit-64
 day.log,init,python,exit-64
 day.loop,init,native,handled
 day.next,init,native,handled
-day.plan,init,python,exit-64
+day.plan,init,native,handled
 day.pm-grade,init,python,exit-64
 day.pm-sent,init,native,handled
 day.question.add,init,native,handled
@@ -744,7 +744,7 @@ day.inbox,tty,python,exit-64
 day.log,tty,python,exit-64
 day.loop,tty,native,handled
 day.next,tty,native,handled
-day.plan,tty,python,exit-64
+day.plan,tty,native,handled
 day.pm-grade,tty,python,exit-64
 day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled

@@ -3139,6 +3139,8 @@ fn planner_home(root: &Path, dir: &Path, plan: &str, extra: &dyn Fn(&str) -> boo
             || rel == "profile.yaml"
             || rel == "sensitive-terms.txt"
             || rel == plan
+            // Earlier run pages are output: the planner reads none.
+            || rel.starts_with("out/reports/")
             || super::rust15::initial_list_ok(root, &rel)
             || (kind.is_file() && extra(&rel));
         if !known {
@@ -3452,9 +3454,6 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
         return Some(plan_output(ctx, started, line));
     }
     let plan = plan_ctx(ctx, false)?;
-    if !plan.run_pages_off {
-        return None;
-    }
     let day = match args.get("date") {
         crate::args::Value::Missing => plan.today.clone(),
         crate::args::Value::Text(text) if text.is_empty() => plan.today.clone(),
@@ -3478,11 +3477,43 @@ fn day_plan(args: &Parsed, ctx: &Ctx, started: std::time::Instant) -> Option<Out
     }
     let free = plan.free_minutes((day == plan.today).then_some(plan.now));
     let text = empty_plan(&day, free);
+    // The page's terms and time, read and checked before the first write.
+    let pages = if plan.run_pages_off {
+        None
+    } else if careerbrew_day::page::writable(root) {
+        Some((ctx.say_terms()?, careerbrew_workday::now()))
+    } else {
+        return None;
+    };
     plan.context
         .store()
         .write_text_if_changed(&path, &text)
         .ok()?;
     plan_event(ctx, DAY_PLAN_EVENT, "");
+    if let Some((terms, now)) = pages {
+        let redact = |text: &str| careerbrew_policy::outputs::redact(text, &terms);
+        let run = careerbrew_day::page::empty_day_plan(&day, free, focus(free));
+        let written =
+            careerbrew_day::page::write(root, &run, now, crate::events::version(), &redact)?;
+        super::unowned::emit_fields(
+            root,
+            "report.write",
+            &[
+                ("command", Canon::Str(run.run.into())),
+                ("status", Canon::Str(written.status.into())),
+                ("done", super::unowned::canon_int(run.done.len())),
+                ("blockers", super::unowned::canon_int(run.blockers.len())),
+                ("next", super::unowned::canon_int(run.next.len())),
+            ],
+        );
+        let line = format!("{} (agents: careerbrew report latest --json)", written.line);
+        let text = format!(
+            "{}\n{}\n",
+            redact(&format!("page: {}", written.page.display())),
+            redact(&line)
+        );
+        return Some(plan_output(ctx, started, text));
+    }
     Some(plan_output(
         ctx,
         started,

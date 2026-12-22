@@ -845,7 +845,8 @@ fn aware_stamp(text: &str) -> bool {
 /// (a plugin, the machine record, a PM draft, a session, a project) is read
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
-    if rel.starts_with("logs/") {
+    // Run pages are output: no command here reads them.
+    if rel.starts_with("logs/") || rel.starts_with("out/reports/") {
         return true;
     }
     if matches!(
