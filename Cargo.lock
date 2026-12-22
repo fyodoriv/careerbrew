@@ -425,6 +425,7 @@ dependencies = [
 name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-purevec",
  "careerbrew-vault",
  "crc32fast",
  "flate2",
@@ -542,6 +543,7 @@ dependencies = [
  "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
+ "careerbrew-setup",
  "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",

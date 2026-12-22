@@ -6936,6 +6936,16 @@ the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
 redaction input for `rust28b2` and `rust28b_day`, which do not redact these
 runs yet.
 
+**Team settings are one shared function (#1248).**
+`careerbrew_setup::team_settings::layers` is `team_settings.layers`: the
+workflow defaults of installed team-aware plugins, base plugin first, then the
+saved team. `effective_rows` puts them on the `config.effective` rows.
+`config show`, `settings team` and the native web app's `/api/config` readers
+use it, so `config show` no longer exits 64 in a home with a team-aware
+plugin. It still refuses where Python raises, and for a `standup_tz` default,
+which needs tzdata. Other handlers that refuse a saved team or a team-aware
+plugin keep that refusal until their own change.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;
