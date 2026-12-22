@@ -892,6 +892,16 @@ enum Change {
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
+    project_write_after(ctx, plan, |_| Some(()))
+}
+
+/// `project_write` for a writer that makes a file of its own: `make` runs
+/// only under the lock, just before the records are saved.
+fn project_write_after(
+    ctx: &Ctx,
+    plan: impl Fn(&Store) -> Option<Change>,
+    make: impl Fn(&Store) -> Option<()>,
+) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
@@ -910,6 +920,7 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
             return None;
         }
         if let Change::Save { yaml, .. } = &again {
+            make(&store)?;
             store.write_text(&file, yaml).ok()?;
         }
         Some(again)
@@ -1258,23 +1269,26 @@ fn start_log(store: &Store, name: &str, memory: &Memory) -> Option<()> {
 fn project_memory(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let memory = memory_target(&ctx.root, name, args.text("path")?)?;
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        if let Some(message) = unknown_text(&every, name)? {
-            return Some(Change::Error(message));
-        }
-        start_log(store, name, &memory)?;
-        put(
-            record_mut(&mut every, name)?,
-            "memory",
-            Canon::Str(memory.value.clone()),
-        );
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("memory for {name} set\n"),
-            event: None,
-        })
-    })
+    project_write_after(
+        ctx,
+        |store| {
+            let mut every = load_projects(store, &ctx.root)?;
+            if let Some(message) = unknown_text(&every, name)? {
+                return Some(Change::Error(message));
+            }
+            put(
+                record_mut(&mut every, name)?,
+                "memory",
+                Canon::Str(memory.value.clone()),
+            );
+            Some(Change::Save {
+                yaml: save_yaml(&every)?,
+                out: format!("memory for {name} set\n"),
+                event: None,
+            })
+        },
+        |store| start_log(store, name, &memory),
+    )
 }
 
 /// A record's `parent`, as `p.get("parent") or ""`, when it is a string.
@@ -2949,62 +2963,65 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let id = careerbrew_projects::projects::new_record()["incarnation_id"]
         .as_str()?
         .to_owned();
-    project_write(ctx, |store| {
-        let mut every = load_projects(store, &ctx.root)?;
-        let fields = match add_record(
-            &every, name, stale, title, group, parent, links, kind, event_on,
-        )? {
-            Err(message) => return Some(Change::Error(message)),
-            Ok(fields) => fields,
-        };
-        // An inactive project may draw a warning first: Python decides.
-        let inactive = every.iter().any(|(_, record)| {
-            plain_map(record).is_none_or(|record| {
-                get(record, "archived_at").is_some_and(truthy)
-                    || get(record, "status")
-                        .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
+    project_write_after(
+        ctx,
+        |store| {
+            let mut every = load_projects(store, &ctx.root)?;
+            let fields = match add_record(
+                &every, name, stale, title, group, parent, links, kind, event_on,
+            )? {
+                Err(message) => return Some(Change::Error(message)),
+                Ok(fields) => fields,
+            };
+            // An inactive project may draw a warning first: Python decides.
+            let inactive = every.iter().any(|(_, record)| {
+                plain_map(record).is_none_or(|record| {
+                    get(record, "archived_at").is_some_and(truthy)
+                        || get(record, "status")
+                            .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
+                })
+            });
+            if inactive {
+                return None;
+            }
+            let days = parse_days(stale)?.ok()?;
+            let memory = memory.as_ref()?;
+            // `projects.add`: notes of its own are the project's first source.
+            let sources: Vec<Canon> = (!memory.value.is_empty())
+                .then(|| {
+                    Canon::Map(vec![
+                        (Canon::Str("kind".into()), Canon::Str("memory".into())),
+                        (Canon::Str("ref".into()), Canon::Str(memory.value.clone())),
+                        (Canon::Str("checked_at".into()), Canon::Null),
+                        (Canon::Str("status".into()), Canon::Str(String::new())),
+                    ])
+                })
+                .into_iter()
+                .collect();
+            let mut record: Pairs = vec![
+                (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
+                (Canon::Str("created_at".into()), Canon::Str(created.clone())),
+                (
+                    Canon::Str("memory".into()),
+                    Canon::Str(memory.value.clone()),
+                ),
+                (
+                    Canon::Str("stale_after_days".into()),
+                    Canon::Int(days.into()),
+                ),
+                (Canon::Str("sources".into()), Canon::List(sources)),
+                (Canon::Str("tasks".into()), Canon::List(Vec::new())),
+            ];
+            record.extend(fields);
+            every.push((name.to_owned(), Canon::Map(record)));
+            Some(Change::Save {
+                yaml: save_yaml(&every)?,
+                out: format!("project {name} added (stale after {days}d)\n"),
+                event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
             })
-        });
-        if inactive {
-            return None;
-        }
-        let days = parse_days(stale)?.ok()?;
-        let memory = memory.as_ref()?;
-        start_log(store, name, memory)?;
-        // `projects.add`: notes of its own are the project's first source.
-        let sources: Vec<Canon> = (!memory.value.is_empty())
-            .then(|| {
-                Canon::Map(vec![
-                    (Canon::Str("kind".into()), Canon::Str("memory".into())),
-                    (Canon::Str("ref".into()), Canon::Str(memory.value.clone())),
-                    (Canon::Str("checked_at".into()), Canon::Null),
-                    (Canon::Str("status".into()), Canon::Str(String::new())),
-                ])
-            })
-            .into_iter()
-            .collect();
-        let mut record: Pairs = vec![
-            (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
-            (Canon::Str("created_at".into()), Canon::Str(created.clone())),
-            (
-                Canon::Str("memory".into()),
-                Canon::Str(memory.value.clone()),
-            ),
-            (
-                Canon::Str("stale_after_days".into()),
-                Canon::Int(days.into()),
-            ),
-            (Canon::Str("sources".into()), Canon::List(sources)),
-            (Canon::Str("tasks".into()), Canon::List(Vec::new())),
-        ];
-        record.extend(fields);
-        every.push((name.to_owned(), Canon::Map(record)));
-        Some(Change::Save {
-            yaml: save_yaml(&every)?,
-            out: format!("project {name} added (stale after {days}d)\n"),
-            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
-        })
-    })
+        },
+        |store| start_log(store, name, memory.as_ref()?),
+    )
 }
 
 // ---------- wave 7: work project show ----------

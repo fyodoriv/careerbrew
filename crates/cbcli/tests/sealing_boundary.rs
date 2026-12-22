@@ -309,18 +309,27 @@ fn checkup_reports_plaintext_only_when_encryption_is_on() {
         let (code, mut text) = home.run_in(&repo, &["checkup", "--offline"]);
         assert_eq!(code, Some(i32::from(warns)), "{state}: {text}");
         // The run page's summary file holds the same rows and fixes.
+        let mut blockers: Option<Vec<serde_json::Value>> = None;
         for page in std::fs::read_dir(home.root.join("out/reports")).unwrap() {
             let page = page.unwrap().path();
             if page.extension().is_some_and(|ext| ext == "json") {
-                text.push_str(&std::fs::read_to_string(page).unwrap());
+                let saved = std::fs::read_to_string(page).unwrap();
+                let summary: serde_json::Value = serde_json::from_str(&saved).unwrap();
+                if let Some(items) = summary["blockers"].as_array() {
+                    blockers.get_or_insert_default().extend(items.clone());
+                }
+                text.push_str(&saved);
             }
         }
+        let blockers = blockers.expect("the saved report lists its blockers");
         assert!(text.contains("data encryption ("), "{state}: {text}");
         assert!(!text.contains(NAME), "{state}: {text}");
         assert_eq!(
-            text.contains("careerbrew data encrypt"),
+            blockers
+                .iter()
+                .any(|item| item["command"] == "careerbrew data encrypt"),
             warns,
-            "{state}: {text}"
+            "{state}: {blockers:?}"
         );
     }
 }
@@ -344,6 +353,45 @@ fn a_folder_with_dot_dot_or_a_symlink_writes_no_log() {
             let (code, text) = home.run(args);
             assert_eq!(code, Some(64), "{args:?}: {text}");
         }
+    }
+    assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
+}
+
+/// A relative folder belongs to Python. The checkout is the working folder,
+/// so a log made by mistake would show up in it.
+#[test]
+fn a_relative_folder_writes_nothing() {
+    let home = home();
+    let repo = passing_checkout(&home.base);
+    let (code, text) = home.run_in(&repo, &["work", "project", "add", "demo"]);
+    assert_eq!(code, Some(0), "{text}");
+    let records = home.root.join("work/projects.yaml");
+    let before = std::fs::read(&records).unwrap();
+    let (code, text) = home.run_in(&repo, &["work", "project", "memory", "demo", "notes/"]);
+    assert_eq!(code, Some(64), "{text}");
+    assert!(!repo.join("notes").exists());
+    assert_eq!(std::fs::read(&records).unwrap(), before);
+}
+
+/// Python makes the log under the project lock, so a lock that cannot be
+/// opened leaves no log behind.
+#[test]
+fn no_log_is_started_without_the_project_lock() {
+    let home = home();
+    home.ok(&["work", "project", "add", "demo"]);
+    let lock = home.root.join("work/.projects.yaml.lock");
+    if lock.exists() {
+        std::fs::remove_file(&lock).unwrap();
+    }
+    std::fs::create_dir(&lock).unwrap();
+    let notes = home.base.join("notes");
+    let path = folder(&notes);
+    for args in [
+        ["work", "project", "memory", "demo", path.as_str()].as_slice(),
+        &["work", "project", "add", "other", "--memory", path.as_str()],
+    ] {
+        let (code, text) = home.run(args);
+        assert_eq!(code, Some(64), "{args:?}: {text}");
     }
     assert_eq!(std::fs::read_dir(&notes).unwrap().count(), 0);
 }
