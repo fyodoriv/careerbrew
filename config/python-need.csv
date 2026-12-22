@@ -117,7 +117,7 @@ jobs.week,init,python,exit-64
 ladder.import,init,python,exit-64
 ladder.levels,init,native,handled
 ladder.list,init,native,handled
-learn.answer,init,python,exit-64
+learn.answer,init,native,handled
 learn.concepts,init,python,exit-64
 learn.list,init,native,handled
 learn.next,init,python,exit-64
@@ -463,7 +463,7 @@ jobs.week,plugin,python,exit-64
 ladder.import,plugin,python,exit-64
 ladder.levels,plugin,native,handled
 ladder.list,plugin,native,handled
-learn.answer,plugin,python,exit-64
+learn.answer,plugin,native,handled
 learn.concepts,plugin,python,exit-64
 learn.list,plugin,native,handled
 learn.next,plugin,python,exit-64
@@ -809,7 +809,7 @@ jobs.week,tty,python,exit-64
 ladder.import,tty,python,exit-64
 ladder.levels,tty,native,handled
 ladder.list,tty,native,handled
-learn.answer,tty,python,exit-64
+learn.answer,tty,native,handled
 learn.concepts,tty,python,exit-64
 learn.list,tty,native,handled
 learn.next,tty,python,exit-64

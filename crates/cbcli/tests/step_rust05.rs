@@ -237,7 +237,12 @@ fn approvals_decide_matches_python() {
             ("settings.yaml", "timezone: Asia/Tokyo\n"),
         ]),
     });
-    for home in [&plain, &zoned] {
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-records",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![("approvals.json", RECORDS)]),
+    });
+    for home in [&plain, &zoned, &sealed] {
         let decide = ["approvals", "decide", "aaaa0001", "approved"];
         assert_same_env(home, &decide, OWNER, true, "approvals.decide");
         let noted = [
@@ -262,17 +267,10 @@ fn approvals_decide_refuses_before_any_write() {
         cli: &[],
         files: files(vec![PLAIN, ("approvals.json", RECORDS)]),
     });
-    let sealed = prepare_setup(&Setup {
-        id: "sealed-records",
-        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
-        files: files(vec![("approvals.json", RECORDS)]),
-    });
-    let cases: [(&Home, &[&str]); 4] = [
+    let cases: [(&Home, &[&str]); 3] = [
         // Already decided, and an unknown id: Python's errors.
         (&plain, &["approvals", "decide", "aaaa0002", "approved"]),
         (&plain, &["approvals", "decide", "nosuch", "rejected"]),
-        // A sealed write differs on every run.
-        (&sealed, &["approvals", "decide", "aaaa0001", "approved"]),
         // Not a listed choice: argparse's usage error.
         (&plain, &["approvals", "decide", "aaaa0001", "maybe"]),
     ];
@@ -282,11 +280,7 @@ fn approvals_decide_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run, so only the
-        // plaintext home compares whole runs.
-        if std::ptr::eq(home, &plain) {
-            assert_same_env(home, args, OWNER, false, "approvals.decide");
-        }
+        assert_same_env(home, args, OWNER, false, "approvals.decide");
     }
 }
 

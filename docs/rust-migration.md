@@ -8240,6 +8240,23 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (7): `cmd_day_check`, `cmd_day_end`, `cmd_day_history`, `cmd_day_loop`, `cmd_day_question`, `cmd_day_start`, `cmd_day_wrap`
 - Assertions it ports (11 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`, `test_issue_258.py`, `test_issue_305.py`, `test_issue_308.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_330.py`, `test_issue_339.py`, `test_issue_356.py`, `test_issue_408.py`, `test_issue_426.py`
 
+#### Sealed approval decisions and learning writes (#1277)
+
+- **Hypothesis**: The existing vault can serve approval decisions, pretest answers, file staging and tour creation in encrypted homes. The initial census inputs do not reach those writes.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_learning`, replay the suite, run the full `step_rust05` and `step_rust17` files and refresh `cargo xtask python-need --write`. Compare plaintext with decrypted results and test missing and incorrect keys.
+- **Success**: 16 of 16 comparisons return success, 0 records lose encryption, 0 existing records change after a key error and 0 new census refusals appear.
+- **Pivot**: Stop at 1 changed record on key failure. Keep any unsupported operation behind its guard if the record cannot be checked before writing.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Read existing receipts, staged inputs and tour records without creating
+a replacement key. Check the model and log before saving a pretest.
+With `--consume`, keep input files until their records and manifest have
+been saved. All 16 recorded writes returned 0. Eight key failure cases
+preserved the existing records. The `learn answer` census command now
+returns 2 in all three homes. The separate pretest uses a known concept
+and returns 0. Refreshing the table also captures two native web routes
+on train D in each home.
+
 #### rust-17: Port daily planning, results and PM learning (12 files)
 
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`
