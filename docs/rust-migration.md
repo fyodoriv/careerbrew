@@ -4383,6 +4383,10 @@ The [weekly drill test](../crates/cbcli/tests/weekly_drills.rs) reads
 the practice table and parses each command with the native registry.
 It uses typed answers for the first three days and runs each printed
 confirmation in the same synthetic home. No microphone is required.
+The live parity check must also run the printed confirmation through
+Python for all three topics. Each proposal must leave attempts unchanged.
+Each confirmation must append exactly one attempt for the requested item.
+Keep the Python cases if any confirmation fails that check.
 
 ### rust-22: Port exercise execution and complexity checks
 
