@@ -9784,6 +9784,7 @@ and a first request over plain HTTP outside loopback.
 `security`, `op` and `scutil` each have a time limit.
 
 `telemetry users` is the first command on the client.
+Python runs it when `security` does not answer in 30 seconds.
 It needed the least new code: one POST, and its argument checks were native already.
 `work feed pull` needs a native component provider first.
 
