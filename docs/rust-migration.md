@@ -10694,3 +10694,5 @@ reason for each row and split the work by reason.
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
 `day inbox` prints a goal suggestion's full lines on a terminal (#1420). Any other open suggestion there, or a terminal that is not UTF-8, stays with Python before the inbox is written.
+
+`work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).

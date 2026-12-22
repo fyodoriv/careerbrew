@@ -3094,3 +3094,14 @@ fn day_inbox_on_a_terminal_matches_python() {
     );
     assert_refused_tty(&home, &["day", "inbox"], "an agent's task");
 }
+
+#[test]
+fn work_project_reads_on_a_latin_terminal_stay_with_python() {
+    strict(NOW);
+    let mut shown = shown_home("show-tty-latin", SHOWN);
+    with_env(&mut shown, "LC_ALL", "en_US.ISO8859-1");
+    assert_refused_tty(&shown, &["work", "project", "show", "alpha"], "show");
+    let mut synced = projects_home("sync-tty-latin");
+    with_env(&mut synced, "LC_ALL", "en_US.ISO8859-1");
+    assert_refused_tty(&synced, &["work", "project", "sync"], "sync");
+}
