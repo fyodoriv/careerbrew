@@ -1270,8 +1270,12 @@ mod tests {
             assert_eq!(owner("GET", &path), Some(Ported("rust-09")));
             assert!(crate::response_cache::View::from_path(&path).is_some());
         }
-        // The planner blocks have no native view, so the front forwards them.
-        for block in ["now", "today", "week", "month", "tomorrow"] {
+        for block in crate::plan_views::BLOCKS {
+            let path = format!("/api/focus/{block}");
+            assert!(crate::response_cache::View::from_path(&path).is_some());
+        }
+        // Right now has no native view, so the front forwards it.
+        for block in ["now"] {
             let path = format!("/api/focus/{block}");
             assert!(crate::response_cache::View::from_path(&path).is_none());
         }

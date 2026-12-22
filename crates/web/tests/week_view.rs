@@ -1,4 +1,4 @@
-//! `GET /api/week` answers with Python's bytes (#1256). The files under
+//! `GET /api/week` and the planner focus blocks answer with Python's bytes (#1256). The files under
 //! `week_view/expected/` are what `server.view` printed for the made-up home
 //! under `week_view/home/` at `PIN`. Synthetic data only.
 
@@ -19,6 +19,10 @@ const TARGETS: &[&str] = &[
     "/api/week?days=14",
     "/api/week?days=99&x=1",
     "/api/week?days=-3",
+    "/api/focus/today",
+    "/api/focus/week",
+    "/api/focus/month",
+    "/api/focus/tomorrow",
 ];
 
 fn here() -> PathBuf {
@@ -56,7 +60,7 @@ fn get(state: &State, target: &str) -> Option<(String, String)> {
             Some((mark, String::from_utf8(answer.body).unwrap()))
         }
         Outcome::Forward(step) => {
-            assert_eq!(step, "rust-17", "{target}");
+            assert!(["rust-17", "rust-09"].contains(&step), "{target}");
             None
         }
     }

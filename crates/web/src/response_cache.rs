@@ -1,9 +1,11 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
+use crate::server::emit;
 use crate::{
     day_views, focus_views, json, plan_views, token, version, work_page, work_rest, work_views,
 };
+use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
 use std::path::Path;
@@ -20,6 +22,8 @@ pub(crate) enum View {
     Work,
     DayLog,
     Week,
+    /// One of `plan_views::BLOCKS`.
+    Plan(&'static str),
     /// One of `focus_views::BLOCKS`.
     Focus(&'static str),
 }
@@ -40,6 +44,9 @@ impl View {
             Self::WEEK => Some(Self::Week),
             _ => {
                 let block = path.strip_prefix("/api/focus/")?;
+                if let Some(planned) = plan_views::BLOCKS.iter().find(|b| **b == block) {
+                    return Some(Self::Plan(planned));
+                }
                 let block = focus_views::BLOCKS.iter().find(|b| **b == block)?;
                 Some(Self::Focus(block))
             }
@@ -49,18 +56,33 @@ impl View {
     fn clock(self, ctx: &Context) -> String {
         let now = token::local_now(ctx);
         match self {
-            Self::Asks | Self::DayLog | Self::Week => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
+            Self::Asks | Self::DayLog | Self::Week | Self::Plan(_) => {
+                now.format("%Y-%m-%dT%H:%M%:z").to_string()
+            }
             Self::Projects | Self::Work | Self::Focus(_) => now.date_naive().to_string(),
         }
     }
 
-    fn build(self, ctx: &Context, dist: &Path, target: &str) -> Option<Vec<u8>> {
+    fn build(
+        self,
+        cache: &ResponseCache,
+        ctx: &Context,
+        dist: &Path,
+        target: &str,
+    ) -> Option<Vec<u8>> {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx),
             Self::Projects => work_views::work_projects(ctx),
             Self::Work => work_page::work(ctx),
             Self::DayLog => return day_views::daylog_get(ctx),
             Self::Week => plan_views::week(ctx, dist, target),
+            Self::Plan(block) => {
+                let block = plan_views::block(ctx, dist, block)?;
+                if let Some((tasks, meetings)) = block.plan {
+                    cache.planned(ctx, tasks, meetings);
+                }
+                Some(block.body)
+            }
             Self::Focus(block) => focus_views::block(ctx, block),
         }?;
         Some(json::dumps(&data).into_bytes())
@@ -75,6 +97,8 @@ pub(crate) struct ResponseCache {
     work_rebuild: Mutex<()>,
     daylog_rebuild: Mutex<()>,
     week_rebuild: Mutex<()>,
+    /// The minute and data version of the last logged Today build.
+    planned: Mutex<String>,
     focus_rebuild: Mutex<()>,
 }
 
@@ -103,7 +127,7 @@ impl ResponseCache {
     ) -> Option<(Vec<u8>, bool)> {
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if ttl.is_zero() {
-            return Some((view.build(ctx, dist, target)?, false));
+            return Some((view.build(self, ctx, dist, target)?, false));
         }
         let lock = match view {
             View::Asks => &self.asks_rebuild,
@@ -111,6 +135,7 @@ impl ResponseCache {
             View::Work => &self.work_rebuild,
             View::DayLog => &self.daylog_rebuild,
             View::Week => &self.week_rebuild,
+            View::Plan(_) => &self.focus_rebuild,
             View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
@@ -152,7 +177,7 @@ impl ResponseCache {
             }
             entries.generation
         };
-        let body = view.build(ctx, dist, target)?;
+        let body = view.build(self, ctx, dist, target)?;
         let mut entries = self.entries.lock().expect("response cache entries");
         // An action can clear the cache while this view is building.
         if entries.generation == generation {
@@ -170,6 +195,30 @@ impl ResponseCache {
             }
         }
         Some((body, false))
+    }
+
+    /// Python's blocks share one build per minute and data version, so its
+    /// `day.plan` row is logged once for them.
+    fn planned(&self, ctx: &Context, tasks: usize, meetings: usize) {
+        let key = format!(
+            "{} {}",
+            View::Week.clock(ctx),
+            version::cache_version(&ctx.root)
+        );
+        let mut last = self.planned.lock().expect("logged plan");
+        if *last == key {
+            return;
+        }
+        *last = key;
+        emit(
+            &ctx.root,
+            "day.plan",
+            vec![
+                ("status", Canon::Str("ok".into())),
+                ("tasks", Canon::Int(tasks.into())),
+                ("meetings", Canon::Int(meetings.into())),
+            ],
+        );
     }
 
     pub(crate) fn clear(&self) {

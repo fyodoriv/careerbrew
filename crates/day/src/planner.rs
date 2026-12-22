@@ -998,6 +998,67 @@ pub struct Week {
 }
 
 impl Planner {
+    /// The blocks of one built day; `first` marks yesterday's tasks.
+    pub fn items(&self, d: i64, built: &Built, first: bool) -> Vec<WeekItem> {
+        let gates = self.gates(d);
+        let mut items = Vec::new();
+        for &(g, start, end) in &built.gates {
+            let gate = &gates[g];
+            items.push(WeekItem {
+                id: gate.id.clone(),
+                title: gate.title.clone(),
+                start,
+                end,
+                carry_over: false,
+                reason: gate.reason.clone(),
+                kind: gate.project.clone().map_or(WeekKind::Goal, WeekKind::Gate),
+            });
+        }
+        for &(ri, start, end) in &built.schedule {
+            let task = &self.tasks[self.ranked[ri].task];
+            items.push(WeekItem {
+                id: task.id.clone(),
+                title: task.title.clone(),
+                start,
+                end,
+                carry_over: first && self.carried(ri),
+                reason: self.reason(&self.ranked[ri]),
+                kind: WeekKind::Task,
+            });
+        }
+        items
+    }
+
+    /// `focus._task_why`: the numbers `rank` used and the task's rank.
+    pub fn why(&self, ri: usize, day: i64) -> String {
+        let r = &self.ranked[ri];
+        let t = &self.tasks[r.task];
+        let g = careerbrew_projects::python_g;
+        let days = t.due.as_deref().and_then(|due| due_days(due, day));
+        let soon = days.filter(|&d| d <= 2);
+        let urgency = match soon {
+            Some(d) => format!("urgency {} + 3 because it is {}", g(t.urgency), due_text(d)),
+            None => format!("urgency {}", g(t.urgency)),
+        };
+        let bonus = if r.promo_bonus == 0.0 {
+            String::new()
+        } else {
+            format!(
+                " + promotion bonus {} for {}",
+                g(r.promo_bonus),
+                t.competencies.join(", ")
+            )
+        };
+        format!(
+            "score {} = (impact {} + {urgency}{bonus}) / sqrt({}h); rank {} of {} open tasks by value per hour",
+            careerbrew_projects::python_float(r.score),
+            g(t.impact_n),
+            g(t.est.max(0.25)),
+            ri + 1,
+            self.ranked.len()
+        )
+    }
+
     pub fn plan_week(&self, day: i64, now: i64, days: i64) -> Week {
         let mut remaining: BTreeSet<usize> = (0..self.ranked.len()).collect();
         let mut day_focus = 0;
@@ -1012,33 +1073,10 @@ impl Planner {
                 let longest = whole.iter().map(|b| b.minutes()).max().unwrap_or(0);
                 day_focus = day_focus.max(focus.min(longest));
             }
-            let gates = self.gates(d);
-            let mut items = Vec::new();
-            for &(g, start, end) in &built.gates {
-                let gate = &gates[g];
-                items.push(WeekItem {
-                    id: gate.id.clone(),
-                    title: gate.title.clone(),
-                    start,
-                    end,
-                    carry_over: false,
-                    reason: gate.reason.clone(),
-                    kind: gate.project.clone().map_or(WeekKind::Goal, WeekKind::Gate),
-                });
-            }
-            for &(ri, start, end) in &built.schedule {
+            for &(ri, _, _) in &built.schedule {
                 remaining.remove(&ri);
-                let task = &self.tasks[self.ranked[ri].task];
-                items.push(WeekItem {
-                    id: task.id.clone(),
-                    title: task.title.clone(),
-                    start,
-                    end,
-                    carry_over: d == day && self.carried(ri),
-                    reason: self.reason(&self.ranked[ri]),
-                    kind: WeekKind::Task,
-                });
             }
+            let items = self.items(d, &built, d == day);
             out.push(WeekDay {
                 day: d,
                 workday,
@@ -1063,6 +1101,16 @@ impl Planner {
             too_big,
             day_focus,
         }
+    }
+}
+
+/// `focus._due_text`.
+pub fn due_text(days: i64) -> String {
+    let s = |n: i64| if n == 1 { "" } else { "s" };
+    match days {
+        d if d < 0 => format!("overdue by {} day{}", -d, s(-d)),
+        0 => "due today".to_string(),
+        d => format!("due in {d} day{}", s(d)),
     }
 }
 

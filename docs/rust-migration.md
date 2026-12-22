@@ -10491,6 +10491,21 @@ The expected answers in `crates/web/tests/week_view/expected/` are what Python p
 - **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## The planner focus blocks in the web server (#1256)
+
+The native web server now answers `GET /api/focus/today`, `week`, `month` and `tomorrow` with Python's bytes.
+`careerbrew_day::focus` picks the items and writes each why text, and `plan_views.rs` adds the task labels.
+The three horizons log one `day.plan` row per minute and data version, as Python's shared build does.
+They forward on the same inputs as `GET /api/week`.
+`GET /api/focus/now` and `GET /api/focus` still use Python.
+No census row changes.
+
+- **Hypothesis**: the four blocks can be answered without Python, with Python's bytes.
+- **Measurement**: `crates/web/tests/week_view.rs` on hosted Linux.
+- **Success**: all 4 expected answers match byte for byte.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Job choices and strategy reports (#303)
 
 **Hypothesis.** The native job commands preserve report parsing, stale
