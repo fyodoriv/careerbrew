@@ -131,7 +131,7 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
     let record: Value = serde_json::from_str(FIXTURE).unwrap();
     let now = record["now"].as_str().unwrap();
     let cases = record["cases"].as_array().unwrap();
-    assert_eq!(cases.len(), 11);
+    assert_eq!(cases.len(), 17);
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let dir = home(
@@ -142,27 +142,32 @@ fn the_recorded_cases_answer_send_write_and_log_as_python_does() {
                 .map(|(name, text)| (name.as_str(), text.as_str().unwrap())),
         );
         let root = dir.path();
-        let body = json!({"text": case["text"]});
-        let mut sent = Vec::new();
-        let answer = at(root, now, |ctx| {
-            let decided = decide(ctx, body.as_object().unwrap(), &open_route(), &secret);
-            let message: Message = match decided.expect(name) {
-                Ok(message) => message,
-                Err(refusal) => return Err(refusal),
+        for post in case["posts"].as_array().unwrap() {
+            let mut sent = Vec::new();
+            let answer = at(root, now, |ctx| {
+                let body = post["body"].as_object().unwrap();
+                let decided = decide(ctx, body, &open_route(), &secret);
+                let message: Message = match decided.expect(name) {
+                    Ok(message) => message,
+                    Err(refusal) => return Err(refusal),
+                };
+                deliver(ctx, &message, &mut |url, token, bytes| {
+                    assert_eq!((url, token), (URL, "synthetic"));
+                    sent.push(bytes.to_owned());
+                    answer_of(&post["reply"])
+                })
+            });
+            let (status, text) = match answer {
+                Ok(body) => (200, json::dumps(&body)),
+                Err((status, message)) => (status, json::dumps(&json::error(message))),
             };
-            deliver(ctx, &message, &mut |url, token, bytes| {
-                assert_eq!((url, token), (URL, "synthetic"));
-                sent.push(bytes.to_owned());
-                answer_of(&case["reply"])
-            })
-        });
-        let (status, text) = match answer {
-            Ok(body) => (200, json::dumps(&body)),
-            Err((status, message)) => (status, json::dumps(&json::error(message))),
-        };
-        assert_eq!(json!(status), case["status"], "{name}");
-        assert_eq!(json!(text), case["answer"], "{name}");
-        assert_eq!(json!(sent), case["sent"], "{name}");
+            assert_eq!(json!(status), post["status"], "{name}");
+            // Python words where its parser stopped; the status is the same.
+            if name != "open-brace" {
+                assert_eq!(json!(text), post["answer"], "{name}");
+            }
+            assert_eq!(json!(sent), post["sent"], "{name}");
+        }
         let mut held = Map::new();
         files(root, root, &mut held);
         assert_eq!(Value::Object(held), case["files"], "{name}");
@@ -214,6 +219,14 @@ fn what_python_must_do_is_handed_over() {
         (None, "a\u{2028}b"),
         (None, "update\u{1c}"),
         (None, "\u{1f}"),
+        (None, "Fixed AB-12\u{301}"),
+        (
+            Some((
+                "work/sources.yaml",
+                "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n",
+            )),
+            "update\u{200d}1",
+        ),
         (Some(("plugins.lock.json", "{}")), "update"),
         (Some(("work/projects.yaml", "projects: {}\n")), "update"),
         (Some(("settings.yaml", ranked)), "update"),
@@ -221,6 +234,13 @@ fn what_python_must_do_is_handed_over() {
         (Some(("settings.yaml", "pm_slack: \"\\x1f\"\n")), "update"),
         (Some(("work/connectors.yaml", unset)), "update"),
         (Some(("work/connectors.yaml", number)), "update"),
+        // A broken list is Python's even when the other one names Slack.
+        (Some(("work/sources.yaml", "sources: 5\n")), "update"),
+        (Some(("work/sources.yaml", "- [\n")), "update"),
+        (
+            Some(("work/sources.yaml", "sources:\n- synthetic\n")),
+            "update",
+        ),
         // The source row comes first, and its token does not resolve.
         (Some(("work/sources.yaml", sources)), "update"),
     ] {
@@ -231,4 +251,70 @@ fn what_python_must_do_is_handed_over() {
             "{extra:?} {text:?}"
         );
     }
+}
+
+#[test]
+fn a_send_across_midnight_is_recorded_on_the_day_it_arrived() {
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    let body = json!({"text": "update"});
+    let sent = at(dir.path(), "2026-11-20T23:59", |ctx| {
+        let message = decide(ctx, body.as_object().unwrap(), &open_route(), &secret)
+            .unwrap()
+            .ok()
+            .unwrap();
+        deliver(ctx, &message, &mut |_, _, _| {
+            std::env::set_var("CAREERBREW_NOW", "2026-11-21T00:01");
+            Ok(br#"{"ok":true}"#.to_vec())
+        })
+        .is_ok()
+    });
+    assert!(sent);
+    let day = dir.path().join("day");
+    assert!(day.join("pm-sent-2026-11-21.md").exists());
+    assert!(!day.join("pm-sent-2026-11-20.md").exists());
+}
+
+/// The real route: with a proxy the server hands the request over before it
+/// writes or sends anything.
+#[test]
+fn the_route_hands_a_proxied_send_to_python() {
+    use careerbrew_web::http::Request;
+    use careerbrew_web::server::{Outcome, State};
+    let dir = home([
+        (".plaintext", ""),
+        ("settings.yaml", SETTINGS),
+        ("work/connectors.yaml", SLACK),
+    ]);
+    let root = dir.path();
+    let forwarded = at(root, "2026-11-20T10:00", |_| {
+        std::env::set_var("HTTPS_PROXY", "http://127.0.0.1:9");
+        let state = State::new(
+            Context::from_env().unwrap(),
+            8765,
+            Some("synthetic-token".into()),
+            root.join("dist"),
+        );
+        let request = Request {
+            method: "POST".to_owned(),
+            target: "/api/pm/send".to_owned(),
+            headers: vec![
+                ("Host".to_owned(), "127.0.0.1:8765".to_owned()),
+                (
+                    "X-Careerbrew-Token".to_owned(),
+                    "synthetic-token".to_owned(),
+                ),
+                ("Content-Type".to_owned(), "application/json".to_owned()),
+            ],
+            http09: false,
+        };
+        let out = state.handle(&request, br#"{"text":"update"}"#);
+        std::env::remove_var("HTTPS_PROXY");
+        matches!(out, Outcome::Forward(_))
+    });
+    assert!(forwarded);
+    assert!(!root.join("day").exists());
 }

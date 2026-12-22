@@ -22,11 +22,18 @@ NOW = datetime(2026, 11, 20, 10, 0).isoformat(timespec="minutes")
 SETTINGS = "pm_slack: '#synthetic'\n"
 SLACK = "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n"
 SENT = {"json": {"ok": True, "channel": "C0SYNTH01", "ts": "1700000000.000100"}}
+
+
+def one(text: str, reply: dict[str, object], **more: object) -> dict[str, object]:
+    return {"body": {"text": text, **more}, "reply": reply}
+
+
 POST = """
 import http.client, io, json, sys, threading, urllib.error
 from careerbrew import connectors, server
 
-reply, sent = json.loads(sys.argv[2]), []
+posts, sent, out = json.loads(sys.argv[1]), [], []
+reply = {}
 
 def opener(request, timeout=30):
     sent.append(request.data.decode())
@@ -37,10 +44,14 @@ def opener(request, timeout=30):
 connectors.open_url = opener
 with server.make_server(0, "synthetic-token") as http_server:
     threading.Thread(target=http_server.serve_forever, daemon=True).start()
-    client = http.client.HTTPConnection("127.0.0.1", http_server.server_address[1], timeout=30)
-    client.request("POST", "/api/pm/send", sys.argv[1], {"X-Careerbrew-Token": "synthetic-token", "Content-Type": "application/json"})
-    response = client.getresponse()
-    out = {"status": response.status, "answer": response.read().decode(), "sent": sent}
+    for post in posts:
+        reply.clear()
+        reply.update(post["reply"])
+        sent.clear()
+        client = http.client.HTTPConnection("127.0.0.1", http_server.server_address[1], timeout=30)
+        client.request("POST", "/api/pm/send", json.dumps(post["body"]), {"X-Careerbrew-Token": "synthetic-token", "Content-Type": "application/json"})
+        response = client.getresponse()
+        out.append({**post, "status": response.status, "answer": response.read().decode(), "sent": list(sent)})
     http_server.shutdown()
 print(json.dumps(out))
 """
@@ -94,30 +105,37 @@ def events(data: Path) -> list[dict[str, object]]:
 
 def main() -> None:
     plain = {".plaintext": "", "settings.yaml": SETTINGS, "work/connectors.yaml": SLACK}
+    refused = {"json": {"ok": False, "error": "not_in_channel"}}
     cases = [
-        ("sent", plain, "  the synthetic update\n", SENT),
-        ("non-ascii", plain, 'Zo\u00eb said "done" \U0001f680\ttab \\ \x7f', SENT),
-        ("no-receipt", plain, "update", {"json": {"ok": True}}),
-        ("refused", plain, "update", {"json": {"ok": False, "error": "not_in_channel"}}),
-        ("refused-without-error", plain, "update", {"json": {"ok": False}}),
-        ("not-json", plain, "update", {"raw": "<html>synthetic</html>"}),
-        ("http-error", plain, "update", {"status": 500}),
-        ("empty", plain, " \n", SENT),
-        ("no-target", {".plaintext": "", "work/connectors.yaml": SLACK}, "update", SENT),
-        ("not-connected", {".plaintext": "", "settings.yaml": SETTINGS}, "update", SENT),
-        ("sources-first", plain | {"work/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n", "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_UNSET'}\n"}, "update", SENT),
+        ("sent", plain, [one("  the synthetic update\n", SENT)]),
+        ("non-ascii", plain, [one('Zo\u00eb said "done" \U0001f680\ttab \\ \x7f', SENT)]),
+        ("no-receipt", plain, [one("update", {"json": {"ok": True}})]),
+        ("refused-then-sent", plain, [one("update", refused), one("update", SENT)]),
+        ("refused-without-error", plain, [one("update", {"json": {"ok": False}})]),
+        ("not-json", plain, [one("update", {"raw": "<html>synthetic</html>"})]),
+        ("open-brace", plain, [one("update", {"raw": "{"})]),
+        ("json-list", plain, [one("update", {"raw": "[1]"})]),
+        ("json-number", plain, [one("update", {"raw": "5"})]),
+        ("http-error-then-again", plain, [one("update", {"status": 500}), one("update", SENT), one("update", SENT, again=True)]),
+        ("twice", plain, [one("update", SENT), one(" update ", SENT), one("another", SENT)]),
+        ("shown-target", plain, [one("update", SENT, to=" #synthetic ")]),
+        ("changed-target", plain, [one("update", SENT, to="#old-channel")]),
+        ("empty", plain, [one(" \n", SENT)]),
+        ("no-target", {".plaintext": "", "work/connectors.yaml": SLACK}, [one("update", SENT)]),
+        ("not-connected", {".plaintext": "", "settings.yaml": SETTINGS}, [one("update", SENT)]),
+        ("sources-first", plain | {"work/sources.yaml": "sources:\n- {kind: slack, token: 'env:CB_SYNTH_SLACK'}\n", "work/connectors.yaml": "connectors:\n- {kind: slack, token: 'env:CB_SYNTH_UNSET'}\n"}, [one("update", SENT)]),
     ]
     record: dict[str, object] = {"now": NOW, "cases": []}
     with tempfile.TemporaryDirectory() as folder:
-        for name, home, text, reply in cases:
+        for name, home, posts in cases:
             root = Path(folder) / name
             env = environment(root)
             write(root / "data", home)
-            done = subprocess.run([sys.executable, "-B", "-c", POST, json.dumps({"text": text}), json.dumps(reply)], cwd=ROOT, env=env, capture_output=True, text=True, check=False)  # noqa: S603
+            done = subprocess.run([sys.executable, "-B", "-c", POST, json.dumps(posts)], cwd=ROOT, env=env, capture_output=True, text=True, check=False)  # noqa: S603
             if done.returncode:
                 raise RuntimeError(done.stderr[-3000:])
             got = json.loads(done.stdout.splitlines()[-1])
-            record["cases"].append({"name": name, "home": home, "text": text, "reply": reply, **got, "files": files(root / "data"), "events": events(root / "data")})  # type: ignore[attr-defined]
+            record["cases"].append({"name": name, "home": home, "posts": got, "files": files(root / "data"), "events": events(root / "data")})  # type: ignore[attr-defined]
     FIXTURE.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 

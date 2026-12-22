@@ -10662,9 +10662,12 @@ A request goes to Python, before anything is sent, when:
 
 - a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
 - the text names a PR or ticket with no link, so Python words the refusal;
-- a proxy or a host policy applies to `slack.com`, or the token does not resolve.
+- a proxy or a host policy applies to `slack.com`, or the token does not resolve;
+- a combining mark or a join control stands in a text with a digit, where Rust and Python end a ticket differently;
+- a source or connector list does not read as Python reads it.
 
-After the send call nothing forwards, so a message is never posted twice.
+After the send call nothing forwards, so one request is never posted by both servers.
+The destination check and the "sending" mark of `send_pm` are ported: a second post of the same update needs `again`.
 The request body is what `json.dumps` writes, so non-ASCII text goes as `\uXXXX`.
 `tests/oracles/record_web_pm_send.py` records Python's answers, files, events and sent bytes, with a fake opener in place of the network.
 The Rust tests replay them with a fake sender and count its calls.

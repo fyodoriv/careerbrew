@@ -38,6 +38,7 @@ pub struct Message {
     target: String,
     text: String,
     day: String,
+    again: bool,
 }
 
 pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
@@ -65,6 +66,15 @@ pub(crate) fn post(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     Some(deliver(ctx, &message, &mut send))
 }
 
+/// `str.strip` takes U+001C..U+001F, and `trim` does not.
+fn holds_separator(value: &str) -> bool {
+    value.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c))
+}
+
+fn today(ctx: &Context) -> String {
+    crate::token::local_now(ctx).format("%Y-%m-%d").to_string()
+}
+
 fn refused<T>(message: impl Into<String>) -> Option<Result<T, (u16, String)>> {
     Some(Err((400, message.into())))
 }
@@ -78,40 +88,51 @@ fn emit(ctx: &Context, event: &str, fields: &[(&str, &str)]) {
 }
 
 /// The `token:` of the first Slack source, then connector, as
-/// `evidence.sources_list` orders them. `Some(None)`: no Slack is connected.
+/// `evidence.sources_list` orders them: it reads both lists before the choice.
+/// `Some(None)`: no Slack is connected.
 fn slack_token(ctx: &Context) -> Option<Option<String>> {
     let store = ctx.store();
+    let mut rows = Vec::new();
     for (file, list) in [
         ("work/sources.yaml", "sources"),
         ("work/connectors.yaml", "connectors"),
     ] {
-        let Canon::Map(top) = store
+        let top = match store
             .read_yaml(&ctx.root.join(file), Canon::Map(Vec::new()), false)
             .ok()?
-        else {
-            return None;
+        {
+            Canon::Null => continue,
+            Canon::Map(top) => top,
+            _ => return None,
         };
-        let held = |pairs: &[(Canon, Canon)], name: &str| {
-            pairs
-                .iter()
-                .find(|(key, _)| *key == Canon::Str(name.to_owned()))
-                .map(|(_, value)| value.clone())
-        };
-        let rows = match held(&top, list) {
-            None => continue,
-            Some(Canon::List(rows)) => rows,
-            Some(_) => return None,
-        };
-        for row in rows {
-            let Canon::Map(row) = row else {
-                return None;
-            };
-            if held(&row, "kind") == Some(Canon::Str("slack".into())) {
-                return match held(&row, "token") {
-                    Some(Canon::Str(token)) => Some(Some(token)),
-                    _ => None,
-                };
+        match top
+            .into_iter()
+            .find(|(key, _)| *key == Canon::Str(list.into()))
+        {
+            None => {}
+            Some((_, Canon::List(found))) => {
+                for row in found {
+                    let Canon::Map(row) = row else {
+                        return None;
+                    };
+                    rows.push(row);
+                }
             }
+            Some(_) => return None,
+        }
+    }
+    for row in rows {
+        let held = |name: &str| {
+            row.iter()
+                .find(|(key, _)| *key == Canon::Str(name.to_owned()))
+                .map(|(_, value)| value)
+        };
+        // Python words the KeyError of a row with no kind.
+        if *held("kind")? == Canon::Str("slack".into()) {
+            return match held("token") {
+                Some(Canon::Str(token)) => Some(Some(token.clone())),
+                _ => None,
+            };
         }
     }
     Some(None)
@@ -132,9 +153,15 @@ pub fn decide(
         return None;
     }
     let sent = text_field(body, "text")?;
-    if !reads_like_python(&sent) || sent.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+    if !reads_like_python(&sent) || holds_separator(&sent) || pm_checks::reads_marks_apart(&sent) {
         return None;
     }
+    // `str(to)` of anything but a string is Python's to word.
+    let shown = match body.get("to") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(to)) if !holds_separator(to) => Some(to.trim()),
+        _ => return None,
+    };
     let text = sent.trim();
     if text.is_empty() {
         return refused("the update is empty");
@@ -166,7 +193,7 @@ pub fn decide(
     pm_learn::rules(&ctx.root, None).ok()?;
     let target = value("pm_slack")?.as_str()?;
     // `str.strip` takes these too, and `trim` does not.
-    if target.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
+    if holds_separator(target) {
         return None;
     }
     let target = target.trim().to_owned();
@@ -175,13 +202,20 @@ pub fn decide(
             "no Slack destination (fix: careerbrew config set pm_slack <#channel or member id>)",
         );
     }
+    if let Some(shown) = shown.filter(|shown| *shown != target) {
+        return refused(format!(
+            "the destination is now {target}, not {shown}; reload and check it (nothing was sent)"
+        ));
+    }
     let Some(reference) = slack_token(ctx)? else {
         return refused(
             "Slack is not connected (fix: careerbrew connect slack, with a user token that has chat:write)",
         );
     };
     let token = secret(&reference)?;
-    let day = crate::token::local_now(ctx).format("%Y-%m-%d").to_string();
+    let day = today(ctx);
+    // Python words the failure of a mark file it cannot read.
+    pm_learn::send_marks(&ctx.root, &day).ok()?;
     // `json.dumps`: non-ASCII goes as `\uXXXX`.
     let sent = json::dumps(&json::obj(vec![
         ("channel", json::s(target.as_str())),
@@ -193,6 +227,7 @@ pub fn decide(
         target,
         text: text.to_owned(),
         day,
+        again: body.get("again") == Some(&Value::Bool(true)),
     }))
 }
 
@@ -201,6 +236,26 @@ pub fn decide(
 pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
     let failed = |text: String| Err((400, text));
     careerbrew_vault::write_mark::mark();
+    let (day, text) = (message.day.as_str(), message.text.as_str());
+    let Ok((key, earlier)) =
+        pm_learn::mark_send(&ctx.root, day, &message.target, text, message.again)
+    else {
+        return Err((500, "server error: the send could not be marked".into()));
+    };
+    if let Some(finished) = earlier {
+        let done = if finished {
+            format!("this update was already sent to {} today", message.target)
+        } else {
+            format!(
+                "this update may be sent already: an earlier send did not finish, so check {}",
+                message.target
+            )
+        };
+        return Err((
+            409,
+            format!("{done}; confirm to send it again (nothing was sent now)"),
+        ));
+    }
     let raw = match send(URL, &message.token, &message.body) {
         Ok(raw) => raw,
         Err(error) => return failed(format!("Slack could not be reached: {error}")),
@@ -208,10 +263,24 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
     // Python's `json.loads` error reaches the handler's bad-input answer.
     let answer = match serde_json::from_slice::<Value>(&raw) {
         Ok(answer) if answer.is_object() => answer,
-        Ok(_) => return failed("bad request: the Slack answer is not an object".into()),
+        // `resp.get` on a list, a string or a number: Python's handler fails.
+        Ok(other) => {
+            let kind = match other {
+                Value::Array(_) => "list",
+                Value::String(_) => "str",
+                Value::Bool(_) => "bool",
+                Value::Null => "NoneType",
+                Value::Number(n) if n.is_f64() => "float",
+                _ => "int",
+            };
+            return failed(format!(
+                "bad request: '{kind}' object has no attribute 'get'"
+            ));
+        }
         Err(_) => return failed("bad request: Expecting value: line 1 column 1 (char 0)".into()),
     };
     if answer.get("ok").and_then(Value::as_bool) != Some(true) {
+        let _ = pm_learn::settle_send(&ctx.root, day, &key, false);
         let error = answer
             .get("error")
             .and_then(Value::as_str)
@@ -220,6 +289,7 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
             "Slack refused the message: {error} (fix: check pm_slack and that the token has chat:write)"
         ));
     }
+    let settled = pm_learn::settle_send(&ctx.root, day, &key, true);
     emit(
         ctx,
         "day.pm.send",
@@ -230,9 +300,12 @@ pub fn deliver(ctx: &Context, message: &Message, send: Sender) -> Answer {
         channel: held("channel"),
         ts: held("ts"),
     };
-    let (day, text) = (message.day.as_str(), message.text.as_str());
+    // A send across midnight belongs to the day it arrived.
+    let day = today(ctx);
+    let day = day.as_str();
     // The lesson is extra: a failure here never fails a send that worked.
-    if pm_learn::save_sent(&ctx.root, day, text, Some(&receipt), &ProsePromises)
+    if settled
+        .and_then(|()| pm_learn::save_sent(&ctx.root, day, text, Some(&receipt), &ProsePromises))
         .and_then(|()| pm_learn::learn_sent(&ctx.root, day, &ProsePromises))
         .is_err()
     {

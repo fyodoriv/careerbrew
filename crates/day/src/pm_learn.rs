@@ -195,6 +195,63 @@ pub fn save_sent_locked(
     Ok(())
 }
 
+fn sending_relative(day: &str) -> String {
+    format!("day/pm-sending-{day}.json")
+}
+
+/// The marks of the day's posts, by digest: true once the post finished.
+pub fn send_marks(root: &Path, day: &str) -> Result<Map<String, Value>> {
+    match read_json_optional(root, &sending_relative(day))? {
+        None => Ok(Map::new()),
+        Some(Value::Object(marks)) => Ok(marks),
+        Some(_) => Err(value_error("unsupported send marks")),
+    }
+}
+
+/// `pm_learn.mark_send`: write the "sending" mark before a post. Returns its
+/// key, and, unless `again`, what the mark of an earlier post of the same
+/// update says: true it finished, false it may have gone out. None: there was
+/// none, and it is marked now.
+pub fn mark_send(
+    root: &Path,
+    day: &str,
+    target: &str,
+    value: &str,
+    again: bool,
+) -> Result<(String, Option<bool>)> {
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("pm-sending-v1".into()),
+        Canon::Str(day.into()),
+        Canon::Str(target.into()),
+        Canon::Str(strip(value).into()),
+    ])?;
+    let earlier = with_sent_lock(root, day, || {
+        let mut marks = send_marks(root, day)?;
+        if let Some(done) = marks.get(&key).filter(|_| !again) {
+            return Ok(Some(done.as_bool().unwrap_or(false)));
+        }
+        marks.insert(key.clone(), Value::Bool(false));
+        careerbrew_feed::write_json_if_changed(root, &sending_relative(day), &marks.into())?;
+        Ok(None)
+    })?;
+    Ok((key, earlier))
+}
+
+/// `pm_learn.settle_send`: mark a post as done, or drop its mark when Slack
+/// refused it.
+pub fn settle_send(root: &Path, day: &str, key: &str, sent: bool) -> Result<()> {
+    with_sent_lock(root, day, || {
+        let mut marks = send_marks(root, day)?;
+        if sent {
+            marks.insert(key.to_owned(), Value::Bool(true));
+        } else {
+            marks.remove(key);
+        }
+        careerbrew_feed::write_json_if_changed(root, &sending_relative(day), &marks.into())?;
+        Ok(())
+    })
+}
+
 fn binding_digest(day: &str, identity: &str, value: &str) -> Result<String> {
     Ok(careerbrew_vault::helpers::digest(&[
         Canon::Str("pm-sent-binding-v2".into()),
