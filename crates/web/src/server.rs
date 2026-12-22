@@ -169,7 +169,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/jobs/choose", Python("rust-19")),
     post("/api/jobs/unchoose", Python("rust-19")),
     post_prefix("/api/approvals/", Ported("rust-04")),
-    post_prefix("/api/cards/", Python("rust-20")),
+    post_prefix("/api/cards/", Ported("rust-20")),
     post_prefix("/api/explanations/", Ported("rust-20")),
 ];
 
@@ -1224,6 +1224,10 @@ mod tests {
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
         assert_eq!(owner("GET", "/api/reports"), Some(Ported("rust-24")));
+        assert_eq!(
+            owner("POST", "/api/cards/c1/review"),
+            Some(Ported("rust-20"))
+        );
         assert_eq!(owner("GET", "/api/reports/latest"), Some(Ported("rust-24")));
         assert_eq!(owner("POST", CACHE_CLEAR_PATH), Some(Python("rust-25")));
         let mut seen = std::collections::HashSet::new();

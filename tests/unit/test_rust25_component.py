@@ -710,11 +710,17 @@ TUTOR_CASES = {
     "explanations-flag-ok": 200,
     "explanations-flag-private-no-note": 200,
     "explanations-flag-unknown": 404,
+    "cards-review-new": 200,
+    "cards-review-leech": 200,
+    "cards-review-bad-rating": 400,
+    "cards-review-bad-seconds": 400,
+    "cards-review-unknown": 404,
+    "cards-review-suspended": 400,
 }
 
 
 def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
-    """rust-29e: each tutor view and the explanation flag answer and write like Python, with no Python on hand."""
+    """rust-29e: each tutor view, the explanation flag and the card review answer and write like Python, with no Python on hand."""
     assert set(TUTOR_CASES) <= NATIVE
     env = synthetic_env(tmp_path)
     expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
@@ -746,6 +752,10 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     assert set(flags) == {"kb-older", "kb-b34d21ae5816"}
     assert body["explanations-flag-private-no-note"]["flag"]["note"] == "unclear or wrong"
     assert body["explanations-flag-unknown"] == {"error": "unknown explanation no-such-card"}
+    assert (body["cards-review-new"]["review"]["first"], body["cards-review-new"]["review"]["seconds"]) == (True, 12)
+    assert (body["cards-review-leech"]["review"]["lapses"], body["cards-review-leech"]["review"]["leech"]) == (8, True)
+    assert body["cards-review-bad-rating"] == {"error": "bad request: rating must be one of ['again', 'hard', 'good', 'easy'], not 'great'"}
+    assert body["cards-review-unknown"] == {"error": "unknown card no-such-card"}
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
