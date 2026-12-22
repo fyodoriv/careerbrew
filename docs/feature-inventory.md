@@ -347,6 +347,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Study measures** — `careerbrew jobs metric --help` lists the available commands. Keep manual checks in the weekly plan.
 - **Stories** — `US-121`, `US-122`, `US-123`, `US-131`
 - **Skills** — `careerbrew-switch-strategy`, `careerbrew-company-shortlist`, `careerbrew-study-plan`, `careerbrew-profession-switch`
+- The job-switch skill uses the local Rust helper `switch-report` to check each week and render the ranked stage board.
 
 <a name="notice"></a>
 ### Actionable notifications

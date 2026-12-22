@@ -90,6 +90,13 @@ __pycache__/
 /crates/career/tests/support/*
 !/crates/career/tests/support/claims.rs
 !/crates/projects/
+!/crates/reports/
+/crates/reports/*
+!/crates/reports/src/
+/crates/reports/src/*
+!/crates/reports/src/bin/
+/crates/reports/src/bin/*
+!/crates/reports/src/bin/switch-report.rs
 !/crates/sessions/
 !/crates/memory/
 !/crates/learn/
