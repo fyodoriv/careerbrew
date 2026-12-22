@@ -2577,3 +2577,52 @@ fn telemetry_status_and_on_obey_the_plugin_denial() {
         same_env(&h, args, TRACK_NO_KEY, true, "plugin denies telemetry");
     }
 }
+
+#[test]
+fn plugin_business_grant_defers_signals_and_project_views_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", "projects:\n  alpha:\n    title: Synthetic project\n    standing_rules: Synthetic standing rule\n    sources: []\n    tasks: []\n"),
+            ("day/pm-edits.jsonl", PM_EDITS),
+        ],
+    });
+    for args in [
+        &["signals"][..],
+        &["work", "project", "list"],
+        &["work", "project", "rules", "alpha"],
+        &["work", "project", "sync"],
+    ] {
+        assert_plugin_refusal_before_writes(&home, args, "business reading grant");
+    }
+}
+
+#[test]
+fn plugin_resources_defer_drill_progress_and_checklist_before_writes() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust24-plugin-resources",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    assert_plugin_refusal_before_writes(&home, &["drill", "progress"], "plugin knowledge");
+    assert_plugin_refusal_before_writes(&home, &["checklist"], "plugin evidence sources");
+}
+
+fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str) {
+    restore(home);
+    let mut before = Vec::new();
+    walk(&home.data, &home.data, &mut before);
+    before.sort();
+    let got = observe_current(home, args, &Side::Native);
+    assert_eq!(got.code, Some(64), "{reason}: {got:?}");
+    assert!(
+        got.stdout.is_empty() && got.events.is_empty(),
+        "{reason}: {got:?}"
+    );
+    assert_eq!(got.files, before, "{reason}");
+}
