@@ -505,6 +505,9 @@ pub fn planner(
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
     inputs.calendar = calendar(root, store, day_plan.day.0, day_plan.days)?;
+    if !day_plan.calendar_notes && !inputs.calendar.errors.is_empty() {
+        return None;
+    }
     // Only the plan commands accept this file (`home`).
     if root.join(PROJECTS).exists() {
         let day = day_plan.day.0;
@@ -574,6 +577,9 @@ pub struct DayPlan {
     /// The run also names stale project sources (`next_step`), which this
     /// port does not: refuse a project that has sources.
     pub next_step: bool,
+    /// False refuses a calendar that gives an error note before the planner,
+    /// whose gap reading makes the `work/` folder.
+    pub calendar_notes: bool,
 }
 
 impl DayPlan {
@@ -583,6 +589,7 @@ impl DayPlan {
             day: Day(now.div_euclid(DAY_US)),
             days: 7,
             next_step: true,
+            calendar_notes: true,
         }
     }
 }
