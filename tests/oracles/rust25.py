@@ -67,6 +67,11 @@ def seed(root: Path) -> None:
     (root / SEEDED).write_text("")
 
 
+def held(root: Path, path: str) -> Path:
+    """Where a seeded work file waits while a case overwrites it: moving it back keeps the inode and mtime the change version hashes."""
+    return root / ("held-" + path.replace("/", "-"))
+
+
 def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
     from careerbrew import store
 
@@ -79,6 +84,8 @@ def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
     for f in setup.get("files", []):
         target = root / f["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
+        if f["path"].startswith("work/") and target.exists():
+            target.rename(held(root, f["path"]))
         if f["sealed"]:
             store.write_text(target, f["text"])
         else:
@@ -90,6 +97,8 @@ def clear_setup(root: Path, setup: dict[str, Any] | None) -> None:
         return
     for f in setup.get("files", []):
         (root / f["path"]).unlink(missing_ok=True)
+        if held(root, f["path"]).exists():
+            held(root, f["path"]).rename(root / f["path"])
     if "settings" in setup:
         (root / "settings.yaml").unlink(missing_ok=True)
     if "role" in setup:
@@ -171,6 +180,8 @@ def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
         parsed = {"text": body.decode("utf-8", "replace")}
     if isinstance(parsed, dict) and isinstance(parsed.get("key"), str) and len(parsed["key"]) == 44:
         parsed["key"] = "<tab-key>"
+    if isinstance(parsed, dict) and isinstance(parsed.get("step"), dict) and "started" in parsed["step"]:
+        parsed["step"]["started"] = "<started>"
     return {"case": case_id, "status": status, "reason": reason, "headers": headers, "body": parsed}
 
 

@@ -1114,7 +1114,7 @@ fn role_case(
 pub fn record(
     root: &Path,
     id: &str,
-    python: &Path,
+    python: Option<&Path>,
     candidate: Option<&Path>,
     test_oracle: Option<&Path>,
     wrong: Option<&str>,
@@ -1124,12 +1124,57 @@ pub fn record(
     if test_scope.is_some_and(|scope| !TEST_SCOPES.contains(&scope)) {
         return Err("--test-scope must be full or allow-python".into());
     }
+    // A vector-driver step (rust-04): one generated file feeds both drivers.
+    if let Some(step) = vecdriver::step(id) {
+        if test_scope.is_some() || test_oracle.is_some() || plant_write.is_some() {
+            return Err(
+                "--test-scope, --test-oracle and --test-plant-home-write do not apply to a vector-driver step"
+                    .into(),
+            );
+        }
+        let binary = candidate.map_or_else(|| root.join(step.candidate), Path::to_path_buf);
+        let registered = baseline::step(step.id)?;
+        let evidence = baseline::evidence_hashes(root, registered)?;
+        let candidate_sha256 = binary_sha256(&binary)?;
+        let mut record = vecdriver::record(
+            root,
+            python,
+            Path::new(step.generator),
+            Path::new(step.driver),
+            vecdriver::Candidate::Binary(&binary),
+            if wrong.is_some() {
+                vecdriver::Plant::ChangeByte
+            } else {
+                vecdriver::Plant::None
+            },
+            vecdriver::Scope {
+                only: Some(step.sets),
+                plant_set: wrong,
+            },
+        )?;
+        if baseline::evidence_hashes(root, registered)? != evidence {
+            return Err("a relevant source changed during verify".into());
+        }
+        if binary_sha256(&binary)? != candidate_sha256 {
+            return Err("the candidate binary changed during verify".into());
+        }
+        record["schema"] = json!(SCHEMA);
+        record["step"] = json!(step.id);
+        record["source_revision"] = json!(baseline::revision(root)?);
+        record["evidence_sources_sha256"] = json!(evidence.0);
+        record["fixtures_sha256"] = json!(evidence.1);
+        record["candidate_sha256"] = json!(candidate_sha256);
+        record["planted_wrong_vector"] = json!(wrong);
+        vector_contract(&mut record)?;
+        return Ok(record);
+    }
+    let live = || python.ok_or_else(|| format!("--python is required for {id}"));
     if id == "rust-05" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() || plant_write.is_some()
         {
             return Err("rust-05 does not accept generic verify test overrides".into());
         }
-        return rust05::record(root, python, candidate);
+        return rust05::record(root, live()?, candidate);
     }
     if id == "rust-06" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1138,7 +1183,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "missing" | "duplicate")) {
             return Err("rust-06 write control must be extra, missing or duplicate".into());
         }
-        return rust06::record(root, python, candidate, plant_write);
+        return rust06::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-07" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1183,7 +1228,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "missing" | "duplicate")) {
             return Err("rust-11 write control must be extra, missing or duplicate".into());
         }
-        return rust11::record(root, python, candidate, plant_write);
+        return rust11::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-12" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1192,7 +1237,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "missing" | "duplicate")) {
             return Err("rust-12 write control must be extra, missing or duplicate".into());
         }
-        return rust12::record(root, python, candidate, plant_write);
+        return rust12::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-13" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1209,7 +1254,7 @@ pub fn record(
                     .into(),
             );
         }
-        return rust13::record(root, python, candidate, plant_write);
+        return rust13::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-14" {
         if test_oracle.is_some() || test_scope.is_some() {
@@ -1239,7 +1284,7 @@ pub fn record(
                 "rust-20 write control must be extra, missing, duplicate or event-duplicate".into(),
             );
         }
-        return rust20::record(root, python, candidate, plant_write);
+        return rust20::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-15" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1308,7 +1353,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "missing" | "allowlist")) {
             return Err("rust-24 control must be extra, missing or allowlist".into());
         }
-        return rust24::record(root, python, candidate, plant_write);
+        return rust24::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-22" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1317,7 +1362,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "accept-wrong-class")) {
             return Err("rust-22 control must be extra or accept-wrong-class".into());
         }
-        return rust22::record(root, python, candidate, plant_write);
+        return rust22::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-25" {
         if test_oracle.is_some() || test_scope.is_some() || wrong.is_some() {
@@ -1326,7 +1371,7 @@ pub fn record(
         if plant_write.is_some_and(|plant| !rust25::PLANTS.contains(&plant)) {
             return Err("rust-25 planted control must be csp, cookie, body or missing".into());
         }
-        return rust25::record(root, python, candidate, plant_write);
+        return rust25::record(root, live()?, candidate, plant_write);
     }
     if id == "rust-21" {
         if test_scope.is_some() || test_oracle.is_some() || wrong.is_some() {
@@ -1344,52 +1389,9 @@ pub fn record(
         if plant_write.is_some_and(|plant| !matches!(plant, "extra" | "missing" | "duplicate")) {
             return Err("rust-23 write control must be extra, missing or duplicate".into());
         }
-        return rust23::record(root, python, candidate, plant_write);
+        return rust23::record(root, live()?, candidate, plant_write);
     }
-    // A vector-driver step (rust-04): one generated file feeds both drivers.
-    if let Some(step) = vecdriver::step(id) {
-        if test_scope.is_some() || test_oracle.is_some() || plant_write.is_some() {
-            return Err(
-                "--test-scope, --test-oracle and --test-plant-home-write do not apply to a vector-driver step"
-                    .into(),
-            );
-        }
-        let binary = candidate.map_or_else(|| root.join(step.candidate), Path::to_path_buf);
-        let registered = baseline::step(step.id)?;
-        let evidence = baseline::evidence_hashes(root, registered)?;
-        let candidate_sha256 = binary_sha256(&binary)?;
-        let mut record = vecdriver::record(
-            root,
-            python,
-            Path::new(step.generator),
-            Path::new(step.driver),
-            vecdriver::Candidate::Binary(&binary),
-            if wrong.is_some() {
-                vecdriver::Plant::ChangeByte
-            } else {
-                vecdriver::Plant::None
-            },
-            vecdriver::Scope {
-                only: Some(step.sets),
-                plant_set: wrong,
-            },
-        )?;
-        if baseline::evidence_hashes(root, registered)? != evidence {
-            return Err("a relevant source changed during verify".into());
-        }
-        if binary_sha256(&binary)? != candidate_sha256 {
-            return Err("the candidate binary changed during verify".into());
-        }
-        record["schema"] = json!(SCHEMA);
-        record["step"] = json!(step.id);
-        record["source_revision"] = json!(baseline::revision(root)?);
-        record["evidence_sources_sha256"] = json!(evidence.0);
-        record["fixtures_sha256"] = json!(evidence.1);
-        record["candidate_sha256"] = json!(candidate_sha256);
-        record["planted_wrong_vector"] = json!(wrong);
-        vector_contract(&mut record)?;
-        return Ok(record);
-    }
+    let python = live()?;
     // A vector step (rust-01, rust-02) has no CLI contract: it compares vectors.
     if let Some(step) = depvec::step(id) {
         if test_scope.is_some() {
@@ -1562,7 +1564,7 @@ pub struct Plants<'a> {
 pub fn run(
     root: &Path,
     id: &str,
-    python: &Path,
+    python: Option<&Path>,
     candidate: Option<&Path>,
     test_oracle: Option<&Path>,
     plants: Plants,
@@ -1589,6 +1591,10 @@ pub fn run(
         home_write,
         scope,
     )?;
+    let mut record = record;
+    if python.is_none() && record["oracle_revision"].is_null() {
+        record["oracle_revision"] = json!(crate::phase_oracle::PIN);
+    }
     capture_actions::write_receipt(&record, output)?;
     Ok(record)
 }
@@ -1638,7 +1644,7 @@ mod tests {
         let error = record(
             scratch.path(),
             "rust-03",
-            Path::new("/usr/bin/true"),
+            Some(Path::new("/usr/bin/true")),
             None,
             None,
             None,

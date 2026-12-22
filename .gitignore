@@ -111,6 +111,9 @@ __pycache__/
 !/crates/day/src/log_detail.rs
 !/crates/day/src/pm_report.rs
 !/crates/day/src/focus.rs
+!/crates/day/src/meetings.rs
+!/crates/day/src/page.rs
+!/crates/day/src/page.css
 !/crates/day/src/promises/
 /crates/day/src/promises/*
 !/crates/day/src/promises/resolution.rs
@@ -311,6 +314,7 @@ __pycache__/
 !/xtask/src/sites_tests.rs
 !/xtask/src/baseline.rs
 !/xtask/src/verify.rs
+!/xtask/src/phase_oracle.rs
 !/xtask/src/depvec.rs
 !/xtask/src/vecdriver.rs
 !/xtask/src/sources.rs
@@ -494,6 +498,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/web_answers.rs
 !/xtask/tests/support/release_oracle.rs
 !/xtask/tests/support/browser.rs
 
