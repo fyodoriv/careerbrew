@@ -29,6 +29,16 @@ tests:
 - {args: [[[a, b], [c, b]]], expected: [b, a, c], note: being in both lists beats one first place}
 - {args: [[[a, a, b], [b]]], expected: [b, a], note: a duplicate counts once}
 - {args: [[[x, y], [y, z], [z, x]], 1], expected: [x, y, z], note: 'all tie: 1/2 + 1/3 each'}
+- {args: [[[m], [f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f,
+          f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, z],
+        [f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f,
+          f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, z]]], expected: [
+      f, z, m], note: 'k is 60: two 61st places beat one first place'}
+- {args: [[[m], [f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f,
+          f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, ff,
+          ff, a], [f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f,
+          f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, f, ff,
+          ff, a]]], expected: [f, ff, m, a], note: 'k is 60: two 63rd places lose to one first place'}
 hints:
 - Use enumerate(ranking, start=1) to get ranks.
 - Keep a set of ids already counted for the current list.

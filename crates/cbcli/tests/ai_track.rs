@@ -26,11 +26,12 @@ const AI_CUSTOM: &[(&str, &str)] = &[(
 #[test]
 fn the_topic_puts_the_ai_patterns_first() {
     strict(NOW);
+    assert_eq!(AI_PATTERNS[0], "python for ai work");
     for (id, files, first) in [
         ("plain", PLAIN, PATTERNS[0]),
-        ("ai-job", AI_JOB, AI_PATTERNS[0]),
-        ("ai-learn", AI_LEARN, AI_PATTERNS[0]),
-        ("ai-custom", AI_CUSTOM, AI_PATTERNS[0]),
+        ("ai-job", AI_JOB, "Python for AI work"),
+        ("ai-learn", AI_LEARN, "Python for AI work"),
+        ("ai-custom", AI_CUSTOM, "Python for AI work"),
     ] {
         let home = prepare_setup(&Setup {
             id,
