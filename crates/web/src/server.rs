@@ -139,7 +139,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/time-saved", Ported("rust-24")),
     get("/api/config", Ported("rust-02")),
     get("/api/actions", Ported("rust-26")),
-    get("/api/setup", Python("rust-07")),
+    get("/api/setup", Ported("rust-07")),
     get("/api/cards", Ported("rust-20")),
     get("/api/library", Ported("rust-20")),
     get_prefix("/api/library/", Ported("rust-20")),
@@ -775,6 +775,7 @@ impl State {
         }
         match path {
             "/api/inbox" => crate::day_views::inbox_get(&self.ctx).map(Ok),
+            "/api/setup" => crate::setup_views::setup(&self.ctx),
             "/api/overview" => crate::day_views::overview_get(&self.ctx).map(Ok),
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),

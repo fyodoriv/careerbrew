@@ -312,7 +312,7 @@ GET /api/reports/*,init,native,ported
 GET /api/time-saved,init,native,ported
 GET /api/config,init,native,ported
 GET /api/actions,init,native,ported
-GET /api/setup,init,python,forwarded
+GET /api/setup,init,native,ported
 GET /api/cards,init,native,ported
 GET /api/library,init,native,ported
 GET /api/library/*,init,native,ported
@@ -660,7 +660,7 @@ GET /api/reports/*,plugin,native,ported
 GET /api/time-saved,plugin,native,ported
 GET /api/config,plugin,native,ported
 GET /api/actions,plugin,native,ported
-GET /api/setup,plugin,python,forwarded
+GET /api/setup,plugin,native,ported
 GET /api/cards,plugin,native,ported
 GET /api/library,plugin,native,ported
 GET /api/library/*,plugin,native,ported
@@ -1008,7 +1008,7 @@ GET /api/reports/*,tty,native,ported
 GET /api/time-saved,tty,native,ported
 GET /api/config,tty,native,ported
 GET /api/actions,tty,native,ported
-GET /api/setup,tty,python,forwarded
+GET /api/setup,tty,native,ported
 GET /api/cards,tty,native,ported
 GET /api/library,tty,native,ported
 GET /api/library/*,tty,native,ported

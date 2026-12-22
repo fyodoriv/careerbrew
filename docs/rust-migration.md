@@ -8956,3 +8956,11 @@ clock and usage masks. Record the notification case on macOS so the record
 includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
+
+## The setup view in the web server (#1280)
+
+`GET /api/setup` is native.
+It reads the role, the plugins, the policy and each connector's state through the setup and sources libraries.
+`connectors::status_with` holds the whole Python rule: the token steps of all seven connector kinds, the Outlook reconnect and the Keychain check.
+The answer has private terms redacted, which the Python view did not do.
+`step_web_setup` compares it with the recorded Python answers on an empty, an `init`, a filled and a sealed home.

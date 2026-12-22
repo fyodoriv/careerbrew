@@ -3,6 +3,7 @@
 
 use crate::{field, resolve, secret_backend, text, Result, SourceError};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use careerbrew_vault::secrets::{resolve as resolve_secret, Adapter, SecretError};
 use chrono::DateTime;
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -551,16 +552,89 @@ pub fn verify(cfg: &Value, token: &str, fetch: Fetch) -> Result<Value> {
     }
 }
 
+/// `connectors.GUIDE`: kind, token page, what a token looks like, the
+/// settings the kind needs, and the scope to give it.
+const GUIDE: [(&str, &str, &str, &[&str], &str); 7] = [
+    ("jira", "https://id.atlassian.com/manage-profile/security/api-tokens", "a long string that often starts with ATATT (Cloud) or a personal access token (Data Center)", &["base_url", "email"], "read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it)"),
+    ("github", "https://github.com/settings/personal-access-tokens/new", "github_pat_... or ghp_...", &["user"], "read-only: Pull requests, Metadata"),
+    ("slack", "https://api.slack.com/apps (your app > OAuth & Permissions)", "xoxp-...", &[], "search:read, plus chat:write to send the PM update"),
+    ("gdocs", "the place your admin names (use only a token from the OAuth client your admin approved)", "ya29....", &[], "drive.metadata.readonly"),
+    ("zoom", "https://marketplace.zoom.us (Develop > Build App > Server-to-Server OAuth; a Zoom account admin must create or approve the app)", "a JWT-like access token", &[], "meeting:read"),
+    ("outlook", "the place your admin names (manual token only, with --paste: use only a token your admin issued or allows)", "a long JWT that starts with eyJ0 (a manual token expires after about an hour; the device sign-in, the default, keeps working for weeks)", &[], "delegated, read-only: User.Read, Calendars.ReadBasic, Mail.ReadBasic"),
+    ("pagerduty", "https://<your-subdomain>.pagerduty.com/users (My Profile > User Settings > Create API User Token)", "a 20-character user API token (an account-wide token cannot answer /users/me)", &[], "a user token; careerbrew only reads /users/me, incidents assigned to you, and your own log entries"),
+];
+
+/// True for a kind that has a connector (`connectors.KINDS`).
+pub fn is_kind(kind: &str) -> bool {
+    GUIDE.iter().any(|row| row.0 == kind)
+}
+
+const RECONNECT: &str = "Reconnect Outlook: run `careerbrew connect outlook` in your terminal";
+
+/// This machine's secret stores, read only. `allowed` is the plugin policy's
+/// `secret_backends`; `missing` hears each reference that did not resolve.
+pub struct MachineSecrets<'a> {
+    pub allowed: Option<Vec<String>>,
+    pub missing: &'a dyn Fn(&str),
+}
+
+impl Adapter for MachineSecrets<'_> {
+    fn allowed_backends(&self) -> Option<Vec<String>> {
+        self.allowed.clone()
+    }
+    fn env(&self, name: &str) -> Option<String> {
+        std::env::var(name).ok()
+    }
+    fn keychain_read(&self, service: &str, user: &str) -> Option<String> {
+        let out = std::process::Command::new("security")
+            .args(["find-generic-password", "-s", service, "-a", user, "-w"])
+            .output()
+            .ok()
+            .filter(|out| out.status.success())?;
+        Some(String::from_utf8(out.stdout).ok()?.trim().to_owned())
+    }
+    /// A status read never calls `op`: the read can prompt.
+    fn op_read(&self, _: &str) -> Option<String> {
+        None
+    }
+    fn keychain_write(&self, _: &str, _: &str, _: &str) -> std::result::Result<(), SecretError> {
+        Err(SecretError {
+            missing: false,
+            message: "a status read writes no secret".into(),
+        })
+    }
+    fn user(&self) -> String {
+        ["LOGNAME", "USER", "LNAME", "USERNAME"]
+            .iter()
+            .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+            .unwrap_or_default()
+    }
+    fn missing_event(&self, kind: &str) {
+        (self.missing)(kind)
+    }
+}
+
+/// `connectors.status` with no policy and no Outlook flag (the component).
 pub fn status(cfg: &Value) -> Result<Value> {
+    status_with(
+        cfg,
+        &MachineSecrets {
+            allowed: None,
+            missing: &|_| {},
+        },
+        false,
+    )
+}
+
+/// `connectors.status(cfg)`: the setup state of one connector, with the steps
+/// that finish it. `reconnect` is the stored Outlook flag.
+pub fn status_with(cfg: &Value, secrets: &dyn Adapter, reconnect: bool) -> Result<Value> {
     let kind = text(field(cfg, "kind"));
-    let needed: &[&str] = match kind.as_str() {
-        "jira" => &["base_url", "email"],
-        "github" => &["user"],
-        _ => &[],
-    };
+    let guide = GUIDE.iter().find(|row| row.0 == kind);
+    let needed: &[&str] = guide.map_or(&[], |row| row.3);
     let missing = needed
         .iter()
-        .filter(|key| text(field(cfg, key)).is_empty())
+        .filter(|key| !value_is_set(field(cfg, key)))
         .map(|key| (*key).to_owned())
         .collect::<Vec<_>>();
     let reference = text(field(cfg, "token"));
@@ -570,26 +644,51 @@ pub fn status(cfg: &Value) -> Result<Value> {
         Some(secret_backend(&reference)?)
     };
     let secret_ok = match backend {
-        Some("env") => {
-            Some(std::env::var(reference.strip_prefix("env:").unwrap_or_default()).is_ok())
-        }
-        Some("keychain") => Some(false),
+        Some("env" | "keychain") => Some(resolve_secret(secrets, &reference).is_ok()),
         _ => None,
     };
+    let flag = |key: &str| format!("--{} <{key}>", key.replace('_', "-"));
     let mut steps = Vec::new();
-    if (secret_ok == Some(false) || reference.is_empty()) && kind == "jira" {
-        steps.push("Create a token at https://id.atlassian.com/manage-profile/security/api-tokens (it looks like a long string that often starts with ATATT (Cloud) or a personal access token (Data Center); scope: read:jira-work and read:jira-user (a scoped token works only through https://api.atlassian.com/ex/jira/<cloudId>; careerbrew finds it)).".to_owned());
+    if kind == "outlook"
+        && text(field(cfg, "auth")) == "device"
+        && (secret_ok == Some(false) || reconnect)
+    {
+        steps.push(format!("{RECONNECT}."));
+    } else if secret_ok == Some(false) || reference.is_empty() {
         steps.push(format!(
-            "Run in your terminal: careerbrew connect {kind}{}",
-            needed
-                .iter()
-                .map(|key| format!(" --{} <{key}>", key.replace('_', "-")))
-                .collect::<String>()
+            "Create a token at {} (it looks like {}; scope: {}).",
+            guide.map_or("the tool", |row| row.1),
+            guide.map_or("a token", |row| row.2),
+            guide.map_or("read", |row| row.4),
+        ));
+        let flags: String = needed.iter().map(|key| format!(" {}", flag(key))).collect();
+        steps.push(format!(
+            "Run in your terminal: careerbrew connect {kind}{flags}"
+        ));
+    } else if !missing.is_empty() {
+        let flags = missing.iter().map(|key| flag(key)).collect::<Vec<_>>();
+        steps.push(format!(
+            "Add {}: careerbrew connect {kind} {}",
+            missing.join(", "),
+            flags.join(" ")
         ));
     }
+    let origin = field(cfg, "origin").map_or_else(|| "user".to_owned(), |v| text(Some(v)));
     Ok(
-        json!({"kind": kind, "origin": if text(field(cfg, "origin")).is_empty() { "user".to_owned() } else { text(field(cfg, "origin")) }, "secret": backend, "secret_ok": secret_ok, "missing": missing, "ready": steps.is_empty(), "steps": steps}),
+        json!({"kind": kind, "origin": origin, "secret": backend, "secret_ok": secret_ok, "missing": missing, "ready": steps.is_empty(), "steps": steps}),
     )
+}
+
+/// Python's truth value of a setting.
+fn value_is_set(value: Option<&Value>) -> bool {
+    match value {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Array(items)) => !items.is_empty(),
+        Some(Value::Object(map)) => !map.is_empty(),
+        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
+    }
 }
 
 #[cfg(test)]
