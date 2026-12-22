@@ -78,6 +78,7 @@ __pycache__/
 !/crates/
 /crates/*
 !/crates/setup/
+!/crates/setup/tests/plugin_lock.rs
 !/crates/sources/
 !/crates/career/
 /crates/career/*

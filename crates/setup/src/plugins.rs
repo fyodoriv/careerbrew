@@ -840,7 +840,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
     policy
 }
 
-pub fn lock(ctx: &Context) -> Result<Value> {
+fn read_lock(ctx: &Context) -> Result<Value> {
     let store = ctx.store();
     let value = store.read_json(
         &ctx.root.join("plugins.lock.json"),
@@ -851,6 +851,24 @@ pub fn lock(ctx: &Context) -> Result<Value> {
         true,
     )?;
     Ok(value::from_canon(&value))
+}
+
+/// Check every entry before any caller uses plugin metadata.
+pub fn lock_entries(lock: &Value) -> Result<&Map<String, Value>> {
+    let entries = lock
+        .get("plugins")
+        .and_then(Value::as_object)
+        .ok_or_else(|| error("plugins.lock.json must contain a plugins object"))?;
+    if entries.values().any(|entry| !entry.is_object()) {
+        return Err(error("plugins.lock.json entries must be objects"));
+    }
+    Ok(entries)
+}
+
+pub fn lock(ctx: &Context) -> Result<Value> {
+    let value = read_lock(ctx)?;
+    lock_entries(&value)?;
+    Ok(value)
 }
 
 fn save_lock(ctx: &Context, value: &Value) -> Result<()> {
@@ -1092,11 +1110,7 @@ fn migrate_legacy(name: &str, lock: &Value) -> Result<()> {
 pub fn sync_command_sources(lock: &Value) -> Result<()> {
     let ctx = context()?;
     let mut files = Vec::new();
-    let empty = json!({});
-    let plugins = value::get(lock, "plugins")
-        .and_then(Value::as_object)
-        .unwrap_or_else(|| empty.as_object().unwrap());
-    for (name, entry) in plugins {
+    for (name, entry) in lock_entries(lock)? {
         let root = plugins_dir(&ctx)?.join(name);
         let manifest = value::from_canon(&ctx.store().read_yaml(
             &root.join(MANIFEST),
@@ -1223,13 +1237,9 @@ pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
 
 /// The plugins of one data root.
 pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
-    let lock = lock(ctx)?;
+    let lock = read_lock(ctx)?;
     let mut out = Vec::new();
-    for (name, entry) in value::get(&lock, "plugins")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten()
-    {
+    for (name, entry) in lock_entries(&lock)? {
         let root = plugins_dir(ctx)?.join(name);
         let manifest = value::from_canon(&ctx.store().read_yaml(
             &root.join(MANIFEST),

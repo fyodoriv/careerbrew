@@ -251,7 +251,10 @@ The census uses a signed synthetic plugin. The planner parity case records
 Python's answers for native work focus and the Python handoff for day next
 and day plan with that plugin. The connector and telemetry cases check
 each denial reason before the CLI can resolve a token, make a request, or
-write a connector.
+write a connector. A missing plugin lock and an empty plugin map both
+mean no plugins are installed. If the lock lacks a plugin map or has an
+entry with the wrong type, commands that read plugin terms or policy
+hand off before they print or write.
 
 ## Contents
 

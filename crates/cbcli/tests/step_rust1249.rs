@@ -2,9 +2,13 @@
 mod common;
 #[path = "python_need/home.rs"]
 mod home;
-#[allow(dead_code, reason = "the signed home needs its own setup")]
 #[path = "common/oracle.rs"]
 mod oracle;
+
+const PROJECTS: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  alpha:\n    title: Synthetic project\n    sources: []\n    tasks: []\n",
+);
 
 #[test]
 fn signed_plugin_planner_parity() {
@@ -77,4 +81,121 @@ fn signed_plugin_planner_parity() {
         assert_eq!(direct.files, before, "{args:?}: wrote before handing off");
         oracle::assert_same(&target, args, false, "signed plugin planner handoff");
     }
+}
+
+#[test]
+fn plugin_commands_match_python() {
+    common::strict("2026-11-30T10:00:00");
+    let mut home = oracle::prepare_setup(&common::Setup {
+        id: "plugin-command-parity",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            PROJECTS,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"demo":{"name":"demo","version":"1.0","source":"local-folder","origin":"plugin:demo"}}}"#,
+            ),
+            (
+                "plugins/demo/careerbrew-plugin.yaml",
+                "name: demo\nversion: '1.0'\nsensitive_terms: terms.txt\n",
+            ),
+            (
+                "plugins/demo/terms.txt",
+                "goals\ntitle\nrotate\nbet\nreview\n",
+            ),
+        ],
+    });
+    // Keep the card catalog fixed when recording against the older tree.
+    let cards = home.data.join("public-cards").display().to_string();
+    common::with_env(&mut home, "CAREERBREW_PUBLIC_CARDS", &cards);
+    for args in [
+        &["goals", "set", "Synthetic goal"][..],
+        &[
+            "work",
+            "project",
+            "set",
+            "alpha",
+            "--title",
+            "Synthetic title",
+        ],
+        &["web", "rotate-token"],
+        &["indie", "bet", "missing"],
+        &["cards", "review", "--count", "0"],
+    ] {
+        oracle::assert_same(&home, args, true, "installed plugin command parity");
+    }
+}
+
+fn assert_damaged_lock_refusal(args: &[&str]) {
+    common::strict("2026-11-30T10:00:00");
+    let mut home = common::prepare_step(
+        &common::Setup {
+            id: "damaged-plugin-lock",
+            cli: &[],
+            files: &[(".plaintext", ""), PROJECTS],
+        },
+        |_, _| {},
+    );
+    common::with_env(&mut home, "SYNTHETIC_TOKEN", "synthetic-token");
+    let lock = home.data.join("plugins.lock.json");
+    for text in [
+        "{}",
+        r#"{"plugins": null}"#,
+        r#"{"plugins": []}"#,
+        r#"{"plugins": {"x": 5}}"#,
+    ] {
+        common::restore(&home);
+        std::fs::write(&lock, text).unwrap();
+        let files = || {
+            let mut rows = Vec::new();
+            common::walk(&home.data, &home.data, &mut rows);
+            rows.sort();
+            rows
+        };
+        let before = files();
+        let mut command = std::process::Command::new(common::BIN);
+        common::base(&mut command, &home);
+        let out = command
+            .env("CAREERBREW_NATIVE_HANDOFF", "1")
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(64), "{args:?} {text}: {out:?}");
+        assert!(
+            out.stdout.is_empty() && out.stderr.is_empty(),
+            "{args:?} {text}: {out:?}"
+        );
+        assert_eq!(files(), before, "{args:?} {text}: changed files");
+        assert!(
+            !home.data.join("logs/events.jsonl").exists(),
+            "{args:?} {text}: emitted events"
+        );
+    }
+}
+
+#[test]
+fn damaged_lock_refuses_tutor() {
+    assert_damaged_lock_refusal(&["drill", "answer", "unknown-item"]);
+}
+
+#[test]
+fn damaged_lock_refuses_connect() {
+    assert_damaged_lock_refusal(&[
+        "connect",
+        "slack",
+        "--ref",
+        "env:SYNTHETIC_TOKEN",
+        "--no-verify",
+    ]);
+}
+
+#[test]
+fn damaged_lock_refuses_work() {
+    assert_damaged_lock_refusal(&["work", "project", "set", "alpha", "--title", "New title"]);
+}
+
+#[test]
+fn damaged_lock_refuses_public_report() {
+    assert_damaged_lock_refusal(&["report", "public", "--json"]);
 }
