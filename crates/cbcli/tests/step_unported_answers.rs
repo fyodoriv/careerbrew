@@ -8,6 +8,7 @@ mod oracle;
 use careerbrew_vault::{store::Store, synthetic::key_for_data};
 use common::{strict, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
@@ -462,4 +463,60 @@ fn a_live_check_keeps_the_local_offset() {
         let at = if *zone == "change" { &early } else { &home };
         same_run(at, &format!("stamp-{zone}"), &[STAMP, CHECK], env);
     }
+}
+
+/// The native binary leaves these to Python and writes nothing.
+fn left_to_python(home: &Home, args: &[&str], configure: impl Fn(&mut std::process::Command)) {
+    let got = common::observe_configured(home, args, &Side::Native, configure);
+    assert_eq!(got.code, Some(64), "{args:?}: {}", got.stdout);
+    assert!(got.events.is_empty(), "{args:?}");
+}
+
+#[test]
+fn inputs_python_reads_differently_are_left_to_it() {
+    strict(NOW);
+    let home = home_of(&[("locked/cache/a.jsonl", "")]);
+    let none = home.data.join("none.md").display().to_string();
+    // The `--set` file is read before the project is looked up.
+    let note = ["learn", "note", "nobody", "x.md", "--set", &none];
+    assert!(!oracle::assert_same(
+        &home,
+        &note,
+        false,
+        "note set missing"
+    ));
+    // `~` lands in the data folder once expanded.
+    common::restore(&home);
+    let tilde = ["sync", "export", "~/../records/out.cbsync"];
+    left_to_python(&home, &tilde, |_| {});
+    // A relative path inside the data folder.
+    let data = home.data.clone();
+    left_to_python(&home, &["sync", "export", "out.cbsync"], |cmd| {
+        cmd.current_dir(&data);
+    });
+    assert!(!home.data.join("out.cbsync").exists());
+    // A folder Python may not look into.
+    let locked = home.data.join("locked");
+    let cache = locked.join("cache").display().to_string();
+    let mode = |bits| {
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(bits)).unwrap();
+    };
+    mode(0o000);
+    left_to_python(&home, &["work", "proofs", "import", &cache], |_| {});
+    mode(0o700);
+}
+
+#[test]
+fn a_damaged_sealed_record_is_left_to_python() {
+    strict(NOW);
+    let files: Vec<_> = SESSION
+        .iter()
+        .copied()
+        .chain([("day/work-2026-11-20.json", "CBV1\nnot sealed bytes\n")])
+        .collect();
+    let home = home_of(&files);
+    let today = home.data.join("day/work-2026-11-20.json");
+    let before = std::fs::read(&today).unwrap();
+    left_to_python(&home, ASK, |_| {});
+    assert_eq!(std::fs::read(&today).unwrap(), before);
 }

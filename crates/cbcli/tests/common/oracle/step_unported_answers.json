@@ -2485,6 +2485,28 @@
       },
       "served": true
     },
+    "inputs_python_reads_differently_are_left_to_it#0": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "x.md",
+        "--set",
+        "<root>/live/data/none.md"
+      ],
+      "label": "note set missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "locked/cache/a.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<root>/live/data/none.md'\n"
+      },
+      "served": false
+    },
     "learn_reads_a_time_without_a_zone#0": {
       "args": [
         "learn",

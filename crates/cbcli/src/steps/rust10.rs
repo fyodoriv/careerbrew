@@ -312,9 +312,7 @@ fn append_event(ctx: &Ctx, line: &str) {
 fn thread_error(path: &str) -> Option<&'static str> {
     match std::fs::read_to_string(path) {
         Ok(text) => super::no_json_at_start(&text).then_some("JSONDecodeError"),
-        Err(error) => {
-            (error.kind() == std::io::ErrorKind::NotFound).then_some("FileNotFoundError")
-        }
+        Err(error) => (error.kind() == std::io::ErrorKind::NotFound).then_some("FileNotFoundError"),
     }
 }
 

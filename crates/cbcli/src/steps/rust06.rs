@@ -244,7 +244,8 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     // Python writes to the path as typed but checks it with `~` expanded;
     // a relative path depends on the working folder. Both go to Python.
-    if !plain_path(file) {
+    // Python expands `~` before it checks the path: it goes to Python.
+    if file.starts_with('~') || !plain_path(file) {
         return None;
     }
     let root_text = ctx.root.to_str()?;
