@@ -672,6 +672,17 @@ fn backup_restore_matches_python_into_a_new_folder() {
 }
 
 #[test]
+fn backup_restore_expands_a_tilde_folder() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "restore-tilde",
+        cli: BACKED_UP,
+        files: BACKUP_FILES,
+    });
+    assert!(restore_case(&home, "~/restored-tilde", true));
+}
+
+#[test]
 fn backup_restore_overwrites_files_already_in_the_folder() {
     strict(NOW);
     let home = prepare_setup(&Setup {
@@ -780,9 +791,8 @@ fn backup_restore_applies_the_tarfile_data_filter_modes() {
     }
 }
 
-/// Every case where Python prints `error:` or could act otherwise refuses
-/// natively before any write, and the console script prints Python's
-/// result.
+/// The cases left to Python refuse natively before any write, and the
+/// console script prints Python's result.
 #[test]
 fn backup_restore_refuses_what_python_must_run() {
     strict(NOW);
@@ -791,8 +801,6 @@ fn backup_restore_refuses_what_python_must_run() {
         cli: BACKED_UP,
         files: BACKUP_FILES,
     });
-    // A `~` folder depends on the home (it lands in the scenario's home).
-    assert!(!restore_case(&home, "~/restored-tilde", false));
     // The data root itself: the restored files feed `privacy.redact`.
     let root = home.data.display().to_string();
     assert!(!restore_case(&home, &root, false));

@@ -87,11 +87,8 @@ fn route302_import() {
     assert_same(&h, args, true, "duplicate");
     assert_eq!(std::fs::read_to_string(h.data.join(FILE)).unwrap(), FIRST);
     let inside = h.data.join(FILE);
-    assert_refused(
-        &h,
-        &["peer", "import", "--file", inside.to_str().unwrap()],
-        "inside data",
-    );
+    let args_inside = &["peer", "import", "--file", inside.to_str().unwrap()];
+    assert_same(&h, args_inside, true, "inside data");
     let corp = scratch(&[(FILE, FIRST), ("machine.yaml", "role: corporate\n")]);
     assert_refused(&corp, args, "corporate");
     std::fs::write(&source, "not a trial").unwrap();

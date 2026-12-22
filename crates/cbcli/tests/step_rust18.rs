@@ -267,7 +267,7 @@ fn ladder_import_matches_python() {
         .files
         .iter()
         .any(|line| line.starts_with("ladders/imported-ladder.yaml ")));
-    refused_owned(
+    same_owned(
         &home,
         &import_args(&home, "bad.yaml"),
         "ladder.import invalid ladder",
@@ -277,7 +277,7 @@ fn ladder_import_matches_python() {
         &import_args(&home, "star.yaml"),
         "ladder.import glob keyword (alias syntax)",
     );
-    refused_owned(
+    same_owned(
         &home,
         &import_args(&home, "missing.yaml"),
         "ladder.import missing file",

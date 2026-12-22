@@ -186,6 +186,12 @@ fn review_cases() {
     mode.set_readonly(true);
     fs::set_permissions(&folder, mode).unwrap();
     assert_untouched(&h, &["day", "plan"], "a read-only page folder");
+
+    // A folder where the latest page belongs: `day render` leaves it alone.
+    let h = home(true);
+    let latest = h._dir.path().join("snap/data/out/reports/latest.html");
+    fs::create_dir_all(&latest).unwrap();
+    assert_untouched(&h, &["day", "render"], "an odd page folder");
 }
 
 /// An earlier page of the same second gives the next one a write number.
@@ -227,10 +233,10 @@ fn full_page_matches_python() {
 /// `day start` names the checkout that holds the shell traps: the recording
 /// runs from a copy of the tree, so only that folder is masked. No checkout is
 /// refreshed, because the copy has no Git folder.
-fn start_matches_python() {
+/// A home `day start` serves. The trap rows name this machine's shell
+/// tools. Fix them, so an answer recorded on macOS holds on Linux.
+fn start_home() -> Home {
     let mut h = home(true);
-    // The trap rows name this machine's shell tools. Fix them, so an answer
-    // recorded on macOS holds on Linux.
     h.path = "/usr/bin:/bin".to_owned();
     let gnu = "echo 'sed (GNU sed) 4.9'";
     common::fake_tools(&mut h, &[("sed", gnu), ("bash", "echo 5")]);
@@ -238,6 +244,11 @@ fn start_matches_python() {
     let settings =
         "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nwork_checkouts: []\n";
     apply(&h, &Change::Write(SETTINGS, settings));
+    h
+}
+
+fn start_matches_python() {
+    let h = start_home();
     let args = ["day", "start"];
     let want = oracle::answer("day-start", oracle::start(&h, &args), || {
         without_checkout(oracle::result(&common::observe(&h, &args, &Side::Python)))
@@ -249,6 +260,21 @@ fn start_matches_python() {
     let other = home(true);
     apply(&other, &Change::Write(SETTINGS, "ladder: other\n"));
     assert_untouched(&other, &args, "another ladder");
+    for (change, label) in [
+        (
+            Change::Write(SETTINGS, "target_level: staff\nwork_checkouts: []\n"),
+            "another level",
+        ),
+        (
+            Change::Write(SETTINGS, "backup_targets: [1]\nwork_checkouts: []\n"),
+            "a backup folder that is not text",
+        ),
+        (Change::Cut(WORK), "a cut day file"),
+    ] {
+        let other = start_home();
+        apply(&other, &change);
+        assert_untouched(&other, &args, label);
+    }
 }
 
 fn without_checkout(mut result: serde_json::Value) -> serde_json::Value {
