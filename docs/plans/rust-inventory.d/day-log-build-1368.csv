@@ -1,4 +1,4 @@
 crates/day/src/log_build.rs,port,rust-17,Build the day dict and the owner's signals of the day log
-crates/cbcli/src/steps/rust28c_daylog.rs,port,rust-28c,Run day log over the native day log build
+crates/cbcli/src/steps/rust28c_daylog.rs,port,rust-28,Run day log over the native day log build
 crates/cbcli/tests/day_log.rs,keep-native,rust-00,Compare day log with Python's recorded outputs
 crates/cbcli/tests/fixtures/day_log.json,keep-native,rust-00,Hold Python's recorded day log runs
