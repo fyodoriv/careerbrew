@@ -126,7 +126,7 @@ sets on the locked folder. The generic snapshot does not sign ambient
 permissions or stdin. Ordinary commands get EOF. The piped cards test
 checks live native refusal directly. Terminal probes use their own harness.
 
-The hosted `native-cli` part runs `scripts/step-oracle.sh replay`. It
+The hosted `native-cli` part runs `scripts/step-oracle.sh replay --trace`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded

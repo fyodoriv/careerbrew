@@ -379,9 +379,13 @@ Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh repla
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
 each test executable and its CLI children run with only `cat`, `dirname` and
 `git` on PATH for speech and repository fixtures. The required replay checks
-each process tree with the recorder's tracer. A child that tries to start
-Python by absolute path fails its suite even if the parent ignores the
-result. A planted child tests this rule before replay. The ordinary
+each process tree with the recorder's tracer. With `CI` set, plain
+`replay` must exit 2. The job checks this before it runs the traced replay.
+The trace matches direct executable names such as `python`, `python3` or
+`python3.12`, including absolute paths. A launch fails the suite even if
+the parent ignores the result. A planted child tests this rule. A script
+that selects Python through a shebang appears under the script's own name
+and can escape this check. A renamed interpreter can also escape it. The ordinary
 nextest run still follows and can run the separate live tests.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
