@@ -95,8 +95,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `may_show_business()` and the knowledge files read a plugin lock.
-    if ctx.plugins_present() {
+    if name == "indie.scan" && ctx.team_defaults_present() {
         return None;
     }
     // Read before any write: this refusal must come first.
@@ -2212,10 +2211,9 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     if args.flag("fetch") {
         return None;
     }
-    // An installed plugin adds ladders, companies and a tree hash.
-    match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    // This snapshot port does not hash plugin trees or pivot their changes.
+    if !careerbrew_setup::redaction::installed()?.is_empty() {
+        return None;
     }
     let ladders = ladder_hashes(files)?;
     let companies = company_hashes()?;
@@ -2282,10 +2280,9 @@ pub(crate) fn snapshot_check(
         root: root.to_path_buf(),
         vault,
     };
-    // An installed plugin adds ladders, companies and a tree hash.
-    match std::fs::symlink_metadata(files.root.join("plugins.lock.json")) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        _ => return None,
+    // This snapshot port does not hash plugin trees or pivot their changes.
+    if !careerbrew_setup::redaction::installed()?.is_empty() {
+        return None;
     }
     let ladders = ladder_hashes(files)?;
     let companies = company_hashes()?;

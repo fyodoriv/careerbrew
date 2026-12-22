@@ -933,13 +933,6 @@ fn changes_refuses_what_python_must_run() {
             "changes invalid ladder",
         ),
         (
-            "changes-plugin",
-            &[],
-            &[PLAIN, ("plugins.lock.json", "{\"plugins\": {}}")],
-            &["changes"],
-            "changes plugin lock",
-        ),
-        (
             "changes-terms",
             &[],
             &[PLAIN, ODD_PROFILE],
@@ -1818,4 +1811,24 @@ fn changes_ladder_replan_sealed_refuses_without_the_key() {
     assert!(native.stdout.is_empty() && native.events.is_empty());
     assert_eq!(native.files, before);
     assert!(!std::path::Path::new(&home.key).exists());
+}
+
+#[test]
+fn indie_reads_terms_and_changes_requires_plugin_tree_hashes() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "indie-changes-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAIN],
+    });
+    for args in [
+        &["indie", "goal"][..],
+        &["indie", "income"],
+        &["indie", "bets"],
+        &["peer", "experiment"],
+    ] {
+        assert_same(&h, args, true, "indie and peer reads with a plugin");
+    }
+    common::assert_refused(&h, &["changes"], "installed tree hash");
+    assert!(!h.data.join("changes/snapshot.json").exists());
 }

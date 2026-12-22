@@ -1500,6 +1500,31 @@ fn work_project_show_matches_python() {
 }
 
 #[test]
+fn work_project_show_defers_only_for_a_matching_agent_reader() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "show-agent-reader",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("work/projects.yaml", SHOWN),
+            ("work/tasks.yaml", SHOWN_TASKS),
+        ],
+    });
+    refused(
+        &home,
+        &["work", "project", "show", "alpha"],
+        "plugin reads the repo source",
+    );
+    same(
+        &home,
+        &["work", "project", "show", "beta"],
+        "no source uses a plugin reader",
+    );
+}
+
+#[test]
 fn work_project_show_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("show-refusals");
@@ -2534,4 +2559,21 @@ fn route302_project_status() {
         &["work", "project", "deactivate", "alpha", "--reason", "hold"],
         "encrypted",
     );
+}
+
+#[test]
+fn telemetry_status_and_on_obey_the_plugin_denial() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "telemetry-plugin-denied",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    });
+    for args in [&["telemetry", "status"], &["telemetry", "on"]] {
+        same_env(&h, args, TRACK_NO_KEY, true, "plugin denies telemetry");
+    }
 }

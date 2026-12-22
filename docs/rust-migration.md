@@ -99,6 +99,16 @@ The native tutor reads the plugin's knowledge and rubrics in the same order
 as Python. Cards and goals continue to read terms. Drill routing checks team
 settings before it chooses a drill or reads speech-to-text settings.
 
+Project and signal text still hands over when plugin policy grants business
+reading and the Rust form prints the hidden view. A matching agent reader
+also hands over the project source view. Cards use the same personal-term
+check. Drill progress and the first-run checklist hand over when a plugin
+supplies knowledge or evidence sources for them. The change checker hands over when it must hash
+an installed plugin tree. A successful plugin scaffold also hands over
+when it must preserve an installed plugin. Connector and telemetry policy
+denials use the native readers, including the allowed connector, host and
+secret backend checks.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
