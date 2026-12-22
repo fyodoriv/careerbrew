@@ -14,6 +14,7 @@ pub mod mime;
 pub mod pyjson;
 pub mod reads;
 mod response_cache;
+mod review_view;
 pub mod server;
 pub mod setup_views;
 pub mod standup_view;

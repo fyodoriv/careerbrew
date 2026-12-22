@@ -37,6 +37,8 @@ use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::when;
+pub(super) use careerbrew_reports::funnel::company_key;
+use careerbrew_reports::funnel::tracker_paths;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -775,75 +777,10 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
     Some(out)
 }
 
-/// Legal forms `strategy.company_key` drops from the end of a name.
-const LEGAL: &[&str] = &[
-    "inc",
-    "incorporated",
-    "llc",
-    "ltd",
-    "limited",
-    "corp",
-    "corporation",
-    "co",
-    "company",
-    "gmbh",
-    "ag",
-    "sa",
-    "plc",
-    "bv",
-    "oy",
-    "ab",
-    "pty",
-];
-
-/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
-/// trailing legal form dropped ("Acme Inc." is "acme").
-pub(super) fn company_key(name: &str) -> String {
-    let mut key = name
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .trim_end_matches('.')
-        .to_string();
-    loop {
-        let short = drop_legal(&key)
-            .trim_end_matches([' ', ',', '.'])
-            .to_string();
-        if short.is_empty() || short == key {
-            return key;
-        }
-        key = short;
-    }
-}
-
-/// `_LEGAL.sub("", key)`: `[\s,]+(legal form)\.?$` removed once.
-fn drop_legal(key: &str) -> &str {
-    let bare = key.strip_suffix('.').unwrap_or(key);
-    for form in LEGAL {
-        if let Some(head) = bare.strip_suffix(form) {
-            let kept = head.trim_end_matches([' ', ',']);
-            if kept.len() < head.len() {
-                return kept;
-            }
-        }
-    }
-    key
-}
-
-/// Career-ops prefers the tracker under data/ over the legacy path.
-pub(super) fn tracker_paths(ctx: &Ctx) -> [PathBuf; 2] {
-    let dir = ctx.root.join("career-ops");
-    [
-        dir.join("data/applications.md"),
-        dir.join("applications.md"),
-    ]
-}
-
 /// A folder with a career-ops tracker: its rows join the funnel through
 /// `career_ops.applications`, which stays Python.
 fn tracker_blank(ctx: &Ctx) -> Option<()> {
-    for file in tracker_paths(ctx) {
+    for file in tracker_paths(&ctx.root) {
         if file.exists() {
             return None;
         }

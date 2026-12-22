@@ -133,7 +133,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/feed/health", Ported("rust-14")),
     get("/api/notifications", Ported("rust-14")),
     get("/api/checklist", Ported("rust-24")),
-    get("/api/review", Python("rust-24")),
+    get("/api/review", Ported("rust-24")),
     get("/api/reports", Ported("rust-24")),
     get_prefix("/api/reports/", Ported("rust-24")),
     get("/api/time-saved", Ported("rust-24")),
@@ -783,6 +783,9 @@ impl State {
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             "/api/standup" => crate::standup_view::read(&self.ctx),
+            "/api/review" => {
+                crate::review_view::read(&self.ctx, &crate::tutor_views::repo(&self.dist)?)
+            }
             _ => self.native_get(path).map(Ok),
         }
     }

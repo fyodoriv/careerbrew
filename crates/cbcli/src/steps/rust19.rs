@@ -27,6 +27,7 @@ use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_reports::funnel::{digits_id, report_files, report_text, tracker_rows, ReportFile};
 use careerbrew_teacher::interview::{
     self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
     map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
@@ -245,158 +246,6 @@ fn report_id(value: &str) -> Option<String> {
 
 /// `str(int(v))` for ASCII digits (`Some(Some(..))`), `Some(None)` for
 /// other text, and None past Python's 4,300-digit `int()` limit.
-fn digits_id(v: &str) -> Option<Option<String>> {
-    if v.is_empty() || !v.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(None);
-    }
-    if v.len() > 4000 {
-        return None;
-    }
-    let trimmed = v.trim_start_matches('0');
-    Some(Some(
-        if trimmed.is_empty() { "0" } else { trimmed }.to_owned(),
-    ))
-}
-
-/// Python's `\s` on the lines this port reads: other whitespace refuses
-/// the whole report folder first (`report_text`).
-fn ws(c: char) -> bool {
-    c == ' ' || c == '\t'
-}
-
-/// The company and role of one `_HEADS` pattern on one line, in the order Python's
-/// backtracking finds it: `^#\s+(?:[^:\n—–]*:\s*)?(.+?)\s+SEP\s+(.+?)\s*$`.
-/// A match can have an empty company after stripping whitespace.
-fn head_company(line: &[char], sep: &[&[char]]) -> Option<(String, String)> {
-    if line.first() != Some(&'#') {
-        return None;
-    }
-    let run = |from: usize| line[from..].iter().take_while(|c| ws(**c)).count();
-    let lead = run(1);
-    // `\s+` after `#`, greedy: the longest run first.
-    for j in (2..=1 + lead).rev() {
-        let mut starts = Vec::new();
-        // The optional prefix, tried first: only the full run of
-        // `[^:\n—–]` can be followed by `:`.
-        let m = line[j..]
-            .iter()
-            .take_while(|c| !matches!(c, ':' | '\n' | '—' | '–'))
-            .count();
-        if line.get(j + m) == Some(&':') {
-            let after = j + m + 1;
-            for w in (0..=run(after)).rev() {
-                starts.push(after + w);
-            }
-        }
-        starts.push(j);
-        for p in starts {
-            // `(.+?)` lazy: the shortest company first.
-            for q in p + 1..line.len() {
-                let r = run(q);
-                if r == 0 {
-                    continue;
-                }
-                let s = q + r;
-                for kind in sep {
-                    let end = s + kind.len();
-                    if line.get(s..end) == Some(*kind)
-                        && line.get(end).is_some_and(|c| ws(*c))
-                        && line.len() > end + 1
-                    {
-                        let company: String = line[p..q].iter().collect();
-                        let role: String = line[end..].iter().collect();
-                        return Some((
-                            company.trim_matches(ws).to_owned(),
-                            role.trim_matches(ws).to_owned(),
-                        ));
-                    }
-                }
-            }
-        }
-    }
-    None
-}
-
-/// `_heading(line) groups, stripped`: the first `_HEADS` kind that matches.
-fn heading(line: &[char]) -> Option<(String, String)> {
-    let kinds: [&[&[char]]; 3] = [&[&['—'], &['–']], &[&['-', '-']], &[&['-']]];
-    kinds.iter().find_map(|sep| head_company(line, sep))
-}
-
-/// True when Python's `str.splitlines`, `\s` and `strip` read `text` as this
-/// port does: no line break but `\n`, no control character but tab, and no
-/// whitespace outside ASCII space and tab.
-fn report_text(text: &str) -> bool {
-    text.chars().all(|c| {
-        c == '\n'
-            || c == '\t'
-            || c == ' '
-            || !(c.is_control() || c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
-    })
-}
-
-struct ReportFile {
-    name: String,
-    id: String,
-    company: String,
-    title: String,
-    text: String,
-}
-
-/// The inputs of `career_ops.reports()`: every `reports/*.md` file named
-/// `{digits}-…` whose first 40 lines hold a heading with a company. None
-/// where Python would crash (a `*.md` entry that is no plain file, or a
-/// read error) or might read the file another way (not UTF-8, another line
-/// break or whitespace, a name outside ASCII or a `.MD` case variant).
-fn report_files(ctx: &Ctx) -> Option<Vec<ReportFile>> {
-    let folder = ctx.root.join("career-ops").join("reports");
-    let Ok(entries) = std::fs::read_dir(&folder) else {
-        // A missing folder globs nothing; another error stays Python.
-        return (!folder.exists() && !folder.is_symlink()).then(Vec::new);
-    };
-    let mut files = Vec::new();
-    let mut entries = entries.collect::<Result<Vec<_>, _>>().ok()?;
-    entries.sort_by_key(|entry| entry.file_name());
-    for entry in entries {
-        let name = entry.file_name().into_string().ok()?;
-        if !name.is_ascii() || name.chars().any(char::is_control) {
-            return None;
-        }
-        if !name.ends_with(".md") {
-            if name.to_ascii_lowercase().ends_with(".md") {
-                return None;
-            }
-            continue;
-        }
-        if !entry.file_type().ok()?.is_file() {
-            return None;
-        }
-        let text = String::from_utf8(std::fs::read(entry.path()).ok()?).ok()?;
-        if !report_text(&text) {
-            return None;
-        }
-        let digits: String = name.chars().take_while(char::is_ascii_digit).collect();
-        if digits.is_empty() || !name[digits.len()..].starts_with('-') {
-            continue;
-        }
-        let id = digits_id(&digits)??;
-        let found = text.lines().take(40).find_map(|line| {
-            let chars: Vec<char> = line.chars().collect();
-            heading(&chars).filter(|(company, _)| !company.is_empty())
-        });
-        if let Some((company, title)) = found {
-            files.push(ReportFile {
-                name,
-                id,
-                company,
-                title,
-                text: text.lines().take(40).collect::<Vec<_>>().join("\n"),
-            });
-        }
-    }
-    Some(files)
-}
-
 /// `strategy.chosen()`: `store.read_json(path, {}) or {}`, as pairs.
 fn chosen(io: &Io) -> Option<(PathBuf, Pairs)> {
     let path = io.sub(&["jobs", "chosen.json"])?;
@@ -411,7 +260,7 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let rid = report_id(posting)?;
-    let files = report_files(ctx)?;
+    let files = report_files(&ctx.root)?;
     let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
     let Some(report) = matching.first() else {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
@@ -1907,6 +1756,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
 #[cfg(test)]
 mod tests {
     use super::*;
+    use careerbrew_reports::funnel::heading;
 
     /// Each line with the `_heading(line).group(1).strip()` Python 3.12
     /// printed for it (None: no `_HEADS` kind matches).

@@ -345,7 +345,7 @@ fn sub(root: &Path, rel: &str) -> Option<PathBuf> {
 /// The checkout whose `knowledge/` Python reads (`paths.REPO_ROOT`): the
 /// one the console script names, the one `--dist` sits in, else the
 /// checkout this binary was built from.
-fn repo(dist: &Path) -> Option<PathBuf> {
+pub(crate) fn repo(dist: &Path) -> Option<PathBuf> {
     if let Ok(named) = std::env::var("CAREERBREW_NATIVE_REPO") {
         return named.starts_with('/').then(|| PathBuf::from(named));
     }

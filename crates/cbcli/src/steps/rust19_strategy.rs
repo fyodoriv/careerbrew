@@ -1,6 +1,6 @@
 //! Season planning. Build and render both outputs before touching either file.
 use super::*;
-use crate::steps::rust28f::{company_key, py_round, tracker_paths};
+use crate::steps::rust28f::{company_key, py_round};
 use careerbrew_career::when;
 use careerbrew_vault::{atomic::StoreError, transfer::Context};
 use std::collections::{BTreeMap, BTreeSet};
@@ -166,155 +166,6 @@ struct Application {
     notion: bool,
 }
 
-fn stage(status: &str) -> Option<&'static str> {
-    match status
-        .replace('*', "")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "applied" | "sent" | "aplicado" | "aplicada" | "enviada" => Some("applied"),
-        "responded" | "assessment" | "respondido" | "respondida" | "contestada" | "screening"
-        | "online assessment" | "online screening" => Some("screen"),
-        "interview" | "entrevista" => Some("onsite"),
-        "offer" | "hired" | "oferta" | "accepted" | "accept" | "contratado" | "contratada" => {
-            Some("offer")
-        }
-        "rejected" | "rechazado" | "rechazada" => Some("rejected"),
-        "discarded" | "descartado" | "descartada" | "lapsed" => Some("withdrawn"),
-        _ => None,
-    }
-}
-
-fn link_id(link: &str) -> Option<String> {
-    for (i, _) in link.char_indices() {
-        for (prefix, end) in [("[#", ']'), ("[", ']'), ("reports/", '-')] {
-            if let Some((digits, _)) = link[i..]
-                .strip_prefix(prefix)
-                .and_then(|s| s.split_once(end))
-            {
-                if let Some(id) = digits_id(digits)? {
-                    return Some(id);
-                }
-            }
-        }
-    }
-    Some(String::new())
-}
-
-/// Join status-log.tsv transitions to tracker rows before appending the
-/// current stage. A report link takes precedence over the tracker company.
-fn tracker(
-    ctx: &Ctx,
-    reports: &[ReportFile],
-    picks: &[(Canon, Canon)],
-    apps: &mut Vec<Application>,
-) -> Option<()> {
-    let Some(path) = tracker_paths(ctx).into_iter().find(|p| p.is_file()) else {
-        return Some(());
-    };
-    let ledger = path.with_file_name("status-log.tsv");
-    let mut history = BTreeMap::<String, Vec<_>>::new();
-    if ledger.is_file() {
-        let text = std::fs::read_to_string(ledger).ok()?;
-        if !text.is_ascii() || !report_text(&text) {
-            return None;
-        }
-        for line in text.lines() {
-            let cols: Vec<_> = line.split('\t').collect();
-            if cols.len() >= 4 {
-                if let Some(id) = digits_id(cols[0].trim())? {
-                    history.entry(id).or_default().push((
-                        cols[1].trim().to_owned(),
-                        stage(cols[2]),
-                        stage(cols[3]),
-                    ));
-                }
-            }
-        }
-    }
-    let text = std::fs::read_to_string(path).ok()?;
-    if !text.is_ascii() || !report_text(&text) {
-        return None;
-    }
-    let mut header = BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        if header.is_empty() {
-            for (i, cell) in cells.iter().enumerate() {
-                let mut name = cell.to_ascii_lowercase();
-                if name == "#" {
-                    name = "num".into()
-                }
-                if [
-                    "num", "date", "company", "role", "score", "status", "report", "notes",
-                ]
-                .contains(&name.as_str())
-                {
-                    header.insert(name, i);
-                }
-            }
-            continue;
-        }
-        let col = |name: &str| {
-            header
-                .get(name)
-                .and_then(|&i| cells.get(i))
-                .copied()
-                .unwrap_or("")
-        };
-        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
-            continue;
-        };
-        let Some(now) = stage(col("status")) else {
-            continue;
-        };
-        let events = history.entry(num.clone()).or_default();
-        events.sort_by(|a, b| a.0.cmp(&b.0));
-        if now == "withdrawn"
-            && !events.is_empty()
-            && !events.iter().any(|(_, from, to)| {
-                [from, to]
-                    .into_iter()
-                    .any(|s| s.is_some_and(|s| s != "withdrawn"))
-            })
-        {
-            continue;
-        }
-        let id = link_id(col("report"))?;
-        let company = match reports.iter().rev().find(|r| r.id == id) {
-            Some(r) => key(&r.company)?,
-            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
-            None => key(col("company"))?,
-        };
-        let tier = text_or(picks, &id, "")?;
-        let mut push = |stage: &str, at: &str| {
-            apps.push(Application {
-                company: company.clone(),
-                tier: tier.clone(),
-                stage: stage.into(),
-                at: at.into(),
-                notion: false,
-            })
-        };
-        let mut last = None;
-        let mut date = col("date");
-        for (at, _, to) in events.iter() {
-            date = date.max(at);
-            if let Some(s) = to {
-                push(s, at);
-                last = *to
-            }
-        }
-        if last != Some(now) {
-            push(now, date)
-        }
-    }
-    Some(())
-}
-
 #[derive(Default)]
 struct History {
     tier: String,
@@ -360,7 +211,19 @@ fn applications(
             notion: field("origin") == Some("notion"),
         });
     }
-    tracker(ctx, reports, picks, &mut apps)?;
+    let names: Vec<_> = reports
+        .iter()
+        .map(|r| (r.id.clone(), r.company.clone()))
+        .collect();
+    for row in tracker_rows(&ctx.root, &names)? {
+        apps.push(Application {
+            company: key(&row.company)?,
+            tier: text_or(picks, &row.report, "")?,
+            stage: row.stage,
+            at: row.at,
+            notion: false,
+        });
+    }
     apps.sort_by(|a, b| a.at.cmp(&b.at));
     let mut history = BTreeMap::<String, History>::new();
     for application in apps {
@@ -649,7 +512,7 @@ fn summary(
 }
 
 pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
-    let plan = prepare(ctx, io, report_files(ctx)?, Some(args), terms)?;
+    let plan = prepare(ctx, io, report_files(&ctx.root)?, Some(args), terms)?;
     if plan.save(ctx, io.ctx).is_err() {
         return Some(crate::steps::rust14::cli_error(
             ctx,
@@ -664,7 +527,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option
 /// Refuse before changes.check writes its snapshot. With no evaluation
 /// reports Python skips the build entirely, including its settings reads.
 pub(in crate::steps) fn prepare_page_strategy(ctx: &Ctx, vault: &Context) -> Option<Option<Plan>> {
-    let files = report_files(ctx)?;
+    let files = report_files(&ctx.root)?;
     if files.is_empty() {
         return Some(None);
     }

@@ -9859,6 +9859,16 @@ web route needs. `careerbrew metrics weekly` behaves as before: it still hands
 a strategy with dream or target companies, and any installed plugin, to
 Python.
 
+**Review route (#1280, step C):** `GET /api/review` is native
+(`crates/web/src/review_view.rs`). `crates/reports/src/funnel.rs` holds the
+report headings, the career-ops tracker rows, the practice pass rate and
+`score_separation`, which runs `node calibrate.mjs --json` for at most 30
+seconds, as Python does. `crates/reports/src/run.rs` holds the run that the
+route and `careerbrew metrics weekly` share. Every read comes before the
+`review.jsonl` row: an input Rust cannot read as Python does forwards the
+request with nothing written. A failed write answers 500. The command still
+hands a data folder with career-ops to Python.
+
 ### Indie confirmation reference check (#303, #355)
 
 **Hypothesis.** Rust can check the confirmation change from study-hours
