@@ -147,7 +147,18 @@
     "Week: form submits \"Add task\"": "app.spec.ts › Week plans ahead: a new task lands in the schedule",
     "Week: spinbutton Hours": "inputs.spec.ts › Week: a new task's hours and due date reach the planner, and Add task waits for a title",
     "Week: textbox New task": "app.spec.ts › Week plans ahead: a new task lands in the schedule",
-    "Work: button Retry": "blocks.spec.ts › Work: loading label at once, an error with Retry, the last data on a reload, gaps between cards"
+    "Work: button Retry": "blocks.spec.ts › Work: loading label at once, an error with Retry, the last data on a reload, gaps between cards",
+    "Job hunt: button Check this switch": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: combobox Country": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: combobox Education": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: combobox Where you work": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: form Ask about a profession": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: spinbutton Lowest pay": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: spinbutton Pay now": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: textbox Currency": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: textbox Meanings": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: textbox The job you want": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server",
+    "Job hunt: textbox Your job now": "profession.spec.ts › Job hunt: ask about a profession, and the question, your side and the meanings reach the server"
   },
   "generated": [
     {
@@ -224,6 +235,16 @@
       "match": "^Job hunt: button Choose .+ as (target|practice)$",
       "test": "inputs.spec.ts › Job hunt: choose a target and a practice job, then remove them",
       "why": "one per suggested posting and tier"
+    },
+    {
+      "match": "^Job hunt: button .+ row \\d+: (right|wrong)$",
+      "test": "profession.spec.ts › Job hunt: mark a sample, save it, and the estimate appears",
+      "why": "two per sample row of a profession report"
+    },
+    {
+      "match": "^Job hunt: button Save marks: .+$",
+      "test": "profession.spec.ts › Job hunt: mark a sample, save it, and the estimate appears",
+      "why": "one per sample of a profession report"
     },
     {
       "match": "^Notifications: button (Accept|Approve goal)$",

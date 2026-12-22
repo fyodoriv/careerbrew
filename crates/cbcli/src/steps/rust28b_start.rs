@@ -1,9 +1,9 @@
 //! `day start --update-only` (`workday/self_update.run` and
 //! `cmd_day_start`), owned by step rust28b: fast-forward careerbrew's own
 //! checkout, then run the same repair commands, and print the same JSON or
-//! text. It serves a home with no installed plugin, no `work_steps` setting
-//! and a `work_checkouts` setting that is absent or names only `careerbrew`,
-//! so the only checkout is careerbrew's own. Text output redacts terms.
+//! text. It serves a home with no extra checkout or work step. A cached
+//! result can use installed plugin terms. A refresh that could reinstall
+//! plugins goes to Python before the cache stamp changes.
 //!
 //! Every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
@@ -502,10 +502,24 @@ fn write_stamp(
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    if ctx.plugins_present() || !absent(&ctx.root.join("plugins.lock.json")) {
+    let terms = ctx.say_terms()?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    // Extra plugin checkouts or steps change the cache's checkout set.
+    if plugins.iter().any(|plugin| {
+        let local_checkout = match plugin.entry.get("local_path") {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::String(path)) => !path.is_empty(),
+            _ => true,
+        };
+        let extra_steps = match plugin.manifest.get("work_steps") {
+            None | Some(serde_json::Value::Null) => false,
+            Some(serde_json::Value::Array(steps)) => !steps.is_empty(),
+            _ => true,
+        };
+        local_checkout || extra_steps
+    }) {
         return None;
     }
-    let terms = ctx.say_terms()?;
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
     match get(&settings, "work_steps") {
         None => {}
@@ -538,10 +552,10 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             reasons.push("careerbrew".to_owned());
         }
     }
-    if let Some(file) = step_file {
-        // `plugins.plugins_dir()` makes its folder; `_copies` resolves both.
+    if let Some(file) = &step_file {
+        // `_copies` resolves both folders. Create the plugin folder only
+        // after the cache or refresh decision.
         let plugins = ctx.root.join("plugins");
-        std::fs::create_dir_all(&plugins).ok()?;
         let commands = match std::env::var("CAREERBREW_COMMANDS_DIR") {
             Ok(dir) if dir.starts_with('/') => PathBuf::from(dir),
             Ok(dir) if dir.is_empty() => repo.join(".claude/commands"),
@@ -553,7 +567,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             careerbrew_setup::resolved(&commands),
         ];
         if !copies.iter().any(|c| file.starts_with(c)) {
-            if let Some(found) = toplevel(&file) {
+            if let Some(found) = toplevel(file) {
                 if self_top.as_deref() != Some(found.as_str()) || wants_self {
                     match &top {
                         Some(t) if *t == found => {}
@@ -585,6 +599,9 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let now = || careerbrew_teacher::now_local(&ctx.root).timestamp();
     if !force {
         if let Some(age) = recent_success(&store, &stamp, now(), &own, &clients, &found) {
+            if step_file.is_some() {
+                std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
+            }
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
@@ -597,6 +614,13 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 emit_event: true,
             });
         }
+    }
+    // A refresh can reinstall a plugin and change the output terms.
+    if !plugins.is_empty() {
+        return None;
+    }
+    if step_file.is_some() {
+        std::fs::create_dir_all(ctx.root.join("plugins")).ok()?;
     }
     match std::fs::remove_file(&stamp) {
         Ok(()) => {}

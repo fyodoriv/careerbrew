@@ -1,0 +1,12 @@
+{
+  "ignored_paths_are_literal_and_renames_are_printable#0": {
+    "code": 0,
+    "stderr": "",
+    "stdout": ""
+  },
+  "ignored_paths_are_literal_and_renames_are_printable#1": {
+    "code": 1,
+    "stderr": "Ignored xtask Rust sources. For each intended source, add its rule to .gitignore and stage the file:\n!/xtask/src/new.rs\n!/xtask/tests/a \\[\\*\\]\\?\\\\.rs\nRename the file with non-printable characters first: 'xtask/tests/line\\nbreak.rs'\nRename the file with non-printable characters first: \"xtask/tests/quote'\\t.rs\"\nRename the file with non-printable characters first: 'xtask/tests/zero\\u200bwidth.rs'\n!/xtask/tests/東京.rs\n",
+    "stdout": ""
+  }
+}

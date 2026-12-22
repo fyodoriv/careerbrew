@@ -538,7 +538,7 @@ fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
         prepared.apply(ctx)?;
     }
     let plugins = machine_facts::plugins()?;
-    machine_facts::plugin_terms(&plugins)?;
+    careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
     let terms = machine_facts::terms_for(ctx, &plugins)?;
     let line = careerbrew_policy::outputs::redact(
         "error: no email: set it with `git config --global user.email you@company.example` or pass --email",
@@ -698,7 +698,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `machine.plugin_terms()` once the plugin is installed.
     let employer = match opt(args, "employer") {
         Some(text) => text.to_owned(),
-        None => machine_facts::plugin_terms(&machine_facts::plugins()?)?
+        None => careerbrew_setup::redaction::plugin_terms(&machine_facts::plugins()?, 1)?
             .into_iter()
             .next()
             .unwrap_or_default(),

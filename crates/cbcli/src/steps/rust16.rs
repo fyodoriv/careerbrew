@@ -35,6 +35,7 @@
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_day::inbox;
 use std::path::Path;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -118,13 +119,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.promise.step" => logged("work.promise", one(promise_step(args, ctx)?)?, ctx, started),
         "work.promise.scan" => logged("work.promise", one(promise_scan(ctx)?)?, ctx, started),
         "work.promise.add" => logged("work.promise", one(promise_add(args, ctx)?)?, ctx, started),
-        "day.accept" => one(inbox_accept(args, ctx)?),
-        "day.dismiss" => one(inbox_dismiss(args, ctx)?),
-        "day.answer" => one(inbox_answer(args, ctx)?),
-        "day.reopen" => one(inbox_reopen(args, ctx)?),
+        "day.accept" | "day.dismiss" | "day.answer" | "day.reopen" => {
+            day_decide(name, args, ctx, &terms, started)
+        }
         "day.suggest" => one(inbox_suggest(args, ctx)?),
         "day.suggestions" => super::said(inbox_suggestions(args, ctx)?, &terms, Said::Unknown),
-        "day.accept-all" | "day.dismiss-all" => one(inbox_group(args, ctx)?),
+        "day.accept-all" | "day.dismiss-all" => day_group(name, args, ctx, &terms),
         "day.handoff" => handoff(args, ctx, &terms),
         // Each step line is one `say` text.
         "day.next" => super::said(day_next(ctx)?, &terms, Said::Lines),
@@ -2127,24 +2127,12 @@ fn promise_add_record(
     ))
 }
 
-// ---------- the day inbox (wave 7) ----------
+// ---------- the day inbox (wave 7, #1255) ----------
 //
-// `day accept`, `dismiss`, `answer` and `reopen` decide one stored item
-// (`day/inbox.json`) under `day/inbox.lock`, as `inbox.py` does. Only the
-// decisions that change nothing but that file are served: every effect on
-// tasks, projects, goals, evidence or feed rules goes to Python, and so
-// does a write into an encrypted folder. `day suggest` is served only for
-// its "not installed" error (no plugin lock file exists here), `day
-// suggestions` only when no decision could lower a weight, and `day
-// accept-all` / `dismiss-all` only when no proposal is open (no group).
-
-/// `" ".join(str(text).split())`.
-fn fold(text: &str) -> String {
-    text.split(py_space)
-        .filter(|w| !w.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
+// The inbox itself is `careerbrew_day::inbox`, shared with the web app.
+// `day suggest` is served only for its "not installed" error (no plugin
+// lock file exists here), and `day suggestions` only when no decision could
+// lower a weight.
 
 fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     match get(value, key) {
@@ -2167,77 +2155,6 @@ fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
     careerbrew_vault::transfer::Context::from_env().ok()
 }
 
-/// One read of `day/inbox.json`: its text and `inbox.load()`'s items.
-struct InboxRead {
-    text: Option<String>,
-    items: Vec<Canon>,
-}
-
-/// `inbox.load()`, or None when Python could read it another way or fail:
-/// each item must be a map with a text `id` and `status`, and no value may
-/// be a float, a repeated key or an integer past i64.
-fn inbox_read(store: &careerbrew_vault::store::Store, path: &Path) -> Option<InboxRead> {
-    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
-        return None;
-    }
-    let text = store.read_text(path, None, true).ok()?;
-    let items = match &text {
-        None => Vec::new(),
-        Some(body) => {
-            let data = careerbrew_vault::json_yaml::json_read(body).ok()?;
-            if !plain_canon(&data) || has_float(&data) {
-                return None;
-            }
-            match &data {
-                Canon::Map(pairs) => match pget(pairs, "items").ok()? {
-                    None => Vec::new(),
-                    Some(Canon::List(items)) => items.clone(),
-                    Some(_) => return None,
-                },
-                other if ptruthy(Some(other)) == Some(false) => Vec::new(),
-                _ => return None,
-            }
-        }
-    };
-    for item in &items {
-        if !matches!(item, Canon::Map(_))
-            || cstr(item, "id").is_none()
-            || cstr(item, "status").is_none()
-        {
-            return None;
-        }
-    }
-    Some(InboxRead { text, items })
-}
-
-/// What one decision does, computed before the lock is taken.
-enum Decided {
-    /// An `InboxError` raised under the lock: nothing is written.
-    Fail(String),
-    /// The items to save, the line to print, and the event to append.
-    Save {
-        items: Vec<Canon>,
-        line: String,
-        event: Option<InboxEvent>,
-    },
-}
-
-type InboxEvent = (&'static str, Vec<(&'static str, Canon)>);
-
-/// `inbox._find(item_id)`: the index of the open item, or the error text.
-fn inbox_find(items: &[Canon], id: &str) -> Result<usize, String> {
-    for (at, item) in items.iter().enumerate() {
-        if cstr(item, "id") == Some(id) {
-            let status = cstr(item, "status").unwrap_or("");
-            if status != "open" {
-                return Err(format!("{id} is already {status}"));
-            }
-            return Ok(at);
-        }
-    }
-    Err(format!("unknown item {id} (see `careerbrew day inbox`)"))
-}
-
 /// `calendar.now().isoformat(timespec="seconds")` after `pin_clock`.
 fn local_stamp() -> String {
     careerbrew_workday::now()
@@ -2245,222 +2162,190 @@ fn local_stamp() -> String {
         .to_string()
 }
 
-/// Sets the item's `status` and `decided_at` (the file is saved with
-/// sorted keys, so where a key goes does not matter).
-fn decided(items: &[Canon], at: usize, status: &str) -> Option<Vec<Canon>> {
-    let mut items = items.to_vec();
-    let Canon::Map(pairs) = &mut items[at] else {
-        return None;
-    };
-    pset(pairs, "status", ckey(status));
-    pset(pairs, "decided_at", Canon::Str(local_stamp()));
-    Some(items)
+/// Writes the plan and its events; false when a write failed.
+fn inbox_commit(ctx: &Ctx, plan: &inbox::Plan<'_>) -> Option<bool> {
+    if plan.commit().ok()?.is_err() {
+        return Some(false);
+    }
+    for event in &plan.events {
+        let fields = event
+            .fields
+            .iter()
+            .map(|(key, value)| {
+                let value = match value {
+                    inbox::Field::Text(text) => Canon::Str(text.clone()),
+                    inbox::Field::Int(n) => Canon::Int((*n as u64).into()),
+                };
+                (*key, value)
+            })
+            .collect();
+        let _ = careerbrew_feed::emit(&ctx.root, event.name, fields);
+    }
+    Some(true)
 }
 
-/// Runs one decision: reads the inbox, decides (None refuses), then holds
-/// `day/inbox.lock`, checks the file is unchanged, and saves. With `saves`
-/// it writes the `cli.run` row itself, with that field.
-fn inbox_decide(
-    ctx: &Ctx,
-    command: &str,
-    saves: Option<&str>,
-    decide: impl FnOnce(&[Canon]) -> Option<Decided>,
-) -> Option<Outcome> {
-    let started = std::time::Instant::now();
-    let root = ctx.root.as_path();
+/// One `say` call.
+fn say_one(text: &str, terms: &[String]) -> Option<String> {
+    Some(super::said(out(format!("{text}\n"), 0), terms, Said::One)?.stdout)
+}
+
+fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) -> Option<Outcome> {
+    match stop {
+        inbox::Stop::Refuse(_) => None,
+        inbox::Stop::Raise { class, message } => super::said(
+            super::rust14::cli_error(ctx, command, &class.to_ascii_lowercase(), &message),
+            terms,
+            Said::One,
+        ),
+    }
+}
+
+fn inbox_not_saved(terms: &[String]) -> Option<Outcome> {
+    super::said(
+        out(
+            "error: could not update the inbox (breaks US-74)\n".into(),
+            1,
+        ),
+        terms,
+        Said::One,
+    )
+}
+
+/// The local time and the same instant in UTC, after `pin_clock`.
+fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     pin_clock(root)?;
+    let now = local_stamp();
+    let utc = chrono::DateTime::parse_from_rfc3339(&now)
+        .ok()?
+        .with_timezone(&chrono::Utc);
+    Some((now, utc))
+}
+
+/// `cmd_day_decide`.
+fn day_decide(
+    command: &str,
+    args: &Parsed,
+    ctx: &Ctx,
+    terms: &[String],
+    started: std::time::Instant,
+) -> Option<Outcome> {
+    let id = args.text("id")?;
+    let action = match command {
+        "day.accept" => inbox::Action::Accept,
+        "day.dismiss" => inbox::Action::Dismiss,
+        "day.reopen" => inbox::Action::Reopen,
+        _ => inbox::Action::Answer(args.text("text")?),
+    };
+    let root = ctx.root.as_path();
+    let (now, _) = inbox_now(root)?;
     let context = inbox_vault()?;
     let store = context.store();
-    // `paths.sub("day", ...)` makes the folder first.
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    let path = root.join("day/inbox.json");
-    let before = inbox_read(&store, &path)?;
-    let decision = decide(&before.items)?;
-    let text = match &decision {
-        Decided::Fail(_) => None,
-        Decided::Save { items, .. } => {
-            if store.encryption_enabled() {
-                return None;
-            }
-            let data = Canon::Map(vec![(ckey("items"), Canon::List(items.clone()))]);
-            Some(careerbrew_vault::json_yaml::json_write(&data).ok()?)
-        }
+    let plan = match inbox::decide(&store, root, &now, id, action) {
+        Ok(plan) => plan,
+        Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
-    careerbrew_vault::lock::with_exact_lock(&root.join("day/inbox.lock"), || {
-        let again = store.read_text(&path, None, true).ok()?;
-        if again != before.text {
-            return None;
-        }
-        match &text {
-            Some(text) => store.write_text(&path, text).ok(),
-            None => Some(()),
-        }
-    })
-    .ok()??;
-    match decision {
-        Decided::Fail(message) => Some(super::rust14::cli_error(
-            ctx,
-            command,
-            "inboxerror",
-            &message,
-        )),
-        Decided::Save { line, event, .. } => {
-            if let Some((name, fields)) = event {
-                let _ = careerbrew_feed::emit(root, name, fields);
-            }
-            let outcome = out(format!("{line}\n"), 0);
-            let Some(saves) = saves else {
-                return Some(outcome);
-            };
-            let ms = started.elapsed().as_millis() as u64;
-            let _ = careerbrew_feed::emit(
-                root,
-                "cli.run",
-                vec![
-                    ("command", Canon::Str(command.into())),
-                    ("status", ckey("ok")),
-                    ("ms", Canon::Int(ms.into())),
-                    ("saves", ckey(saves)),
-                    ("via", Canon::Str(ctx.env.caps.via.into())),
-                ],
-            );
-            Some(Outcome {
-                emit_event: false,
-                ..outcome
-            })
-        }
+    let status = cstr(plan.item(id)?, "status")?.to_owned();
+    if !inbox_commit(ctx, &plan)? {
+        return inbox_not_saved(terms);
     }
+    let outcome = out(say_one(&format!("{id} {status}"), terms)?, 0);
+    if command != "day.accept" {
+        return Some(outcome);
+    }
+    // `cli.main` logs `day.accept` with `saves=inbox`
+    // (`time_saved.COMMAND_ACTION`), which the shared row has no field for.
+    let ms = started.elapsed().as_millis() as u64;
+    let _ = careerbrew_feed::emit(
+        root,
+        "cli.run",
+        vec![
+            ("command", Canon::Str(command.into())),
+            ("status", ckey("ok")),
+            ("ms", Canon::Int(ms.into())),
+            ("saves", ckey("inbox")),
+            ("via", Canon::Str(ctx.env.caps.via.into())),
+        ],
+    );
+    Some(Outcome {
+        emit_event: false,
+        ..outcome
+    })
 }
 
-/// `day accept <id>`: the errors, and a plugin suggestion that names no
-/// task (accepting it changes nothing but the inbox).
-fn inbox_accept(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let id = args.text("id")?.to_owned();
-    inbox_decide(ctx, "day.accept", Some("inbox"), |items| {
-        let at = match inbox_find(items, &id) {
-            Ok(at) => at,
-            Err(message) => return Some(Decided::Fail(message)),
-        };
-        let item = &items[at];
-        if cstr(item, "type")? != "proposal" {
-            return Some(Decided::Fail(format!(
-                "{id} is a question: answer it with `careerbrew day answer {id} \"...\"`"
-            )));
-        }
-        let data = get(item, "data")?;
-        match cstr(item, "kind")? {
-            "goal" => Some(Decided::Fail(
-                "goal suggestions are approved in the web app only (careerbrew, then the Today view)"
-                    .into(),
-            )),
-            "plugin" => {
-                let Canon::Map(pairs) = data else {
-                    return None;
-                };
-                match pget(pairs, "task").ok()? {
-                    None | Some(Canon::Null) => {}
-                    Some(Canon::Str(task)) if task.is_empty() => {}
-                    Some(_) => return None,
-                }
-                Some(Decided::Save {
-                    items: decided(items, at, "accepted")?,
-                    line: format!("{id} accepted"),
-                    event: Some(("day.inbox.accept", vec![("status", ckey("ok"))])),
-                })
-            }
+/// `cmd_day_group`.
+fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
+    let group = args.text("group")?;
+    let accept = command == "day.accept-all";
+    let action = if accept { "accept" } else { "dismiss" };
+    let root = ctx.root.as_path();
+    let (now, utc) = inbox_now(root)?;
+    let context = inbox_vault()?;
+    let store = context.store();
+    std::fs::create_dir_all(root.join("day")).ok()?;
+    let view = match inbox::view(&store, root, utc) {
+        Ok(view) => view,
+        Err(stop) => return inbox_stopped(ctx, command, stop, terms),
+    };
+    let Canon::List(groups) = inbox::get(&view, "groups")? else {
+        return None;
+    };
+    let Some(row) = groups.iter().find(|g| cstr(g, "id") == Some(group)) else {
+        let line = format!("no open group {group} (see: careerbrew day inbox)");
+        return Some(out(say_one(&line, terms)?, 1));
+    };
+    let Some(Canon::List(ids)) = inbox::get(row, "ids") else {
+        return None;
+    };
+    let ids: Vec<String> = ids
+        .iter()
+        .map(|id| match id {
+            Canon::Str(id) => Some(id.clone()),
             _ => None,
-        }
-    })
-}
-
-/// `day dismiss <id>`: every item but an agent's task (whose task record
-/// Python sets to dismissed).
-fn inbox_dismiss(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let id = args.text("id")?.to_owned();
-    inbox_decide(ctx, "day.dismiss", None, |items| {
-        let at = match inbox_find(items, &id) {
-            Ok(at) => at,
-            Err(message) => return Some(Decided::Fail(message)),
-        };
-        if cstr(&items[at], "kind")? == "agent-task" {
-            return None;
-        }
-        Some(Decided::Save {
-            items: decided(items, at, "dismissed")?,
-            line: format!("{id} dismissed"),
-            event: None,
         })
-    })
-}
-
-/// `day answer <id> <text>`: the errors, and a question of a kind whose
-/// answer Python applies nowhere else.
-fn inbox_answer(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let id = args.text("id")?.to_owned();
-    if fold(args.text("text")?).is_empty() {
-        // Raised before the lock: no lock file.
-        pin_clock(&ctx.root)?;
-        return Some(super::rust14::cli_error(
-            ctx,
-            "day.answer",
-            "inboxerror",
-            "give an answer",
-        ));
+        .collect::<Option<_>>()?;
+    let count = ids.len();
+    if !args.flag("yes") {
+        let mut stdout = String::new();
+        if ctx.terminal() {
+            let line = format!(
+                "would {action} all {count}: {}\n{}",
+                cstr(row, "label")?,
+                cstr(row, action)?
+            );
+            stdout.push_str(&say_one(&line, terms)?);
+        }
+        let line = format!(
+            "not done: add --yes --count {count} to {action} all {count} (agents: only after the user says yes)"
+        );
+        stdout.push_str(&say_one(&line, terms)?);
+        return Some(out(stdout, 2));
     }
-    inbox_decide(ctx, "day.answer", None, |items| {
-        let at = match inbox_find(items, &id) {
-            Ok(at) => at,
-            Err(message) => return Some(Decided::Fail(message)),
-        };
-        let item = &items[at];
-        if cstr(item, "type")? != "question" {
-            return Some(Decided::Fail(format!(
-                "{id} is a proposal: accept or dismiss it"
-            )));
-        }
-        get(item, "data")?;
-        if ["impact", "project", "competency", "memory"].contains(&cstr(item, "kind")?) {
-            return None;
-        }
-        Some(Decided::Save {
-            items: decided(items, at, "answered")?,
-            line: format!("{id} answered"),
-            event: Some(("day.inbox.answer", vec![("status", ckey("ok"))])),
-        })
-    })
-}
-
-/// `day reopen <id>`: an item careerbrew hid as done elsewhere comes back.
-fn inbox_reopen(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let id = args.text("id")?.to_owned();
-    inbox_decide(ctx, "day.reopen", None, |items| {
-        let Some(at) = items.iter().position(|i| cstr(i, "id") == Some(&id)) else {
-            return Some(Decided::Fail(format!(
-                "unknown item {id} (see `careerbrew day inbox`)"
-            )));
-        };
-        let status = cstr(&items[at], "status")?;
-        if status != "expired" {
-            return Some(Decided::Fail(format!(
-                "{id} is {status}: only a suggestion careerbrew hid as done elsewhere comes back"
-            )));
-        }
-        let mut items = items.to_vec();
-        let Canon::Map(pairs) = &mut items[at] else {
-            return None;
-        };
-        pset(pairs, "status", ckey("open"));
-        pset(pairs, "keep", Canon::Bool(true));
-        pairs.retain(|(k, _)| !matches!(k, Canon::Str(k) if k == "expired" || k == "maybe_done"));
-        Some(Decided::Save {
-            items,
-            line: format!("{id} open"),
-            event: Some((
-                "day.inbox.reopen",
-                vec![("status", ckey("ok")), ("story", ckey("us-74"))],
-            )),
-        })
-    })
+    if args.int("count").is_some_and(|n| n != count as i64) {
+        let seen = args.int("count")?;
+        let line = format!(
+            "not done: group {group} now holds {count} suggestions, not {seen}; look again (careerbrew day {action}-all {group})"
+        );
+        return Some(out(say_one(&line, terms)?, 1));
+    }
+    let (plan, result) = match inbox::decide_group(&store, root, &now, utc, group, accept, &ids) {
+        Ok(done) => done,
+        Err(stop) => return inbox_stopped(ctx, command, stop, terms),
+    };
+    if !inbox_commit(ctx, &plan)? {
+        return inbox_not_saved(terms);
+    }
+    let mut line = format!("{group}: {} {action}ed", result.decided);
+    if !result.failed.is_empty() {
+        line += &format!(", {} failed (still open)", result.failed.len());
+    }
+    if result.left > 0 {
+        line += &format!(", {} added since (still open)", result.left);
+    }
+    let mut stdout = say_one(&line, terms)?;
+    for (id, error) in &result.failed {
+        stdout.push_str(&say_one(&format!("  {id}: {error}"), terms)?);
+    }
+    Some(out(stdout, i32::from(!result.failed.is_empty())))
 }
 
 /// `day suggest` with no plugin installed (no `plugins.lock.json`, which
@@ -2509,7 +2394,7 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let context = inbox_vault()?;
     let store = context.store();
     std::fs::create_dir_all(root.join("day")).ok()?;
-    let items = inbox_read(&store, &root.join("day/inbox.json"))?.items;
+    let items = inbox::load(&store, root).ok()?.1;
     if any_decision(root, &items) {
         return None;
     }
@@ -2592,42 +2477,6 @@ fn inbox_suggestions(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ));
     }
     Some(out(stdout, 0))
-}
-
-/// `day accept-all` / `dismiss-all <group>` when no proposal is open, so
-/// `inbox.view()` has no group: "no open group", exit 1, nothing written.
-fn inbox_group(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let group = args.text("group")?;
-    let root = ctx.root.as_path();
-    pin_clock(root)?;
-    let context = inbox_vault()?;
-    std::fs::create_dir_all(root.join("day")).ok()?;
-    let items = inbox_read(&context.store(), &root.join("day/inbox.json"))?.items;
-    if any_decision(root, &items) {
-        return None;
-    }
-    for item in &items {
-        match cstr(item, "status")? {
-            "expired" => return None,
-            "open" => {
-                // `open_items` sorts by `signals.key(i)` (it reads `data`)
-                // and `groups` reads a stored `group`.
-                if cstr(item, "type")? == "proposal" || get(item, "group").is_some() {
-                    return None;
-                }
-                match get(item, "data") {
-                    None | Some(Canon::Map(_)) => {}
-                    other if ptruthy(other) == Some(false) => {}
-                    _ => return None,
-                }
-            }
-            _ => {}
-        }
-    }
-    Some(out(
-        format!("no open group {group} (see: careerbrew day inbox)\n"),
-        1,
-    ))
 }
 
 // ---------- day handoff (wave 8) ----------

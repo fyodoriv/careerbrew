@@ -243,6 +243,9 @@ impl Prepared {
         self.terms_at(ctx, &self.source)
     }
 
+    /// No other plugin can be installed here, so no terms of one are missing:
+    /// `prepare` wants an empty lock, and refresh wants a lock that holds only
+    /// this plugin (`rust07::refresh_installed`).
     fn terms_at(&self, ctx: &Ctx, root: &Path) -> Option<Vec<String>> {
         let mut terms = super::machine_facts::terms_for(ctx, &[])?;
         match self.manifest.get("sensitive_terms") {

@@ -1,9 +1,8 @@
 //! Public study cards, private explanations, and the generation queue.
 
 use crate::{
-    casefold, chars, digest, field, now, read_json, read_text, read_text_abs, read_yaml,
-    read_yaml_abs, stamp_at, strings, text, truthy, write_json, write_text_abs, write_yaml, Result,
-    TutorError,
+    casefold, chars, digest, field, now, read_json, read_yaml, read_yaml_abs, stamp_at, strings,
+    text, truthy, write_json, write_text_abs, write_yaml, Result, TutorError,
 };
 use careerbrew_vault::canon::Canon;
 use regex::Regex;
@@ -194,83 +193,11 @@ pub fn lint(card: &Value) -> Vec<String> {
     problems
 }
 
-fn installed_plugin_terms(root: &Path) -> Result<Vec<String>> {
-    let lock = read_json(root, "plugins.lock.json", json!({}))?;
-    let mut out = Vec::new();
-    for name in field(&lock, "plugins")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|plugins| plugins.keys())
-    {
-        let manifest = read_yaml(
-            root,
-            &format!("plugins/{name}/careerbrew-plugin.yaml"),
-            json!({}),
-        )?;
-        if text(field(&manifest, "name")) != *name || field(&manifest, "version").is_none() {
-            return Err(TutorError::new(
-                "PluginError",
-                "installed plugin manifest is invalid",
-            ));
-        }
-        let relative = text(field(&manifest, "sensitive_terms"));
-        if relative.is_empty() {
-            continue;
-        }
-        let relative_path = Path::new(&relative);
-        if relative_path.is_absolute()
-            || relative_path
-                .components()
-                .any(|part| matches!(part, std::path::Component::ParentDir))
-        {
-            return Err(TutorError::new(
-                "PluginError",
-                "installed plugin sensitive terms path is invalid",
-            ));
-        }
-        let text = read_text_abs(&root.join("plugins").join(name).join(relative_path))?;
-        out.extend(
-            text.lines()
-                .map(str::trim)
-                .filter(|line| {
-                    !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3
-                })
-                .map(str::to_owned),
-        );
-    }
-    Ok(out)
-}
-
-fn personal_terms(root: &Path, plugin_terms: &[String]) -> Result<Vec<String>> {
+/// `public._personal_terms`: `privacy.sensitive_terms()`, then the name and
+/// employer.
+fn personal_terms(root: &Path) -> Result<Vec<String>> {
+    let mut terms = careerbrew_setup::redaction::terms_or_reason(root).map_err(publish_error)?;
     let profile = read_yaml(root, "profile.yaml", json!({}))?;
-    let mut base = read_text(root, "sensitive-terms.txt")?
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3)
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    for key in ["name", "employer", "email"] {
-        let value = text(field(&profile, key));
-        if value.chars().count() >= 3 && !matches!(value.as_str(), "Your Name" | "Your Employer") {
-            base.push(value);
-        }
-    }
-    base.extend(
-        strings(field(&profile, "sensitive"))
-            .into_iter()
-            .filter(|value| value.chars().count() >= 3),
-    );
-    base.extend(installed_plugin_terms(root)?);
-    base.extend_from_slice(plugin_terms);
-    let mut unique = Vec::new();
-    for term in base {
-        if !unique.contains(&term) {
-            unique.push(term);
-        }
-    }
-    let mut terms = unique;
-    terms.sort_by_key(|term| std::cmp::Reverse(term.len()));
-    // public._personal_terms appends these two after privacy.sensitive_terms.
     for key in ["name", "employer"] {
         let value = text(field(&profile, key)).trim().to_owned();
         if value.chars().count() >= 3 && !matches!(value.as_str(), "Your Name" | "Your Employer") {
@@ -281,16 +208,7 @@ fn personal_terms(root: &Path, plugin_terms: &[String]) -> Result<Vec<String>> {
 }
 
 pub fn personal_hits(root: &Path, card: &Value) -> Result<Vec<String>> {
-    personal_hits_with_terms(root, card, &[])
-}
-
-/// Provider seam for installed-plugin terms; core and profile terms are added here.
-pub fn personal_hits_with_terms(
-    root: &Path,
-    card: &Value,
-    plugin_terms: &[String],
-) -> Result<Vec<String>> {
-    let terms = personal_terms(root, plugin_terms)?;
+    let terms = personal_terms(root)?;
     let text = ["question", "answer", "explanation", "tags"]
         .iter()
         .map(|key| match field(card, key) {

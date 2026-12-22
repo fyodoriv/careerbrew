@@ -2,6 +2,9 @@
 //! parity with the Python CLI in synthetic homes. The plugin folder sits in
 //! the synthetic HOME, so every run sees the same path.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 

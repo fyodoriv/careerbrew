@@ -253,14 +253,12 @@ fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
     let Some(plugins) = careerbrew_setup::redaction::installed() else {
         return outcome;
     };
-    let Some(name) = careerbrew_setup::redaction::gone_terms(&plugins) else {
+    let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) else {
         return outcome;
     };
     Outcome {
         stdout: String::new(),
-        stderr: format!(
-            "error: installed plugin {name} names a terms file that is gone, so nothing ran (fix: `careerbrew plugin add <its folder>` again, or `careerbrew plugin remove {name}`)\n"
-        ),
+        stderr: format!("error: {reason}\n"),
         code: 1,
         emit_event: false,
     }

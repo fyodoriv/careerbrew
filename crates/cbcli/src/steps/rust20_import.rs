@@ -1,6 +1,5 @@
 //! `import.notion` without `--check` (issue 294): `notion_import.run(folder)`
-//! and the three lines `cmd_import_notion` prints, in a plaintext data
-//! folder only.
+//! and the three lines `cmd_import_notion` prints.
 //!
 //! The import writes the Library pages and their index, the jobs board, the
 //! application log, the `notion` deck, the profile skills, the story bank,
@@ -8,8 +7,6 @@
 //! here is worked out and checked before the first write; any shape this
 //! port cannot prove Python reads and writes the same way refuses, and
 //! Python runs the command:
-//! - an encrypted data folder (a sealed write differs on every run, and the
-//!   bundle seal is a write too; with encryption off `seal_files` is a no-op);
 //! - a bundle `notion_bundle` refuses, a map with a key twice anywhere, a
 //!   nonfinite float, or a field of a type Python would print, strip or
 //!   slug differently (titles, markdown, stages, names, people, tags);
@@ -23,11 +20,10 @@
 //! - a printed line that a sensitive term (old or added by this import)
 //!   would redact.
 //!
-//! A write that fails after the first one returns the refusal too: the
-//! files written so far stay, as they would after Python's own crash there.
+//! Once writes begin an I/O error ends the command without replaying it.
 use super::{
-    emit_fields, empty_doc, falsy, get, notion_bundle, odd_space, ok, plain_map, repo,
-    print_terms, text, Files,
+    emit_fields, empty_doc, falsy, get, notion_bundle, odd_space, ok, plain_map, print_terms, repo,
+    text, Files,
 };
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -558,9 +554,6 @@ fn kept_stories(files: &Files) -> Option<Vec<Canon>> {
 
 /// Serves `import.notion` without `--check`; None refuses.
 pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
-    if files.vault.store().encryption_enabled() {
-        return None;
-    }
     let data = notion_bundle(files, folder)?;
     if !data.iter().flatten().all(deep_ok) {
         return None;
@@ -876,76 +869,108 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
         return None;
     }
 
-    // ---- writes, in Python's order ----
+    // Python seals the source bundle after import. Resolve the targets
+    // and open existing sealed pages before replacing any of them.
     let store = files.vault.store();
-    std::fs::create_dir_all(&library_dir).ok()?;
-    for path in old {
-        std::fs::remove_file(path).ok()?;
+    let mut targets = Vec::new();
+    if store.encryption_enabled() {
+        for entry in std::fs::read_dir(folder).ok()? {
+            let entry = entry.ok()?;
+            if entry.file_type().ok()?.is_symlink() {
+                return None;
+            }
+            targets.push(entry.path());
+        }
+        targets.sort();
+        for page in &old {
+            store.read_bytes(page, false).ok()?;
+        }
+        for file in [
+            "library/notion/index.json",
+            "jobs/notion-board.json",
+            "tutor/decks/notion.yaml",
+        ] {
+            store.read_bytes(&files.root.join(file), false).ok()?;
+        }
+        store.prepare_write_key().ok()?;
     }
-    let mut index = Vec::new();
-    for page in library {
+
+    // A refusal after deleting a page would run the import a second time.
+    let write = || -> Option<()> {
+        std::fs::create_dir_all(&library_dir).ok()?;
+        for path in old {
+            std::fs::remove_file(path).ok()?;
+        }
+        let mut index = Vec::new();
+        for page in library {
+            store
+                .write_text(&library_dir.join(&page.name), &page.markdown)
+                .ok()?;
+            index.push(page.index);
+        }
         store
-            .write_text(&library_dir.join(&page.name), &page.markdown)
+            .write_json(&library_dir.join("index.json"), &Canon::List(index))
             .ok()?;
-        index.push(page.index);
-    }
-    store
-        .write_json(&library_dir.join("index.json"), &Canon::List(index))
-        .ok()?;
-    std::fs::create_dir_all(files.root.join("jobs")).ok()?;
-    store
-        .write_json(
-            &files.root.join("jobs/notion-board.json"),
-            &Canon::List(board),
-        )
-        .ok()?;
-    store
-        .write_text(&files.root.join("jobs/applications.jsonl"), &apps_text)
-        .ok()?;
-    std::fs::create_dir_all(files.root.join("tutor/decks")).ok()?;
-    store
-        .write_text(&files.root.join("tutor/decks/notion.yaml"), &deck_text)
-        .ok()?;
-    if overrides_changed {
-        let pairs = overrides
-            .into_iter()
-            .map(|(cid, (question, previous, answer))| {
-                (
-                    s(&cid),
-                    map(vec![
-                        ("question", s(&question)),
-                        ("previous", s(&previous)),
-                        ("answer", s(&answer)),
-                    ]),
-                )
-            })
-            .collect();
+        std::fs::create_dir_all(files.root.join("jobs")).ok()?;
         store
             .write_json(
-                &files.root.join("tutor/card-overrides.json"),
-                &Canon::Map(pairs),
+                &files.root.join("jobs/notion-board.json"),
+                &Canon::List(board),
             )
             .ok()?;
-    }
-    if let Some(text) = profile_text {
         store
-            .write_text(&files.root.join("profile.yaml"), &text)
+            .write_text(&files.root.join("jobs/applications.jsonl"), &apps_text)
             .ok()?;
-    }
-    std::fs::create_dir_all(files.root.join("prep")).ok()?;
-    store
-        .write_text(&files.root.join("prep/stories.yaml"), &stories_text)
-        .ok()?;
-    std::fs::create_dir_all(files.root.join("work")).ok()?;
-    store
-        .write_text(&files.root.join("work/evidence.jsonl"), &evidence_text)
-        .ok()?;
-    if !new_terms.is_empty() {
-        let mut all: Vec<&str> = existing;
-        all.extend(new_terms.iter().map(String::as_str));
+        std::fs::create_dir_all(files.root.join("tutor/decks")).ok()?;
         store
-            .write_text(&terms_path, &format!("{}\n", all.join("\n")))
+            .write_text(&files.root.join("tutor/decks/notion.yaml"), &deck_text)
             .ok()?;
+        if overrides_changed {
+            let pairs = overrides
+                .into_iter()
+                .map(|(cid, (question, previous, answer))| {
+                    (
+                        s(&cid),
+                        map(vec![
+                            ("question", s(&question)),
+                            ("previous", s(&previous)),
+                            ("answer", s(&answer)),
+                        ]),
+                    )
+                })
+                .collect();
+            store
+                .write_json(
+                    &files.root.join("tutor/card-overrides.json"),
+                    &Canon::Map(pairs),
+                )
+                .ok()?;
+        }
+        if let Some(text) = profile_text {
+            store
+                .write_text(&files.root.join("profile.yaml"), &text)
+                .ok()?;
+        }
+        std::fs::create_dir_all(files.root.join("prep")).ok()?;
+        store
+            .write_text(&files.root.join("prep/stories.yaml"), &stories_text)
+            .ok()?;
+        std::fs::create_dir_all(files.root.join("work")).ok()?;
+        store
+            .write_text(&files.root.join("work/evidence.jsonl"), &evidence_text)
+            .ok()?;
+        if !new_terms.is_empty() {
+            let mut all: Vec<&str> = existing;
+            all.extend(new_terms.iter().map(String::as_str));
+            store
+                .write_text(&terms_path, &format!("{}\n", all.join("\n")))
+                .ok()?;
+        }
+        careerbrew_vault::bulk::seal_files(&store, &targets).ok()?;
+        Some(())
+    };
+    if write().is_none() {
+        return ok("error: could not save the import bundle\n".to_owned(), 2);
     }
     let items: usize = data.iter().map(Vec::len).sum();
     emit_fields(

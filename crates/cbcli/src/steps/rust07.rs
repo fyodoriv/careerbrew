@@ -181,10 +181,7 @@ fn example_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> 
 /// `sensitive-terms.txt` text (lines that are empty, comments, or shorter
 /// than three characters).
 fn no_terms_in_list(text: &str) -> bool {
-    text.split('\n').all(|line| {
-        let line = line.trim();
-        line.is_empty() || line.starts_with('#') || line.chars().count() < 3
-    })
+    careerbrew_setup::redaction::term_lines(text, 3).is_empty()
 }
 
 /// True when `privacy.sensitive_terms` takes no term from this
@@ -257,7 +254,7 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
     // Python prints through `privacy.redact`. This run keeps every file that
     // is already there and checks below that a file it writes adds no term,
     // so the terms read now are the ones Python reads after the writes.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -366,7 +363,7 @@ fn plain_word(text: &str) -> bool {
 /// `store.write_yaml`. The output line goes through `privacy.redact`;
 /// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if role != "personal" || ctx.plugins_present() || !env_is_plain() {
+    if role != "personal" || !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;

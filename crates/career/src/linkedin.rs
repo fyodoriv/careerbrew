@@ -174,6 +174,9 @@ fn privacy(error: allow::PyError) -> Error {
 pub fn private_terms() -> Result<Vec<String>> {
     let plugins = careerbrew_setup::plugins::installed()
         .map_err(|_| Error::value("cannot read the installed plugins"))?;
+    if let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) {
+        return Err(Error::value(reason));
+    }
     careerbrew_setup::redaction::sensitive_terms(&crate::root()?, &plugins)
         .ok_or_else(|| Error::value("cannot read the private terms"))
 }

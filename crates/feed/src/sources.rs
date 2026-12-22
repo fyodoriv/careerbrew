@@ -649,11 +649,8 @@ pub fn read(root: &Path, cfg: &Value) -> Result<Vec<Value>> {
 /// reader. An error, and no shorter list, when it cannot read one input.
 pub fn redaction_terms(root: &Path) -> Result<Vec<String>> {
     let plugins = careerbrew_setup::plugins::installed()?;
-    if let Some(name) = careerbrew_setup::redaction::gone_terms(&plugins) {
-        return Err(FeedError::new(
-            "PluginError",
-            format!("installed plugin {name} names a terms file that is gone"),
-        ));
+    if let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) {
+        return Err(FeedError::new("PluginError", reason));
     }
     careerbrew_setup::redaction::sensitive_terms(root, &plugins)
         .ok_or_else(|| FeedError::value("cannot read the private terms"))

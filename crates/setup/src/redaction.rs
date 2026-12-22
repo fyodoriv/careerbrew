@@ -6,6 +6,7 @@
 //!   `sensitive` list, then each plugin's terms file, longest first.
 //! - `plugin_terms`: `machine.plugin_terms()`, the terms the repo privacy
 //!   scan uses.
+//! - `terms_or_reason`: the same list, or why there is none.
 //! - `plugin_resources`: the plugin part of `plugins.resources(kind)`.
 //! - `verify`: `plugins.verify()`, each plugin's files against the hash
 //!   the lock keeps.
@@ -134,6 +135,50 @@ pub fn gone_terms(plugins: &[Installed]) -> Option<&str> {
         .map(|plugin| plugin.name.as_str())
 }
 
+/// Why nothing may run while a plugin's terms file is gone, with the two
+/// commands that repair it. None when every named file is there.
+pub fn gone_message(plugins: &[Installed]) -> Option<String> {
+    let name = gone_terms(plugins)?;
+    let entry = &plugins.iter().find(|plugin| plugin.name == name)?.entry;
+    let text = |key: &str| {
+        entry
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|value| !value.is_empty())
+    };
+    let quoted = |value: &str| match value.contains(char::is_whitespace) {
+        true => format!("'{value}'"),
+        false => value.to_owned(),
+    };
+    let source =
+        text("local_path").or_else(|| text("source").filter(|source| *source != "local-folder"));
+    let mut add = match (source, text("tag"), text("signer")) {
+        (Some(source), Some(tag), Some(signer)) => format!(
+            "careerbrew plugin add {} --signer {}",
+            quoted(&format!("{source}@{tag}")),
+            quoted(signer)
+        ),
+        (Some(source), _, _) => format!("careerbrew plugin add {}", quoted(source)),
+        _ => "careerbrew plugin add <its folder>".to_owned(),
+    };
+    if entry.get("exec_allowed") == Some(&Value::Bool(true)) {
+        add.push_str(" --allow-exec");
+    }
+    Some(format!(
+        "installed plugin {name} names a terms file that is gone, so nothing ran (fix: `{add}` to install it again, or `careerbrew plugin remove {name}`)"
+    ))
+}
+
+/// `sensitive_terms` over the installed plugins, or the reason there is no
+/// list.
+pub fn terms_or_reason(root: &Path) -> Result<Vec<String>, String> {
+    let plugins = crate::plugins::installed().map_err(|error| error.message)?;
+    if let Some(reason) = gone_message(&plugins) {
+        return Err(reason);
+    }
+    sensitive_terms(root, &plugins).ok_or_else(|| "cannot read the private terms".to_owned())
+}
+
 /// YAML reads an unquoted day as a date, not as text, so Python's
 /// `isinstance(value, str)` skips it.
 fn without_dates(value: Canon) -> Canon {
@@ -233,9 +278,11 @@ pub fn sensitive_terms(root: &Path, plugins: &[Installed]) -> Option<Vec<String>
     Some(terms)
 }
 
-/// `machine.plugin_terms()`: every plugin's terms (any length), in lock
-/// order, read as plain text. A missing file raises in Python: None.
-pub fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
+/// `machine.plugin_terms()`: the terms of each plugin's file with at least
+/// `min` characters (Python keeps every length), in lock order, read as
+/// plain text. A missing file raises in Python, and a sealed one reads as
+/// noise there: None.
+pub fn plugin_terms(plugins: &[Installed], min: usize) -> Option<Vec<String>> {
     let mut out = Vec::new();
     for plugin in plugins {
         if let Some(path) = terms_path(plugin)? {
@@ -243,7 +290,7 @@ pub fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
             if text.starts_with("gAAAAA") || text.starts_with("CBV1\n") {
                 return None;
             }
-            out.extend(term_lines(&text, 1));
+            out.extend(term_lines(&text, min));
         }
     }
     Some(out)

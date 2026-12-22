@@ -39,3 +39,27 @@ fn a_gone_terms_file_is_not_handed_over() {
     let handed = run(root, &["no-such-command"]);
     assert_eq!(handed.status.code(), Some(64));
 }
+
+/// Why the install path reads no other plugin's terms: with a plugin already
+/// installed, it installs nothing.
+#[test]
+fn a_second_plugin_is_not_installed_natively() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("data");
+    let plugin = root.join("plugins/demo");
+    fs::create_dir_all(&plugin).unwrap();
+    let manifest = "name: demo\nversion: '1'\nsensitive_terms: terms.txt\n";
+    fs::write(plugin.join("careerbrew-plugin.yaml"), manifest).unwrap();
+    fs::write(plugin.join("terms.txt"), "Cinderholt\n").unwrap();
+    let lock = r#"{"plugins": {"demo": {"origin": "plugin:demo"}}}"#;
+    fs::write(root.join("plugins.lock.json"), lock).unwrap();
+    let other = dir.path().join("other");
+    fs::create_dir_all(&other).unwrap();
+    let manifest = "name: other\nversion: '1'\n";
+    fs::write(other.join("careerbrew-plugin.yaml"), manifest).unwrap();
+
+    let refused = run(&root, &["plugin", "add", other.to_str().unwrap()]);
+    assert_eq!(refused.status.code(), Some(64));
+    assert!(refused.stdout.is_empty());
+    assert!(!root.join("plugins/other").exists());
+}

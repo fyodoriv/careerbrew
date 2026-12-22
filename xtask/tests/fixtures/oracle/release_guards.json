@@ -1,0 +1,275 @@
+{
+  "configured_hook_path_and_list_are_authoritative#0": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "alternate"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",2,\"gh-guard=1 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "configured_hook_path_and_list_are_authoritative#1": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "alternate"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "configured_hook_path_and_list_are_authoritative#2": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "alternate"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#0": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",1,\"gh-guard=1 push-list=0 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#1": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",2,\"gh-guard=0 push-list=0 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#2": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#3": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#4": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#5": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"error\",0,\"gh is not installed\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "guard_markers_are_bounded_and_the_first_repository_must_be_listed#6": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"error\",0,\"no link names the project's GitHub repository\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "never_scan_a_different_checkout_or_index#0": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
+  },
+  "never_scan_a_different_checkout_or_index#1": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
+  },
+  "never_scan_a_different_checkout_or_index#2": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD~1",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
+  },
+  "never_scan_a_different_checkout_or_index#3": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#0": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#1": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",2,\"\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#2": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",1,\"\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#3": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",0,\"\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#4": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",0,\"the privacy scan read no file\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#5": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"error\",0,\"the privacy scan printed no summary\"]}\n"
+  },
+  "scanner_summary_exit_and_empty_inputs#6": {
+    "args": [
+      "--owner-guards",
+      "--tree",
+      "HEAD",
+      "default"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"error\",0,\"scripts/leak-check.sh is missing\"]}\n"
+  }
+}

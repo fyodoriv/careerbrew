@@ -61,18 +61,6 @@ pub(super) fn plugins() -> Option<Vec<Installed>> {
     careerbrew_setup::plugins::installed().ok()
 }
 
-/// `machine.plugin_terms()`: every plugin's terms, in lock order.
-pub(super) fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
-    let mut out = Vec::new();
-    for plugin in plugins {
-        if let Some(path) = careerbrew_setup::redaction::terms_path(plugin)? {
-            let text = std::fs::read_to_string(path).ok()?;
-            out.extend(careerbrew_setup::redaction::term_lines(&text, 1));
-        }
-    }
-    Some(out)
-}
-
 /// Use the same profile types and plugin terms as the CLI and public reports.
 pub(super) fn terms_for(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<String>> {
     careerbrew_setup::redaction::sensitive_terms(&ctx.root, plugins)
@@ -422,7 +410,7 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     let shared = shared(&plugins)?;
     // Only the plugins' terms: a personal name or a common-word employer
     // can appear in the repo by chance.
-    let terms = plugin_terms(&plugins)?;
+    let terms = careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
     let report = careerbrew_setup::leak_check::scan_repo(&repo_root()?, false, &terms);
     if report
         .findings

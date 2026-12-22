@@ -1,0 +1,389 @@
+"""Record what the pinned Python `day/log.py` returns for synthetic inputs.
+
+Run from the repository root:
+
+    uv run python scripts/record-day-log.py
+
+It writes `log_parts.json` and `log_detail.json` to `crates/day/tests/fixtures/`.
+`crates/day/tests/log_parts.rs` and `log_detail.rs` replay them against the
+Rust port (#1073).
+`scripts/step-oracle.sh` records command runs only, so library functions
+have this recorder. The pin is the same frozen tree.
+"""
+
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+from datetime import date
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+PIN = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "crates/day/tests/fixtures"
+
+
+def answer(call, *args):
+    """The returned value, or the name of the error Python raises."""
+    try:
+        return {"want": call(*args)}
+    except Exception as error:  # noqa: BLE001 (the error is the recorded answer)
+        return {"error": type(error).__name__}
+
+
+def cases(call, inputs):
+    return [{"input": value, **answer(call, *value)} for value in inputs]
+
+
+def row(noun, title="", **more):
+    return {"noun": noun, "title": title, "repo": "", "reviews": 0, **more}
+
+
+def without(item, key):
+    return {name: value for name, value in item.items() if name != key}
+
+
+def meeting(ident, title="Design", **more):
+    return {"id": ident, "kind": "meeting", "led": True, "title": title, **more}
+
+
+def notes(ident, thread, **more):
+    return {"id": ident, "kind": "meeting-notes", "thread": thread, **more}
+
+
+def log_parts(log, project_priority):
+    ticket = project_priority.ticket_pattern([], [])
+
+    text = [[value] for value in [None, False, True, 0, 0.0, -0.0, 1.5, 7, "", "x", [], {}, [None, True, "a'b"], {"a": [1]}]]
+    refs = [["PROJ-12 and #3, proj-1", "see #3, OPS-7 é#4 #5a"], ["", "#1 #1"]]
+    links = [
+        [[{"id": "a", "url": "u"}, {"id": "b", "url": ""}]],
+        [[{"id": "a", "url": "u"}, {"url": "w"}]],
+        [[{"id": None, "url": "u"}, {"id": 4, "url": 0}]],
+    ]
+    plain = [
+        [title, 30]
+        for title in [
+            "fix(cache): Speed up the index for PROJ-12",
+            "Add UTF-8 names (#4, PR #5) in",
+            "ÉCOLE guide t0001",
+            "École guide",
+            "E\u0301cole guide with cafe\u0301",
+            "Write a very long guide about the cache and its index layout",
+            "",
+        ]
+    ]
+    states = [
+        [value]
+        for value in [
+            {"isDraft": True},
+            {"kind": "pr", "state": "OPEN"},
+            {"kind": "github", "state": "closed"},
+            {"kind": "pr", "state": "closed", "merged_at": "x"},
+            {"kind": "pr", "state": None, "title": None},
+            {"kind": "pr", "state": 0},
+            {"title": "[draft] x"},
+            {},
+        ]
+    ]
+    labels = [
+        [{"url": "https://github.com/org/u/pull/1"}, ""],
+        [{}, "OPS-7 x"],
+        [{"priority": "p", "project": "q"}, ""],
+        [{"priority": 0, "project": True, "repo": None}, ""],
+        [{"repo": 0, "url": None}, "no key"],
+    ]
+    few = [[["a", "b", "c", "d"]], [["a", "b"]], [[]]]
+    every = [[["a", "b", "c"]], [[str(i) for i in range(10)]], [[]]]
+
+    pr = row("PR", "feat: Add search", repo="org/a")
+    check = row("check-in", "infra", url="")
+    launch = row("launch", "team", url="https://example.com/l")
+    mixed = [
+        row("PR", "chore: bump lint", repo="org/b"),
+        {**pr, "promise_done": True},
+        row("commit", "Fix index", repo="app"),
+        row("led meeting", "Design review", meeting_summary="goal: pick"),
+        launch,
+        row("meeting", "Sync"),
+        check,
+        row("review", "r", reviews=2),
+    ]
+    done = [
+        [mixed, "app"],
+        [[{**pr, "repo": None}], "app"],
+        [[{**pr, "repo": True}], "app"],
+        [[{**pr, "repo": 0}], "app"],
+        [[{**pr, "repo": ["org/a"]}], "app"],
+        [[without(pr, "repo")], "app"],
+        [[without(pr, "title")], "app"],
+        [[{**pr, "title": None}], "app"],
+        [[{**pr, "title": "E\u0301tude: École cafe\u0301 ci\u0301"}], "app"],
+        [[without(pr, "reviews")], "app"],
+        [[{**pr, "reviews": None}], "app"],
+        [[{**pr, "reviews": True}], "app"],
+        [[without(pr, "noun")], "app"],
+        [[{**pr, "noun": None}], "app"],
+        [[{**launch, "title": None}], "app"],
+        [[{**launch, "url": None}], "app"],
+        [[without(launch, "url")], "app"],
+        [[{**check, "title": 0, "url": "https://example.com/c"}], "app"],
+        [[without(check, "title")], "app"],
+        [[row("led meeting", "Plan", meeting_summary=0)], "app"],
+        [[row("led meeting", "Plan", meeting_summary=True)], "app"],
+        [[row("led meeting", None)], "app"],
+        [[row("meeting", None)], "app"],
+        [[], "app"],
+    ]
+
+    events = [notes("e1", "m1"), notes("e2", "m2")]
+    originals = {
+        "e1": {"original": {"goal": "  pick\n a  cache ", "outcome": "done"}},
+        "e2": {"original": {"goal": "x", "outcome": None}},
+    }
+    one = meeting("m1")
+    meetings = [
+        [[one, meeting("m2", "Daily stand-up")], events, originals],
+        [[{**one, "title": None}], events, originals],
+        [[without(one, "title")], events, originals],
+        [[{**one, "title": ["standup"]}], events, originals],
+        [[{**one, "ref": None}], events, originals],
+        [[{**one, "ref": 0}], events, originals],
+        [[{**one, "ref": "m2"}], events, originals],
+        [[without(one, "id")], events, originals],
+        [[{**without(one, "id"), "led": False}], events, originals],
+        [[one], [without(events[0], "id")], originals],
+        [[one], [{**events[0], "personal": 0}], originals],
+        [[one], [events[0]], {}],
+        [[one], [events[0]], {"e1": {"original": None}}],
+    ]
+
+    def run_meetings(rows, feed_rows, texts):
+        log.feed.load = lambda: feed_rows
+        log.feed.originals = lambda: texts
+        return log._meeting_notes(rows)
+
+    def links_of(rows):
+        from careerbrew.work import evidence
+
+        evidence.load = lambda: rows
+        return log._evidence_links()
+
+    checks_day = {
+        "done": {"Shipped": ["docs: Guide"]},
+        "details": {"done": {"Shipped": [{"title": "Draft PR: Cache index", "repo": "org/app"}]}},
+    }
+    checks_text = "app: cache index, next: Guide and tests; overdue: x\u2028app: cache index in draft.\nStatus: no action needed.\nETA 2 days left, 3x faster"
+
+    return {
+        "text": cases(lambda value: str(value or ""), text),
+        "refs": cases(lambda *texts: log._refs(*texts), refs),
+        "links": cases(links_of, links),
+        "plain": cases(lambda title, limit: log._plain(title, limit, ticket), plain),
+        "state_note": cases(log._state_note, states),
+        "label": cases(lambda x, title: log._label(x, title, ticket), labels),
+        "few": cases(log._few, few),
+        "all": cases(log._all, every),
+        "done_phrase": cases(lambda items, label: log._done_phrase(items, label, ticket), done),
+        "meeting_notes": cases(run_meetings, meetings),
+        "ladder": cases(log._ladder, [["Led the design review\n\nfixed an incident"]]),
+        "content_checks": [{"input": [checks_text], "want": log.content_checks(checks_text, checks_day)}],
+    }
+
+
+def written_at(log, scratch):
+    path = scratch / "stamp"
+    path.touch()
+    seconds, nanos = 1_800_000_059, 999_999_999
+    os.utime(path, ns=(seconds * 10**9 + nanos,) * 2)
+    log.calendar.local_tz = lambda: ZoneInfo("America/Toronto")
+    return [
+        {"input": [seconds, nanos], "want": log._written_at(path)},
+        {"input": None, "want": log._written_at(scratch / "missing")},
+    ]
+
+
+RANKED = [
+    {"name": "atlas", "match": ["acme/atlas", "DEMO-*"], "rank": 1},
+    {"name": "ledger", "match": ["ledger"], "rank": 2},
+]
+
+
+def promise(name, title, digest, extra="", tail=""):
+    """A promise record in the YAML that the Python writer stores."""
+    head = f"  {name}:\n    kind: promise\n    title: {title}\n    promise:\n      source: pm-update\n      pm_day: '2026-11-04'\n"
+    return f"{head}      identity_digest: {digest}\n      due: '2026-11-05'\n      weight: 100\n{extra}{tail}"
+
+
+def view_inputs():
+    zebra = "Zebra https://github.com/acme/atlas/pull/3"
+
+    def projects(parent):
+        return "".join(
+            [
+                "projects:\n",
+                promise("promise-4e9db2f4", zebra, "3058071290bdc0156fa4259c"),
+                promise("promise-265c5130", "Finish atlas export", "921d8289c9429bdaf7a71e81", "      pm_removed: true\n", f"    parent: {parent}\n"),
+                promise("promise-1b698db0", "Old task", "42f620eda01e15c6233bb042", "      closed: done\n", "    archived_at: closed\n"),
+                "  atlas:\n    sources: []\n",
+            ]
+        )
+
+    def numbered(parent):
+        return "projects:\n" + promise("promise-4e9db2f4", zebra, "3058071290bdc0156fa4259c", "", f"    parent: {parent}\n")
+
+    sent = f"Tomorrow:\n- {zebra}\n- Finish atlas export\n- Old task\n"
+    one = f"Tomorrow:\n- {zebra}\n"
+    return [
+        [projects("atlas"), sent, ["atlas"]],
+        [projects("atlas"), None, ["atlas"]],
+        [numbered(7), one, ["7", "promise-4e9db2f4"]],
+        [numbered(0), one, ["promise-4e9db2f4"]],
+        [numbered("false"), None, []],
+    ]
+
+
+def record_views(home):
+    from careerbrew.day import pm_promises
+    from careerbrew.work import sessions
+
+    day = date(2026, 11, 5)
+    out = []
+    for projects, sent, live in view_inputs():
+        (home / "work").mkdir(parents=True, exist_ok=True)
+        (home / "day").mkdir(parents=True, exist_ok=True)
+        (home / "work/projects.yaml").write_text(projects)
+        path = home / "day/pm-sent-2026-11-04.md"
+        path.unlink(missing_ok=True)
+        if sent is not None:
+            path.write_text(sent)
+        sessions.listing = lambda live=live: [{"project": name, "state": "live", "day": day.isoformat()} for name in live]
+        seen = pm_promises.view(day)
+        out.append({"input": [projects, sent, live], "want": seen, "public": pm_promises.public(seen), "report_lines": pm_promises.report_lines(day)})
+    return out
+
+
+def log_detail(log, project_priority, priorities, home):
+    ticket = project_priority.ticket_pattern([], [])
+    pr = "pr:acme/atlas#3"
+    url = "https://github.com/acme/atlas/pull/3"
+    combining = "Cafe\u0301 DEMO-7 e\u0301tude #8"
+    done = [
+        [{"id": pr, "kind": "pr", "source": "github", "origin": "agent", "at": "morning", "isDraft": True, "state": "open", "led": "", "recurring": 1}, "DEMO-12 guide #4", {pr: url}],
+        [{}, "note", {}],
+        [{"id": None, "kind": None, "source": None, "origin": None, "at": None, "state": None, "merged_at": None}, combining, {}],
+        [{"id": 0, "kind": False, "source": 0, "origin": False, "at": 0, "draft": 0, "led": 0, "recurring": False}, "", {"0": url}],
+    ]
+    web = [
+        [{"links": [value]}]
+        for value in [
+            "https://[::1]/x",
+            "https://a]b",
+            "https://@/x",
+            "ftp://x.test",
+            "https:/one.test",
+            {"url": 0},
+            {"url": None},
+            {"url": False},
+            {},
+        ]
+    ]
+    task = {
+        "id": "t001",
+        "title": "Write DEMO-5 guide",
+        "source": "coach",
+        "why": "see #9",
+        "links": ["Pad=HTTPS://Pad.test/a", "https://", {"url": url}, {"url": "  "}],
+        "added_at": "monday",
+        "due": "friday",
+        "done_at": "",
+    }
+    of = {"t001": "ledger", "": "atlas", "1": "ledger"}
+    plans = [
+        [task, of, "By score."],
+        [{"title": "no id"}, of, "By score."],
+        [{"id": "t002", "title": None, "source": None, "why": "x", "added_at": 0, "due": False, "done_at": None, "links": None}, of, ""],
+        [{"id": "t003", "title": 0, "source": False, "why": 0, "links": [{"url": 0}]}, of, ""],
+        [{"id": "t004", "title": combining, "links": [{"url": 0}, {"url": url}]}, of, "Why."],
+        [{"id": "t005", "title": 7}, of, ""],
+        [{"id": "t006", "why": True}, of, ""],
+    ]
+    plans_python_only = [[{"id": 1, "title": "number"}, of, ""], [{"id": None}, of, ""]]
+
+    a = {"id": "t1", "expected_impact": {"who": "users", "hypothesis": "fewer steps. ", "metric": "p95"}}
+    b = {"id": "t2", "expected_impact": {"who": "the team", "metric": "count"}, "measured_impact": {"result": "\u01c6 faster.", "evidence": ["x", "y"]}}
+    unsure = {"id": "t3", "measured_impact": {"result": "Not sure: x", "evidence": ["a"]}}
+    empty = {"id": "t4", "expected_impact": {"who": 0, "hypothesis": None, "metric": False}, "measured_impact": None}
+    marks = {"id": "t5", "measured_impact": {"result": "e\u0301 done", "evidence": "abc"}}
+    rank = {"atlas": 1, "ledger": 2}
+    whys = [["x", [], rank], ["atlas", [a, None], rank], ["atlas", [a, b], rank], ["atlas", [unsure], rank], ["atlas", [empty, 0, False], rank], ["x", [marks], rank], ["x", [{"title": "no id"}], rank]]
+    whys_python_only = [["x", [{**a, "id": 1}, {**b, "id": "1"}], rank], ["x", [{**a, "id": None}], rank]]
+
+    def item(title, note):
+        return {"title": title, "noun": "PR", "repo": "", "reviews": 0, "state_note": note}
+
+    group = {
+        "done": [item("fix the guide", "In draft"), item("export", "Open PR")],
+        "next": ["review PRs", "ship it", "Review: notes"],
+        "late": ["report (due friday)"],
+        "impact": ["9 fewer", "faster"],
+    }
+    nothing = {"done": [], "next": [], "late": [], "impact": []}
+    lines = [["atlas", group], ["", nothing], ["", {**nothing, "next": ["e\u0301tude"]}]]
+
+    def as_tasks(label, tasks, ranks):
+        return log._why(label, tasks, ranks)
+
+    def plan(value, linked, reason):
+        return log._plan_detail(value, linked, reason, RANKED)
+
+    return {
+        "ranked": RANKED,
+        "done_detail": cases(lambda row, title, links: log._done_detail(row, title, links, RANKED), done),
+        "web_url": cases(priorities.web_url, web),
+        "plan_detail": cases(plan, plans),
+        "plan_detail_python_only": cases(plan, plans_python_only),
+        "why": cases(as_tasks, whys),
+        "why_python_only": cases(as_tasks, whys_python_only),
+        "line": cases(lambda label, value: log._line(label, value, ticket), lines),
+        "view": record_views(home),
+    }
+
+
+def write(name, record):
+    FIXTURES.mkdir(parents=True, exist_ok=True)
+    out = FIXTURES / name
+    out.write_text(json.dumps({"pin": PIN, **record}, indent=1, sort_keys=True) + "\n")
+    print(out.relative_to(ROOT))
+
+
+def main():
+    with tempfile.TemporaryDirectory() as temp:
+        scratch = Path(temp).resolve()
+        excluded = [":!private/**", ":!data/**", ":!**/private/**", ":!**/data/**"]
+        archive = subprocess.run(["git", "archive", PIN, "--", ".", *excluded], cwd=ROOT, check=True, capture_output=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(scratch, filter="data")
+        home = scratch / "home"
+        os.environ.update(CAREERBREW_HOME=str(home), CAREERBREW_KEY_FILE=str(scratch / "backup.key"), CAREERBREW_EVENTS="off", CAREERBREW_ENCRYPT="off")
+        sys.path.insert(0, str(scratch / "src"))
+
+        from careerbrew.day import log
+        from careerbrew.work import ladder_grade, priorities, project_priority
+
+        if not Path(log.__file__).is_relative_to(scratch):
+            raise SystemExit("the pinned tree was not imported")
+        ladder_grade.target = lambda: ("generic-swe", "senior")
+        project_priority.entries = lambda: []
+
+        parts = {**log_parts(log, project_priority), "written_at": written_at(log, scratch)}
+        write("log_parts.json", parts)
+        write("log_detail.json", log_detail(log, project_priority, priorities, home))
+
+
+if __name__ == "__main__":
+    main()
