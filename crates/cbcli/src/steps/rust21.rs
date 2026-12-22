@@ -115,7 +115,7 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `next: ...` and `why: ...` are one `say` text.
         "teach.next" => (teach_next(&vault)?, Said::One),
         "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
-        "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::Lines),
+        "drill.answer" => return drill_answer(args, ctx, &vault, &terms),
         // These two redact each `say` text inside.
         "drill.speak" => return drill_speak(args, &vault, &terms),
         "drill.session" => return drill_session(args, &vault, &terms),
@@ -1537,6 +1537,7 @@ fn drill_answer(
     args: &Parsed,
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
 ) -> Option<Outcome> {
     let item_id = args.text("item")?;
     let met_arg = match args.get("met") {
@@ -1565,7 +1566,11 @@ fn drill_answer(
             "unknown item {item_id} (see `careerbrew drill list`)"
         ))?;
         tutor_dir(vault)?;
-        return cli_error(ctx, vault, "drill.answer", "keyerror", &message);
+        return super::said(
+            cli_error(ctx, vault, "drill.answer", "keyerror", &message)?,
+            terms,
+            Said::One,
+        );
     };
     let ids: Vec<String> = criteria(&repo, item)?
         .into_iter()
@@ -1582,7 +1587,7 @@ fn drill_answer(
         if ctx.plugins_present() || ids.is_empty() || text(item, "origin")? != "base" {
             return None;
         }
-        return first_grade(vault, &repo, item_id, &met, args.int("seconds"));
+        return first_grade(vault, terms, &repo, item_id, &met, args.int("seconds"));
     }
     let message = format!(
         "unknown criteria {}; this rubric has {}",
@@ -1590,7 +1595,11 @@ fn drill_answer(
         py_list_repr(&ids)?
     );
     tutor_dir(vault)?;
-    cli_error(ctx, vault, "drill.answer", "valueerror", &message)
+    super::said(
+        cli_error(ctx, vault, "drill.answer", "valueerror", &message)?,
+        terms,
+        Said::One,
+    )
 }
 
 /// Only add a new card to a schedule that the tutor can read back intact.
@@ -1598,6 +1607,7 @@ fn drill_answer(
 /// Once recording starts an error must never trigger a second writer.
 fn first_grade(
     vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
     repo: &Path,
     item: &str,
     met: &[String],
@@ -1612,14 +1622,8 @@ fn first_grade(
     zone_valid(vault)?;
     let root = &vault.root;
     let dir = root.join("tutor");
-    if dir.is_symlink() || dir.exists() && !dir.is_dir() {
+    if !grade_paths(&dir) {
         return None;
-    }
-    for name in ["cards.json", "attempts.jsonl", "readiness.jsonl"] {
-        let path = dir.join(name);
-        if path.is_symlink() || path.exists() && !path.is_file() {
-            return None;
-        }
     }
     let store = vault.store();
     let raw = store
@@ -1634,9 +1638,11 @@ fn first_grade(
     {
         return None;
     }
-    for name in ["attempts.jsonl", "readiness.jsonl"] {
-        store.read_jsonl(&dir.join(name), false).ok()?;
+    let attempts = store.read_jsonl(&dir.join("attempts.jsonl"), false).ok()?;
+    if !attempts.iter().all(valid_attempt) {
+        return None;
     }
+    store.read_jsonl(&dir.join("readiness.jsonl"), false).ok()?;
     let practice = TutorPractice::open().ok()?;
     if !practice.items().ok()?.contains_key(item) {
         return None;
@@ -1648,12 +1654,62 @@ fn first_grade(
         practice.feedback(&row)
     }));
     match result {
-        Ok(Ok(lines)) => ok(lines.join("\n") + "\n", 0),
+        Ok(Ok(lines)) => ok(grade_feedback(&lines, terms), 0),
         _ => ok(
-            "error: could not finish the grade. Check drill progress before trying again.\n".into(),
+            super::say_text(
+                "error: could not finish the grade. Check drill progress before trying again.",
+                terms,
+            ),
             1,
         ),
     }
+}
+
+fn grade_paths(dir: &Path) -> bool {
+    let safe = |path: &Path, folder: bool| match path.symlink_metadata() {
+        Ok(meta) if folder => meta.is_dir(),
+        Ok(meta) => meta.is_file(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    safe(dir, true)
+        && ["cards.json", "attempts.jsonl", "readiness.jsonl"]
+            .iter()
+            .all(|name| safe(&dir.join(name), false))
+}
+
+fn valid_attempt(row: &Canon) -> bool {
+    const TEXT_FIELDS: &[&str] = &[
+        "item",
+        "topic",
+        "round",
+        "rating",
+        "graded_by",
+        "at",
+        "due",
+        "origin",
+    ];
+    let criteria = |key| match get(row, key) {
+        Some(Canon::List(items)) => items.iter().all(|id| matches!(id, Canon::Str(_))),
+        _ => false,
+    };
+    plain_map(row)
+        && TEXT_FIELDS.iter().all(|key| text(row, key).is_some())
+        && criteria("met")
+        && criteria("missed")
+        && matches!(get(row, "seconds"), Some(Canon::Null | Canon::Int(_)))
+        && match get(row, "score") {
+            Some(Canon::Float(n)) => (0.0..=1.0).contains(n),
+            Some(Canon::Int(n)) => matches!(i64::try_from(n), Ok(0 | 1)),
+            _ => false,
+        }
+}
+
+// Python calls say once for each feedback message. A criterion can span lines.
+fn grade_feedback(messages: &[String], terms: &[String]) -> String {
+    messages
+        .iter()
+        .map(|message| super::say_text(message, terms))
+        .collect()
 }
 
 /// Resolve settings without creating a key or running a child on refusal.
@@ -1909,4 +1965,56 @@ fn drill_session(
     out.push_str(&done);
     tutor_dir(vault)?;
     ok(out, 0)
+}
+
+#[cfg(test)]
+mod grade_guards {
+    use super::*;
+
+    #[test]
+    fn grade_paths_reject_wrong_types_before_reading_any_records() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("tutor");
+        assert!(grade_paths(&dir));
+        std::fs::write(&dir, "file").unwrap();
+        assert!(!grade_paths(&dir));
+        std::fs::remove_file(&dir).unwrap();
+        std::fs::create_dir(&dir).unwrap();
+        for name in ["cards.json", "attempts.jsonl", "readiness.jsonl"] {
+            let path = dir.join(name);
+            std::fs::create_dir(&path).unwrap();
+            assert!(!grade_paths(&dir), "{name}");
+            std::fs::remove_dir(&path).unwrap();
+            std::fs::write(&path, "").unwrap();
+            assert!(grade_paths(&dir));
+        }
+    }
+
+    #[test]
+    fn redact_one_whole_message_per_missed_criterion() {
+        let messages = vec!["Score 0%".into(), "Practice: sample\nmarker".into()];
+        let rendered = grade_feedback(&messages, &["sample marker".into()]);
+        assert!(rendered.contains("[REDACTED]"), "{rendered}");
+        assert!(!rendered.contains("sample") && !rendered.contains("marker"));
+        assert_eq!(rendered.lines().count(), 2);
+    }
+
+    #[test]
+    fn every_attempt_field_must_have_its_recorded_type() {
+        let valid = serde_json::json!({
+            "item":"new","topic":"logic","round":"coding","met":["a"],"missed":[],
+            "score":0.5,"rating":"hard","seconds":null,"graded_by":"self",
+            "at":"2026-11-01","due":"2026-11-02","origin":"base"
+        });
+        let accepts =
+            |row: &serde_json::Value| valid_attempt(&careerbrew_setup::value::to_canon(row));
+        assert!(accepts(&valid));
+        for field in valid.as_object().unwrap().keys() {
+            let mut row = valid.clone();
+            row.as_object_mut().unwrap().remove(field);
+            assert!(!accepts(&row), "missing {field}");
+            row[field] = serde_json::json!(false);
+            assert!(!accepts(&row), "bad {field}");
+        }
+    }
 }
