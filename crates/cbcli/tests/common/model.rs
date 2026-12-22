@@ -1,5 +1,5 @@
 //! A fake OpenAI-compatible model and a checkout that routes to it.
-use super::common::{copy_tree, repo, with_env, Home};
+use super::common::{copy_tree, repo, with_env, Home, MODEL_SERVERS};
 use std::io::{Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -66,7 +66,8 @@ pub fn fake_status(status: &'static str, body: serde_json::Value) -> (u16, Arc<A
 
 /// Points both sides at a synthetic checkout whose `config/models.yaml`
 /// has one private local route on `port`: a copy of `config` (and of
-/// `src/careerbrew` for a Python side), and links to the rest.
+/// `src/careerbrew` for a Python side), and links to the rest. It also
+/// declares that server, so the case may reach it.
 pub fn model_repo(h: &mut Home, port: u16, python: bool) {
     let dir = h._dir.path().join("repo");
     std::fs::create_dir_all(dir.join("src")).unwrap();
@@ -92,6 +93,7 @@ pub fn model_repo(h: &mut Home, port: u16, python: bool) {
     let dir = dir.display().to_string();
     with_env(h, "PYTHONPATH", &format!("{dir}/src"));
     with_env(h, "CAREERBREW_NATIVE_REPO", &dir);
+    with_env(h, MODEL_SERVERS, &format!("127.0.0.1:{port}"));
     with_env(h, "NO_PROXY", "*");
     with_env(h, "no_proxy", "*");
 }

@@ -192,6 +192,20 @@ fn next_hop(
     Ok(new)
 }
 
+/// When `CAREERBREW_MODEL_SERVERS` is set, a model request goes only to a
+/// `host:port` it lists. The tests set it, so that they never reach the
+/// machine's own model (#1382). Unset, which is the default, allows all.
+fn declared(url: &str, servers: Option<&str>) -> bool {
+    let Some(servers) = servers else { return true };
+    url::Url::parse(url).is_ok_and(|url| {
+        let (_, host, port) = origin(&url);
+        port.is_some_and(|port| {
+            let server = format!("{host}:{port}");
+            servers.split(',').any(|item| item == server)
+        })
+    })
+}
+
 /// POST one JSON body and return the reply body. A final status outside
 /// 2xx is `Http(code, reason)`, like urllib's `HTTPError`.
 pub fn post(
@@ -211,7 +225,15 @@ pub fn post(
     let mut current = url.to_owned();
     let mut post = true;
     let mut visited = HashMap::new();
+    let servers = std::env::var("CAREERBREW_MODEL_SERVERS").ok();
     loop {
+        // What a machine with no model server answers.
+        if !declared(&current, servers.as_deref()) {
+            return Err(TransportError::Url {
+                reason: "Connection refused".into(),
+                timeout: false,
+            });
+        }
         let mut request = if post {
             agent.post(&current).set("Content-Type", "application/json")
         } else {

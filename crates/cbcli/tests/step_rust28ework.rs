@@ -299,6 +299,31 @@ fn work_linkedin_with_a_model_that_answers() {
     );
 }
 
+/// #1382: a command a step test starts reaches a model server only when the
+/// case declares it, so no run reaches the machine's own model.
+#[test]
+fn a_step_test_cannot_reach_an_undeclared_model_server() {
+    strict(NOW);
+    let (port, asked) = model::fake_reply(serde_json::json!({
+        "choices": [{"message": {"role": "assistant", "content": "Synthetic intro."}}]
+    }));
+    let mut h = home("rust28m-linkedin-undeclared", &[ZONE, PLAIN, EVIDENCE]);
+    model_repo(&mut h, port);
+    let run = |h: &Home| {
+        let seen = observe(h, &["work", "linkedin", "--show"], &Side::Native);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        seen.events.join("\n")
+    };
+    let declared = run(&h);
+    assert!(declared.contains("llm.call"), "{declared}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // The same route, with the server no longer declared.
+    h.env.retain(|(key, _)| key != MODEL_SERVERS);
+    let undeclared = run(&h);
+    assert!(undeclared.contains("llm.unavailable"), "{undeclared}");
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
 /// Eight equal-score rows from 2019 to 2026, one with a CamelCase suspect.
 const TIED: (&str, &str) = (
     "work/evidence.jsonl",
