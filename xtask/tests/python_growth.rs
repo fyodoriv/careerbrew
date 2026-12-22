@@ -190,8 +190,8 @@ fn a_train_commit_that_adds_a_feature_fails() {
     );
 }
 
-#[test]
-fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
+/// A train whose member adds no Python and whose merge adds one line to `base.py`.
+fn train_with_a_merged_line() -> tempfile::TempDir {
     let dir = repo();
     let root = dir.path();
     git(root, &["checkout", "-q", "main"]);
@@ -207,6 +207,25 @@ fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
         101,
         "chore: merge #2001 into the train",
     );
+    dir
+}
+
+#[test]
+fn a_move_by_the_train_does_not_hide_a_line_from_a_merge() {
+    let dir = train_with_a_merged_line();
+    let root = dir.path();
+    fs::write(root.join("src/app/base.py"), lines(99)).unwrap();
+    commit(root, "src/app/other.py", 12, "chore: move two lines");
+    fails(
+        &check(root, 2100, "chore: merge train A", "train/a"),
+        "the train's own commits together adds 1 net lines of product Python and is not a fix",
+    );
+}
+
+#[test]
+fn a_line_from_a_merge_fails_until_a_train_commit_takes_it_away() {
+    let dir = train_with_a_merged_line();
+    let root = dir.path();
     let judge = || check(root, 2100, "chore: merge train A", "train/a");
     let why = "the train's merge resolutions adds 1 net lines of product Python";
     fails(&judge(), why);

@@ -374,6 +374,7 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
     }
     // The train's own commits: each one that adds Python is a fix, and together they keep the limit.
     let mut own = 0;
+    let mut fixes = 0;
     let mut own_files = BTreeMap::<String, i64>::new();
     for commit in all.difference(&taken) {
         let c = change(root, commit)?;
@@ -381,7 +382,9 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         for (file, lines) in &c.files {
             *own_files.entry(file.clone()).or_default() += lines;
         }
-        if c.net > 0 && !is_fix(&c.subject) {
+        if is_fix(&c.subject) {
+            fixes += c.net.max(0);
+        } else if c.net > 0 {
             problems.extend(refusal(
                 &format!("train commit {} ({})", &commit[..12], c.subject),
                 false,
@@ -400,7 +403,7 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         .sum();
     problems.extend(refusal(
         "the train's own commits together",
-        true,
+        own + removed <= fixes,
         own + removed,
     ));
     let resolved = total - counted - own - removed;
