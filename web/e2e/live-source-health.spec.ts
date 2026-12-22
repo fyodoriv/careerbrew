@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type JSHandle } from "@playwright/test";
 import { TOKEN } from "../playwright.config";
-import { trackInitialDayLog, waitForTodayDayLogs } from "./health-setup";
+import { changeDiff, changeMetadata, trackInitialDayLog, waitForTodayDayLogs } from "./health-setup";
 
 test("US-61 US-65 US-97 both views expire without data writes and refresh after outside direct intake", async ({ browser, request }) => {
   test.setTimeout(150000);
@@ -32,10 +32,18 @@ test("US-61 US-65 US-97 both views expire without data writes and refresh after 
       await expect(page.getByRole("region", { name: "Work source health" })).toContainText("Adapters stopped");
     }
     await waitForTodayDayLogs(today, initialDayLogs);
+    const files = changeMetadata(root);
     const before = await request.get(`${origin}/api/changes`, { headers }).then((r) => r.json());
     await expect(today.getByRole("region", { name: "Work source health" })).toContainText("need a fresh pull", { timeout: 85000 });
     await expect(standup.getByRole("region", { name: "Work source health" })).toContainText("need a fresh pull", { timeout: 65000 });
-    expect(await request.get(`${origin}/api/changes`, { headers }).then((r) => r.json())).toEqual(before);
+    // Exercise the same read as a late cache warm, even on a quiet runner.
+    const todayRead = await request.get(`${origin}/api/today`, { headers });
+    expect(todayRead.ok()).toBeTruthy();
+    const after = await request.get(`${origin}/api/changes`, { headers }).then((r) => r.json());
+    if (after.version !== before.version) {
+      console.error("Source-health expiry changed watched files:\n" + (changeDiff(files, changeMetadata(root)) || "No persistent metadata difference"));
+    }
+    expect(after).toEqual(before);
     await complete("update");
     expect(await request.get(`${origin}/api/changes`, { headers }).then((r) => r.json())).not.toEqual(before);
     await expect(today.getByRole("region", { name: "Work source health" })).toContainText("Work sources are current");
