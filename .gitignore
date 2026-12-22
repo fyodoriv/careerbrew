@@ -109,6 +109,8 @@ __pycache__/
 !/crates/day/src/log_parts.rs
 !/crates/day/src/pm_text.rs
 !/crates/day/src/log_detail.rs
+!/crates/day/src/pm_report.rs
+!/crates/day/src/focus.rs
 !/crates/day/src/promises/
 /crates/day/src/promises/*
 !/crates/day/src/promises/resolution.rs
@@ -121,10 +123,12 @@ __pycache__/
 /crates/day/tests/*
 !/crates/day/tests/log_parts.rs
 !/crates/day/tests/log_detail.rs
+!/crates/day/tests/pm_report.rs
 !/crates/day/tests/fixtures/
 /crates/day/tests/fixtures/*
 !/crates/day/tests/fixtures/log_detail.json
 !/crates/day/tests/fixtures/log_parts.json
+!/crates/day/tests/fixtures/pm_report.json
 !/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/

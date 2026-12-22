@@ -1,0 +1,1381 @@
+{
+  "cases": {
+    "day_start_reads_every_checkout_natively#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-checkout-step",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3118 a0d0cd790bd642a5",
+          "settings.yaml 117 aed436a0d08eb1cc",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\", \"uses:/synth-notes\"], \"duplicate_of\": \"\"}, {\"path\": \"uses:/synth-notes\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"uses:/synth-notes\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"1 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-checkout-step",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3118 a0d0cd790bd642a5",
+          "settings.yaml 117 aed436a0d08eb1cc",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  uses:/synth-notes  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 1 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 2 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-checkout-setting",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3082 27dbcc2dcea512ff",
+          "settings.yaml 62 553757fb4d96d754",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}, {\"path\": \"setting\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"setting\"], \"duplicate_of\": \"<repo>\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-checkout-setting",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3082 27dbcc2dcea512ff",
+          "settings.yaml 62 553757fb4d96d754",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  setting  current at 111111111111 (same remote as <repo>: not watched)\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 2 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#4": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-checkout-only",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 2840 6c5b3a1af030653e",
+          "settings.yaml 116 a188acaf18107563",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"setting\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"setting\", \"uses:/synth-notes\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"1 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-checkout-only",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 2840 6c5b3a1af030653e",
+          "settings.yaml 116 a188acaf18107563",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  setting  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 1 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#6": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-checkout-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3082 27dbcc2dcea512ff sealed",
+          "settings.yaml 62 553757fb4d96d754",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}, {\"path\": \"setting\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"setting\"], \"duplicate_of\": \"<repo>\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_every_checkout_natively#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-checkout-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 2;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3082 27dbcc2dcea512ff sealed",
+          "settings.yaml 62 553757fb4d96d754",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  setting  current at 111111111111 (same remote as <repo>: not watched)\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 2 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-urls",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 6;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3277 5be724664ad0ac87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp claude:a-bracket\", \"value\": \"port 9 closed\", \"ok\": false, \"safe\": \"nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\"}, {\"check\": \"mcp claude:c-port\", \"value\": \"port 9 closed\", \"ok\": false, \"safe\": \"nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-urls",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 6;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3277 5be724664ad0ac87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp claude:a-bracket port 9 closed: nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\n  trap  mcp claude:c-port port 9 closed: nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 6 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#10": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-codex-broken",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3064 e03707b536becc84",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp codex config\", \"value\": \"config unreadable or invalid\", \"ok\": false, \"safe\": \"repair the codex MCP config syntax/readability, then retry; config values are not shown\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#11": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-codex-broken",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3064 e03707b536becc84",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp codex config config unreadable or invalid: repair the codex MCP config syntax/readability, then retry; config values are not shown\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-bad-port",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp claude config\", \"value\": \"config unreadable or invalid\", \"ok\": false, \"safe\": \"repair the claude MCP config syntax/readability, then retry; config values are not shown\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-bad-port",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp claude config config unreadable or invalid: repair the claude MCP config syntax/readability, then retry; config values are not shown\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#4": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-bad-bracket",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp claude config\", \"value\": \"config unreadable or invalid\", \"ok\": false, \"safe\": \"repair the claude MCP config syntax/readability, then retry; config values are not shown\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-bad-bracket",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp claude config config unreadable or invalid: repair the claude MCP config syntax/readability, then retry; config values are not shown\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#6": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-bad-launchd",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp claude config\", \"value\": \"config unreadable or invalid\", \"ok\": false, \"safe\": \"repair the claude MCP config syntax/readability, then retry; config values are not shown\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-bad-launchd",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3066 ffa82a190073d8b8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp claude config config unreadable or invalid: repair the claude MCP config syntax/readability, then retry; config values are not shown\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#8": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-mcp-codex",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3056 0e5485b6d83013c3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"mcp codex:loop back\", \"value\": \"port 9 closed\", \"ok\": false, \"safe\": \"nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reads_wider_mcp_configs_natively#9": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-mcp-codex",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3056 0e5485b6d83013c3",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  mcp codex:loop back port 9 closed: nothing answers on localhost:9: start the app that serves it (an IDE), or remove the server\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-handoff-no-probe",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 6;open\": 1;v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 790 7f882fe32ffa6461",
+          "day/work-2026-11-20.json 3856 cd4948bc20c83888",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": true, \"value\": \"0 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"none needed\", \"steps\": [], \"why\": \"\"}, \"handoff\": {\"from\": \"2026-11-19\", \"items\": [{\"id\": \"h-signin\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"no work_signin_probe set\"}, {\"id\": \"h-ask\", \"section\": \"questions\", \"state\": \"closed\", \"why\": \"the question was closed since\"}, {\"id\": \"h-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\"}, {\"id\": \"h-bad-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: invalid PR link\"}, {\"id\": \"h-plugin\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\"}, {\"id\": \"h-open\", \"section\": \"prs\", \"state\": \"open\", \"why\": \"recheck: still open\"}]}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-handoff-no-probe",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 6;open\": 1;v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"none-needed\";traps\": 4;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 790 7f882fe32ffa6461",
+          "day/work-2026-11-20.json 3856 cd4948bc20c83888",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  handoff from 2026-11-19: 6 item(s) rechecked: 1 still open, 1 closed (dropped), 0 for an agent to check, 4 unknown\n    [h-signin] prs unknown: no work_signin_probe set\n    [h-review] prs unknown: review recheck: could not verify PR state\n    [h-bad-review] prs unknown: review recheck: invalid PR link\n    [h-plugin] prs unknown: the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\n    [h-open] prs open: recheck: still open\n  the open items: careerbrew day handoff show\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 4 shell trap(s); sign-in none needed; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-handoff-ok",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 2;event\": \"workday.morning\";items\": 6;open\": 1;v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 656 961324d045d8acf7",
+          "day/work-2026-11-20.json 3863 21f1ca4161253723",
+          "settings.yaml 118 a8e7a8d83324da5e",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"ok\", \"steps\": [\"/synth-browse\"], \"why\": \"\"}, \"handoff\": {\"from\": \"2026-11-19\", \"items\": [{\"id\": \"h-signin\", \"section\": \"prs\", \"state\": \"closed\", \"why\": \"signed in\"}, {\"id\": \"h-ask\", \"section\": \"questions\", \"state\": \"closed\", \"why\": \"the question was closed since\"}, {\"id\": \"h-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\"}, {\"id\": \"h-bad-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: invalid PR link\"}, {\"id\": \"h-plugin\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\"}, {\"id\": \"h-open\", \"section\": \"prs\", \"state\": \"open\", \"why\": \"recheck: still open\"}]}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-handoff-ok",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 2;event\": \"workday.morning\";items\": 6;open\": 1;v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 656 961324d045d8acf7",
+          "day/work-2026-11-20.json 3863 21f1ca4161253723",
+          "settings.yaml 118 a8e7a8d83324da5e",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  handoff from 2026-11-19: 6 item(s) rechecked: 1 still open, 2 closed (dropped), 0 for an agent to check, 3 unknown\n    [h-review] prs unknown: review recheck: could not verify PR state\n    [h-bad-review] prs unknown: review recheck: invalid PR link\n    [h-plugin] prs unknown: the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\n    [h-open] prs open: recheck: still open\n  the open items: careerbrew day handoff show\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in ok; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#4": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-handoff-fails",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 6;open\": 2;v\": \"0.1.0\";",
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 790 7f882fe32ffa6461",
+          "day/work-2026-11-20.json 4448 43bffbfca4c451cf",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"failed\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"], \"why\": \"exit 3\"}, \"handoff\": {\"from\": \"2026-11-19\", \"items\": [{\"id\": \"h-signin\", \"section\": \"prs\", \"state\": \"open\", \"why\": \"exit 3\"}, {\"id\": \"h-ask\", \"section\": \"questions\", \"state\": \"closed\", \"why\": \"the question was closed since\"}, {\"id\": \"h-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\"}, {\"id\": \"h-bad-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: invalid PR link\"}, {\"id\": \"h-plugin\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\"}, {\"id\": \"h-open\", \"section\": \"prs\", \"state\": \"open\", \"why\": \"recheck: still open\"}]}, \"questions\": [{\"id\": \"signin\", \"step\": \"start\", \"text\": \"Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T09:00:00+00:00\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"closed\": \"\", \"closedAt\": \"\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"]}]}\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-handoff-fails",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 6;open\": 2;v\": \"0.1.0\";",
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 790 7f882fe32ffa6461",
+          "day/work-2026-11-20.json 4448 43bffbfca4c451cf",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 3): /synth-browse, /synth-browse-two need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\n  handoff from 2026-11-19: 6 item(s) rechecked: 2 still open, 1 closed (dropped), 0 for an agent to check, 3 unknown\n    [h-signin] prs open: exit 3\n    [h-review] prs unknown: review recheck: could not verify PR state\n    [h-bad-review] prs unknown: review recheck: invalid PR link\n    [h-plugin] prs unknown: the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\n    [h-open] prs open: recheck: still open\n  the open items: careerbrew day handoff show\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#6": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 5;open\": 1;v\": \"0.1.0\";",
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 656 961324d045d8acf7",
+          "day/work-2026-11-20.json 4242 e9a12941c9995e4f",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"ok\", \"steps\": [\"/synth-browse\"], \"why\": \"\"}, \"handoff\": {\"from\": \"2026-11-19\", \"items\": [{\"id\": \"h-signin\", \"section\": \"prs\", \"state\": \"closed\", \"why\": \"signed in\"}, {\"id\": \"h-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: could not verify PR state\"}, {\"id\": \"h-bad-review\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"review recheck: invalid PR link\"}, {\"id\": \"h-plugin\", \"section\": \"prs\", \"state\": \"unknown\", \"why\": \"the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\"}, {\"id\": \"h-open\", \"section\": \"prs\", \"state\": \"open\", \"why\": \"recheck: still open\"}]}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_rechecks_every_handoff_kind_natively#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "marker",
+      "python": {
+        "code": 0,
+        "events": [
+          "closed\": 1;event\": \"workday.morning\";items\": 5;open\": 1;v\": \"0.1.0\";",
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.handoff-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/handoff-2026-11-19.json 656 961324d045d8acf7",
+          "day/work-2026-11-20.json 4242 e9a12941c9995e4f",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  handoff from 2026-11-19: 5 item(s) rechecked: 1 still open, 1 closed (dropped), 0 for an agent to check, 3 unknown\n    [h-review] prs unknown: review recheck: could not verify PR state\n    [h-bad-review] prs unknown: review recheck: invalid PR link\n    [h-plugin] prs unknown: the recheck comes from a plugin that may not run commands: careerbrew plugin add <src> --allow-exec\n    [h-open] prs open: recheck: still open\n  the open items: careerbrew day handoff show\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in ok; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reruns_after_a_failed_probe_natively#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "still failing",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3370 5cce523ac3153483",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"failed\", \"steps\": [\"/synth-browse\"], \"why\": \"exit 1\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": [{\"id\": \"signin\", \"step\": \"start\", \"text\": \"Sign in once in the shared browser for today's sign-in steps (/synth-browse), then run `careerbrew day start` again. Until then they run after every other step.\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T09:00:00+00:00\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"closed\": \"\", \"closedAt\": \"\", \"steps\": [\"/synth-browse\"]}]}\n"
+      },
+      "served": true
+    },
+    "day_start_reruns_after_a_failed_probe_natively#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "still failing",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3370 5cce523ac3153483",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 1): /synth-browse need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/synth-browse), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_reruns_after_a_failed_probe_natively#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "signed in since",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3394 35ab1304c4f70734",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"ok\", \"steps\": [\"/synth-browse\"], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_reruns_after_a_failed_probe_natively#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "signed in since",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"close\";event\": \"workday.question\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3394 35ab1304c4f70734",
+          "settings.yaml 152 fe27b97fa89e3419",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in ok; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#0": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-probe-ok",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 2857 8ad6f8133bb4fb5c",
+          "settings.yaml 118 a8e7a8d83324da5e",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"ok\", \"steps\": [\"/synth-browse\"], \"why\": \"\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": []}\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#1": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-probe-ok",
+      "python": {
+        "code": 0,
+        "events": [
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"ok\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-06.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-07.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-08.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-09.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-10.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-11.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-12.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-13.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-14.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-15.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-16.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-17.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-18.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-19.json.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 2857 8ad6f8133bb4fb5c",
+          "settings.yaml 118 a8e7a8d83324da5e",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in ok; 0 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#2": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-probe-fails",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3447 d5e3e4a1c2bbb9bc",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"failed\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"], \"why\": \"exit 3\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": [{\"id\": \"signin\", \"step\": \"start\", \"text\": \"Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T09:00:00+00:00\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"closed\": \"\", \"closedAt\": \"\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"]}]}\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#3": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-probe-fails",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3447 d5e3e4a1c2bbb9bc",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 3): /synth-browse, /synth-browse-two need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#4": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-probe-missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3399 55d8f6d90deccc4f",
+          "settings.yaml 128 0eab3bf4280e3b40",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"1 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"failed\", \"steps\": [\"/synth-browse\"], \"why\": \"could not start (FileNotFoundError)\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": [{\"id\": \"signin\", \"step\": \"start\", \"text\": \"Sign in once in the shared browser for today's sign-in steps (/synth-browse), then run `careerbrew day start` again. Until then they run after every other step.\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T09:00:00+00:00\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"closed\": \"\", \"closedAt\": \"\", \"steps\": [\"/synth-browse\"]}]}\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#5": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-probe-missing",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3399 55d8f6d90deccc4f",
+          "settings.yaml 128 0eab3bf4280e3b40",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 1 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (could not start (FileNotFoundError)): /synth-browse need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/synth-browse), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#6": {
+      "args": [
+        "day",
+        "start",
+        "--json"
+      ],
+      "label": "rust29h-probe-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3447 d5e3e4a1c2bbb9bc sealed",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"refresh\": [{\"path\": \"<repo>\", \"status\": \"current\", \"before\": \"111111111111\", \"after\": \"111111111111\", \"behind\": 0, \"for\": [\"careerbrew\", \"step:/careerbrew\"], \"duplicate_of\": \"\"}], \"preflight\": [{\"check\": \"shell\", \"value\": \"unknown\", \"ok\": true, \"status\": \"ok\", \"safe\": \"quote every \\\"$var\\\"; loop over arrays, not split strings\"}, {\"check\": \"sed\", \"value\": \"GNU\", \"ok\": true, \"status\": \"warn\", \"safe\": \"GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\"}, {\"check\": \"bash\", \"value\": \"missing\", \"ok\": false, \"safe\": \"bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\"}, {\"check\": \"python3\", \"value\": \"missing\", \"ok\": false, \"status\": \"fail\", \"safe\": \"python3 is missing: restore it on PATH or use the project's verified interpreter\"}, {\"check\": \"push guard\", \"value\": \"on\", \"ok\": true, \"status\": \"warn\", \"safe\": \"a `$VAR` in a gh or git write is blocked: write the literal value in the command\"}, {\"check\": \"installed-command\", \"ok\": true, \"value\": \"ready\", \"safe\": \"preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit\"}, {\"check\": \"command-paths\", \"ok\": true, \"value\": \"0 missing path(s)\", \"safe\": \"repair the missing ~/ paths in the installed /work source, then agentbrew sync\"}, {\"check\": \"plan-steps\", \"ok\": true, \"value\": \"0 missing legacy step(s)\", \"safe\": \"move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh\"}, {\"check\": \"step-files\", \"ok\": false, \"value\": \"2 unresolved step(s)\", \"safe\": \"repair each source_error in careerbrew day run --json; restore its declared file in its owning source\"}, {\"check\": \"goal and cron\", \"ok\": true, \"value\": \"goal hook unknown; 0 active session cron(s)\", \"safe\": \"session cron jobs fire only while idle: run careerbrew day loop catch-up at each turn start; the host supplies CAREERBREW_GOAL_ACTIVE=1 only while its goal hook is active\"}], \"signin\": {\"status\": \"failed\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"], \"why\": \"exit 3\"}, \"handoff\": {\"from\": \"\", \"items\": []}, \"questions\": [{\"id\": \"signin\", \"step\": \"start\", \"text\": \"Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\", \"options\": [], \"pick\": \"\", \"createdAt\": \"2026-11-20T09:00:00+00:00\", \"recheck\": \"careerbrew:signin\", \"source\": \"careerbrew\", \"closed\": \"\", \"closedAt\": \"\", \"steps\": [\"/synth-browse\", \"/synth-browse-two\"]}]}\n"
+      },
+      "served": true
+    },
+    "day_start_runs_the_signin_probe_natively#7": {
+      "args": [
+        "day",
+        "start"
+      ],
+      "label": "rust29h-probe-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"signin\";source\": \"careerbrew\";v\": \"0.1.0\";",
+          "checkouts\": 1;event\": \"workday.start\";fast_forwarded\": 0;not_touched\": 0;signin\": \"failed\";traps\": 5;v\": \"0.1.0\";",
+          "command\": \"day.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-20.json 3447 d5e3e4a1c2bbb9bc sealed",
+          "settings.yaml 162 f4f3ed7b6867b0c8",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "  <repo>  current at 111111111111\n  warn  sed GNU: GNU sed is first on PATH, so `sed -i ''` fails: edit files with the Edit tool or Python, or `perl -pi -e`\n  trap  bash missing: bash 3 has no `declare -A` or `mapfile`: use a plain list, or Python\n  trap  python3 missing: python3 is missing: restore it on PATH or use the project's verified interpreter\n  warn  push guard on: a `$VAR` in a gh or git write is blocked: write the literal value in the command\n  trap  step-files 2 unresolved step(s): repair each source_error in careerbrew day run --json; restore its declared file in its owning source\n  every step reads the shell traps first: <repo>/skills/careerbrew-work-day/shell-traps.md\n  sign-in probe failed (exit 3): /synth-browse, /synth-browse-two need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n  needs you: Sign in once in the shared browser for today's sign-in steps (/synth-browse, /synth-browse-two), then run `careerbrew day start` again. Until then they run after every other step.\nwork day start: 1 checkout(s), 0 fast-forwarded, 0 not touched; 5 shell trap(s); sign-in failed; 1 question(s)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

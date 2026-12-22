@@ -79,20 +79,21 @@ impl Ctx<'_> {
     }
 
     /// The team layers of the saved settings (`team_settings.layers`). None:
-    /// Python raises on them, or Rust cannot read them. A `settings.yaml`
-    /// that is not a readable map is the handler's to refuse.
+    /// Python raises on them, or Rust cannot read them or `settings.yaml`. A
+    /// `settings.yaml` that is not a map is the handler's to refuse.
     pub fn team_layers(&self) -> Option<careerbrew_setup::team_settings::Layers> {
         use careerbrew_vault::canon::Canon;
         let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
         if vault.root != self.root {
             return None;
         }
-        let settings =
-            vault
-                .store()
-                .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false);
+        // A missing file reads as null. A file that cannot be read refuses.
+        let settings = vault
+            .store()
+            .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false)
+            .ok()?;
         let selected = match &settings {
-            Ok(Canon::Map(items)) => items
+            Canon::Map(items) => items
                 .iter()
                 .find(|(key, _)| matches!(key, Canon::Str(key) if key == "selected_team"))
                 .map(|(_, value)| value),
@@ -114,6 +115,17 @@ impl Ctx<'_> {
     /// redacts natively.
     pub fn plugins_present(&self) -> bool {
         self.root.join("plugins.lock.json").exists()
+    }
+
+    /// True when a plugin may make `may_show_business()` true: its policy
+    /// grants reading, or Rust cannot read the policy. A command that uses
+    /// a plugin only for this and for its terms refuses on this alone.
+    pub fn plugins_grant_business(&self) -> bool {
+        self.plugins_present()
+            && careerbrew_setup::plugins::effective_policy()
+                .ok()
+                .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
+                != Some(false)
     }
 
     /// Python's `sys.stdout.isatty()`, the terminal half of

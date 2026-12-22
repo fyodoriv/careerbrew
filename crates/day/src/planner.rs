@@ -67,11 +67,13 @@ pub struct Inputs {
     pub projects: BTreeMap<String, String>,
 }
 
-/// One open prep gate of an event (`planner._gate_blocks`).
+/// A block placed before the tasks: an open prep gate of an event
+/// (`planner._gate_blocks`), or a study block (`goals.study_blocks`).
 pub struct Gate {
     pub id: String,
     pub title: String,
-    pub project: String,
+    /// The event's project; a study block has none.
+    pub project: Option<String>,
     pub reason: String,
     pub minutes: i64,
     /// The event's start on the event day: the gate must end by then.
@@ -79,6 +81,19 @@ pub struct Gate {
 }
 
 impl Gate {
+    /// A study block of `goals.study_blocks`.
+    pub fn study(block: &Value) -> Option<Gate> {
+        let text = |key: &str| block.get(key).and_then(Value::as_str).map(str::to_string);
+        Some(Gate {
+            id: text("id")?,
+            title: text("title")?,
+            project: None,
+            reason: text("reason")?,
+            minutes: block.get("minutes")?.as_i64()?,
+            deadline: None,
+        })
+    }
+
     /// `planner._fits` for a free block of `minutes` from `start`.
     fn fits(&self, start: i64, minutes: i64) -> bool {
         minutes >= self.minutes
@@ -108,7 +123,9 @@ pub fn load_gates(root: &Path, day: i64, inputs: &Inputs, now: i64) -> Option<Ve
             None => None,
             Some(before) => {
                 let (h, m) = before.as_str()?.split_once(':')?;
-                let deadline = at(day, h.parse().ok()?, m.parse().ok()?);
+                let h: i64 = h.parse().ok().filter(|h| (0..24).contains(h))?;
+                let m: i64 = m.parse().ok().filter(|m| (0..60).contains(m))?;
+                let deadline = at(day, h, m);
                 if now.div_euclid(DAY_US) == day && now + minutes * MIN_US > deadline {
                     continue;
                 }
@@ -118,7 +135,7 @@ pub fn load_gates(root: &Path, day: i64, inputs: &Inputs, now: i64) -> Option<Ve
         out.push(Gate {
             id: text("id")?,
             title: text("title")?,
-            project: text("project")?,
+            project: Some(text("project")?),
             reason: text("reason")?,
             minutes,
             deadline,
@@ -745,16 +762,27 @@ impl Planner {
         let gates = self.gates(day);
         for &(i, start, end) in &built.gates {
             let gate = &gates[i];
-            items.push(Canon::Map(vec![
+            let mut item = vec![
                 (s("carry_over"), Canon::Bool(false)),
                 (s("end"), Canon::Str(offset(end)?)),
-                (s("gate"), Canon::Bool(true)),
-                (s("project"), s(&gate.project)),
+                (
+                    s(if gate.project.is_some() {
+                        "gate"
+                    } else {
+                        "goal"
+                    }),
+                    Canon::Bool(true),
+                ),
                 (s("reason"), s(&gate.reason)),
                 (s("start"), Canon::Str(offset(start)?)),
                 (s("task"), s(&gate.id)),
                 (s("title"), s(&gate.title)),
-            ]));
+            ];
+            if let Some(project) = &gate.project {
+                // Keys stay sorted: `project` follows `gate`.
+                item.insert(3, (s("project"), s(project)));
+            }
+            items.push(Canon::Map(item));
         }
         for &(ri, start, end) in &built.schedule {
             let r = &self.ranked[ri];

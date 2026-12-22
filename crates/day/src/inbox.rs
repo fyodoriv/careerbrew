@@ -4,12 +4,14 @@
 //! Items are `Canon` values, so a stored file keeps its key order. The read
 //! side is `view` and its parts. The write side is `decide` (accept, dismiss,
 //! reopen, answer) and `decide_group`: each builds every new file in memory
-//! first, and `Plan::commit` writes them. So a refusal never follows a write.
+//! first. So a refusal never follows a write. A group is written one member at
+//! a time, as Python saves it.
 //!
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
 use careerbrew_projects::{priorities, project_priority};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::helpers::digest;
 use careerbrew_vault::store::Store;
@@ -17,6 +19,7 @@ use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
@@ -49,7 +52,7 @@ fn inbox_error<T>(message: String) -> R<T> {
     })
 }
 
-fn store_error(_: careerbrew_vault::atomic::StoreError) -> Stop {
+fn store_error(_: StoreError) -> Stop {
     Stop::Refuse("a stored file this reader cannot open")
 }
 
@@ -1090,7 +1093,15 @@ pub enum Field {
     Int(usize),
 }
 
-/// An event to emit after `Plan::commit`.
+/// The kind of a failed store write.
+fn write_kind(error: StoreError) -> ErrorKind {
+    match error {
+        StoreError::Io(error) => error.kind(),
+        _ => ErrorKind::Other,
+    }
+}
+
+/// An event `Plan::commit` emits.
 #[derive(Debug, Clone)]
 pub struct Event {
     pub name: &'static str,
@@ -1313,7 +1324,9 @@ impl<'s> Plan<'s> {
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
         let unusual = Stop::Refuse("a project source that Python rewrites first");
-        if !KINDS.contains(&kind) || !stable_ref(kind, reference) {
+        // A repository link given as another kind: Python rejects it by name.
+        let wrong_kind = matches!(kind, "tracker" | "chat" | "doc") && repo_link(reference);
+        if !KINDS.contains(&kind) || !(wrong_kind || stable_ref(kind, reference)) {
             return Err(unusual);
         }
         let every = self.projects()?;
@@ -1345,6 +1358,14 @@ impl<'s> Plan<'s> {
                     message: format!("{kind} {reference} is already a source of {name}"),
                 });
             }
+        }
+        if wrong_kind {
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!(
+                    "source link has kind repo, not {kind}; use work project source <name> repo <ref>"
+                ),
+            });
         }
         let Some(at) = at else {
             let mut have: Vec<&str> = every
@@ -1608,10 +1629,9 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// Writes every changed file, the inbox last. Every new text is built
-    /// before the first write. An error after this starts must not go to
-    /// Python.
-    pub fn commit(&self) -> R<Result<(), ()>> {
+    /// Every changed file's new text, then the inbox's.
+    #[allow(clippy::type_complexity)]
+    fn texts(&self) -> R<(Vec<(PathBuf, String)>, String)> {
         let dump = |value: Canon| {
             pyyaml::safe_dump(&value).ok_or(Stop::Refuse("a value this YAML writer cannot write"))
         };
@@ -1624,26 +1644,87 @@ impl<'s> Plan<'s> {
             let text = dump(map(vec![("projects", Canon::Map(every.clone()))]))?;
             files.push((self.root.join("work/projects.yaml"), text));
         }
-        let inbox = inbox_json(&self.items)?;
-        Ok((|| {
-            for (path, text) in &files {
-                self.store.write_text(path, text).map_err(|_| ())?;
-            }
-            if !self.evidence.is_empty() {
-                self.store
-                    .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
-                    .map_err(|_| ())?;
-            }
+        Ok((files, inbox_json(&self.items)?))
+    }
+
+    /// Writes every changed file, the inbox last, and hands each event to
+    /// `emit` as Python orders them: a record's own event before the inbox is
+    /// saved, the decision's after. Every new text is built before the first
+    /// write. An error after this starts must not go to Python.
+    pub fn commit(&mut self, emit: &mut dyn FnMut(&Event)) -> R<Result<(), ErrorKind>> {
+        let (files, inbox) = self.texts()?;
+        Ok(self.write(&files, &inbox, emit))
+    }
+
+    fn write(
+        &mut self,
+        files: &[(PathBuf, String)],
+        inbox: &str,
+        emit: &mut dyn FnMut(&Event),
+    ) -> Result<(), ErrorKind> {
+        for (path, text) in files {
+            self.store.write_text(path, text).map_err(write_kind)?;
+        }
+        if !self.evidence.is_empty() {
             self.store
-                .write_text(&self.root.join("day/inbox.json"), &inbox)
-                .map_err(|_| ())
-        })())
+                .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
+                .map_err(write_kind)?;
+        }
+        let (after, before): (Vec<_>, Vec<_>) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|event| event.name.starts_with("day.inbox."));
+        before.iter().for_each(&mut *emit);
+        self.store
+            .write_text(&self.root.join("day/inbox.json"), inbox)
+            .map_err(write_kind)?;
+        after.iter().for_each(emit);
+        self.forget_changes();
+        Ok(())
+    }
+
+    fn forget_changes(&mut self) {
+        self.tasks_changed = false;
+        self.projects_changed = false;
+        self.evidence.clear();
+        self.events.clear();
+    }
+
+    /// Drops every change in memory and reads the inbox again; the locks stay.
+    fn restart(&mut self) -> R<()> {
+        self.forget_changes();
+        self.tasks = None;
+        self.projects = None;
+        self.items = load(self.store, &self.root)?.1;
+        Ok(())
+    }
+
+    /// One member of a group: what failed for it, or `None` when it was
+    /// decided.
+    fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
+        let done = if accept {
+            self.accept(id)
+        } else {
+            self.dismiss(id)
+        };
+        match done {
+            Ok(()) => Ok(None),
+            Err(Stop::Raise { message, .. }) => Ok(Some(message)),
+            Err(refusal) => Err(refusal),
+        }
     }
 
     /// The decided item.
     pub fn item(&self, id: &str) -> Option<&Canon> {
         self.items.iter().find(|i| cstr(i, "id") == Some(id))
     }
+}
+
+/// A plain `https://github.com/owner/name` link, which `research.detect` reads
+/// as a repository.
+fn repo_link(reference: &str) -> bool {
+    Regex::new(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+        .is_ok_and(|re| re.is_match(reference))
+        && !reference.starts_with("https://github.com/pages/")
 }
 
 /// True when `projects._source_ref(kind, ref)` surely returns `ref`.
@@ -1697,7 +1778,9 @@ pub struct Group {
     pub left: usize,
 }
 
-/// `inbox.decide_group(group, action, ids=shown)`.
+/// `inbox.decide_group(group, action, ids=shown)`, written: each decided
+/// member is saved, and its events handed to `emit`, before the next.
+#[allow(clippy::too_many_arguments)]
 pub fn decide_group<'s>(
     store: &'s Store<'s>,
     root: &Path,
@@ -1706,7 +1789,8 @@ pub fn decide_group<'s>(
     group: &str,
     accept: bool,
     shown: &[String],
-) -> R<(Plan<'s>, Group)> {
+    emit: &mut dyn FnMut(&Event),
+) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root, now)?;
     let mut members = Vec::new();
     let mut kind = String::new();
@@ -1733,16 +1817,22 @@ pub fn decide_group<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
+    // A first pass in memory, so that every refusal comes before any write.
     for id in &members {
-        let done = if accept {
-            plan.accept(id)
-        } else {
-            plan.dismiss(id)
-        };
-        match done {
-            Ok(()) => result.decided += 1,
-            Err(Stop::Raise { message, .. }) => result.failed.push((id.clone(), message)),
-            Err(refusal) => return Err(refusal),
+        plan.member(id, accept)?;
+    }
+    plan.texts()?;
+    plan.restart()?;
+    // Then one member at a time, saved before the next, as Python does.
+    for id in &members {
+        match plan.member(id, accept)? {
+            Some(error) => result.failed.push((id.clone(), error)),
+            None => {
+                result.decided += 1;
+                if let Err(kind) = plan.commit(emit)? {
+                    return Ok((result, Err(kind)));
+                }
+            }
         }
     }
     let stamp = format!("{group}@{now}");
@@ -1776,5 +1866,6 @@ pub fn decide_group<'s>(
             ("story", Field::Text("us-74".into())),
         ],
     });
-    Ok((plan, result))
+    let saved = plan.commit(emit)?;
+    Ok((result, saved))
 }

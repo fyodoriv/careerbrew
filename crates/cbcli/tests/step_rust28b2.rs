@@ -3,6 +3,15 @@
 //! on `PATH` (`common::fake_tools`) gives the Python, console and native
 //! runs the same fixed output, so their results compare byte for byte.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use seed::prepare_setup;
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
 
 use common::*;
 
@@ -14,11 +23,16 @@ const ZONE: (&str, &str) = ("settings.yaml", "timezone: Etc/UTC\n");
 const PLAIN: (&str, &str) = (".plaintext", "");
 
 fn home(id: &'static str, files: &'static [(&'static str, &'static str)]) -> Home {
-    prepare_setup(&Setup {
+    let h = prepare_setup(&Setup {
         id,
         cli: &[],
         files,
-    })
+    });
+    if id.starts_with("rust28b2-day-") || id.starts_with("rust28-dayrun-") {
+        day_tools(h)
+    } else {
+        h
+    }
 }
 
 /// A fake git whose `log` prints `log` and whose `rev-parse` prints a commit
@@ -50,8 +64,9 @@ fn replay_measure_with_no_squash_merged_pr() {
         "learn", "replay", "measure", "--repo", &repo, "--json", "--limit", "3",
     ];
     assert_same(&h, &args, true, "replay json");
-    let empty = ["learn", "replay", "measure", "--repo", &repo];
     let mut h = home("rust28b2-replay-empty", &[ZONE, PLAIN]);
+    let repo = h.home.display().to_string();
+    let empty = ["learn", "replay", "measure", "--repo", &repo];
     fake_tools(&mut h, &[("git", &git("", true))]);
     assert_same(&h, &empty, true, "replay empty log");
 }
@@ -59,10 +74,10 @@ fn replay_measure_with_no_squash_merged_pr() {
 /// A fake git for real squash-merged PRs: five small ones, one too big and
 /// one with no PR number. `clone` makes the folder; `checkout -q --detach X`
 /// records X in `.at` for the fake test runner.
-const PR_GIT: &str = r#"if [ "$1" = clone ]; then mkdir -p "$6"; exit 0; fi
+const PR_GIT: &str = r#"if [ "$1" = clone ]; then /bin/mkdir -p "$6"; exit 0; fi
 case "$3" in
 log) printf 'cccc\tfeat: a (#7)\ndddd\tfix: b (#6)\neeee\tchore: c (#5)\nffff\tfeat: d (#4)\ngggg\tfeat: e  (#3)\nhhhh\tfeat: big (#2)\niiii\tdocs: no pr\n' ;;
-rev-parse) echo "parent-of-$4" | tr -d '^' ;;
+rev-parse) echo "parent-of-${4%^}" ;;
 checkout) if [ "$4" = -q ]; then printf '%s' "$6" > "$2/.at"; fi ;;
 show)
   case "$4:$6$7" in
@@ -379,6 +394,7 @@ fn day_run_usual_plan() {
         ]],
         files: &[ZONE, PLAIN],
     });
+    let asked = day_tools(asked);
     assert_same(&asked, &["day", "run"], true, "day.run asked");
     // A plugin lock goes to Python (its steps and folders need labels).
     let plugin = home(
@@ -422,12 +438,12 @@ fn indie_run_refuses_on_a_corporate_machine() {
         &[INDIE_SETTINGS, PLAIN, ("machine.yaml", "role: corporate\n")],
     );
     for args in [&["indie", "run"][..], &["indie", "run", "--json"]] {
-        assert!(
-            !assert_same(&h, args, false, "indie.run corporate"),
-            "{args:?}: served natively on a corporate machine"
-        );
-        assert_eq!(observe(&h, args, &Side::Python).code, Some(2), "{args:?}");
+        assert_same(&h, args, false, "indie.run corporate");
+        assert_eq!(oracle::control(&h, args).code, Some(2), "{args:?}");
         for side in [Side::Native, Side::Python, Side::Console] {
+            if !oracle::recording() && !matches!(side, Side::Native) {
+                continue;
+            }
             let seen = observe(&h, args, &side);
             assert!(
                 !seen.files.iter().any(|file| file.starts_with("indie")),
@@ -441,7 +457,7 @@ fn indie_run_refuses_on_a_corporate_machine() {
 
 /// A fake git for the indie day: each repo's origin is its folder name, and
 /// every `--first-parent` log prints two outcomes and one upkeep commit.
-const INDIE_GIT: &str = "case \"$3\" in\nremote) echo \"https://example.com/$(basename \"$2\").git\" ;;\nlog) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' 2026-11-18T08:00:00+00:00 'docs: notes' 2026-11-17T08:00:00+00:00 'fix(core)!: bug' ;;\n*) exit 1 ;;\nesac";
+const INDIE_GIT: &str = "case \"$3\" in\nremote) echo \"https://example.com/${2##*/}.git\" ;;\nlog) printf '%s\\t%s\\n' 2026-11-19T10:00:00+00:00 'feat: ship it' 2026-11-18T08:00:00+00:00 'docs: notes' 2026-11-17T08:00:00+00:00 'fix(core)!: bug' ;;\n*) exit 1 ;;\nesac";
 
 const FULL: &str =
     "kind: product\n    hypothesis: h\n    metric: m\n    success: 10\n    pivot: 1\n    measure: echo 1\n";
@@ -862,6 +878,17 @@ fn git_home(id: &'static str, files: &'static [(&'static str, &'static str)]) ->
     let mut h = home(id, files);
     fake_tools(&mut h, &[("git", FAKE_GIT), ("gh", &gh(PRS, 0))]);
     std::fs::write(h._dir.path().join("fake-bin/git-log.txt"), GIT_LOG).unwrap();
+    // The tilde source expands to this test's temporary HOME. Only its
+    // exact expected cache key gets an alias. A wrong key still fails.
+    use careerbrew_vault::canon::Canon;
+    let key = careerbrew_vault::helpers::digest(&[
+        Canon::Str("git-evidence".into()),
+        Canon::Str(h.home.join("synth-repo").display().to_string()),
+        Canon::Str("2".repeat(40)),
+        Canon::List(vec![Canon::Str("me@example.test".into())]),
+    ])
+    .unwrap();
+    h.aliases.push((key, "<home-cache>"));
     no_python(&mut h);
     h
 }
@@ -877,7 +904,7 @@ fn observe_cache(h: &Home, args: &[&str], side: &Side) -> (Observed, Vec<String>
             let text = std::fs::read_to_string(&path).unwrap();
             let at = text.find("\"value\"").expect("a cache entry has a value");
             let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            cache.push(format!("{name} {}", &text[at..]));
+            cache.push(format!("{} {}", portable(name, &h.aliases), &text[at..]));
         }
     }
     cache.sort();
@@ -887,15 +914,20 @@ fn observe_cache(h: &Home, args: &[&str], side: &Side) -> (Observed, Vec<String>
 
 /// `assert_same` for a run that writes a new cache entry.
 fn assert_same_cached(h: &Home, args: &[&str], label: &str) {
-    let (want, want_cache) = observe_cache(h, args, &Side::Python);
-    assert!(!want_cache.is_empty(), "{label}: Python cached nothing");
-    let (direct, direct_cache) = observe_cache(h, args, &Side::Native);
+    let expected = oracle::answer(&format!("cache/{label}"), || {
+        let (want, cache) = observe_cache(h, args, &Side::Python);
+        assert!(!cache.is_empty(), "{label}: Python cached nothing");
+        let (console, actual) = observe_cache(h, args, &Side::Console);
+        assert_eq!(console, want);
+        assert_eq!(cache, actual);
+        serde_json::json!([oracle::result(&want), cache])
+    });
+    let (direct, cache) = observe_cache(h, args, &Side::Native);
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    assert_eq!(direct, want, "{label}: natively");
-    assert_eq!(direct_cache, want_cache, "{label}: cache natively");
-    let (console, console_cache) = observe_cache(h, args, &Side::Console);
-    assert_eq!(console, want, "{label}: via the console script");
-    assert_eq!(console_cache, want_cache, "{label}: cache via the console");
+    assert_eq!(
+        serde_json::json!([oracle::result(&direct), cache]),
+        expected
+    );
 }
 
 /// rust-28 (#505): `git` sources run natively, as `collect_git` does:
@@ -920,7 +952,7 @@ fn work_collect_reads_git_sources() {
         "rust28m-collect-git-hit",
         &[ZONE, PLAIN, GIT_SOURCES, TERMS],
     );
-    let first = python(&h, &["work", "collect"])
+    let first = oracle::setup_command(&h, &["work", "collect"])
         .env("CAREERBREW_NATIVE", "off")
         .output()
         .unwrap();
@@ -929,7 +961,11 @@ fn work_collect_reads_git_sources() {
         let path = entry.unwrap().path();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         let text = std::fs::read_to_string(&path).unwrap();
-        add_data(&h, &format!("cache/{name}"), &text);
+        // This cache has no TTL. Keep the hit identical across recordings.
+        let mut entry: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(entry["at"].is_number());
+        entry["at"] = serde_json::json!(0.0);
+        add_data(&h, &format!("cache/{name}"), &entry.to_string());
     }
     let fail_log = FAKE_GIT.replace("log) cat", "log) exit 3; cat");
     fake_tools(&mut h, &[("git", &fail_log)]);
@@ -1082,7 +1118,7 @@ fn work_collect_on_a_terminal_with_projects() {
         ],
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
-    assert_refused_tty(&h, &["work", "collect"], "terminal, a ~user notes path");
+    native_tty_refusal(&h, &["work", "collect"], "terminal, a ~user notes path");
 }
 
 /// A projects file whose project keeps its notes in the data folder.
@@ -1127,7 +1163,7 @@ fn work_collect_writes_project_notes_on_a_terminal() {
     // An owner edit careerbrew has not read yet is parsed into the projects
     // file first, and the native YAML writer orders keys and lists another
     // way than `yaml.safe_dump`: Python runs it.
-    assert_refused_tty(&h, &["work", "collect"], "terminal, an unread owner edit");
+    native_tty_refusal(&h, &["work", "collect"], "terminal, an unread owner edit");
 
     // A second run: the first (Python) run's notes and state are kept, and
     // both sides find nothing new to write.
@@ -1137,7 +1173,7 @@ fn work_collect_writes_project_notes_on_a_terminal() {
     );
     fake_tools(&mut h, &[("gh", &gh(PRS, 0))]);
     no_python(&mut h);
-    let first = observe_tty(&h, &["work", "collect"], &Side::Python);
+    let first = common::native_terminal(&h, &["work", "collect"]);
     assert_eq!(first.code, Some(0), "{first:?}");
     for rel in [
         "notes/synth.md",

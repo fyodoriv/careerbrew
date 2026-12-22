@@ -946,7 +946,11 @@ fn native_refuses(home: &Home, args: &[&str], label: &str) {
         got.stdout.is_empty() && got.events.is_empty(),
         "{label}: {args:?}"
     );
-    assert_eq!(got.files, before, "{label}: {args:?} wrote");
+    // The inbox lock is taken before the items are read, as Python does.
+    let mut after = got.files;
+    after.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    before.retain(|row| !row.starts_with("day/inbox.lock 0 "));
+    assert_eq!(after, before, "{label}: {args:?} wrote");
 }
 
 #[test]
@@ -2334,4 +2338,36 @@ fn lines_are_redacted_as_say_does() {
         native(&running, &["day", "loop", "end"]),
         "  still running cron c1 (since 09:00 on 2026-11-20): stop it with its own tool, then careerbrew day [REDACTED] stop --id c1\nend of day: 0 stopped, 1 [REDACTED](s) running\n"
     );
+}
+
+#[test]
+fn a_plugin_without_a_business_grant_is_served() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-16-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    for args in [
+        &["day", "question", "list"][..],
+        &["day", "handoff", "show"][..],
+    ] {
+        assert!(assert_same(&home, args, true, "plugin home"), "{args:?}");
+    }
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-16-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["day", "question", "list"][..],
+        false,
+        "plugin grant"
+    ));
 }

@@ -4,9 +4,9 @@ Run from the repository root:
 
     uv run python scripts/record-day-log.py
 
-It writes `log_parts.json` and `log_detail.json` to `crates/day/tests/fixtures/`.
-`crates/day/tests/log_parts.rs` and `log_detail.rs` replay them against the
-Rust port (#1073).
+It writes `log_parts.json`, `log_detail.json` and `pm_report.json` to
+`crates/day/tests/fixtures/`. `crates/day/tests/log_parts.rs`, `log_detail.rs`
+and `pm_report.rs` replay them against the Rust port (#1073).
 `scripts/step-oracle.sh` records command runs only, so library functions
 have this recorder. The pin is the same frozen tree.
 """
@@ -14,6 +14,7 @@ have this recorder. The pin is the same frozen tree.
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -354,6 +355,98 @@ def log_detail(log, project_priority, priorities, home):
     }
 
 
+def pm_case(log, home, files, d, ranked=RANKED, mtimes=None, via="slack", slack=True):
+    """`pm_report(d)` in a fresh home that holds `files`, with the shown draft it keeps."""
+    shutil.rmtree(home, ignore_errors=True)
+    to = "#team" if via == "slack" else "pm@example.com"
+    settings = {"timezone": "America/Toronto", "pm_report_title": "Daily update", "pm_send_via": via, "pm_slack" if via == "slack" else "pm_email": to}
+    files = {"settings.yaml": json.dumps(settings), **files}
+    for name, body in files.items():
+        (home / name).parent.mkdir(parents=True, exist_ok=True)
+        (home / name).write_text(body)
+    for name, seconds in (mtimes or {}).items():
+        os.utime(home / name, (seconds, seconds))
+    log.project_priority.entries = lambda: ranked
+    log._slack_source = lambda: {} if slack else None
+    case = {"files": files, "mtimes": mtimes or {}, "d": d, "ranked": ranked, "slack": slack, "settings": {"title": "Daily update", "via": via, "to": to}}
+    case.update(answer(log.pm_report, d))
+    if "want" in case:
+        case["lines"] = log.pm_lines(d, learn=False)
+        case["shown"] = json.loads((home / f"day/pm-shown-{d['day']}.json").read_text())
+    return case
+
+
+def pm_inputs():
+    day = "2026-11-05"
+    url = "https://github.com/acme/atlas/pull/3"
+    groups = {
+        "Shipped": [
+            {"title": "feat: Add atlas export (#3)", "kind": "pr", "url": url, "repo": "acme/atlas", "state": "open"},
+            {"title": "chore: bump lint", "kind": "commit", "repo": "acme/ledger"},
+            {"title": "Reviewed 2 pull requests", "kind": "github"},
+            {"title": "DEMO-4 cache guide", "kind": "jira", "project": "atlas", "isDraft": True},
+            {"title": "Status: no action needed.", "kind": "jira"},
+        ],
+        "Meetings": [
+            {"title": "Hosted: Design review", "kind": "meeting", "led": True, "meeting_summary": "goal: pick a cache", "priority": "atlas"},
+            {"title": "Daily stand-up", "kind": "meeting", "led": True},
+            {"title": "Planning", "kind": "zoom"},
+            {"title": "Weekly sync", "kind": "outlook", "led": True, "recurring": True},
+        ],
+        "Notes": [{"title": "a private note", "kind": "note"}],
+        "Other work": [{"title": "Shout-out for the release", "kind": "slack"}, {"title": "Draft: Ledger notes", "kind": "gdocs", "project": "ledger"}],
+    }
+    task = {"id": "t001", "title": "Write the export guide", "status": "open", "expected_impact": {"who": "users", "metric": "p95"}}
+    measured = {"id": "t002", "title": "Speed up ledger", "status": "done", "project": "ledger", "measured_impact": {"at": f"{day}T10:00:00-05:00", "result": "2x faster", "evidence": ["x"]}}
+    d = {
+        "day": day,
+        "tomorrow": "2026-11-06",
+        "done": {name: [x["title"] for x in rows] for name, rows in groups.items()},
+        "planned": [],
+        "blockers": [],
+        "details": {
+            "done": groups,
+            "planned": [{"task": "t001", "title": "Write the export guide", "priority": "atlas"}, {"task": "t009", "title": "review PRs", "priority": "atlas"}],
+            "later_today": [{"task": "t003", "title": "Ship DEMO-9 ledger fix", "project": "ledger", "url": "https://tracker.example.com/browse/OPS-1"}],
+            "blockers": [{"task": "t004", "title": "Publish the report", "due": "2026-11-01", "project": "", "priority": ""}],
+            "signals": [
+                {"signal": "launch", "channel": "launches", "url": "https://example.com/l", "project": "atlas"},
+                {"signal": "check-in", "channel": "infra", "url": "", "project": ""},
+            ],
+        },
+    }
+    promises = {
+        "promise-done": {"kind": "promise", "title": "Atlas export", "archived_at": "2026-11-04", "sources": [{"kind": "url", "ref": url}], "promise": {"closed": "done"}},
+        "promise-open": {"kind": "promise", "title": "Finish atlas export", "sources": [], "promise": {"source": "pm-update", "pm_day": "2026-11-04", "identity_digest": "921d8289c9429bdaf7a71e81", "due": day, "weight": 100}},
+    }
+    shown = "atlas: launched; next: write.\nledger: chore."
+    edit = {"raw": shown, "draft": shown, "shown": shown, "body": "Atlas work: launched; next: write."}
+    history = "".join(json.dumps({"day": f"2026-11-0{n}", "saved": f"2026-11-0{n}T17:00:00-05:00", **edit}) + "\n" for n in (2, 3))
+    files = {"work/tasks.yaml": json.dumps({"tasks": [task, measured]}), "work/projects.yaml": json.dumps({"projects": promises})}
+    taught = {**files, "day/pm-edits.jsonl": history, "day/pm-sent-2026-11-04.md": "Tomorrow:\n- Finish atlas export\n"}
+    saved = "**Today**\n- atlas: my own words, ETA 2 days, 3x faster\n\n## Tomorrow:\n- export guide in draft\n"
+    bare = {
+        "day": day,
+        "done": {"Shipped": ["fix: Tidy OPS-7 parser"], "Meetings": ["Led planning"]},
+        "planned": ["t001 Write the export guide (added by coach: gap)", "t002 Read (project next step)"],
+        "blockers": ["t004 Publish is overdue (due 2026-11-01)", "not one"],
+    }
+    edit_path, log_path = f"day/pm-{day}.md", f"day/log-{day}.md"
+    return [
+        ((files, d), {}),
+        ((taught, d), {}),
+        (({**taught, edit_path: saved}, d), {"mtimes": {edit_path: 1_793_900_000}, "via": "email"}),
+        (({**files, log_path: "# log\n"}, bare), {"mtimes": {log_path: 1_793_900_059}, "ranked": [], "slack": False}),
+        (({}, {"day": day, "done": {}}), {}),
+        (({}, {**bare, "details": {"signals": [{"signal": "launch", "channel": "x"}]}}), {}),
+        (({}, {**bare, "details": {"planned": [{"task": "t1"}]}}), {}),
+    ]
+
+
+def pm_report(log, home):
+    return {"cases": [pm_case(log, home, *args, **more) for args, more in pm_inputs()]}
+
+
 def write(name, record):
     FIXTURES.mkdir(parents=True, exist_ok=True)
     out = FIXTURES / name
@@ -383,6 +476,7 @@ def main():
         parts = {**log_parts(log, project_priority), "written_at": written_at(log, scratch)}
         write("log_parts.json", parts)
         write("log_detail.json", log_detail(log, project_priority, priorities, home))
+        write("pm_report.json", pm_report(log, home))
 
 
 if __name__ == "__main__":

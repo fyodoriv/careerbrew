@@ -1,0 +1,129 @@
+{
+  "cases": {
+    "saves_a_session_question_like_python#0": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ready?",
+        "--recheck",
+        "https://example.com/open"
+      ],
+      "label": "session question",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-06.json 16 5abccf279a018310",
+          "day/work-2026-11-20.json 386 7371ee70bd9cf610",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 23 e397a20e9e5429db",
+          "work/sessions.json 129 c596755e6acaa6ad"
+        ],
+        "stdout": "question q-292d0d2b saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "saves_a_session_question_like_python#1": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ready?",
+        "--recheck",
+        "https://example.com/open"
+      ],
+      "label": "session question",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-06.json 16 5abccf279a018310",
+          "day/work-2026-11-20.json 386 7371ee70bd9cf610",
+          "sensitive-terms.txt 16 1c81d993d03d5ed9",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 23 e397a20e9e5429db",
+          "work/sessions.json 129 c596755e6acaa6ad"
+        ],
+        "stdout": "[REDACTED] q-292d0d2b saved for session:[REDACTED] (url recheck); the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)\n"
+      },
+      "served": true
+    },
+    "saves_a_session_question_like_python#2": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ready?",
+        "--recheck",
+        "https://example.com/open"
+      ],
+      "label": "session question",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-06.json 125",
+          "day/work-2026-11-20.json 617",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 125",
+          "work/sessions.json 273"
+        ],
+        "stdout": "question q-292d0d2b saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      },
+      "served": true
+    },
+    "saves_a_session_question_like_python#3": {
+      "args": [
+        "work",
+        "session",
+        "ask",
+        "sess-1",
+        "Ready?",
+        "--recheck",
+        "https://example.com/open"
+      ],
+      "label": "session question",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";event\": \"workday.question\";options\": 0;recheck\": \"url\";source\": \"agent\";v\": \"0.1.0\";",
+          "action\": \"ask\";event\": \"work.session\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.work-2026-11-20.json.lock 0 cbf29ce484222325",
+          "day/work-2026-11-06.json 125",
+          "day/work-2026-11-20.json 617",
+          "sensitive-terms.txt 16 1c81d993d03d5ed9",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 125",
+          "work/sessions.json 273"
+        ],
+        "stdout": "[REDACTED] q-292d0d2b saved for session:[REDACTED] (url recheck); the main session asks it in the one batched ask (careerbrew day [REDACTED] recheck)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}
