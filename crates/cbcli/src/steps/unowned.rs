@@ -50,11 +50,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "data.decrypt" && args.flag("yes") {
         return data_decrypt(args, ctx);
     }
-    // The restricted display cannot render a grant. The fresh-home review
-    // cannot account for plugin setup time.
-    if (name == "data.show" && ctx.plugins_grant_business())
-        || (name == "review" && !careerbrew_setup::redaction::installed()?.is_empty())
-    {
+    // The restricted display cannot render a grant.
+    if name == "data.show" && ctx.plugins_grant_business() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -1462,8 +1459,9 @@ const REVIEW_DIRS: &[&str] = &[
     "out/reports",
 ];
 
-/// True when the data folder holds only `REVIEW_FILES` and `REVIEW_DIRS`
-/// (no symlink, no other entry).
+/// True when the data folder holds only `REVIEW_FILES`, `REVIEW_DIRS` and
+/// installed plugins (no symlink, no other entry). A plugin adds no outcome
+/// data: its setup time needs evidence, which such a folder lacks.
 fn fresh_review_home(root: &Path) -> bool {
     fn walk(root: &Path, dir: &Path) -> bool {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -1480,11 +1478,14 @@ fn fresh_review_home(root: &Path) -> bool {
             let Ok(meta) = std::fs::symlink_metadata(&path) else {
                 return false;
             };
+            let plugin = rel == "plugins" || rel.starts_with("plugins/");
             if meta.is_dir() {
-                if !REVIEW_DIRS.contains(&rel) || !walk(root, &path) {
+                if !(plugin || REVIEW_DIRS.contains(&rel)) || !walk(root, &path) {
                     return false;
                 }
-            } else if !(meta.is_file() && REVIEW_FILES.contains(&rel)) {
+            } else if !(meta.is_file()
+                && (plugin || rel == "plugins.lock.json" || REVIEW_FILES.contains(&rel)))
+            {
                 return false;
             }
         }
