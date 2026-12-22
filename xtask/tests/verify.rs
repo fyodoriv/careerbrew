@@ -1065,3 +1065,20 @@ fn a_bad_or_misapplied_test_scope_is_refused() {
     );
     assert!(!out.exists());
 }
+
+#[test]
+fn policy_verify_with_python_runs_the_live_generator_and_driver() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("policy");
+    let run = scoped("rust-04", &out)
+        .arg("--test-candidate")
+        .arg(Path::new(XTASK).with_file_name("policy-vectors"))
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    let record: serde_json::Value = serde_json::from_slice(&std::fs::read(out).unwrap()).unwrap();
+    assert!(record.get("oracle_revision").is_none());
+    assert_eq!(record["passed"], true);
+    assert_eq!(record["case_count"], 276);
+    assert_eq!(record["vector_file_hash_checks"], 24);
+}

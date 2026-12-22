@@ -51,9 +51,14 @@ for case in vectors["sets"]["public-scrub"]:
         case["text"] = "<" + case["id"] + ">"
 json.dump(vectors, sys.stdout, sort_keys=True)
 PY
+    # Match the five registered inputs in baseline::step("rust-04").
+    for name in tests/oracles/rust04{,_vectors}.py src/careerbrew/{privacy,approvals,work/access}.py; do
+        sum=$(shasum -a 256 "$tools/$name" | cut -d' ' -f1)
+        jq -n --arg name "$name" --arg sum "$sum" '{sha256: $sum, path: $name}'
+    done | jq -s . > "$tools/sources"
     jq -s --arg revision "$pin" --arg start "$digest" --rawfile generator "$tools/template" \
-        --rawfile version "$tools/version" \
-        '{revision: $revision, start: $start, generator: $generator, version: $version, answers: add}' \
+        --slurpfile sources "$tools/sources" --rawfile version "$tools/version" \
+        '{revision: $revision, start: $start, generator: $generator, version: $version, sources: $sources[0], answers: add}' \
         "$tools/answers" > "$tools/policy.json"
     cp "$tools/policy.json" xtask/tests/fixtures/vecdriver/
     exit

@@ -472,8 +472,9 @@ stops the commit. Before setup, CI runs `scripts/replay-source-guard.sh`
 in UTC and Asia/Tokyo with only Git and `dirname` on PATH. The script
 also runs the [synthetic vector controls](rust-migration.md#synthetic-vector-controls-without-python-303-1236)
 and [policy verification](rust-migration.md#policy-verification-without-python-303-1236)
-in the same environment. Each test links to a shared script that uses
-the system shell, `cat` and `cmp` by absolute path.
+in the same environment. The synthetic controls use a shared shell
+script. Policy verification reads the pinned corpus in Rust and checks
+the five registered Python sources before replay.
 
 For a new source file, add its printed `!/` line to the root
 `.gitignore`, then stage the rule and the source together. For a new

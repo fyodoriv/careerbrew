@@ -48,6 +48,7 @@ WALKS = {
     "scripts/setup-oracle.sh": "archives only the pinned Python package and its install inputs for synthetic setup checks",
     "xtask/tests/fixtures/vecdriver/policy.json": "synthetic policy vectors contain the operation name find-leaks and no executable code",
     "scripts/replay-source-guard.sh": "archives only the pinned policy package and test inputs for recording, excluding private/ and data/",
+    "scripts/web-oracle.sh": "archives only the pinned synthetic web reference without private/ or data/",
     "scripts/component-oracle.sh": "archives a pinned revision for synthetic component runs, excluding private/ and data/",
     "scripts/release-oracle.sh": "archives a pinned commit excluding private/ and data/ to record synthetic release tests",
     "scripts/check-xtask-sources.sh": "lists only ignored Rust paths under xtask/src and xtask/tests",
