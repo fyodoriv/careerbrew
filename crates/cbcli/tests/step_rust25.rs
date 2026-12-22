@@ -953,7 +953,15 @@ fn changes_refuses_what_python_must_run() {
 }
 
 /// A sealed goal written first: the key exists before `changes` runs.
-const SEALED_GOAL: &[&[&str]] = &[&["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"]];
+const SEALED_GOAL: &[&[&str]] = &[&[
+    "indie",
+    "goal",
+    "--yes",
+    "--monthly",
+    "1000",
+    "--by",
+    "2027-06-30",
+]];
 
 /// The decrypted snapshot and the key file mode after one run of `side`.
 fn sealed_baseline(home: &common::Home, side: Side) -> (Vec<u8>, u32) {
@@ -1253,9 +1261,21 @@ fn native(home: &Home, args: &[&str]) -> String {
 
 /// A goal and two income rows: 2026-10 is 25.0% of the target.
 const INCOME_TWO: &[&[&str]] = &[
-    &["indie", "goal", "--monthly", "1000", "--by", "2027-06-30"],
-    &["indie", "income", "--month", "2026-10", "--amount", "250"],
-    &["indie", "income", "--month", "2026-09", "--amount", "333"],
+    &[
+        "indie",
+        "goal",
+        "--yes",
+        "--monthly",
+        "1000",
+        "--by",
+        "2027-06-30",
+    ],
+    &[
+        "indie", "income", "--yes", "--month", "2026-10", "--amount", "250",
+    ],
+    &[
+        "indie", "income", "--yes", "--month", "2026-09", "--amount", "333",
+    ],
 ];
 
 /// Every text line prints through `say`: with terms to redact, the native
@@ -1277,7 +1297,7 @@ fn lines_are_redacted_as_say_does() {
         ),
         (
             &["indie", "goal"],
-            "goal: not set. You type it (it stays encrypted, and is never printed): [REDACTED] indie goal --monthly <amount> --by YYYY-MM-DD\n",
+            "goal: not set. You type it (it stays encrypted, and is never printed): [REDACTED] indie goal --yes --monthly <amount> --by YYYY-MM-DD\n",
         ),
         // One `say` per bet, then the count line: the guarded form.
         (
