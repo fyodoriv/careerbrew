@@ -121,6 +121,11 @@ defaults and a plugin that replaces the built-in ladder still hand over
 before the planner writes. The drill parity cases cover broken manifests,
 missing plugin folders, unreadable rubrics, and the order of overrides.
 
+The interview and job strategy commands now read installed plugin terms.
+Interview readers load company files from plugin knowledge after the base
+companies. Job strategy uses plugin tutor items when it computes readiness
+and hands over when a team can change the target level.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

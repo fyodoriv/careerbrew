@@ -1174,3 +1174,41 @@ fn redaction_refuses_what_it_cannot_copy() {
         "say-across log",
     );
 }
+
+#[test]
+fn installed_plugin_supplies_company_knowledge_and_terms() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-company-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-company"]],
+        files: &[PLAINTEXT],
+    });
+    for args in [
+        &["interview", "Synthetic Grove", "--show"][..],
+        &["jobs", "log", "Synthetic Grove", "practice", "applied"],
+    ] {
+        same(&home, args, "plugin company knowledge and terms");
+        let got = observe(&home, args, &Side::Native);
+        assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+    }
+    let got = observe(&home, &["interview", "Synthetic Grove"], &Side::Native);
+    assert_eq!(got.code, Some(0));
+    let guide =
+        std::fs::read_to_string(home.data.join("out/interview-synthetic-grove.md")).unwrap();
+    assert!(guide.contains("Review the rehearsal notes."));
+}
+
+#[test]
+fn jobs_strategy_reads_installed_tutor_knowledge() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust19-strategy-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[PLAINTEXT],
+    });
+    same(
+        &home,
+        &["jobs", "strategy", "--json"],
+        "plugin tutor knowledge",
+    );
+}
