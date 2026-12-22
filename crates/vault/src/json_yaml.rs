@@ -792,8 +792,10 @@ pub fn yaml_read(text: &str) -> Result<Canon, String> {
 /// Restrict edits to values that round-trip through PyYAML. Inspect the
 /// parser events so quotes and comments may contain YAML punctuation.
 pub fn settings_for_edit(text: &str) -> Result<Canon, String> {
-    if text.contains('\r') {
-        return Err("carriage return in settings".into());
+    // PyYAML skips an initial BOM and treats the extra separators as
+    // line breaks. The event parser can instead swallow a key in a comment.
+    if text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+        return Err("ambiguous separator or byte order mark in settings".into());
     }
     single_document(text, true)
 }

@@ -89,6 +89,10 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         "x: !!str 1\n",
         "x: {<<: {key: a}}\n",
         "x: a\r\n",
+        "\u{feff}ladder: x\n",
+        "a: 1 # n\u{85}b: 2\n",
+        "a: 1 # n\u{2028}b: 2\n",
+        "a: 1 # n\u{2029}b: 2\n",
         "x: 0xAF\n",
         "x: 1.5\n",
         "x: 2026-12-22\n",
@@ -100,6 +104,22 @@ fn ambiguous_inputs_refuse_before_the_lock() {
         assert_eq!(bytes(&h, "settings.yaml"), raw.as_bytes());
         assert!(!h.data.join(".settings.yaml.lock").exists());
         assert!(got.events.is_empty() && got.stdout.is_empty());
+    }
+}
+
+#[test]
+fn corporate_or_unreadable_machine_refuses_before_consent() {
+    strict(NOW);
+    for machine in ["role: corporate\n", "role: [\n"] {
+        let mut h = home(false, false, SETTINGS);
+        common::with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "");
+        fs::write(h._dir.path().join("snap/data/machine.yaml"), machine).unwrap();
+        let got = common::observe(&h, &["telemetry", "on"], &Side::Native);
+        assert_eq!(got.code, Some(64), "{machine:?}");
+        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert_eq!(bytes(&h, "settings.yaml"), SETTINGS.as_bytes());
+        assert!(!h.data.join(".settings.yaml.lock").exists());
+        assert!(!h.data.join("telemetry.json").exists());
     }
 }
 

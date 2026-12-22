@@ -4026,9 +4026,27 @@ fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
     Some(())
 }
 
+/// Only a missing machine file or a readable personal role can opt in.
+/// Do not resolve the write key or repair consent on an uncertain role.
+fn telemetry_personal(store: &Store, root: &Path) -> Option<()> {
+    let path = root.join("machine.yaml");
+    match std::fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let raw = store.read_text(&path, None, false).ok()??;
+    let info = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    match get(plain_map(&info)?, "role") {
+        Some(Canon::Str(role)) if role == "personal" => Some(()),
+        _ => None,
+    }
+}
+
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
+    telemetry_personal(&store, &ctx.root)?;
     let settings = editable_settings(&ctx.root, &store)?;
     let path = ctx.root.join("telemetry.json");
     let log = ctx.root.join("logs/events.jsonl");
