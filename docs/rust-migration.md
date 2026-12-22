@@ -346,6 +346,14 @@ and the local business route policy. A ban on public metrics, permission
 to show business text to agents or a remote model route still needs Python.
 The live tests compare output, events and saved files with synthetic terms.
 
+### `work promo` and `work review-ask` (#1516)
+
+Promotion reports use the same sensitive terms as the CLI. A plugin
+ladder, team ranking or agent grant can change the result. Those cases
+stay with Python, as do remote model routes. Review asks check the URL
+and the GitHub connector policy before looking for sources. A configured
+source or a draft check still needs Python.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
