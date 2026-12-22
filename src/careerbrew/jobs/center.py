@@ -534,12 +534,12 @@ def _borrow(data: dict[str, Any], older: list[Path], out: dict[str, Any]) -> Non
                 break
 
 
-def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
+def switch(today: date, weekly_hours: float | None = None) -> dict[str, Any] | None:
     """The newest job-switch file in `out/reports/` (job-switch-<YYYY-MM-DD>.json, written by the
     careerbrew-company-shortlist and careerbrew-switch-strategy skills; a part it lacks comes from an older file,
     `_borrow`): the companies ranked by goal fit in code,
     the Ask-first and excluded ones apart, and the study plan with this week marked. None when there is no file.
-    `cap` is the owner's weekly hour limit (`jobs search-start`): a week planned above it is a plan problem."""
+    A week planned above the owner's saved pace (`jobs search-start`) is a plan problem."""
     folder = paths.data_root() / "out" / "reports"
     named = sorted((m.group(1), p) for p in folder.glob(SWITCH_GLOB) if (m := SWITCH_NAME.fullmatch(p.name))) if folder.is_dir() else []
     files = [(d, p) for d, p in named if _day(d)]
@@ -578,6 +578,7 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
         out["problems"].append("the file is not a version 1 job-switch object")
         return out
     _borrow(data, [p for _, p in files[:-1]], out)
+    weekly_hours = search.settings()["hours_per_week"] if weekly_hours is None else weekly_hours
     rows = _list(data, "companies")
     companies = []
     seen: set[str] = set()
@@ -609,8 +610,8 @@ def switch(today: date, cap: float | None = None) -> dict[str, Any] | None:
             weeks.append(w)
             if w["hours"] is None:  # named by place and field, never by value; the target then stays the default
                 plan_problems.append(f"weeks[{i}].hours: {'missing' if r.get('hours') is None else 'not a number of hours above 0'}")
-            if cap is not None and w["hours"] is not None and w["hours"] > cap:
-                plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {cap:g} h a week")
+            elif w["hours"] > weekly_hours:
+                plan_problems.append(f"week {w['week']}: {w['hours']:g} h is over your limit of {weekly_hours:g} h a week")
     weeks.sort(key=lambda w: w["date"])
     out["weeks"] = weeks
     now = next((w for w in weeks if w["now"]), None)
@@ -834,7 +835,7 @@ def build(today: date | None = None) -> dict[str, Any]:
     latest = _latest_stage(apps)
     plan = strategy.current()
     companies, chosen = _companies(plan, latest)
-    sw = switch(today, data["pace"]["cap"])
+    sw = switch(today, data["pace"]["plan"])
     out: dict[str, Any] = {
         "today": today.isoformat(),
         "target": _target(today, sw),
