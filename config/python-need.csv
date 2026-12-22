@@ -323,8 +323,8 @@ GET /api/goals,init,native,ported
 GET /api/mistakes,init,native,ported
 GET /api/exercises,init,native,ported
 GET /api/indie,init,native,ported
-POST /api/inbox/*,init,python,forwarded
-POST /api/inbox-group/*,init,python,forwarded
+POST /api/inbox/*,init,native,ported
+POST /api/inbox-group/*,init,native,ported
 POST /api/pm/draft,init,native,ported
 POST /api/pm/send,init,python,forwarded
 POST /api/watch/*,init,python,forwarded
@@ -671,8 +671,8 @@ GET /api/goals,plugin,native,ported
 GET /api/mistakes,plugin,native,ported
 GET /api/exercises,plugin,native,ported
 GET /api/indie,plugin,native,ported
-POST /api/inbox/*,plugin,python,forwarded
-POST /api/inbox-group/*,plugin,python,forwarded
+POST /api/inbox/*,plugin,native,ported
+POST /api/inbox-group/*,plugin,native,ported
 POST /api/pm/draft,plugin,native,ported
 POST /api/pm/send,plugin,python,forwarded
 POST /api/watch/*,plugin,python,forwarded
@@ -1019,8 +1019,8 @@ GET /api/goals,tty,native,ported
 GET /api/mistakes,tty,native,ported
 GET /api/exercises,tty,native,ported
 GET /api/indie,tty,native,ported
-POST /api/inbox/*,tty,python,forwarded
-POST /api/inbox-group/*,tty,python,forwarded
+POST /api/inbox/*,tty,native,ported
+POST /api/inbox-group/*,tty,native,ported
 POST /api/pm/draft,tty,native,ported
 POST /api/pm/send,tty,python,forwarded
 POST /api/watch/*,tty,python,forwarded

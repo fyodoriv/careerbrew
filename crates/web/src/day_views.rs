@@ -238,6 +238,42 @@ pub(crate) fn daylog_get(ctx: &Context) -> Option<Vec<u8>> {
     out.status.success().then_some(out.stdout)
 }
 
+/// `POST /api/inbox/*` and `/api/inbox-group/*`, by the `careerbrew-native`
+/// beside this binary. None (no such binary, or it refuses) hands the request
+/// to Python. Any other failure may have written, so it answers 500.
+pub(crate) fn inbox_post(ctx: &Context, path: &str, body: &str) -> Option<Answer> {
+    let native = std::env::current_exe()
+        .ok()?
+        .with_file_name("careerbrew-native");
+    let out = std::process::Command::new(native)
+        .args(["__web-inbox", path, body])
+        .env("CAREERBREW_HOME", &ctx.root)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    // `careerbrew_cli::UNSUPPORTED`: refused before any write.
+    if out.status.code() == Some(64) {
+        return None;
+    }
+    let answer = out
+        .status
+        .success()
+        .then(|| String::from_utf8(out.stdout).ok())
+        .flatten()
+        .and_then(|text| {
+            let (status, rest) = text.split_once('\n')?;
+            Some((status.parse::<u16>().ok()?, rest.to_owned()))
+        });
+    Some(match answer {
+        Some((200, body)) => Ok(J::Raw(body)),
+        Some(error) => Err(error),
+        None => Err((
+            500,
+            "the inbox command failed; check it before you repeat it".into(),
+        )),
+    })
+}
+
 // ---------- /api/daylog/<day> ----------
 
 const BAD_DAY: &str = "use a date like 2026-10-20";

@@ -2217,7 +2217,7 @@ fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
 
 /// The vault context when the key path resolves as Python's
 /// `keyfile.key_path` does (copied from `rust24`).
-fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
+pub(crate) fn inbox_vault() -> Option<careerbrew_vault::transfer::Context> {
     if std::env::var("HOME").map_or(true, |home| home.is_empty()) {
         return None;
     }
@@ -2237,7 +2237,7 @@ fn local_stamp() -> String {
 }
 
 /// One event of a written inbox decision.
-fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
+pub(crate) fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
     let fields = event
         .fields
         .iter()
@@ -2288,7 +2288,7 @@ fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) 
 }
 
 /// The local time and the same instant in UTC, after `pin_clock`.
-fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
+pub(crate) fn inbox_now(root: &Path) -> Option<(String, chrono::DateTime<chrono::Utc>)> {
     pin_clock(root)?;
     let now = local_stamp();
     let utc = chrono::DateTime::parse_from_rfc3339(&now)

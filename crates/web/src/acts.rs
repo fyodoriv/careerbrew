@@ -220,7 +220,7 @@ fn key_error(message: String) -> Option<Answer> {
 
 /// `urllib.parse.unquote` for an ASCII path part whose escapes decode to
 /// UTF-8; None for anything else (Python would put U+FFFD in it).
-pub(crate) fn unquote(part: &str) -> Option<String> {
+pub fn unquote(part: &str) -> Option<String> {
     if !part.is_ascii() {
         return None;
     }
@@ -278,7 +278,7 @@ fn now_utc_iso(root: &Path) -> Option<String> {
 /// A stored value as response JSON in its stored key order. A float is
 /// Python's `repr` (a non-finite one is `null`, as `server._finite` sends);
 /// a date, a datetime or a non-string key returns None.
-fn canon_j(value: &Canon) -> Option<J> {
+pub fn canon_j(value: &Canon) -> Option<J> {
     Some(match value {
         Canon::Null => J::Null,
         Canon::Bool(b) => J::Bool(*b),

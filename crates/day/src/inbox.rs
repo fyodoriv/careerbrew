@@ -1803,6 +1803,8 @@ pub fn decide<'s>(
 #[derive(Debug, Default)]
 pub struct Group {
     pub decided: usize,
+    /// The kind of the group's rows.
+    pub kind: String,
     /// (id, error).
     pub failed: Vec<(String, String)>,
     pub left: usize,
@@ -1841,6 +1843,7 @@ pub fn decide_group<'s>(
         ..Group::default()
     };
     members.retain(|id| shown.contains(id));
+    result.kind.clone_from(&kind);
     if members.is_empty() {
         let count = shown.iter().collect::<BTreeSet<_>>().len();
         return inbox_error(format!(

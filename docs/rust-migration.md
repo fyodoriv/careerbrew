@@ -10164,3 +10164,18 @@ unsupported lines separate. Remove three Python files.
 the native web action. The report uses two synthetic tasks with their
 own evidence. The #373 source manifest includes the test so a later
 edit invalidates older proof.
+
+## Inbox decisions on the web (#1280)
+
+The web front answers `POST /api/inbox/*` and `/api/inbox-group/*` itself.
+It runs `careerbrew-native __web-inbox`, as `GET /api/daylog` does, because the answer holds the rebuilt day log.
+
+A request goes to Python, before any write, when:
+
+- the native day log cannot serve the home (for example an open `new-task` proposal);
+- it accepts a `goal`, `feed-task` or `feed-rule` suggestion;
+- it names another action, or `text` is not a string.
+
+After the write nothing forwards.
+If the day log cannot be read then, the answer is 500 and says the decision is saved.
+The parity cases are in `tests/unit/test_rust25_component.py`.

@@ -151,8 +151,8 @@ pub const ROUTES: &[Route] = &[
     get("/api/mistakes", Ported("rust-21")),
     get("/api/exercises", Ported("rust-22")),
     get("/api/indie", Ported("rust-24")),
-    post_prefix("/api/inbox/", Python("rust-17")),
-    post_prefix("/api/inbox-group/", Python("rust-17")),
+    post_prefix("/api/inbox/", Ported("rust-17")),
+    post_prefix("/api/inbox-group/", Ported("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Python("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
@@ -927,6 +927,9 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/inbox/") || p.starts_with("/api/inbox-group/") => {
+                crate::day_views::inbox_post(&self.ctx, p, &parsed.to_string())
+            }
             "/api/jobs/choose" | "/api/jobs/unchoose" => {
                 crate::jobs_views::post(&self.ctx, &self.dist, path, &parsed)
             }

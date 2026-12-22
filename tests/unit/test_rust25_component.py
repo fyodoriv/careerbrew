@@ -1265,6 +1265,115 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
     assert _done_files(env) == before
 
 
+# Open suggestions the native day log serves: four alike agent tasks (one group) and one question.
+_INBOX_SEED = """
+from careerbrew.day import inbox
+from careerbrew.work import priorities
+priorities.add("write the synthetic doc", 3, 3, 1.0, [], source="user")
+for word in ("alpha", "beta", "gamma", "delta"):
+    inbox.offer_task(priorities.add(f"synthetic agent step {word}", 2, 2, 1.0, [], source="agent", why="synthetic follow up"))
+with inbox._locked():
+    inbox._offer({"id": "question-synthetic", "type": "question", "kind": "impact", "text": "What changed?", "why": "impact", "data": {"title": "write the synthetic doc"}})
+"""
+
+
+def _inbox_env(root: Path) -> dict[str, str]:
+    # The native day log reads a clock with no offset in every zone; a clock with one is read in UTC only.
+    return synthetic_env(root) | {"CAREERBREW_NOW": "2026-11-20T10:00"}
+
+
+def _inbox_home(env: dict[str, str]) -> tuple[list[str], str]:
+    """Seed one home; the agent-task ids, oldest first, and their group id."""
+    listed = "import json; from careerbrew.day import inbox; print(json.dumps([[i['id'], i.get('group')] for i in inbox.open_items() if i['kind'] == 'agent-task']))"
+    run([sys.executable, "-B", "-c", _INBOX_SEED], env)
+    rows = json.loads(run([sys.executable, "-B", "-c", listed], env))
+    return [row[0] for row in rows], rows[0][1]
+
+
+def _inbox_files(env: dict[str, str]) -> str:
+    code = "import json; from careerbrew import paths, store\nroot = paths.data_root()\nprint(json.dumps({str(p.relative_to(root)): store.read_text(p) for p in sorted(root.rglob('*')) if p.suffix in ('.json', '.jsonl', '.yaml', '.md') and 'logs' not in p.parts}, sort_keys=True))"
+    return run([sys.executable, "-B", "-c", code], env)
+
+
+def _post_native(candidate: Path, env: dict[str, str], path: str, sent: str) -> tuple[str, str]:
+    """One POST to a native server with no Python to forward to: the status and the raw body."""
+    oracle = _oracle_module()
+    token = "synthetic-inbox-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            case = {"method": "POST", "path": path, "body": sent, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return head.split()[1].decode(), body.decode()
+
+
+@pytest.mark.parametrize("name", ["accept", "dismiss", "answer", "group-accept", "group-dismiss"])
+def test_an_inbox_decision_answers_and_writes_as_python_does(candidate: Path, tmp_path: Path, name: str) -> None:
+    """#1280: one decision in two equal homes, one by Python and one by Rust."""
+    seed = _inbox_env(tmp_path / "seed")
+    ids, group = _inbox_home(seed)
+    path, sent = {
+        "accept": (f"/api/inbox/{ids[0]}/accept", {}),
+        "dismiss": (f"/api/inbox/{ids[0]}/dismiss", {}),
+        "answer": ("/api/inbox/question-synthetic/answer", {"text": "  cut   the synthetic wait  "}),
+        "group-accept": (f"/api/inbox-group/{group}/accept", {"yes": True, "ids": ids[:2]}),
+        "group-dismiss": (f"/api/inbox-group/{group}/dismiss", {"yes": True, "ids": ids}),
+    }[name]
+    homes = []
+    for side in ("python", "rust"):
+        shutil.copytree(tmp_path / "seed", tmp_path / side)
+        env = _inbox_env(tmp_path / side) | {"CAREERBREW_EVENTS": "on"}
+        (Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl").unlink(missing_ok=True)
+        homes.append(env)
+    answer = "import json, sys; from careerbrew import server; sys.stdout.write(server._encode(server.post(sys.argv[1], json.loads(sys.argv[2]))).decode())"
+    python = run([sys.executable, "-B", "-c", answer, path, json.dumps(sent)], homes[0])
+    status, native = _post_native(candidate, homes[1], path, json.dumps(sent))
+    assert status == "200", native[:300]
+    assert re.sub(r'"ms": [0-9.]+', '"ms": 0', native) == re.sub(r'"ms": [0-9.]+', '"ms": 0', python)
+    assert _inbox_files(homes[1]) == _inbox_files(homes[0])
+    # `server.post` is below the handler that writes the `web.*` rows.
+    assert _done_events(homes[1], web=False) == _done_events(homes[0], web=False)
+    assert [row["status"] for row in _done_events(homes[1], web=True)] == ["ok"]
+
+
+@pytest.mark.parametrize(
+    ("path", "sent", "message"),
+    [
+        ("/api/inbox/question-synthetic/answer", {"text": " "}, "give an answer"),
+        ("/api/inbox/nobody/dismiss", {}, "unknown item nobody (see `careerbrew day inbox`)"),
+        ("/api/inbox-group/grp-none/dismiss", {"ids": ["a"]}, "dismiss all decides every suggestion of the group: confirm it (send yes: true)"),
+        ("/api/inbox-group/grp-none/accept", {"yes": True, "ids": []}, "accept all decides the suggestions you confirmed: send their ids (the group's ids)"),
+    ],
+)
+def test_a_refused_inbox_decision_writes_nothing(candidate: Path, tmp_path: Path, path: str, sent: dict[str, object], message: str) -> None:
+    """#1280: the same words as Python, before the first write."""
+    env = _inbox_env(tmp_path)
+    _inbox_home(env)
+    before = _inbox_files(env)
+    status, body = _post_native(candidate, env, path, json.dumps(sent))
+    assert (status, json.loads(body)) == ("400", {"error": message})
+    assert _inbox_files(env) == before
+
+
+def test_a_suggestion_the_native_day_log_cannot_serve_goes_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the answer holds the rebuilt day log, so an open `new-task` proposal forwards (here it fails: there is no Python)."""
+    env = _inbox_env(tmp_path)
+    ids, _ = _inbox_home(env)
+    offer = "from careerbrew.day import inbox\nwith inbox._locked():\n    inbox._offer({'id': 'new-task-synthetic', 'type': 'proposal', 'kind': 'new-task', 'text': 'Add the synthetic ticket', 'why': 'assigned', 'data': {'title': 'Synthetic ticket'}})"
+    run([sys.executable, "-B", "-c", offer], env)
+    before = _inbox_files(env)
+    status, _ = _post_native(candidate, env, f"/api/inbox/{ids[0]}/dismiss", "{}")
+    assert status == "502"
+    assert _inbox_files(env) == before
+
+
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
     """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
     from careerbrew import telemetry

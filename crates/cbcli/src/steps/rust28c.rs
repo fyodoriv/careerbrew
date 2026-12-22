@@ -72,7 +72,10 @@ use std::path::Path;
 mod daylog;
 #[path = "rust28c_daylog_web.rs"]
 mod daylog_web;
+#[path = "rust28c_inbox_web.rs"]
+mod inbox_web;
 pub use daylog_web::web_daylog;
+pub use inbox_web::web_inbox;
 #[path = "rust29g_real.rs"]
 mod real;
 

@@ -24,6 +24,16 @@ fn main() {
         let written = std::io::stdout().write_all(body.as_bytes());
         std::process::exit(i32::from(written.is_err()));
     }
+    // The web front's inbox decisions: the status line, then the body.
+    if let [command, path, body] = args.as_slice() {
+        if command == "__web-inbox" {
+            let Some((status, text)) = careerbrew_cli::steps::rust28c::web_inbox(path, body) else {
+                std::process::exit(careerbrew_cli::UNSUPPORTED);
+            };
+            let written = write!(std::io::stdout(), "{status}\n{text}");
+            std::process::exit(i32::from(written.is_err()));
+        }
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),

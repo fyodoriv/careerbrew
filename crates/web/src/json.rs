@@ -12,6 +12,8 @@ pub enum J {
     Str(String),
     List(Vec<J>),
     Obj(Vec<(String, J)>),
+    /// A body another program already wrote in this form.
+    Raw(String),
 }
 
 pub fn obj(items: Vec<(&str, J)>) -> J {
@@ -52,6 +54,7 @@ fn string(out: &mut String, text: &str) {
 fn write(out: &mut String, value: &J) {
     match value {
         J::Null => out.push_str("null"),
+        J::Raw(body) => out.push_str(body),
         J::Bool(true) => out.push_str("true"),
         J::Bool(false) => out.push_str("false"),
         J::Int(v) => out.push_str(&v.to_string()),
