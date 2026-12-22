@@ -1,5 +1,3 @@
-tests/e2e/pm-cut-seed-and-serve.sh,port,rust-27,Port synthetic UI proof setup and checks with the native test harness
-tests/e2e/seed_pm_cut.py,port,rust-27,Port synthetic UI proof setup and checks with the native test harness
 tests/safety/issue373_server.py,port,rust-27,Port synthetic UI proof setup and checks with the native test harness
 tests/safety/issue373_ui_child.sh,port,rust-27,Port synthetic UI proof setup and checks with the native test harness
 tests/safety/issue373_web_server.sh,port,rust-27,Port synthetic UI proof setup and checks with the native test harness

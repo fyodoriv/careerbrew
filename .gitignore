@@ -103,9 +103,11 @@ __pycache__/
 /crates/day/src/*
 !/crates/day/src/bin/
 /crates/day/src/bin/*
+!/crates/day/src/bin/pm-cut-seed.rs
 !/crates/day/src/bin/pm-sent-coverage.rs
 !/crates/day/tests/
 /crates/day/tests/*
+!/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
 !/crates/voice/
