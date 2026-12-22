@@ -9892,7 +9892,10 @@ web server. The CLI and the server share `crates/career/src/strategy.rs`.
 The server builds the new strategy before the first write. It forwards to
 Python when it cannot build that strategy as Python would, for example a
 non-ASCII company name, a staff target level or a damaged picks file.
-The server handles one pick at a time, so two requests sent at once both stay.
+One choose or unchoose request runs at a time: the next one waits until the
+plan is saved, so two requests sent at once both stay.
+When `out/strategy.md` cannot be written after the picks are saved, the answer
+is Python's 500 text.
 
 **Hypothesis.** Both routes can answer and write as the Python handler does.
 

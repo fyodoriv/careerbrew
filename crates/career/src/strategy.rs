@@ -631,14 +631,24 @@ pub struct Plan {
 impl Plan {
     /// Writes both outputs. The caller logs `jobs.strategy`.
     pub fn save(&self, root: &Path, vault: &Context) -> Result<(), StoreError> {
+        self.save_plan(root, vault)?;
+        Ok(self.save_page(root)?)
+    }
+
+    /// The first output, `jobs/strategy.json`.
+    pub fn save_plan(&self, root: &Path, vault: &Context) -> Result<(), StoreError> {
         for dir in ["jobs", "out", "tutor"] {
             std::fs::create_dir_all(root.join(dir))?;
         }
         vault
             .store()
             .write_json(&root.join("jobs/strategy.json"), &self.stored)?;
-        std::fs::write(root.join("out/strategy.md"), &self.markdown)?;
         Ok(())
+    }
+
+    /// The second output, `out/strategy.md`.
+    pub fn save_page(&self, root: &Path) -> std::io::Result<()> {
+        std::fs::write(root.join("out/strategy.md"), &self.markdown)
     }
 }
 
