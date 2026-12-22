@@ -101,6 +101,7 @@ __pycache__/
 /crates/day/*
 !/crates/day/src/
 /crates/day/src/*
+!/crates/day/src/log_view.rs
 !/crates/day/src/bin/
 /crates/day/src/bin/*
 !/crates/day/src/bin/pm-cut-seed.rs
