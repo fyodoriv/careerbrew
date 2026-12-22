@@ -267,6 +267,7 @@ __pycache__/
 !/crates/cbcli/tests/python_need/home.rs
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/machine_readiness.rs
+!/crates/cbcli/tests/model_guard.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
 !/crates/cbcli/tests/step_rust1249.rs

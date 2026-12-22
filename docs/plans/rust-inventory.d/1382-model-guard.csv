@@ -1,0 +1,2 @@
+tests/oracles/model_guard/sitecustomize.py,keep-native,rust-00,Test-only guard that keeps the Python side of the step tests away from the real local model
+crates/cbcli/tests/model_guard.rs,keep-native,rust-00,Live-Python checks that no test reaches an undeclared model server
