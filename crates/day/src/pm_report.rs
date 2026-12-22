@@ -1,10 +1,11 @@
 //! The PM update from `day/log.py` (#1073): `_pm_build`, `pm_lines`,
 //! `_learned_pm_lines`, `_why_shown` and `pm_report`.
 //! `ranked` is `project_priority.entries()` and `d` is the day dict of
-//! `build`. An error means Python raises, or only Python can answer.
+//! `build`. An error of class `PYTHON_RAISES` means Python raises on this
+//! input. Any other error means Rust cannot answer: ask Python.
 //! No state: each call reads its arguments and the data root. `report`
-//! writes what Python writes: the day's shown draft, before it reads the
-//! owner's saved text.
+//! writes what Python writes: the day's shown draft, after every check, so
+//! an error leaves no file.
 use crate::log_detail::{self, Group};
 use crate::pm_text::{self, Ticket};
 use crate::promises::view::{self, Workdays};
@@ -63,8 +64,48 @@ impl Groups {
     }
 }
 
+/// The class of an error that means Python raises on the input.
+pub const PYTHON_RAISES: &str = "PythonRaises";
+
 fn hand_over(what: &str) -> crate::DayError {
     value_error(format!("hand to Python: {what}"))
+}
+
+fn raises(what: &str) -> crate::DayError {
+    crate::DayError::new(PYTHON_RAISES, format!("Python raises on {what}"))
+}
+
+/// The inputs `_pm_build` and `content_checks` raise on. Without this check
+/// each of them reads as "nothing there" and gives an empty report.
+fn check_input(d: &Value) -> Result<()> {
+    let present = |value: &Value, key: &str| field(value, key).filter(|v| truthy(Some(v))).cloned();
+    let done = field(d, "done")
+        .and_then(Value::as_object)
+        .ok_or_else(|| raises("done"))?;
+    // Python iterates every group: null, a number or a bool is a TypeError.
+    if done
+        .values()
+        .any(|v| v.is_null() || v.is_number() || v.is_boolean())
+    {
+        return Err(raises("a done group"));
+    }
+    let details = present(d, "details").unwrap_or_else(|| json!({}));
+    if !details.is_object() {
+        return Err(raises("details"));
+    }
+    if present(&details, "done").is_some_and(|done| !done.is_object()) {
+        return Err(raises("details.done"));
+    }
+    // Read only when the detail rows are empty.
+    for key in ["blockers", "planned"] {
+        let fallback = field(d, key);
+        if present(&details, key).is_none()
+            && fallback.is_some_and(|v| v.is_null() || v.is_number() || v.is_boolean())
+        {
+            return Err(raises(key));
+        }
+    }
+    Ok(())
 }
 
 /// `row[key]` where Python needs a string.
@@ -231,6 +272,7 @@ pub fn build(
     ranked: &[Value],
     is_workday: Workdays,
 ) -> Result<(Vec<String>, BTreeMap<String, String>)> {
+    check_input(d)?;
     let details = map(d, "details");
     let planned = rows(field(details, "planned"))?;
     let blockers = rows(field(details, "blockers"))?;
@@ -525,7 +567,6 @@ pub fn report(
     let history = careerbrew_feed::read_jsonl(root, pm_learn::HISTORY)?;
     let learned = pm_learn::rules(root, Some(&history))?;
     let draft = learned_lines(root, &raw, ranked, Some(&learned))?.join("\n");
-    pm_learn::remember(root, day, &raw.join("\n"), &draft)?;
     let edit = format!("day/pm-{day}.md");
     let saved = store_read_text(root, &edit)?.filter(|saved| !saved.is_empty());
     let kept = match saved {
@@ -565,6 +606,9 @@ pub fn report(
         .iter()
         .map(|check| json!({"rule": check.rule, "line": check.line, "fix": check.fix}))
         .collect::<Vec<_>>();
+    let why = why_shown(&draft, &notes, &learned, saved.as_deref())?;
+    // The only write, after every check above.
+    pm_learn::remember(root, day, &raw.join("\n"), &draft)?;
     Ok(json!({
         "subject": format!("{} {day}", settings.title),
         "body": body,
@@ -577,7 +621,7 @@ pub fn report(
         "left_out": left_out,
         "cut_context": cut_context,
         "ladder": ladder,
-        "why": why_shown(&draft, &notes, &learned, saved.as_deref())?,
+        "why": why,
         "checks": checks,
     }))
 }
