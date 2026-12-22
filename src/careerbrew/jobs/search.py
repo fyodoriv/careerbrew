@@ -44,7 +44,8 @@ PIVOT_FACTOR = 2.0  # pivot: worse than 2x better
 HOURS_PER_WEEK = 6.0  # the planned pace
 MIN_LOG_HOURS = 0.05
 MAX_LOG_HOURS = 16
-CAP_HOURS_WEEK = 8.0  # never plan more than this
+CAP_HOURS_WEEK = 8.0  # default cap for the search plan and actual hours
+MAX_HOURS_PER_WEEK = 7 * 24
 KINDS = ("apply", "referral", "research", "prep", "interview", "negotiate", "other")
 FUNNEL = config.JOB_FUNNEL
 PIVOT_LINES = ("past-pivot", "past-pivot-hours")  # a crossed pivot line sets status "pivot"; any other crossed line sets "watch"
@@ -164,12 +165,13 @@ def start(day: str | None = None, baseline_hours: Any = None, baseline_weeks: An
     if started is not None and started > today:
         raise SearchError("search start cannot be in the future")
     cur = settings()
+    pace = _number(hours_per_week, "hours per week", 0.5, MAX_HOURS_PER_WEEK) if hours_per_week is not None else cur["hours_per_week"]
     new = {
         "started": started.isoformat() if started else cur["started"] or today.isoformat(),
         "baseline_hours": _number(baseline_hours, "baseline hours", 1, 5000) if baseline_hours is not None else cur["baseline_hours"],
         "baseline_weeks": _number(baseline_weeks, "baseline weeks", 1, 260) if baseline_weeks is not None else cur["baseline_weeks"],
-        "cap_hours_week": cur["cap_hours_week"],
-        "hours_per_week": _number(hours_per_week, "hours per week", 0.5, CAP_HOURS_WEEK) if hours_per_week is not None else cur["hours_per_week"],
+        "cap_hours_week": max(CAP_HOURS_WEEK, pace) if hours_per_week is not None else cur["cap_hours_week"],
+        "hours_per_week": pace,
     }
     if baseline_funnel is not None:
         try:

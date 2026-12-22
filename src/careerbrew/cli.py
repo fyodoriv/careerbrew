@@ -4821,7 +4821,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--date", default=None, help="the first day of week 1, YYYY-MM-DD (default today)")
     sp.add_argument("--baseline-hours", dest="baseline_hours", default=None, help="hours your last search took to an offer (default 234)")
     sp.add_argument("--baseline-weeks", dest="baseline_weeks", default=None, help="calendar weeks your last search took to an offer (default 39)")
-    sp.add_argument("--hours-per-week", dest="hours_per_week", default=None, help="the planned pace, at most 8 (default 6)")
+    sp.add_argument("--hours-per-week", dest="hours_per_week", default=None, help="weekly study and search hours (default 6); raises the search cap above 8 if needed")
     sp.add_argument("--baseline-funnel", help="last search counts as applied,screen,onsite,offer")
     sp = add(jobs, "hours", cmd_jobs_hours, "log job-search hours careerbrew did not time (cards and drills time themselves)")
     sp.add_argument("hours")
@@ -4831,7 +4831,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("name", choices=["hours-per-offer", "weeks-to-offer", "hours-total", "hours-week", "applied-to-screen", "screen-to-onsite", "onsite-to-offer", "drill-score", "card-retention", "income-per-hour", "funnel"])
     sp.add_argument("--json", action="store_true")
     add(jobs, "week", cmd_jobs_week, "the weekly job-search page: hours, funnel and practice against your last search, with pivot lines").add_argument("--json", action="store_true")
-    sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks, at most 8 h a week) to your private data")
+    sp = add(jobs, "plan", cmd_jobs_plan, "write the dated week-by-week job-search plan (13 weeks by default) to your private data")
     sp.add_argument("--start", default=None, help="restart week 1 on this day, YYYY-MM-DD")
     sp.add_argument("--json", action="store_true")
 

@@ -183,6 +183,13 @@ expect "$json" '"onsite": 1' "a tracker Interview row is an onsite"
 expect "$(tail -n1 <<<"$(CAREERBREW_HOME="$ops" cb jobs metric applied-to-screen)")" "0.5" "2 tracker applications, 1 reached a screen; an Evaluated row is no application"
 refute "$json" "CANARY-EMPLOYER-3X" "privacy: a tracker company name never prints"
 
+# 11. The owner can change the study pace without moving week 1.
+expect "$(cb jobs search-start --hours-per-week 10)" "plan 10 h a week (cap 10)" "a 10 h pace raises the cap"
+expect "$(cb jobs search-start --baseline-hours 234)" "plan 10 h a week (cap 10)" "an unrelated edit keeps the pace and cap"
+expect "$(cb jobs search-start --hours-per-week 169 2>&1 || true)" "hours per week must be between 0.5 and 168" "a week cannot hold more than 168 h"
+expect "$(data_cat jobs/search.json)" '"hours_per_week": 10.0' "invalid hours leave the saved pace intact"
+expect "$(cb jobs search-start --hours-per-week 5)" "plan 5 h a week (cap 8)" "a lower pace restores the default tracking cap"
+
 event_seen search.start
 event_seen search.hours
 event_seen search.plan

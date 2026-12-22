@@ -31,7 +31,7 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 <a name="search"></a>
 ### Job-search command center
 
-**Job search · Rank 1.** Command center, `careerbrew jobs plan`. [Workflow guide](web.md).
+**Job search · Rank 1.** Command center flags study weeks over your hours. Set your pace with `careerbrew jobs search-start --hours-per-week`. [Workflow guide](web.md).
 
 **Setup (2/5)** — Personal role and search target.
 
