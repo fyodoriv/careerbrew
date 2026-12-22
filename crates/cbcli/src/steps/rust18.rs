@@ -131,9 +131,8 @@ pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {
     clock::py_now(&ctx.root)
 }
 
-/// `calendar.now_utc()`.
 pub(super) fn py_now_utc(ctx: &Ctx) -> Option<when::At> {
-    Some(when::into(&py_now(ctx)?, when::zone("UTC").ok()?))
+    careerbrew_career::clock::py_now_utc(&ctx.root)
 }
 
 /// Appends one `events.emit(event, **fields)` row (keys sorted, as

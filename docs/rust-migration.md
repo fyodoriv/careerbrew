@@ -3920,7 +3920,7 @@ and scan history also stay on Python.
   `jobs_choose_rejects_unusable_reports_like_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
 - **Season strategy (2026-12-15, issue 906)**. `jobs.strategy` runs in
-  `crates/cbcli/src/steps/rust19_strategy.rs`. It joins scored reports to
+  `crates/career/src/strategy.rs`. It joins scored reports to
   saved picks, the application log, the tracker and its status history.
   It uses interview cooldowns, pass rates and core topic readiness to plan
   the season. The terminal lists report numbers and Want scores. The
@@ -4774,7 +4774,7 @@ command so a second implementation cannot replay a partial update.
   Kalibera and Jones 2013, doi:10.1145/2464157.2464160.
 
 When a page disappears and evaluation reports exist, `changes` prepares
-the plan with the [native jobs builder](../crates/cbcli/src/steps/rust19_strategy.rs)
+the plan with the [native jobs builder](../crates/career/src/strategy.rs)
 before writing the snapshot. Each removed page saves the plan and emits
 `jobs.strategy` before its prep marks, even if no company cites that page.
 The command prints only pivot lines. Company changes alone skip the build.
@@ -9884,6 +9884,27 @@ slashes, account names and unset or empty HOME. Return the exact role
 refusal and cover every recorded reason for ending a sign-in.
 **Pivot.** Defer to Python on any unresolved account before printing a role.
 **Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
+## Native job picks on the web (#1280)
+
+`POST /api/jobs/choose` and `POST /api/jobs/unchoose` answer in the native
+web server. The CLI and the server share `crates/career/src/strategy.rs`.
+The server builds the new strategy before the first write. It forwards to
+Python when it cannot build that strategy as Python would, for example a
+non-ASCII company name, a staff target level or a damaged picks file.
+The server handles one pick at a time, so two requests sent at once both stay.
+
+**Hypothesis.** Both routes can answer and write as the Python handler does.
+
+**Measurement.** `heavy-run scripts/step-oracle.sh record step_web_choose`
+compares the answer bytes, written files and event rows.
+
+**Success.** Zero differences on the recorded homes, and both rows of the
+route census move to native.
+
+**Pivot.** Keep the routes in Python if any answer or file differs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Day plan page in an initialized home (#1277)
 
