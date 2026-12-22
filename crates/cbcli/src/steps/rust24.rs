@@ -20,7 +20,8 @@
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
 //!   `@_writes` takes;
 //! - `work project source <name> <kind> <ref>` with a known kind: the add
-//!   (`rust28absorb::source`, #452) with its canonical ref and errors;
+//!   (`rust28absorb::source`, #452) with its canonical ref and errors,
+//!   plus exact removal and one undo per project (#424);
 //! - `work project check --since --status`, and `work project prd --slot`
 //!   out of range (Python's `SystemExit`);
 //! - wave 4 writers in plaintext and encrypted homes, saved with
@@ -740,10 +741,31 @@ fn project_update(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 const SOURCE_KINDS: &[&str] = &["doc", "tracker", "repo", "chat", "memory", "url"];
 
 fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.text("remove").is_some() || args.text("undo_remove").is_some() {
-        return None;
+    let name = printable_name(args)?;
+    if let Some(reference) = args.text("remove") {
+        if args.text("ref").is_some() {
+            return project_error(ctx, "give only the saved ref after --remove");
+        }
+        // Both passes of project_write must see the same token.
+        return edit_source(
+            ctx,
+            name,
+            SourceEdit::Remove {
+                reference,
+                kind: args.text("kind"),
+                token: random_install_id()?,
+            },
+        );
     }
-    printable_name(args)?;
+    if let Some(token) = args.text("undo_remove") {
+        if args.text("kind").is_some() || args.text("ref").is_some() {
+            return project_error(
+                ctx,
+                "give only the project name and --undo-remove token to undo removal",
+            );
+        }
+        return edit_source(ctx, name, SourceEdit::Restore(token));
+    }
     let kind = args.text("kind")?;
     args.text("ref")?;
     if !printable(kind) {
@@ -759,6 +781,105 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             SOURCE_KINDS.join(", ")
         ),
     )
+}
+
+enum SourceEdit<'a> {
+    Remove {
+        reference: &'a str,
+        kind: Option<&'a str>,
+        token: String,
+    },
+    Restore(&'a str),
+}
+
+fn edit_source(ctx: &Ctx, name: &str, edit: SourceEdit<'_>) -> Option<Outcome> {
+    use super::rust28absorb::kind_ref;
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        let out = match &edit {
+            SourceEdit::Remove {
+                reference,
+                kind,
+                token,
+            } => {
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                let mut found = None;
+                for (index, source) in sources.iter().enumerate() {
+                    let (saved_kind, saved_ref) = kind_ref(source)?;
+                    if saved_ref == *reference && kind.is_none_or(|k| k == saved_kind) {
+                        if found.is_some() {
+                            return Some(Change::Error("multiple sources share this ref; use work project source <name> <kind> --remove <ref>".into()));
+                        }
+                        found = Some(index);
+                    }
+                }
+                let Some(index) = found else {
+                    return Some(Change::Error(
+                        "no matching source; see work project show for the exact saved ref".into(),
+                    ));
+                };
+                let source = sources.remove(index);
+                put(
+                    record,
+                    "removed_source",
+                    Canon::Map(vec![
+                        (Canon::Str("token".into()), Canon::Str(token.clone())),
+                        (Canon::Str("index".into()), Canon::Int(index.into())),
+                        (Canon::Str("source".into()), source),
+                    ]),
+                );
+                let quoted_name = careerbrew_voice::shlex::quote(name);
+                format!("source removed from {name}\nundo: careerbrew work project source --undo-remove {token} -- {quoted_name}\n")
+            }
+            SourceEdit::Restore(token) => {
+                let stale = || {
+                    Some(Change::Error(
+                        "this removal is no longer available to undo".into(),
+                    ))
+                };
+                let Some(saved) = get(record, "removed_source").filter(|s| truthy(s)) else {
+                    return stale();
+                };
+                let fields = plain_map(saved)?;
+                let Canon::Str(saved_token) = get(fields, "token")? else {
+                    return None;
+                };
+                if saved_token != *token {
+                    return stale();
+                }
+                let Canon::Int(index) = get(fields, "index")? else {
+                    return None;
+                };
+                let index = usize::try_from(index).ok()?;
+                let source = get(fields, "source")?.clone();
+                let key = kind_ref(&source)?;
+                let Canon::List(sources) = get_mut(record, "sources")? else {
+                    return None;
+                };
+                for other in sources.iter() {
+                    if kind_ref(other)? == key {
+                        return Some(Change::Error(
+                            "this source has already been added again".into(),
+                        ));
+                    }
+                }
+                sources.insert(index.min(sources.len()), source);
+                pop(record, "removed_source");
+                format!("source restored to {name}\n")
+            }
+        };
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            event: None,
+        })
+    })
 }
 
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {

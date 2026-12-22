@@ -4756,6 +4756,14 @@ Evidence limits (not observable as a differential case):
 - **Pivot** — Keep Python assertions for any mismatch or command that still forwards. Refuse unsupported files before any write.
 - **Anchor** — [Python source removal and restoration](../src/careerbrew/work/projects.py#L510-L547) at `011bda764` (2026).
 
+The Rust handler for `work project source --remove` matches the exact saved
+reference. It asks for a kind if that reference occurs more than once.
+The printed undo command restores the saved row at its old index. A later
+removal replaces the token. Re-adding the source prevents an overwrite.
+The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
+file and both command paths with Python. The remaining #424 tests still
+cover the populated JSON listing and the Python Pages link reader.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.

@@ -656,6 +656,203 @@ fn work_project_add_and_check_write_as_python() {
     );
 }
 
+const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
+
+fn take_removal(home: &Home, args: &[&str], side: &Side) -> (Vec<String>, Observed, String) {
+    let mut seen = observe_current(home, args, side);
+    assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
+    let line = seen
+        .stdout
+        .lines()
+        .find_map(|l| l.strip_prefix("undo: "))
+        .unwrap();
+    let command = careerbrew_voice::shlex::split(line).unwrap();
+    assert_eq!(
+        &command[..5],
+        ["careerbrew", "work", "project", "source", "--undo-remove"]
+    );
+    let token = command[5].clone();
+    assert_eq!(token.len(), 32);
+    assert!(token
+        .bytes()
+        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+    assert_eq!(token.as_bytes()[12], b'4');
+    assert!(b"89ab".contains(&token.as_bytes()[16]));
+    let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    assert!(yaml.contains(&token));
+    seen.stdout = seen.stdout.replace(&token, "<token>");
+    seen.files.retain(|f| !f.starts_with("work/projects.yaml "));
+    (command, seen, yaml.replace(&token, "<token>"))
+}
+
+#[test]
+fn the_printed_undo_restores_the_checked_source_once() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "project-source-undo",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "url", WATCH_URL],
+            &[
+                "work",
+                "project",
+                "check",
+                "demo",
+                WATCH_URL,
+                "--status",
+                "synthetic status",
+            ],
+            &["work", "project", "reference", "demo", WATCH_URL],
+            &["work", "project", "source", "demo", "tracker", "PROJ-12"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let original = read();
+    assert!(original.contains("synthetic status") && original.contains("reference: true"));
+    let run = |side| {
+        restore(&home);
+        let (command, removed, yaml) = take_removal(
+            &home,
+            &["work", "project", "source", "demo", "--remove", WATCH_URL],
+            &side,
+        );
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["demo"];
+        assert_eq!(project["sources"][0]["ref"], "PROJ-12");
+        assert_eq!(project["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(project["removed_source"]["index"], 0);
+        assert_eq!(project["removed_source"]["source"]["ref"], WATCH_URL);
+        let args: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let restored = observe_current(&home, &args, &side);
+        assert_eq!(restored.code, Some(0), "{restored:?}");
+        assert_eq!(read(), original);
+        let repeated = observe_current(&home, &args, &side);
+        assert_eq!(repeated.code, Some(2));
+        assert!(repeated.stdout.contains("no longer available"));
+        assert_eq!(read(), original);
+        (removed, yaml, restored, repeated)
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-collisions",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "repo", "sample/site"],
+            &["work", "project", "source", "demo", "url", "sample/site"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let read = || std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+    let run = |side| {
+        restore(&home);
+        let refuse = |args: &[&str], msg: &str| {
+            let before = read();
+            let seen = observe_current(&home, args, &side);
+            assert_eq!(seen.code, Some(2), "{seen:?}");
+            assert!(seen.stdout.contains(msg), "{seen:?}");
+            assert_eq!(read(), before);
+            (seen.stdout, seen.events)
+        };
+        let ambiguous = refuse(
+            &[
+                "work",
+                "project",
+                "source",
+                "demo",
+                "--remove",
+                "sample/site",
+            ],
+            "multiple sources",
+        );
+        let remove = |kind| {
+            take_removal(
+                &home,
+                &[
+                    "work",
+                    "project",
+                    "source",
+                    "demo",
+                    kind,
+                    "--remove",
+                    "sample/site",
+                ],
+                &side,
+            )
+        };
+        let (first, one, yaml_one) = remove("repo");
+        let (second, two, yaml_two) = remove("url");
+        assert_ne!(first[5], second[5]);
+        let undo = |cmd: &[String], msg| {
+            refuse(
+                &cmd[1..].iter().map(String::as_str).collect::<Vec<_>>(),
+                msg,
+            )
+        };
+        let stale = undo(&first, "no longer available");
+        let added = observe_current(
+            &home,
+            &["work", "project", "source", "demo", "url", "sample/site"],
+            &side,
+        );
+        assert_eq!(added.code, Some(0), "{added:?}");
+        let duplicate = undo(&second, "already been added");
+        (
+            ambiguous,
+            one,
+            yaml_one,
+            two,
+            yaml_two,
+            stale,
+            added.stdout,
+            duplicate,
+            read().replace(&second[5], "<token>"),
+        )
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+}
+
+#[test]
+fn source_edits_preserve_the_file_on_bad_arguments_and_missing_refs() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-errors",
+        cli: &[&["work", "project", "add", "demo"]],
+        files: &[ZONE, PLAIN],
+    });
+    for tail in [
+        &["demo", "--remove", "unknown"][..],
+        &["absent", "--remove", "unknown"],
+        &["demo", "url", "extra", "--remove", "unknown"],
+        &["demo", "url", "--undo-remove", "missing"],
+        &["demo", "--undo-remove", "missing"],
+    ] {
+        let args = [&["work", "project", "source"][..], tail].concat();
+        same(&home, &args, "invalid removal or undo");
+        let seen = observe(&home, &args, &Side::Native);
+        assert_eq!(seen.code, Some(2), "{args:?}");
+    }
+    let malformed = prepare_setup(&Setup {
+        id: "bad-undo-record",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", "projects:\n  demo:\n    sources: []\n    removed_source: {token: old, index: bad, source: {kind: doc, ref: abc}}\n")],
+    });
+    assert_refused_unwritten(
+        &malformed,
+        &["work", "project", "source", "demo", "--undo-remove", "old"],
+        "bad stored index",
+    );
+}
+
 /// Negative controls: the comparison sees a real difference between two
 /// served results, and a profile Python cannot read makes every command
 /// refuse.
