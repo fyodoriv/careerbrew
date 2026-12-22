@@ -9820,7 +9820,7 @@ and writes the random install id when none is saved.
 
 Python still runs it with `CAREERBREW_TELEMETRY_URL` set, when events wait
 to be counted, and after a yes with no key in the Keychain.
-It also runs it when `security` does not answer in 30 seconds.
+Python has no limit on `security`. Rust waits 60 seconds, then lets Python run the command.
 
 One Python fix came with it: on a system with no `security` tool,
 `telemetry status` stopped with a traceback. It now reports no key.
@@ -9847,7 +9847,7 @@ and a first request over plain HTTP outside loopback.
 `security`, `op` and `scutil` each have a time limit.
 
 `telemetry users` is the first command on the client.
-Python runs it when `security` does not answer in 30 seconds.
+Rust waits 60 seconds for `security`, then lets Python, which has no limit, run it.
 It needed the least new code: one POST, and its argument checks were native already.
 `work feed pull` needs a native component provider first.
 
