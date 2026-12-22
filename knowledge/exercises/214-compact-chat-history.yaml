@@ -37,6 +37,15 @@ tests:
       tool_call_id: b}, {role: assistant, content: done}], note: never split a call from its results}
 - {args: [[{role: system, content: s}, {role: user, content: '1'}], 0, one], expected: [{role: system,
       content: s}, {role: user, content: 'Summary of earlier messages: one'}], note: keep nothing}
+- {args: [[{role: tool, content: late, tool_call_id: a}], 5, x], expected: [{role: tool, content: late,
+        tool_call_id: a}], note: nothing before the tool result to remove}
+- {args: [[{role: assistant, content: '', tool_calls: [a]}, {role: tool, content: ra, tool_call_id: a}],
+      1, x], expected: [{role: assistant, content: '', tool_calls: [a]}, {role: tool, content: ra, tool_call_id: a}],
+    note: the call is the first message}
+- {args: [[{role: user, content: '1'}, {role: user, content: '2'}, {role: assistant, content: '', tool_calls: [
+            a]}, {role: tool, content: ra, tool_call_id: a}], 1, x], expected: [{role: user, content: 'Summary
+          of earlier messages: x'}, {role: assistant, content: '', tool_calls: [a]}, {role: tool, content: ra,
+        tool_call_id: a}], note: step back only to the call}
 hints:
 - Split the list into the system part and the rest.
 - The cut position is len(rest) - keep_last, but never below 0.
