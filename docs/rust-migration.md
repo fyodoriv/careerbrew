@@ -8225,6 +8225,12 @@ The table records the original assignments. The lists below track retirements.
 - **Pivot**: Stop on 1 record changed by an unreadable input or 1 protected file written as plaintext.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+When a draft was shown, `day pm-sent` checks the existing records before
+taking the sent-day lock. It checks the transaction inputs again under the
+lock. The four recorded updates matched Python. Missing and incorrect keys
+left all ten selected inputs unchanged. The empty-home probe has no shown
+draft, so it cannot measure this write.
+
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
 - `src/careerbrew/work/` (5): `evidence.py`, `ladder_grade.py`, `linkedin.py`, `promo.py`, `standup.py`
