@@ -18,6 +18,21 @@ fn python() -> Command {
     }
 }
 
+fn history() -> Command {
+    let mut cmd = Command::new("cargo");
+    cmd.args([
+        "run",
+        "--quiet",
+        "--locked",
+        "-p",
+        "careerbrew-cli",
+        "--bin",
+        "checkup-runs",
+        "--",
+    ]);
+    cmd
+}
+
 fn capture(command: &mut Command) -> io::Result<(i32, Vec<u8>)> {
     let mut file = tempfile::tempfile()?;
     let status = command
@@ -72,13 +87,10 @@ fn broken() -> Vec<u8> {
 fn execute(id: &str, cmd: &str, pages: bool) -> io::Result<(i32, Vec<u8>)> {
     match id {
         "last-run" => {
-            let (_, mut text) = capture(python().args([
-                "-m",
-                "careerbrew.checkup_runs",
-                "last",
-                "careerbrew",
-                ".",
-            ]))?;
+            let mut text = match history().args(["last", "careerbrew", "."]).output() {
+                Ok(out) if out.status.success() => out.stdout,
+                _ => b"checkup history unavailable".to_vec(),
+            };
             while text.last() == Some(&b'\n') {
                 text.pop();
             }
@@ -178,7 +190,7 @@ fn run() -> io::Result<bool> {
         (
             "last-run",
             "Last checkup on this machine",
-            "python -m careerbrew.checkup_runs last careerbrew",
+            "cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last careerbrew",
             false,
         ),
         (
@@ -254,10 +266,8 @@ fn run() -> io::Result<bool> {
         }
         saved.push((title, body));
     }
-    let _ = python()
+    let _ = history()
         .args([
-            "-m",
-            "careerbrew.checkup_runs",
             "record",
             "careerbrew",
             if ok { "green" } else { "blocked" },

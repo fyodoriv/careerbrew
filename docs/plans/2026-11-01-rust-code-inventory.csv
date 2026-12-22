@@ -192,7 +192,6 @@ src/careerbrew/changes.py,port,rust-24,Full changes orchestration here; pure has
 src/careerbrew/charts.py,port,rust-24,Runtime capability; tests port with the capability
 src/careerbrew/checklist.py,port,rust-24,Runtime capability; tests port with the capability
 src/careerbrew/checkup.py,port,rust-24,Runtime capability; tests port with the capability
-src/careerbrew/checkup_runs.py,port,rust-24,Runtime capability; tests port with the capability
 src/careerbrew/cli.py,port,rust-26,Runtime capability; tests port with the capability
 src/careerbrew/config.py,port,rust-02,Pure schema rust-02; encrypted IO and event primitive rust-05
 src/careerbrew/config_io.py,port,rust-05,Settings file read and write extracted rust-05a for the native storage port
@@ -465,7 +464,6 @@ tests/unit/test_issue_226.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_227.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_229.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_230.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_232.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_238.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_239.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_254.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

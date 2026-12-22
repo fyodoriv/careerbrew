@@ -234,6 +234,9 @@ __pycache__/
 /crates/cbcli/src/*
 !/crates/cbcli/src/lib.rs
 !/crates/cbcli/src/main.rs
+!/crates/cbcli/src/bin/
+/crates/cbcli/src/bin/*
+!/crates/cbcli/src/bin/checkup-runs.rs
 !/crates/cbcli/src/registry.rs
 !/crates/cbcli/src/render.rs
 !/crates/cbcli/src/help.rs
@@ -245,6 +248,7 @@ __pycache__/
 !/crates/cbcli/tests/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
+!/crates/cbcli/tests/checkup_history.rs
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
 !/crates/cbcli/tests/python_need/

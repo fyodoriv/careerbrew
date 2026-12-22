@@ -4587,6 +4587,13 @@ one state write outside the test folder or a missing page label.
 **Anchor.** [Git 2.43 rev-list](https://git-scm.com/docs/git-rev-list/2.43.0)
 (2023) defines the commit range and its count.
 
+From the checkout root, use
+`cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last NAME [REPO ...]`
+to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
+after `--` to save its next result. These commands replace
+`python -m careerbrew.checkup_runs`. They share the original JSON files.
+The page renderer and telemetry summary still use Python.
+
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
 - **Boundary:** content-free observability and local presentation builders.

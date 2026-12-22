@@ -1,0 +1,153 @@
+//! Exercise the checkup history command with a synthetic checkout and a separate state home.
+#![cfg(unix)]
+use serde_json::{json, Value};
+use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+const BIN: &str = env!("CARGO_BIN_EXE_checkup-runs");
+const FIRST: &str = "2026-10-19T09:00+00:00";
+
+fn isolated(root: &Path, program: &str) -> Command {
+    let mut cmd = Command::new(program);
+    cmd.env_clear()
+        .env("HOME", root.join("home"))
+        .env("PATH", format!("{}:/usr/bin:/bin", root.display()))
+        .env("XDG_STATE_HOME", root.join("state"))
+        .env("CAREERBREW_HOME", root.join("synthetic"))
+        .env("CAREERBREW_NOW", FIRST)
+        .env("TZ", "UTC")
+        .current_dir(root);
+    cmd
+}
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let out = isolated(repo, "git")
+        .args([
+            "-c",
+            "user.name=Example",
+            "-c",
+            "user.email=test@example.com",
+        ])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+fn commit(repo: &Path, parent: Option<&str>) -> String {
+    let tree = git(repo, &["write-tree"]);
+    let mut args = vec!["commit-tree", &tree, "-m", "test: synthetic history"];
+    if let Some(id) = parent {
+        args.extend(["-p", id]);
+    }
+    let id = git(repo, &args);
+    git(repo, &["update-ref", "HEAD", &id]);
+    id
+}
+
+fn stub(root: &Path, name: &str, body: &str) {
+    let path = root.join(name);
+    fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn the_shell_prints_the_previous_run_and_counts_commits_before_recording() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let repo = root.join("repo");
+    fs::create_dir_all(repo.join("scripts")).unwrap();
+    fs::write(
+        repo.join("scripts/checkup.sh"),
+        include_str!("../../../scripts/checkup.sh"),
+    )
+    .unwrap();
+    for name in [
+        "open-prs",
+        "open-work",
+        "metrics",
+        "hosted-gate",
+        "report-html",
+    ] {
+        stub(&repo, &format!("scripts/{name}.sh"), "exit 0");
+    }
+    stub(&repo, "scripts/doctor.sh", "exit 1");
+    stub(root, "gh", "exit 0");
+    stub(root, "uv", "exit 0");
+    stub(
+        root,
+        "cargo",
+        r#"[ "$7" = checkup-runs ] && [ "$8" = -- ] || exit 93
+shift 8
+exec "$HISTORY" "$@""#,
+    );
+    git(&repo, &["init", "-q"]);
+    let first = commit(&repo, None);
+    let old = git(&repo, &["rev-parse", "--short", "HEAD"]);
+    let run = |stamp: &str| {
+        let output = isolated(root, "bash")
+            .current_dir(&repo)
+            .env("HISTORY", BIN)
+            .env("CAREERBREW_NOW", stamp)
+            .arg("scripts/checkup.sh")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1), "{output:?}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    assert!(run(FIRST).contains("no earlier careerbrew checkup on this machine"));
+    let record = root.join("state/checkups/careerbrew.json");
+    let read = || serde_json::from_slice::<Value>(&fs::read(&record).unwrap()).unwrap();
+    assert_eq!(
+        read(),
+        json!({"finished_at":"2026-10-19T09:00:00+00:00","result":"blocked","commits":{"repo":old}})
+    );
+    let next = commit(&repo, Some(&first));
+    commit(&repo, Some(&next));
+    let stderr = run("2026-10-20T10:30+00:00");
+    assert!(
+        stderr.contains("last careerbrew checkup: Mon Oct 19 09:00 (blocked)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains(&format!("repo at {old}: 2 commit(s) since")));
+    assert_eq!(read()["finished_at"], "2026-10-20T10:30:00+00:00");
+    assert!(!root.join("home/.local/state").exists());
+}
+
+#[test]
+fn a_plugin_has_its_own_record_and_bad_requests_write_nothing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let dir = root.join("state/checkups");
+    for (name, result) in [("../x", "green"), ("careerbrew", "ok")] {
+        let out = isolated(root, BIN)
+            .args(["record", name, result])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(!root.join("state").exists());
+    }
+    let invoke = |args: &[&str]| {
+        let out = isolated(root, BIN)
+            .env("TZ", "Asia/Tokyo")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    assert!(invoke(&["record", "demo-plugin", "degraded"]).is_empty());
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    assert!(dir.join("demo-plugin.json").is_file());
+    assert_eq!(
+        invoke(&["last", "demo-plugin"]),
+        "last demo-plugin checkup: Mon Oct 19 18:00 (degraded)\n"
+    );
+    assert!(invoke(&["record", "careerbrew", "green"]).is_empty());
+    let row: Value =
+        serde_json::from_slice(&fs::read(dir.join("careerbrew.json")).unwrap()).unwrap();
+    assert_eq!(row["result"], "green");
+    assert_eq!(row["commits"], json!({}));
+    assert!(invoke(&["last", "demo-plugin"]).contains("(degraded)"));
+    assert!(!root.join("home/.local/state").exists());
+}
