@@ -3324,6 +3324,21 @@ decision was `activate`. Fetch the four records with
   matches Python (stdout, exit code, data-root files and event rows) with
   0 refusals; any difference keeps the case on Python.
 
+#### Agentfile ownership under a linked home (#303, #899)
+
+**Hypothesis.** Resolving the parent before checking the final file lets
+day preflight find local steps and refuse an outside link without reading
+its contents.
+**Measurement.** Run
+`cargo test --locked -p careerbrew-setup --lib agentfile`
+against the three cases from #899. Replay the day plan suite.
+**Success.** Skip one missing file, report one missing step by name and
+report one outside link as unreadable. Keep all 45 day plan records.
+Retire one Python suite.
+**Pivot.** Keep the suite on one row, count or detail mismatch.
+**Anchor.** [Rust 1.83 symlink metadata](https://doc.rust-lang.org/1.83.0/std/fs/fn.symlink_metadata.html)
+(2024) describes how to examine a link without following the last component.
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.
