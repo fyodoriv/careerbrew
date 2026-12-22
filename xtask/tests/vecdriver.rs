@@ -3,12 +3,15 @@
 //! planted defect (a removed case, a changed output byte, a Unicode version
 //! mismatch) fails and names its case; a missing driver is refused. The
 //! synthetic driver fixture plays both sides. Each test owns its temp folder.
+use sha2::{Digest, Sha256};
+use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 const XTASK: &str = env!("CARGO_BIN_EXE_careerbrew-xtask");
-const GENERATOR: &str = "xtask/tests/fixtures/vecdriver/generator.py";
-const DRIVER: &str = "xtask/tests/fixtures/vecdriver/driver.py";
+const GENERATOR: &str = "xtask/tests/fixtures/vecdriver/generator.json";
+const DRIVER: &str = "xtask/tests/fixtures/vecdriver/driver.json";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -17,10 +20,65 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
+fn check_input(input: &[u8], expected: &serde_json::Value) {
+    assert_eq!(
+        format!("{:x}", Sha256::digest(input)),
+        expected["start"],
+        "stale vectors, record again"
+    );
+}
+
+// Keep the production harness in charge of launching both drivers, writing
+// one shared vector file and verifying it after every child process.
+fn replay(dir: &Path) -> PathBuf {
+    let answers = read(&root().join(DRIVER));
+    assert_eq!(
+        answers["revision"],
+        "7e9be41b3942082a019d9fbef33e2a15538b1c45"
+    );
+    check_input(&fs::read(root().join(GENERATOR)).unwrap(), &answers);
+    for name in ["unicode-version", "fold", "split"] {
+        fs::write(dir.join(name), answers[name].as_str().unwrap()).unwrap();
+    }
+    let program = dir.join("replay");
+    symlink(
+        root().join("xtask/tests/fixtures/vecdriver/replay.sh"),
+        &program,
+    )
+    .unwrap();
+    program
+}
+
+#[test]
+fn concurrent_cases_share_the_executable_but_isolate_their_answers() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let first = replay(a.path());
+    let second = replay(b.path());
+    assert_eq!(
+        first.canonicalize().unwrap(),
+        second.canonicalize().unwrap()
+    );
+    fs::write(a.path().join("fold"), "changed").unwrap();
+    assert_ne!(
+        fs::read(a.path().join("fold")).unwrap(),
+        fs::read(b.path().join("fold")).unwrap()
+    );
+}
+
+#[test]
+#[should_panic(expected = "stale vectors, record again")]
+fn changed_generator_input_needs_a_new_recording() {
+    let mut bytes = fs::read(root().join(GENERATOR)).unwrap();
+    bytes[0] ^= 1;
+    check_input(&bytes, &read(&root().join(DRIVER)));
+}
+
 fn check(out: &Path, extra: &[&str]) -> Output {
+    let scripts = tempfile::tempdir().unwrap();
     Command::new(XTASK)
         .args(["migration", "vector-check", "--python"])
-        .arg(root().join(".venv/bin/python"))
+        .arg(replay(scripts.path()))
         .args(["--generator", GENERATOR, "--driver", DRIVER, "--out"])
         .arg(out)
         .args(extra)
@@ -149,12 +207,13 @@ fn an_existing_out_file_is_refused_before_the_generator_runs() {
     std::fs::write(&out, "keep").unwrap();
     // A missing generator would refuse too; a candidate outside the repo
     // would too. --out is checked first, so its own message shows.
+    let scripts = tempfile::tempdir().unwrap();
     let output = Command::new(XTASK)
         .args(["migration", "vector-check", "--python"])
-        .arg(root().join(".venv/bin/python"))
+        .arg(replay(scripts.path()))
         .args([
             "--generator",
-            "absent-generator.py",
+            "absent-generator.json",
             "--driver",
             DRIVER,
             "--out",
