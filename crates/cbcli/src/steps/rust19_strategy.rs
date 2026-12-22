@@ -399,6 +399,7 @@ fn readiness(ctx: &Ctx, io: &Io, now: when::At) -> Option<f64> {
     )?;
     let level = ascii_fold(&text_or(&settings, "target_level", "senior")?)?;
     if !unique(&settings)
+        || ctx.team_defaults_present()
         || get(&settings, "selected_team").is_some()
         || knowledge().join("knowledge").exists()
         || ctx.root.join("tutor/gap-items.yaml").try_exists().ok()?
@@ -437,10 +438,11 @@ fn readiness(ctx: &Ctx, io: &Io, now: when::At) -> Option<f64> {
         }
     }
     let topics = ["data structures", "system design", "behavioral"].map(String::from);
+    let items = plugin_tutor_knowledge()?;
     let ready = careerbrew_tutor::engine::readiness(
         &ctx.root,
         knowledge().parent()?,
-        &[],
+        &items,
         &[],
         &topics,
         now,

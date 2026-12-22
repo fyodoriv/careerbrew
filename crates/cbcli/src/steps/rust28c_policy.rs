@@ -5,9 +5,9 @@
 //! no terminal:
 //! - `connect`: the plugin policy check (`plugins.effective_policy`, the
 //!   shared `careerbrew_setup::plugins::effective_policy`) runs first, as in
-//!   Python, before any argument error. A denied kind prints one line and
-//!   exits 3; today that case always goes to Python, since an installed
-//!   plugin leaves `plugins.lock.json`. With stdin not a terminal, a missing field prints the token
+//!   Python, before any argument error. A denied connector, host, or
+//!   secret backend stops before a token is resolved. With stdin not a
+//!   terminal, a missing field prints the token
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
 //!   pipe refusal and exits 3. `--ref env:NAME` with the variable set runs
 //!   the who-am-I check over the recorded fixtures that
@@ -41,12 +41,9 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     match name {
-        "connect" => connect(args, &terms),
+        "connect" => connect(args, ctx, &terms),
         "plugin.new" => {
             let out = plugin_new(args, ctx, &terms)?;
             if out.code == 0 {
@@ -183,7 +180,7 @@ fn plugin_defaults(kind: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-fn connect(args: &Parsed, terms: &[String]) -> Option<Outcome> {
+fn connect(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let kind = args.text("kind")?;
     let (page, looks_like, needs, scope) = guide(kind)?;
@@ -289,15 +286,41 @@ fn connect(args: &Parsed, terms: &[String]) -> Option<Outcome> {
             cfg.push((key.into(), Cfg::Text(text.into())));
         }
     }
-    // `secrets.resolve`: only an `env:` reference reads nothing outside the
-    // process, and only with no `secret_backends` policy and a set value.
-    let name = reference.strip_prefix("env:")?;
-    if !matches!(
-        policy.get("secret_backends"),
-        None | Some(serde_json::Value::Null)
-    ) {
-        return None;
+    // Check policy before resolving a reference. A denied backend never runs.
+    let backend = ["keychain", "op", "env"]
+        .into_iter()
+        .find(|kind| match *kind {
+            "op" => reference.starts_with("op://"),
+            _ => reference
+                .split_once(':')
+                .is_some_and(|(prefix, _)| prefix == *kind),
+        })?;
+    if let Some(allowed) = policy
+        .get("secret_backends")
+        .filter(|value| !value.is_null())
+    {
+        let allowed = allowed
+            .as_array()?
+            .iter()
+            .map(serde_json::Value::as_str)
+            .collect::<Option<Vec<_>>>()?;
+        if !allowed.contains(&backend) {
+            let list = repr_list(allowed.iter().copied())?;
+            out.push_str(&super::say_text(
+                &format!("error: secret backend {backend} is not allowed by plugin policy (allowed: {list})"),
+                terms,
+            ));
+            super::rust04::error_row(ctx, "connect", "secreterror");
+            return Some(Outcome {
+                stdout: out,
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
+        }
     }
+    // Resolving Keychain and 1Password references still goes to Python.
+    let name = reference.strip_prefix("env:")?;
     let token = std::env::var(name).ok().filter(|v| !v.is_empty())?;
     if !args.flag("no_verify") {
         // A real who-am-I call goes to Python; recorded fixtures only.
@@ -712,7 +735,7 @@ fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
                 .collect();
             if bad.is_empty() {
                 // The scaffold renderer knows only the new plugin terms.
-                if !terms.is_empty() {
+                if !terms.is_empty() || !careerbrew_setup::redaction::installed()?.is_empty() {
                     return None;
                 }
                 return super::rust28c_plugin::plugin_new(args, ctx, company, &tools);

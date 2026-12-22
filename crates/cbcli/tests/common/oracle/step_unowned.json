@@ -480,7 +480,7 @@
         ],
         "stdout": "saved profile.yaml fields: employer, name\n"
       },
-      "served": false
+      "served": true
     },
     "data_set_matches_python#9": {
       "args": [
@@ -1507,7 +1507,7 @@
         ],
         "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
       },
-      "served": false
+      "served": true
     },
     "review_refuses_what_it_cannot_prove#2": {
       "args": [
@@ -1627,5 +1627,5 @@
       }
     }
   },
-  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

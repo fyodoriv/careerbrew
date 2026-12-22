@@ -1233,6 +1233,26 @@ fn learn_answer_pretest_matches_python() {
     for (label, args) in cases {
         assert_same(&home, &args, true, label);
     }
+    let sealed = learn_studied("answer-sealed", &[]);
+    assert_same(
+        &sealed,
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "deploy",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "pretest",
+        ],
+        true,
+        "learn.answer sealed",
+    );
 }
 
 #[test]
@@ -1258,26 +1278,6 @@ fn learn_answer_refuses_what_it_cannot_match() {
             "quiz",
         ],
         "learn.answer quiz",
-    );
-    // A sealed data folder: the writes differ on every run.
-    let sealed = learn_studied("answer-sealed", &[]);
-    refuses(
-        &sealed,
-        &[
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "pretest",
-        ],
-        "learn.answer sealed",
     );
 }
 
@@ -1346,7 +1346,7 @@ fn learn_start_matches_python() {
         true,
         "learn.start sealed error",
     );
-    refuses(&sealed, LEARN_START, "learn.start sealed write");
+    assert_same(&sealed, LEARN_START, true, "learn.start sealed write");
     // A repo source asks git for its commit.
     let repo = sample_repo(&home);
     let repo = repo.to_str().unwrap();
@@ -1585,4 +1585,80 @@ fn lines_are_redacted_as_say_does() {
     let json = ["work", "promise", "list", "--json"];
     assert!(assert_same(&home, &json, true, "say-terms json"));
     assert!(!native(&json).contains("[REDACTED]"));
+}
+
+#[test]
+fn installed_plugin_policy_preserves_hidden_work_views() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust17-plugin-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/2026-11-20.jsonl", RESULTS),
+            ("work/projects.yaml", PROJECTS),
+        ],
+    });
+    for args in [
+        &["day", "results", "--show"][..],
+        &["work", "promise", "list", "--json"],
+        &["work", "promise", "outcomes"],
+        &["work", "promise", "stats"],
+    ] {
+        assert_same(&h, args, true, "installed plugin denies business display");
+    }
+    let got = observe(&h, &["day", "results", "--show"], &Side::Native);
+    assert!(got.stdout.contains("titles hidden"));
+    assert!(!got.stdout.contains("Synthetic one"));
+}
+
+#[test]
+fn plugin_business_grant_defers_work_views_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust17-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/2026-11-20.jsonl", RESULTS),
+            ("work/projects.yaml", PROJECTS),
+        ],
+    });
+    for args in [
+        &["day", "results", "--show"][..],
+        &["work", "promise", "list"],
+    ] {
+        refuses(&home, args, "plugin grants business reading");
+        restore(&home);
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(&home, args, &Side::Native);
+        assert_eq!(got.files, before);
+    }
+}
+
+#[test]
+fn promise_outcomes_and_stats_redact_installed_plugin_terms() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust17-plugin-promise-terms",
+        cli: &[&[
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric-override",
+        ]],
+        files: DECISION_HOME.files,
+    });
+    for (args, term) in [
+        (&["work", "promise", "outcomes"][..], "p-a"),
+        (&["work", "promise", "stats", "--days", "7"][..], "made:"),
+    ] {
+        assert_same(&home, args, true, "promise text uses plugin terms");
+        let got = observe(&home, args, &Side::Native);
+        assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+        assert!(!got.stdout.contains(term), "{got:?}");
+    }
 }

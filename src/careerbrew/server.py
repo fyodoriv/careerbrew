@@ -117,6 +117,12 @@ def job_search() -> dict[str, Any]:
     return center.build()
 
 
+def profession_switch() -> dict[str, Any]:
+    from .jobs import profession
+
+    return profession.view()
+
+
 def jobs() -> dict[str, Any]:
     """The season strategy (tiers from career-ops reports, docs/career-ops.md) and the Notion jobs board."""
     from . import notion_import
@@ -858,6 +864,7 @@ def view(url: SplitResult, cache: ResponseCache | None = None) -> Any:
         "/api/today": today,
         "/api/jobs": jobs,
         "/api/jobs/search": job_search,
+        "/api/jobs/profession": profession_switch,
         "/api/interviews": interviews,
         "/api/work": work,
         "/api/work/projects": work_projects,
@@ -1428,6 +1435,14 @@ def post(path: str, body: dict[str, Any]) -> dict[str, Any]:
         if "queue" in body:
             out = goals.set_queue(list(body["queue"]))
         return out or goals.load()
+    if path == "/api/jobs/profession":
+        from . import privacy
+        from .jobs import career_ops, profession
+
+        try:
+            return profession.act(body)
+        except (profession.ProfessionError, privacy.PrivacyError, career_ops.CareerOpsError) as exc:
+            raise ApiError(HTTPStatus.BAD_REQUEST, str(exc)) from None
     if path in ("/api/jobs/choose", "/api/jobs/unchoose"):
         from .jobs import strategy
 

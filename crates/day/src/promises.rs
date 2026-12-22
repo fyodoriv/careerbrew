@@ -6,6 +6,7 @@
 //! Production dispatch stays with the existing CLI adapters.
 
 mod resolution;
+pub mod view;
 use crate::promise_target::{identity, promise_name, Parents};
 use crate::{splitlines, strip, truthy, words, Result};
 use careerbrew_projects::{projects, ProjectError, Result as ProjectResult};

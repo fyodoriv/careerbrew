@@ -923,6 +923,163 @@
       },
       "served": false
     },
+    "installed_plugin_policy_preserves_hidden_work_views#1": {
+      "args": [
+        "day",
+        "results",
+        "--show"
+      ],
+      "label": "installed plugin denies business display",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": "results of 2026-11-20: 4 item(s): pr=2, mail=1, other=1\ntitles hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "installed_plugin_policy_preserves_hidden_work_views#2": {
+      "args": [
+        "work",
+        "promise",
+        "list",
+        "--json"
+      ],
+      "label": "installed plugin denies business display",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": "{\"promises\": [{\"name\": \"p-one\", \"due\": \"2026-11-19\", \"overdue\": true, \"made_at\": \"2026-11-18T10:00:00+00:00\", \"event\": \"\", \"url\": \"\", \"parent\": \"\", \"steps\": {\"draft\": \"done\", \"research\": \"done\"}, \"next\": \"status\", \"closed\": \"\"}], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+      },
+      "served": true
+    },
+    "installed_plugin_policy_preserves_hidden_work_views#3": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes"
+      ],
+      "label": "installed plugin denies business display",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": "PM promise outcomes: 0\n"
+      },
+      "served": true
+    },
+    "installed_plugin_policy_preserves_hidden_work_views#4": {
+      "args": [
+        "work",
+        "promise",
+        "stats"
+      ],
+      "label": "installed plugin denies business display",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 480 1ec888400430c492",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "learn_answer_pretest_matches_python#11": {
+      "args": [
+        "learn",
+        "answer",
+        "alpha",
+        "deploy",
+        "--result",
+        "correct",
+        "--confidence",
+        "high",
+        "--level",
+        "apply",
+        "--mode",
+        "pretest"
+      ],
+      "label": "learn.answer sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
+          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1257",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 893",
+          "learn/alpha/srs/card-state.json 701",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "deploy: correct\n"
+      },
+      "served": true
+    },
     "learn_answer_pretest_matches_python#2": {
       "args": [
         "learn",
@@ -1198,44 +1355,6 @@
       },
       "served": true
     },
-    "learn_answer_refuses_what_it_cannot_match#4": {
-      "args": [
-        "learn",
-        "answer",
-        "alpha",
-        "deploy",
-        "--result",
-        "correct",
-        "--confidence",
-        "high",
-        "--level",
-        "apply",
-        "--mode",
-        "pretest"
-      ],
-      "label": "learn.answer sealed",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"learn.answer\";status\": \"correct\";v\": \"0.1.0\";",
-          "command\": \"learn.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/concepts.yaml 849",
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 1257",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 381",
-          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/srs/card-reviews.jsonl 893",
-          "learn/alpha/srs/card-state.json 701",
-          "learn/alpha/srs/decks/concepts.yaml 553"
-        ],
-        "stdout": "deploy: correct\n"
-      },
-      "served": false
-    },
     "learn_replay_errors_match_python#1": {
       "args": [
         "learn",
@@ -1462,7 +1581,7 @@
         ],
         "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
       },
-      "served": false
+      "served": true
     },
     "learn_start_matches_python#11": {
       "args": [
@@ -2133,6 +2252,108 @@
           "sensitive-terms.txt 159 5d1e6ca6288fef5a"
         ],
         "stdout": "{\"promises\": [], \"steps\": {\"research\": \"research what the promise needs (the thread, the links, the code)\", \"draft\": \"draft the follow-up message (a draft only; the owner sends it)\", \"status\": \"report status to the owner\"}}\n"
+      },
+      "served": true
+    },
+    "plugin_business_grant_defers_work_views_before_writing#1": {
+      "args": [
+        "day",
+        "results",
+        "--show"
+      ],
+      "label": "plugin grants business reading",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.results\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": "results of 2026-11-20: 4 item(s): pr=2, mail=1, other=1\n-  [pr] Synthetic one\n-  [mail] Synthetic two\n-  [None] Synthetic three\n-  [pr] \n"
+      },
+      "served": false
+    },
+    "plugin_business_grant_defers_work_views_before_writing#2": {
+      "args": [
+        "work",
+        "promise",
+        "list"
+      ],
+      "label": "plugin grants business reading",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/2026-11-20.jsonl 173 bac5c57e79d6adef",
+          "plugins.lock.json 516 91604a0bdc834c5c",
+          "plugins/demo-business/careerbrew-plugin.yaml 191 c4716a1a5e9d3078",
+          "plugins/demo-business/terms.txt 8 3783ffe85e7a72e6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 478 c78a48899d1ccead"
+        ],
+        "stdout": "promises: 1 open, 1 overdue\n- p-one due 2026-11-19 OVERDUE: (text hidden) next: status\n"
+      },
+      "served": false
+    },
+    "promise_outcomes_and_stats_redact_installed_plugin_terms#1": {
+      "args": [
+        "work",
+        "promise",
+        "outcomes"
+      ],
+      "label": "promise text uses plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 541 100d0008be9862b8",
+          "plugins/demo-drill-rubric-z/careerbrew-plugin.yaml 218 a8d221e5c11b1f8f",
+          "plugins/demo-drill-rubric-z/item.yaml 178 52fee47b3492d3f9",
+          "plugins/demo-drill-rubric-z/rubric.yaml 110 5bf754338b31c960",
+          "plugins/demo-drill-rubric-z/terms.txt 9 ec07f6b37c5b3cde",
+          "work/projects.yaml 1745 d4e1dc7fa1ace1c6"
+        ],
+        "stdout": "PM promise outcomes: 2\n  [REDACTED] decision-needs-review\n    prior: moved due 2026-11-21; current: done due 2026-11-19\n  p-b decision-needs-review\n    prior: unknown; current: open\n"
+      },
+      "served": true
+    },
+    "promise_outcomes_and_stats_redact_installed_plugin_terms#2": {
+      "args": [
+        "work",
+        "promise",
+        "stats",
+        "--days",
+        "7"
+      ],
+      "label": "promise text uses plugin terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 541 100d0008be9862b8",
+          "plugins/demo-drill-rubric-z/careerbrew-plugin.yaml 218 a8d221e5c11b1f8f",
+          "plugins/demo-drill-rubric-z/item.yaml 178 52fee47b3492d3f9",
+          "plugins/demo-drill-rubric-z/rubric.yaml 110 5bf754338b31c960",
+          "plugins/demo-drill-rubric-z/terms.txt 9 ec07f6b37c5b3cde",
+          "work/projects.yaml 1745 d4e1dc7fa1ace1c6"
+        ],
+        "stdout": "[REDACTED]: 6\nkept_on_time: 1\nkept_late: 1\nmoved: 1\ndropped: 0\nnot_mentioned: 0\nmedian_days_to_keep: 4\n"
       },
       "served": true
     },
@@ -2821,6 +3042,68 @@
         "start": "e098b92dc16b1ac8eb37e2ae1c53d6b77a2dc72dfc9fc1d03568fe8e6dbc8aa8"
       }
     },
+    "setup/installed_plugin_policy_preserves_hidden_work_views#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/2026-11-20.jsonl": {
+          "sealed": false,
+          "text": "{\"id\": \"a\", \"kind\": \"pr\", \"title\": \"Synthetic one\"}\n{\"id\": \"b\", \"kind\": \"mail\", \"title\": \"Synthetic two\"}\n\n{\"id\": \"c\", \"title\": \"Synthetic three\"}\n{\"id\": \"d\", \"kind\": \"pr\"}\n"
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/acme/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+        },
+        "plugins/acme/evidence.yaml": {
+          "sealed": false,
+          "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+        },
+        "plugins/acme/job-sources.yaml": {
+          "sealed": false,
+          "text": "sources: []\n"
+        },
+        "plugins/acme/knowledge/acme-items.yaml": {
+          "sealed": false,
+          "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+        },
+        "plugins/acme/ladders/acme-eng.yaml": {
+          "sealed": false,
+          "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+        },
+        "plugins/acme/rules.md": {
+          "sealed": false,
+          "text": "- Use the internal ladder for promotion docs.\n"
+        },
+        "plugins/acme/sensitive-terms.txt": {
+          "sealed": false,
+          "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  p-one:\n    kind: promise\n    promise:\n      due: '2026-11-19'\n      made_at: '2026-11-18T10:00:00+00:00'\n      steps:\n        draft: done\n        research: done\n  p-two:\n    kind: promise\n    archived_at: '2026-11-19'\n    sources:\n    - kind: chat\n      ref: https://example.com/b\n    promise:\n      closed: dropped\n      due: '2026-11-21'\n      steps:\n        status: x\n        draft: y\n        research: z\n  w-three:\n    kind: work\n    title: Other synthetic work\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-acme"
+          ]
+        ],
+        "start": "e72e77e3f5a04e6df2557bec2a5f85437cc4b0b4aa5aa21953f96f632e8f0cbb"
+      }
+    },
     "setup/learn_answer_pretest_matches_python#0": {
       "files": {
         ".plaintext": {
@@ -2909,6 +3192,86 @@
         "start": "02d1830e2a4d22111943d23badd86caac9154fa1493b0e626e6a0fb0891346f8"
       }
     },
+    "setup/learn_answer_pretest_matches_python#10": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ],
+          "[[\"learn\",\"concepts\",\"alpha\",\"<home>/in/concepts.yaml\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"high\",\"--level\",\"understand\",\"--mode\",\"teach\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"medium\",\"--level\",\"apply\",\"--mode\",\"quiz\"],[\"learn\",\"answer\",\"alpha\",\"worker\",\"--result\",\"wrong\",\"--confidence\",\"high\",\"--level\",\"apply\",\"--mode\",\"teach\"]]"
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_answer_pretest_matches_python#9": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
     "setup/learn_answer_refuses_what_it_cannot_match#0": {
       "files": {
         ".plaintext": {
@@ -2995,86 +3358,6 @@
           "[[\"learn\",\"concepts\",\"alpha\",\"<home>/in/concepts.yaml\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"high\",\"--level\",\"understand\",\"--mode\",\"teach\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"medium\",\"--level\",\"apply\",\"--mode\",\"quiz\"],[\"learn\",\"answer\",\"alpha\",\"worker\",\"--result\",\"wrong\",\"--confidence\",\"high\",\"--level\",\"apply\",\"--mode\",\"teach\"]]"
         ],
         "start": "02d1830e2a4d22111943d23badd86caac9154fa1493b0e626e6a0fb0891346f8"
-      }
-    },
-    "setup/learn_answer_refuses_what_it_cannot_match#2": {
-      "files": {
-        "learn/alpha/inputs/file/readme.md": {
-          "sealed": true,
-          "text": "# Synthetic queue\n"
-        },
-        "learn/alpha/manifest.json": {
-          "sealed": true,
-          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
-        }
-      },
-      "inputs": {
-        "args": [
-          [
-            "learn",
-            "start",
-            "alpha",
-            "--file",
-            "readme:README.md"
-          ]
-        ],
-        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
-      }
-    },
-    "setup/learn_answer_refuses_what_it_cannot_match#3": {
-      "files": {
-        "learn/alpha/.log.jsonl.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "learn/alpha/concepts.yaml": {
-          "sealed": true,
-          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
-        },
-        "learn/alpha/inputs/file/readme.md": {
-          "sealed": true,
-          "text": "# Synthetic queue\n"
-        },
-        "learn/alpha/log.jsonl": {
-          "sealed": true,
-          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
-        },
-        "learn/alpha/manifest.json": {
-          "sealed": true,
-          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
-        },
-        "learn/alpha/model.json": {
-          "sealed": true,
-          "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
-        },
-        "learn/alpha/srs/.card-reviews.jsonl.lock": {
-          "sealed": false,
-          "text": ""
-        },
-        "learn/alpha/srs/card-reviews.jsonl": {
-          "sealed": true,
-          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
-        },
-        "learn/alpha/srs/card-state.json": {
-          "sealed": true,
-          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
-        },
-        "learn/alpha/srs/decks/concepts.yaml": {
-          "sealed": true,
-          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
-        }
-      },
-      "inputs": {
-        "args": [
-          [
-            [
-              "in/concepts.yaml",
-              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
-            ]
-          ],
-          "[[\"learn\",\"concepts\",\"alpha\",\"<home>/in/concepts.yaml\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"high\",\"--level\",\"understand\",\"--mode\",\"teach\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"medium\",\"--level\",\"apply\",\"--mode\",\"quiz\"],[\"learn\",\"answer\",\"alpha\",\"worker\",\"--result\",\"wrong\",\"--confidence\",\"high\",\"--level\",\"apply\",\"--mode\",\"teach\"]]"
-        ],
-        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
       }
     },
     "setup/learn_replay_errors_match_python#0": {
@@ -3435,6 +3718,90 @@
           "[[\"learn\",\"concepts\",\"alpha\",\"<home>/in/concepts.yaml\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"high\",\"--level\",\"understand\",\"--mode\",\"teach\"],[\"learn\",\"answer\",\"alpha\",\"queue\",\"--result\",\"correct\",\"--confidence\",\"medium\",\"--level\",\"apply\",\"--mode\",\"quiz\"],[\"learn\",\"answer\",\"alpha\",\"worker\",\"--result\",\"wrong\",\"--confidence\",\"high\",\"--level\",\"apply\",\"--mode\",\"teach\"]]"
         ],
         "start": "02d1830e2a4d22111943d23badd86caac9154fa1493b0e626e6a0fb0891346f8"
+      }
+    },
+    "setup/plugin_business_grant_defers_work_views_before_writing#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/2026-11-20.jsonl": {
+          "sealed": false,
+          "text": "{\"id\": \"a\", \"kind\": \"pr\", \"title\": \"Synthetic one\"}\n{\"id\": \"b\", \"kind\": \"mail\", \"title\": \"Synthetic two\"}\n\n{\"id\": \"c\", \"title\": \"Synthetic three\"}\n{\"id\": \"d\", \"kind\": \"pr\"}\n"
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"demo-business\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-business\",\n      \"name\": \"demo-business\",\n      \"origin\": \"plugin:demo-business\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"75c9afc9a1b38b9f9d39520d7bb0e843361163ba9e5c0b208299fcb982bffcf9\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/demo-business/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-business\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic business-reading grant for native CLI parity.\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: true\n"
+        },
+        "plugins/demo-business/terms.txt": {
+          "sealed": false,
+          "text": "working\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  p-one:\n    kind: promise\n    promise:\n      due: '2026-11-19'\n      made_at: '2026-11-18T10:00:00+00:00'\n      steps:\n        draft: done\n        research: done\n  p-two:\n    kind: promise\n    archived_at: '2026-11-19'\n    sources:\n    - kind: chat\n      ref: https://example.com/b\n    promise:\n      closed: dropped\n      due: '2026-11-21'\n      steps:\n        status: x\n        draft: y\n        research: z\n  w-three:\n    kind: work\n    title: Other synthetic work\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-business"
+          ]
+        ],
+        "start": "e72e77e3f5a04e6df2557bec2a5f85437cc4b0b4aa5aa21953f96f632e8f0cbb"
+      }
+    },
+    "setup/promise_outcomes_and_stats_redact_installed_plugin_terms#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"demo-drill-rubric-z\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-1249-rubric-override\",\n      \"name\": \"demo-drill-rubric-z\",\n      \"origin\": \"plugin:demo-drill-rubric-z\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"4a81f1172f08d14da1865126179cd871b4093e0627625f04fa1d0bc694eb3a01\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/demo-drill-rubric-z/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "name: demo-drill-rubric-z\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Synthetic duplicate item and rubric for native drill parity.\nprovides:\n  knowledge: item.yaml\n  rubrics: rubric.yaml\nsensitive_terms: terms.txt\n"
+        },
+        "plugins/demo-drill-rubric-z/item.yaml": {
+          "sealed": false,
+          "text": "items:\n  - id: beh-conflict-1\n    topic: behavioral\n    round: behavioral\n    rubric: behavioral\n    teach: Practice a synthetic review.\n    prompt: Describe a synthetic review.\n"
+        },
+        "plugins/demo-drill-rubric-z/rubric.yaml": {
+          "sealed": false,
+          "text": "id: behavioral\ncriteria:\n  - id: compare-options\n    text: Compared two synthetic options.\n    cues: [option]\n"
+        },
+        "plugins/demo-drill-rubric-z/terms.txt": {
+          "sealed": false,
+          "text": "p-a\nmade\n"
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  p-a:\n    kind: promise\n    archived_at: '2026-11-19T10:00:00+00:00'\n    promise:\n      source: pm-update\n      closed: done\n      due: '2026-11-19'\n      made_at: '2026-11-18T00:00:00'\n      pm_decision:\n        day: not-a-day\n        state: moved\n        due: '2026-11-21'\n  p-b:\n    kind: promise\n    promise:\n      source: pm-update\n      due: 2026-11-19\n      made_at: '2026-11-17T00:00:00'\n      pm_decision:\n        state: other\n        day: '2026-02-30'\n  p-c:\n    kind: promise\n    archived_at: '2026-11-19'\n    promise:\n      made_at: '2026-11-10T08:00:00+00:00'\n      closed: dropped\n      pm_observation:\n        day: '2026-11-19'\n        state: done\n  p-d:\n    kind: promise\n    promise:\n      made_at: '2026-11-19T23:30:00Z'\n      pm_moved: true\n      due: '2026-11-20'\n      pm_observation:\n        day: bad\n        state: moved\n  p-e:\n    kind: promise\n    archived_at: '2026-11-20T08:00:00+00:00'\n    promise:\n      made_at: '2026-11-15'\n      closed: done\n      due: '2026-11-18'\n  p-f:\n    kind: promise\n    archived_at: '2026-11-20T08:00:00+00:00'\n    promise:\n      made_at: '2026-11-16T12:00:00+00:00'\n      closed: done\n      original_due: '2026-11-25'\n      due: '2026-11-10'\n  p-g:\n    kind: promise\n    archived_at: '2026-11-20T08:00:00+00:00'\n    promise:\n      made_at: '2026-11-19T12:00:00+00:00'\n      closed: done\n      manual_kept_day: '2026-11-19'\n      due: ''\n  p-h:\n    kind: promise\n    promise:\n      made_at: '2026-11-19T12:00:00+00:00'\n      pm_removed: true\n  p-i:\n    kind: promise\n    promise:\n      made_at: ''\n  p-j:\n    kind: promise\n    promise:\n      made_at: '2026-12-01T00:00:00'\n  w-k:\n    kind: work\n    title: Other synthetic work\n    promise:\n      made_at: '2026-11-19T00:00:00'\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric-override"
+          ]
+        ],
+        "start": "d36c84beec48e22ebcea1bcced96c0d9ded5f4837490b2db12f688b12fc8e8b1"
       }
     },
     "setup/receipt_bound_outcomes_and_stats_match_python#3": {
@@ -6130,5 +6497,5 @@
       "served": false
     }
   },
-  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

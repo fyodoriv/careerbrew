@@ -42,6 +42,32 @@
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       }
     },
+    "a_group_with_failing_members_matches_python#0": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-dbe437a0e9",
+        "--yes",
+        "--count",
+        "3"
+      ],
+      "label": "day.accept-all: every member fails",
+      "python": {
+        "code": 1,
+        "events": [
+          "action\": \"accept\";event\": \"day.inbox.group\";failed\": 3;items\": 0;source_kind\": \"source\";status\": \"partial\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1085",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 35 83edb175d4e528b1"
+        ],
+        "stdout": "grp-dbe437a0e9: 0 accepted, 3 failed (still open)\n  source-a: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n  source-b: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n  source-c: unknown project gone (fix: `careerbrew work project add gone`; have: synth)\n"
+      },
+      "served": true
+    },
     "a_not_json_line_gives_a_different_add_error#0": {
       "args": [
         "work",
@@ -98,6 +124,823 @@
         "files": [],
         "stdout": "error: level sorcerer not in ['mid', 'senior', 'staff']\n"
       }
+    },
+    "day_decisions_hide_terms_as_python_does#0": {
+      "args": [
+        "day",
+        "accept",
+        "agent-task-1"
+      ],
+      "label": "day.accept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 21 9bc8f98e61eb5fb7",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 785"
+        ],
+        "stdout": "[REDACTED]-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_hide_terms_as_python_does#1": {
+      "args": [
+        "day",
+        "accept",
+        "synthetic-gone"
+      ],
+      "label": "day.accept",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 21 9bc8f98e61eb5fb7",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: unknown item [REDACTED]-gone (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "day_decisions_hide_terms_as_python_does#2": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-830cc545a6"
+      ],
+      "label": "day.accept-all",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "sensitive-terms.txt 21 9bc8f98e61eb5fb7",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "not done: add --yes --count 3 to accept all 3 (agents: only after the user says yes)\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#0": {
+      "args": [
+        "day",
+        "accept",
+        "agent-task-1"
+      ],
+      "label": "day.accept: accept agent task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 785"
+        ],
+        "stdout": "agent-task-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#1": {
+      "args": [
+        "day",
+        "accept",
+        "plugin-1"
+      ],
+      "label": "day.accept: accept plugin task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 1;",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 1169"
+        ],
+        "stdout": "plugin-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#10": {
+      "args": [
+        "day",
+        "dismiss",
+        "agent-task-2"
+      ],
+      "label": "day.dismiss: dismiss agent task",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 785"
+        ],
+        "stdout": "agent-task-2 dismissed\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#11": {
+      "args": [
+        "day",
+        "dismiss",
+        "memory-1"
+      ],
+      "label": "day.dismiss: dismiss question",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "memory-1 dismissed\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#12": {
+      "args": [
+        "day",
+        "reopen",
+        "expired-1"
+      ],
+      "label": "day.reopen: reopen expired",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.reopen\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.reopen\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9065",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "expired-1 open\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#13": {
+      "args": [
+        "day",
+        "reopen",
+        "goal-1"
+      ],
+      "label": "day.reopen: reopen open",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.reopen\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: goal-1 is open: only a suggestion careerbrew hid as done elsewhere comes back\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#14": {
+      "args": [
+        "day",
+        "answer",
+        "impact-1",
+        "cut  the synthetic time by 20%"
+      ],
+      "label": "day.answer: answer impact",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.note\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/evidence.jsonl 361",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "impact-1 answered\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#15": {
+      "args": [
+        "day",
+        "answer",
+        "project-1",
+        "synth"
+      ],
+      "label": "day.answer: answer project",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 401",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "project-1 answered\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#16": {
+      "args": [
+        "day",
+        "answer",
+        "project-1",
+        "nope"
+      ],
+      "label": "day.answer: answer unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: unknown project nope (fix: `careerbrew work project add nope`; have: synth)\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#17": {
+      "args": [
+        "day",
+        "answer",
+        "competency-1",
+        "nope"
+      ],
+      "label": "day.answer: answer unknown competency",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: unknown competencies ['nope']; use collaboration, delivery, design, impact, leadership, ownership, quality\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#18": {
+      "args": [
+        "day",
+        "answer",
+        "memory-1",
+        "/synthetic/notes.md"
+      ],
+      "label": "day.answer: answer memory",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 317",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "memory-1 answered\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#19": {
+      "args": [
+        "day",
+        "answer",
+        "memory-1",
+        " "
+      ],
+      "label": "day.answer: answer blank",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: give an answer\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#2": {
+      "args": [
+        "day",
+        "accept",
+        "plugin-2"
+      ],
+      "label": "day.accept: accept plugin note",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "plugin-2 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#20": {
+      "args": [
+        "day",
+        "answer",
+        "goal-1",
+        "yes"
+      ],
+      "label": "day.answer: answer proposal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.answer\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: goal-1 is a proposal: accept or dismiss it\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#3": {
+      "args": [
+        "day",
+        "accept",
+        "source-1"
+      ],
+      "label": "day.accept: accept source",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 401",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "source-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#4": {
+      "args": [
+        "day",
+        "accept",
+        "new-task-1"
+      ],
+      "label": "day.accept: accept new task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"proposal\";status\": \"open\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 1105"
+        ],
+        "stdout": "new-task-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#5": {
+      "args": [
+        "day",
+        "accept",
+        "task-done-1"
+      ],
+      "label": "day.accept: accept task done",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9257",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 829"
+        ],
+        "stdout": "task-done-1 accepted\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#6": {
+      "args": [
+        "day",
+        "accept",
+        "goal-1"
+      ],
+      "label": "day.accept: accept goal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: goal suggestions are approved in the web app only (careerbrew, then the Today view)\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#7": {
+      "args": [
+        "day",
+        "accept",
+        "impact-1"
+      ],
+      "label": "day.accept: accept question",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: impact-1 is a question: answer it with `careerbrew day answer impact-1 \"...\"`\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#8": {
+      "args": [
+        "day",
+        "accept",
+        "nothing-1"
+      ],
+      "label": "day.accept: accept unknown",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: unknown item nothing-1 (see `careerbrew day inbox`)\n"
+      },
+      "served": true
+    },
+    "day_decisions_match_python#9": {
+      "args": [
+        "day",
+        "accept",
+        "dismissed-1"
+      ],
+      "label": "day.accept: accept decided",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "error: dismissed-1 is already dismissed\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#0": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-830cc545a6"
+      ],
+      "label": "day.accept-all",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "not done: add --yes --count 3 to accept all 3 (agents: only after the user says yes)\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#1": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-830cc545a6",
+        "--yes",
+        "--count",
+        "2"
+      ],
+      "label": "day.accept-all",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "not done: group grp-830cc545a6 now holds 3 suggestions, not 2; look again (careerbrew day accept-all grp-830cc545a6)\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#2": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-830cc545a6",
+        "--yes",
+        "--count",
+        "3"
+      ],
+      "label": "day.accept-all",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"accept\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"agent-task\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9661",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 765"
+        ],
+        "stdout": "grp-830cc545a6: 3 accepted\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#3": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-nothing"
+      ],
+      "label": "day.accept-all",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "no open group grp-nothing (see: careerbrew day inbox)\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#4": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-830cc545a6"
+      ],
+      "label": "day.dismiss-all",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "not done: add --yes --count 3 to dismiss all 3 (agents: only after the user says yes)\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#5": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-830cc545a6",
+        "--yes",
+        "--count",
+        "2"
+      ],
+      "label": "day.dismiss-all",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "not done: group grp-830cc545a6 now holds 3 suggestions, not 2; look again (careerbrew day dismiss-all grp-830cc545a6)\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#6": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-830cc545a6",
+        "--yes",
+        "--count",
+        "3"
+      ],
+      "label": "day.dismiss-all",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"dismiss\";event\": \"day.inbox.group\";failed\": 0;items\": 3;source_kind\": \"agent-task\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 9661",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 785"
+        ],
+        "stdout": "grp-830cc545a6: 3 dismissed\n"
+      },
+      "served": true
+    },
+    "day_group_decisions_match_python#7": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-nothing"
+      ],
+      "label": "day.dismiss-all",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 6813 246593dd675a444c",
+          "settings.yaml 39 aee0dcaf9b67dde7",
+          "work/connectors.yaml 78 9808f795436a2e2a",
+          "work/projects.yaml 132 627a2d259622b1cb",
+          "work/tasks.yaml 517 4dbd74acd850f733"
+        ],
+        "stdout": "no open group grp-nothing (see: careerbrew day inbox)\n"
+      },
+      "served": true
     },
     "day_inbox_matches_python#0": {
       "args": [
@@ -3018,7 +3861,7 @@
         ],
         "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
       },
-      "served": false
+      "served": true
     },
     "team_add_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -3550,7 +4393,7 @@
         ],
         "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       },
-      "served": false
+      "served": true
     },
     "terminal/route302_feed_review#1": {
       "inputs": [
@@ -4070,7 +4913,7 @@
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
-      "served": false
+      "served": true
     },
     "work_task_refuses_what_it_cannot_repeat#1": {
       "args": [
@@ -4259,5 +5102,5 @@
       "served": false
     }
   },
-  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }
