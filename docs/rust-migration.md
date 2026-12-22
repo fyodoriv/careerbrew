@@ -9062,3 +9062,9 @@ To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
 This reads the emitter and locked dependencies from the commit named
 in the script. Keep that revision and `PIN` in the Rust test in sync.
 Review the changed records and replay before committing them.
+
+**Review library (#1280, step A):** the goals, the KEEP / WATCH / PIVOT status
+and six metrics (`readiness`, `retention`, `promo_coverage`, `gap_closure`,
+`estimate_ratio`, `evidence_freshness_days`) moved from
+`crates/cbcli/src/steps/rust28e3.rs` to `crates/reports/src/review.rs`, so the
+CLI and the coming web route share them. Behavior does not change.
