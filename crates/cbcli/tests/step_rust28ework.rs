@@ -515,6 +515,44 @@ fn work_project_import_adds_records_natively() {
     }
 }
 
+/// #737: under a non-UTC zone a new record still gets a UTC `created_at`
+/// (`projects.py` schema docstring), the same text Python writes: the
+/// pinned 09:00 in New York is 14:00 UTC.
+#[test]
+fn work_project_import_stamps_created_at_in_utc() {
+    strict(NOW);
+    const NEW_YORK: (&str, &str) = ("settings.yaml", "timezone: America/New_York\n");
+    let h = home("rust28e-import-zone", &[NEW_YORK, PLAIN]);
+    let args = &[
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-new.csv",
+    ];
+    let want = observe(&h, args, &Side::Python);
+    let want_text = masked_plain(&h);
+    let got = observe(&h, args, &Side::Native);
+    let got_text = masked_plain(&h);
+    assert_eq!(got.code, want.code);
+    assert_eq!(got.stdout, want.stdout);
+    assert_eq!(got_text, want_text);
+    assert!(want_text.contains("created_at: '2026-11-30T14:00:00+00:00'"));
+    assert!(!got_text.contains("-05:00"));
+}
+
+fn masked_plain(h: &Home) -> String {
+    let text = std::fs::read_to_string(h.data.join("work/projects.yaml")).unwrap();
+    text.lines()
+        .map(
+            |line| match line.trim_start().strip_prefix("incarnation_id: ") {
+                Some(id) if id.trim_matches('\'').len() == 32 => "    incarnation_id: <id>",
+                _ => line,
+            },
+        )
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// In a sealed folder the import writes a Fernet token: compared by size
 /// (the identity and the IV are random, their lengths are not).
 #[test]

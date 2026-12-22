@@ -9,8 +9,8 @@ Evals prove the assistant still does its job after a prompt, skill, or model cha
   The case loader rejects duplicate mapping keys, including nested keys, with
   the source file and line. Valid YAML merge overrides keep safe-loader behavior.
   Separate cases with `---`; repeated fields in
-  different documents remain valid. Run `uv run pytest -q
-  tests/unit/test_eval_case_loading.py` to check this boundary without a model.
+  different documents remain valid. Run `heavy-run cargo test -p careerbrew-voice
+  --test eval_cases` to check this boundary without a model.
 - `rubric.md`: binary pass/fail criteria. The same rubric drives the
   assistant's own feedback and the judge, so feedback quality is under test too.
 - Graders: prefer code checks (regex, schema). Use an LLM judge only for open
@@ -56,7 +56,7 @@ own call). Code: `src/careerbrew/judge.py`.
   reused because they do not prove completion.
 - **Environment**: `EVALS_LABELS` (labels file), `EVALS_CACHE` (cache folder),
   and `EVALS_LLM_URL` (another OpenAI-compatible server on this machine;
-  tests point it at `tests/e2e/fake-judge.py`). Cache and label paths must be
+  US-66 points it at the Rust `fake-judge` fixture). Cache and label paths must be
   outside the careerbrew data root, including its plaintext output folders.
   Move any existing eval files outside the root before setting these paths.
   Case and skill files must also resolve within their own repository folders.
@@ -73,11 +73,20 @@ own call). Code: `src/careerbrew/judge.py`.
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 1c3718c4439ca235220f204453b908fc38e5e3c6 is `tests/e2e/fake-judge.py`. This component leaves dispatch unchanged.
+The responses and exact request log in `crates/voice/tests/fake_judge.rs`
+come from the Python fixture at 1c3718c4439ca235220f204453b908fc38e5e3c6.
 Resource measurements wait for the hosted migration batch.
 
 From the repo root run `cargo run --locked -p careerbrew-voice --bin fake-judge -- <port-file> <request-log>`
 with fresh scratch paths. The process publishes its loopback port after binding.
 Use synthetic prompts only. Stop the process after the story. The log contains
-the request path, answer or judge kind, and model name. US-66 keeps the current
-fixture until the story runner switches.
+the request path, answer or judge kind, and model name. US-66 builds this fixture and waits for the child to exit before removing
+its temporary files.
+
+### Eval harness migration (#303, 2026-12-17)
+
+- **Hypothesis**. Can the Rust harness catch the same invalid cases, skill declarations and incomplete replies while serving US-66? Compare the case documents, rejection points, response bodies, request logs and cache hits.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-voice --test eval_cases --test fake_judge`, `heavy-run bash tests/e2e/us-66-llm-evals.sh` and `git ls-files '*.py' | wc -l`.
+- **Success**. Preserve all assertions with zero extra model calls on a cache hit, zero accepted incomplete replies and zero differences in valid fixture responses or request logs. Remove four Python files from the 491 at 00a3c0297.
+- **Pivot**. Keep the affected file on one missed control, response mismatch or failed story.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

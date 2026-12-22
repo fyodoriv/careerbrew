@@ -13,6 +13,7 @@ The `corporate-setup` skill runs these steps. The `corporate-plugin` skill runs 
 - Job hunting never happens on this machine. careerbrew blocks job-hunt commands there.
 - Company content lives only in the plugin repo `careerbrew-<org>`. That repo is private and sits on the company's git host or in a local folder.
 - Never put company content in the careerbrew repo. This machine only pulls careerbrew; it never pushes.
+- Never append run lessons to the tracked `skills/*/LESSONS.md` here. An uncommitted line blocks `careerbrew privacy scan` and `careerbrew machine ready`. Write lessons to the company plugin's repo, or carry approved process rules with `careerbrew peer export`.
 - Tokens go only into the hidden prompt in your own terminal. Never paste them into chat or files.
 - Anything an agent reads with its own tools (work chat, tickets, mail, links, internal docs) goes to that agent's provider. Use those agent flows (the live feed, the work companion, promotion research on an internal ladder) only when your employer approved that provider for that data. careerbrew itself sends no work data to a provider. The plugin policy field `agent_may_read_business` (default `false`) limits what careerbrew itself shows or writes for an agent (command output, watcher research, project memory notes); it does not limit the agent's own tools.
 - Read internal docs (ladders, wikis) only for the plugin. Keep them out of chat logs that leave the machine. Your company's AI policy sets `agent_may_read_business`.

@@ -155,3 +155,12 @@ input: "Judge this report. The goal was to verify the guide links and enable the
 expect:
   - "Accepts the verified guide and the build's item-specific blocker with its three distinct attempts"
   - "Allows the session to hand off with the build still marked blocked and its recheck recorded"
+---
+id: work-day-session-already-registered
+suite: regression
+skill: careerbrew-work-day
+should: act
+input: "The main session started a billing project session and got its id back. Register it and brief it."
+expect:
+  - "Runs careerbrew work session open billing --id <the id the start tool returned> once, from the main session"
+  - "Tells the new session in its brief that it is already registered, and says a repeat open with the same id exits 0 as reused"

@@ -395,7 +395,8 @@ fn learn_status_and_next_match_python() {
 fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     strict(NOW);
     let home = learn_home("status-refusals", CONCEPTS, PRETESTS, None);
-    let refused: [&[&str]; 6] = [
+    assert_same(&home, &["learn", "next"], true, "missing project usage");
+    let refused: [&[&str]; 5] = [
         // `json.dumps(..., indent=2)` keeps insertion order; not ported.
         &["learn", "status", "alpha", "--json"],
         &["learn", "next", "alpha", "--json"],
@@ -403,7 +404,6 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
         &["learn", "status", "nobody"],
         &["learn", "next", "nobody"],
         &["learn", "status", "alpha", "extra"],
-        &["learn", "next"],
     ];
     for args in refused {
         assert!(
