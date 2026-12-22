@@ -167,7 +167,7 @@ pub const ROUTES: &[Route] = &[
     post("/api/teach/complete", Ported("rust-21")),
     post("/api/teach/draft", Ported("rust-21")),
     post("/api/teach/feedback", Ported("rust-21")),
-    post("/api/goals", Python("rust-21")),
+    post("/api/goals", Ported("rust-21")),
     post("/api/jobs/choose", Ported("rust-19")),
     post("/api/jobs/unchoose", Ported("rust-19")),
     post("/api/jobs/profession", Python("rust-19")),

@@ -534,8 +534,13 @@ fn minutes_of(goal: &Value) -> i64 {
 
 /// `study_blocks`: today's study blocks for the upcoming goal.
 pub fn study_blocks(ctx: &Ctx, on: Option<NaiveDate>) -> Result<Vec<Value>> {
-    let queue = list(field(&load(ctx)?, "queue"));
-    let Some(goal) = current(&queue, on.unwrap_or_else(|| today(&ctx.root))) else {
+    study_blocks_for(ctx, &list(field(&load(ctx)?, "queue")), on)
+}
+
+/// `study_blocks` for a queue that is not saved yet, so a caller can build
+/// the day plan before its first write.
+pub fn study_blocks_for(ctx: &Ctx, queue: &[Value], on: Option<NaiveDate>) -> Result<Vec<Value>> {
+    let Some(goal) = current(queue, on.unwrap_or_else(|| today(&ctx.root))) else {
         return Ok(Vec::new());
     };
     let kind = text(field(&goal, "kind"));

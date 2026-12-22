@@ -7264,13 +7264,30 @@ by the Python handler: `GET /api/teach` (the step timer and the next-step
 seams),
 by the Python handler: `GET /api/drill` (FSRS mastery of every drill item),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
-re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
+re-plans the day; ported since, see "Goal saves" below).
+`POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
 `web.view` and `web.act` rows. `forward-goals` now holds an interview goal
 with a company, so it still reaches the Python handler.
+
+**Goal saves (#1280):** the native front answers `POST /api/goals`
+(`crates/web/src/goals_act.rs`) for a body that holds one of `long_term`,
+`upcoming` or `queue`. It computes the new goals and the day plan before the
+first write, then writes `goals.yaml` with PyYAML's emitter and the day plan
+only when its work changes. The plan uses the Rust planner and study blocks
+(open tasks, metrics, yesterday's plan and work hours). These forward to the
+Python handler and write nothing: a change Python refuses, an interview goal
+that names a company, and a home with a plugin, projects, a calendar, an
+Outlook source or a planner setting the port does not read. A plugin does not
+change `long_term`, so that body is served there too. Cases:
+`crates/cbcli/tests/step_web_goals.rs` (recorded Python answers, files and
+events). `GET /api/ping` stays in Python: it reports the warm state of
+Python's warmer, which still builds Today, Week, Day log, Work and the Focus
+blocks. `GET /api/jobs/search` stays in Python: its search measure and
+season strategy live in the CLI crate, which the web crate cannot call.
 
 **Drill routes (#1280):** the native front answers `GET /api/drill` and
 `POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
