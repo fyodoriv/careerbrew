@@ -351,9 +351,9 @@
       "on": "ab7677c76d78176f7dd4ef756d7966cea5a2f0bcf4c75cfeb8387e2737490ef0"
     },
     "drill-voice-bad-transcript": {
-      "input": "b22a3cee872530f3a67f3d40b0d6fc5506395429ce26b0f4da6a5d15bf96ed9d",
-      "off": "fc05b87725efca1e5c8e0054c8fb353b54a2392165cbd3c60dff411af26cde0d",
-      "on": "d855ac50180b8c874b5be4e722c47e501ab06f238f79b69a3e322a315fe90a9a"
+      "input": "ca9eddf1f02837d075169a02867b1b88de59e33f2a8f6efebff32712747c0998",
+      "off": "0e5f9e8a1927f99abce659140e46775f72a8b5be328dcad9f6e4d15c0c6b36c9",
+      "on": "3640e53ba0babca99c0bb35acc6fff35cbc906ba69e4a8a84e52ebf529170dcc"
     },
     "drill-voice-confirm": {
       "input": "1d5fe79436400c0a3c81c03ea02914a2c72738ffbea2bd9090473c9ca75335a1",
@@ -1112,48 +1112,48 @@
     },
     "standup-bad-query": {
       "input": "7431b3af420f3ac470f87e0e39893db2fbde6338ff7b1b460f09514a54cae710",
-      "off": "75ff54b71fcdc6e703f5fc4b26d13720f0947945001a6a4caa22a4e95d23090d",
-      "on": "bebd0c8b85aaae0743df9ffea98175ea063a7dba0650fa7b29aa1c4585509ad3"
+      "off": "8b2865d1c8a58a311078a035023d434697fa0002385a3d88a16cc9140cc62610",
+      "on": "01599c08db762ce958e0fe6b9109a8009de1a0701828e26856fecb0a75cfbda8"
     },
     "standup-cleared": {
       "input": "b9d35cdc2404335afa0bbf116f37f900b1a4a44791aad7dec519713a29f922fd",
-      "off": "43e15b4dfe10814d5ebc8ae1c5ee1a745ba108e59a26896cbb516748d24c7fcc",
-      "on": "0927d94067efe30dc852288d650d7f5220e620f78f2b8d645e0c248f81be0e6b"
+      "off": "86c5d23b1b95b1888d9a6ab848ef35cd3649964cc5d0f818b76c46000c19324d",
+      "on": "3cf4c4418d6289bb05a01127ad6054ff563821a8abd9a6cf214b73ba0954c01a"
     },
     "standup-empty": {
       "input": "8ce02afe7875cd157ea0bd171f1810afa9dba8a84397c69a521cf221b08970ef",
-      "off": "7a10a0a9d09803fc8271ccb9285827426ddffaae0a581d1f3f6e2c00422377d5",
-      "on": "21df0a61203d4554d4bbea3a99c0ac764457dc82814033217996bf70a09c6cb6"
+      "off": "2eaaa9100258fa5fec2e74e75e8734e56c5db5cbe762005890593d636b0d0a31",
+      "on": "5b64bd152609ca98dd8f2294f7dbf13c848e7638987c35bd910a3612fb25aaec"
     },
     "standup-kolkata": {
       "input": "734c53f6ecf8561ba6319848f1466581a82e1d37111fa65a0a91b9fe35927ca9",
-      "off": "52c803225bf1292a131ba07469b2b67b290fe6850a137e80ff92f2bedc091986",
-      "on": "865d581a0cce979b16a2d51f427d264fa0d47f3016f5fe468430ad9ff87812e7"
+      "off": "b02e02ac6acfe73c5344880745b1085191fa37ccd5afc7d335d74757e689d36c",
+      "on": "ba8a99b88f7ba656a2ce0f1bf97f5d249fe591b61a4f9071ba498f45ceae1111"
     },
     "standup-new-york": {
       "input": "1359a9a69c6b27bfba031589cc73971b529527438c7d418ac8a6b1d851a2ca84",
-      "off": "3cdeeecd1558f3d3b27e2ff78ac2e34b8b5bfaf2ac5e610ec7199fbe112b0b91",
-      "on": "23122776d18407ebd7e212e12604dc83eaeba78a45119da75b646304e8cac240"
+      "off": "0ad427dd653b3201c0b64d9a0b4ac396e6b918a7a66e64f9d2f6ce1604ae7d4e",
+      "on": "c513c47f3e5b45c5c4307af76806f7fb0290a2f68ad734186395da4a8613047a"
     },
     "standup-notes": {
       "input": "c9d3c4cc07ad61e57bcce64e13fb4b69ce20ace887b7a020ebec0fe70854b9f0",
-      "off": "04bb3d4bc435214c2538eea344e71358dedc14c3b4a2f4b84d7cb0a60a4d9397",
-      "on": "f5f5ec371d793547fa98187e1104b06904389d880e5ba732bd2fca1313f91ce4"
+      "off": "8f96a4e7bba3dc9ed58e54da8ae7a75afe5c07b197682f137cf74f51389647bc",
+      "on": "a71dd21e5f72b501bd21a46737a8f1fd576c41583d47ed1a8f51cb43fb49e6ca"
     },
     "standup-old-notes": {
       "input": "c14b3e2529fcff3db6994b4a7672de15be9d7bfe78c06f5c16ff7eb44fbd53ad",
-      "off": "716bb02731291c91a3f79e7f0aea9ffcaf68387654134c1931c93d4eb9dd158c",
-      "on": "d8ba59569347a03f3c40a4a46fd200b72c5b11652bf7efb705d0a94c04c4b0b0"
+      "off": "d4109e982ebc3642e68653e54a94d030f735c0e2ee8717c6e766d507ea3fd453",
+      "on": "5de2dd5a8873f302a98ab7f6eb64185ac6ddd7f9fba5e30891360700b6d21138"
     },
     "standup-proofs": {
       "input": "24ea4952eb5c4875aae2a41b4f2e4ef59135616909c547e0d531c55567925e7f",
-      "off": "4d6b451519aff1674e29ccd4c538685237e92bc6301c10891e2c3bdff4021a6c",
-      "on": "2fafd358b6ebf326a34bb5e84795c0adfb3e5a311815bc6e0d75582a42d0bea9"
+      "off": "5506408d0d31a4e875d15f3838fc2663bcba58a4c6bb3d057b5790d7132616ca",
+      "on": "933881584f8ca5b692e5ea417c1d7c250c1682b751768d63b353494de54beb8c"
     },
     "standup-rows": {
       "input": "6a69a9662cbeff9cbc6b6b64b9e670636879f70bb1e4c4d4f3d31a6f06c1b18b",
-      "off": "9a81b1ea509d9312c6f1f654c906c5b4c986b3067555b2539678891affdf5404",
-      "on": "acf1f7f3fe45ce6f90ed21286581b4363203ef3bc5e21e9b6f9ec5577300e1c6"
+      "off": "6476d99d499570f938fe50c565a013cbb475cc58e2f23935337d3be3b307c82e",
+      "on": "8e59bdef709b9a731de6386fcdaa8cdd7ab4bde3d601a59defc6be22196c5da3"
     },
     "static-css-query": {
       "input": "db8dc8b0727e86d271058accf46f1f8ca851ee33639f1e0c303f3ba9b0e42b1e",
