@@ -1,0 +1,54 @@
+id: nearest-by-cosine
+order: 216
+pattern: search and retrieval
+difficulty: easy
+title: Find the documents closest in meaning
+lesson: |
+  An embedding is a list of numbers that stands for the meaning of a text.
+  Texts with close meaning have vectors that point the same way, and cosine similarity measures that angle.
+  It is the dot product divided by both lengths.
+  Vector search in a RAG app is this, done fast over many documents.
+  The trap: a zero vector has no direction, so dividing by its length fails.
+statement: |
+  Write `nearest(query, docs, k)`. `query` is a list of numbers. `docs` is a list of `[id, vector]`.
+  Return the best `k` as `[id, score]` pairs.
+
+  - The score is the cosine similarity `dot(a, b) / (|a| * |b|)`, rounded to 4 decimals.
+  - If either vector is all zeros, the score is `0.0`.
+  - Skip a document whose vector length differs from the query's (it came from another embedding model).
+  - Sort by score, highest first; equal rounded scores sort by id.
+function: nearest
+signature: 'def nearest(query: list[float], docs: list[list], k: int) -> list[list]:'
+starter: |
+  def nearest(query: list[float], docs: list[list], k: int) -> list[list]:
+      pass
+tests:
+- {args: [[1, 0], [[a, [0, 1]], [b, [1, 0]], [c, [1, 1]]], 2], expected: [[b, 1.0], [c, 0.7071]]}
+- {args: [[1, 0], [], 3], expected: [], note: no documents}
+- {args: [[0, 0], [[a, [1, 1]]], 1], expected: [[a, 0.0]], note: a zero query}
+- {args: [[1, 1], [[long, [1, 1, 1]], [ok, [2, 2]]], 5], expected: [[ok, 1.0]], note: wrong dimension
+    is skipped}
+- {args: [[1, 0], [[z, [2, 0]], [a, [5, 0]], [n, [-1, 0]]], 3], expected: [[a, 1.0], [z, 1.0], [n, -1.0]],
+  note: 'length does not matter, ties by id'}
+hints:
+- math.sqrt(sum(x * x for x in v)) is the length of v.
+- Check for a zero length before you divide.
+- Sort by the key (-score, id).
+solution: |
+  import math
+
+
+  def nearest(query: list[float], docs: list[list], k: int) -> list[list]:
+      size = math.sqrt(sum(x * x for x in query))
+      rows = []
+      for doc_id, vector in docs:
+          if len(vector) != len(query):
+              continue
+          other = math.sqrt(sum(x * x for x in vector))
+          dot = sum(a * b for a, b in zip(query, vector))
+          rows.append([doc_id, round(dot / (size * other), 4) if size and other else 0.0])
+      rows.sort(key=lambda r: (-r[1], r[0]))
+      return rows[:k]
+guides:
+- title: 'Claude cookbook: retrieval augmented generation'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/retrieval_augmented_generation

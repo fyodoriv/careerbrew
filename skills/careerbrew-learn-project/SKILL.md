@@ -12,6 +12,11 @@ folder, encrypted. Never write notes, decks, or staging folders into the repo be
 learned. Run every command from the careerbrew repo
 (`careerbrew …` from anywhere else; `scripts/setup.sh` installs that command).
 
+## Ready-made course: AI engineering
+
+When the user wants to learn AI engineering, do not write new concepts.
+Follow `docs/ai-engineering.md`: run `knowledge/curricula/ai-engineering/start.sh <folder>`, then the two commands it prints (never add `--consume`), then `learn next ai-engineering`.
+
 ## Pick the depth
 
 | The user says | Depth | Ends with |

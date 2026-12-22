@@ -1,0 +1,67 @@
+id: score-agent-run
+order: 235
+pattern: agents and tools
+difficulty: medium
+title: Grade what an agent did, not only its answer
+lesson: |
+  An agent can give a right answer by a wrong and costly route.
+  Compare the tools it called with the tools you expected, and check the order and the number of calls.
+  This is called a trajectory eval.
+  The trap: demanding the exact same list punishes harmless extra reads, so score precision and recall apart.
+statement: |
+  Write `score_run(expected, actual, success, max_calls)`. `expected` and `actual` are lists of tool names.
+  `success` says whether the final answer was right.
+
+  Return `{"precision": p, "recall": r, "in_order": bool, "passed": bool}`.
+
+  - `matched` is the number of shared names counting repeats (multiset intersection).
+  - `precision` is `matched / len(actual)`. With no actual calls it is 1.0 if `expected` is empty, else 0.0.
+  - `recall` is `matched / len(expected)`, or 1.0 if `expected` is empty.
+  - `in_order`: `expected` is a subsequence of `actual` (same order, other calls may sit between).
+  - `passed`: `success` and `in_order` and `len(actual) <= max_calls`.
+  - Round `precision` and `recall` to 4 decimals.
+function: score_run
+signature: 'def score_run(expected: list[str], actual: list[str], success: bool, max_calls: int) -> dict:'
+starter: |
+  def score_run(expected: list[str], actual: list[str], success: bool, max_calls: int) -> dict:
+      pass
+tests:
+- {args: [[search, read], [search, read], true, 3], expected: {precision: 1.0, recall: 1.0, in_order: true,
+    passed: true}}
+- {args: [[], [], true, 0], expected: {precision: 1.0, recall: 1.0, in_order: true, passed: true}, note: no
+    tool needed}
+- {args: [[search], [], true, 3], expected: {precision: 0.0, recall: 0.0, in_order: false, passed: false},
+  note: it answered without looking}
+- {args: [[search, read], [search, list, read], true, 3], expected: {precision: 0.6667, recall: 1.0, in_order: true,
+    passed: true}, note: a harmless extra call}
+- {args: [[search, read], [read, search], true, 5], expected: {precision: 1.0, recall: 1.0, in_order: false,
+    passed: false}, note: wrong order}
+- {args: [[read, read], [read], true, 5], expected: {precision: 1.0, recall: 0.5, in_order: false, passed: false},
+  note: repeats count}
+- {args: [[a], [a, a, a], true, 2], expected: {precision: 0.3333, recall: 1.0, in_order: true, passed: false},
+  note: too many calls}
+- {args: [[a], [a], false, 2], expected: {precision: 1.0, recall: 1.0, in_order: true, passed: false},
+  note: wrong answer}
+hints:
+- Counter(expected) & Counter(actual) counts the shared names.
+- For the order check, walk one iterator over actual and look for each expected name in turn.
+- '''all(name in it for name in expected)'' with it = iter(actual) does it.'
+solution: |
+  from collections import Counter
+
+
+  def score_run(expected: list[str], actual: list[str], success: bool, max_calls: int) -> dict:
+      matched = sum((Counter(expected) & Counter(actual)).values())
+      precision = matched / len(actual) if actual else (0.0 if expected else 1.0)
+      recall = matched / len(expected) if expected else 1.0
+      rest = iter(actual)
+      in_order = all(name in rest for name in expected)
+      return {
+          "precision": round(precision, 4),
+          "recall": round(recall, 4),
+          "in_order": in_order,
+          "passed": success and in_order and len(actual) <= max_calls,
+      }
+guides:
+- title: 'Inspect: a framework for model evals'
+  url: https://inspect.aisi.org.uk

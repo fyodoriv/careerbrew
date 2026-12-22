@@ -1,0 +1,50 @@
+id: compare-two-prompts
+order: 225
+pattern: evals
+difficulty: medium
+title: Tell whether a new prompt is really better
+lesson: |
+  Run both prompts on the same inputs and compare the scores item by item.
+  The sign test counts how often B beats A and ignores ties.
+  Its p value is the chance of a split this lopsided if the two were equally good, and a small value means the difference is likely real.
+  Use it before you claim an improvement.
+  The trap: 6 wins and 4 losses looks like progress but is ordinary luck.
+statement: |
+  Write `sign_test(a, b)`. `a` and `b` are scores of two prompts on the same inputs, with equal length.
+
+  Return `{"a_wins": x, "b_wins": y, "ties": t, "p": p}`.
+
+  - For each input, the higher score wins; equal scores are a tie.
+  - With `n = x + y` and `m = min(x, y)`, `p = 2 * (C(n,0) + ... + C(n,m)) / 2**n`, at most 1. `C(n,i)` is "n choose i".
+  - If `n` is 0, `p` is `1.0`.
+  - Round `p` to 4 decimals.
+function: sign_test
+signature: 'def sign_test(a: list[float], b: list[float]) -> dict:'
+starter: |
+  def sign_test(a: list[float], b: list[float]) -> dict:
+      pass
+tests:
+- {args: [[0, 0, 0, 0, 0], [1, 1, 1, 1, 1]], expected: {a_wins: 0, b_wins: 5, ties: 0, p: 0.0625}, note: 2
+    * 1/32}
+- {args: [[], []], expected: {a_wins: 0, b_wins: 0, ties: 0, p: 1.0}, note: no data}
+- {args: [[1, 0], [1, 0]], expected: {a_wins: 0, b_wins: 0, ties: 2, p: 1.0}, note: all ties}
+- {args: [[1, 1, 0, 0], [0, 0, 1, 1]], expected: {a_wins: 2, b_wins: 2, ties: 0, p: 1.0}, note: capped
+    at 1}
+- {args: [[0, 0, 0, 0, 0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]], expected: {a_wins: 0, b_wins: 10,
+    ties: 0, p: 0.002}}
+- {args: [[0.9, 0.2, 0.2, 0.2, 0.2, 0.2, 0.5], [0.1, 0.8, 0.8, 0.8, 0.8, 0.8, 0.5]], expected: {a_wins: 1,
+    b_wins: 5, ties: 1, p: 0.2188}, note: 2 * (1 + 6) / 64}
+hints:
+- math.comb(n, i) is n choose i.
+- Ties are left out of n.
+- Use min(1.0, ...) to cap the value.
+solution: |
+  import math
+
+
+  def sign_test(a: list[float], b: list[float]) -> dict:
+      x = sum(1 for p, q in zip(a, b) if p > q)
+      y = sum(1 for p, q in zip(a, b) if q > p)
+      n = x + y
+      p = min(1.0, 2 * sum(math.comb(n, i) for i in range(min(x, y) + 1)) / 2**n) if n else 1.0
+      return {"a_wins": x, "b_wins": y, "ties": len(a) - n, "p": round(p, 4)}

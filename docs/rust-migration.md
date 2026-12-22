@@ -6052,6 +6052,23 @@ including its metric and verdict, before export or import. Review and
 indie reports redact each summary field before truncating it. An
 unreadable term source still returns the command to Python.
 
+The December 22 census on train #1272 measured 120 initialized-home
+fallbacks. Issue #1250 groups the 94 CLI commands, 25 web routes and
+watcher startup by the guard that sent each to Python.
+
+#### Redaction checks after #1260
+
+- **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For `day start` and `jobs levels`, Rust redacts each text that Python
+passes to `say`. A term can match across a line break inside one field.
+It cannot match across two calls. The levels command sends its JSON to
+one `say` call. The day command prints its JSON directly.
+
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 
 - **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.
@@ -8212,6 +8229,42 @@ The table records the original assignments. The lists below track retirements.
 
 - `./` (3): `.python-version`, `pyproject.toml`, `uv.lock`
 - `src/careerbrew/` (1): `py.typed`
+
+## Replaying checkup, work, drafts and learning (#1236 package 1)
+
+**Hypothesis.** A fixed Git index and recorded negative controls let
+five more suites replay without Python. For sealed day files the comparison
+must still cover their contents after decryption.
+
+**Measurement.** Run the recorder twice from the same pinned tree.
+Compare the JSON bytes. Replay from a clean checkout and count live suites.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust28a_checkup step_rust29a step_rust28l step_rust10 step_rust12
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 50 existing tests pass, five fewer suites start Python,
+zero differences between recordings and zero runtime refusal changes.
+
+**Pivot.** Retain live comparison for any unstable record, lost control
+or need for Python during replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Setup for a command that still refuses runs once under the pinned
+recorder. The test stores its synthetic files and inputs separately
+from the expected CLI output. Replay rejects changed inputs. It restores
+sealed files with a fresh home key and keeps the eight deliberately
+different inputs as independent controls.
+
+The study project uses a fixed synthetic source. A product README change
+therefore cannot affect the expected learning results. The day fixture
+pins setup timestamps and resource samples before either CLI sees the
+home. It checks the contents of the decrypted files after each run.
+The plugin checks replace only the generated plugin name in paths and
+keep the policy and tamper tests.
 
 ## Keep this page true
 

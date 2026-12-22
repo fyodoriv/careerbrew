@@ -162,6 +162,11 @@ function StepBody({ step, onDone }: { step: Step; onDone: (r: Record<string, unk
       return (
         <div className="stack">
           <Markdown text={step.lesson ?? ""} />
+          {step.guides?.length ? (
+            <ul className="guides" aria-label="Read more">
+              {step.guides.map((g) => <li key={g.url}><a href={g.url} target="_blank" rel="noreferrer noopener">Read more: {g.title}</a></li>)}
+            </ul>
+          ) : null}
           {step.example && (
             <details className="callout" open><summary><strong>Example: {step.example.title}</strong></summary>
               <Markdown text={step.example.statement} /><pre className="code">{step.example.solution}</pre></details>

@@ -352,7 +352,7 @@ pub fn walk_with(
                         Err(binary) => binary.into_bytes(),
                     }
                 };
-                out.push(file_line(&rel, &bytes));
+                out.push(file_line(&portable(rel, aliases), &bytes));
             }
         }
     }

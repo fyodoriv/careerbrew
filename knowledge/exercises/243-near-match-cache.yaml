@@ -1,0 +1,82 @@
+id: near-match-cache
+order: 243
+pattern: cost speed and logs
+difficulty: medium
+title: Reuse an answer for a nearly identical question
+lesson: |
+  Many questions repeat, and each model call costs time and money.
+  A cache returns a saved answer for the same or a very similar question.
+  Similar here means word overlap, the Jaccard score: shared words divided by all words.
+  Real systems often compare embeddings instead.
+  The trap: "is it safe" and "is it not safe" look alike, so keep the threshold high and never cache risky answers.
+statement: |
+  Write the class `NearCache`:
+
+  - `NearCache(threshold, limit)`: keeps at most `limit` entries.
+  - `put(question, answer)`: save it. A question with the same set of words replaces the old entry and becomes the newest. Over the limit, drop the oldest.
+  - `get(question)`: return the answer of the most similar entry whose score is at least `threshold`, else `None`. On equal scores the newest wins. `get` does not change the age.
+
+  Words are the set of `[a-z0-9]+` runs in the lowercased question. The score is `len(a & b) / len(a | b)`.
+  A question with no words is not saved and never matches.
+function: NearCache
+signature: 'class NearCache:'
+starter: |
+  class NearCache:
+      def __init__(self, threshold: float, limit: int):
+          pass
+
+      def put(self, question: str, answer: str) -> None:
+          pass
+
+      def get(self, question: str) -> str | None:
+          pass
+tests:
+- {ops: [NearCache, put, get, get], args: [[0.8, 10], ['What is the refund policy?', 30 days], [what is
+        the REFUND policy], [shipping cost]], expected: [null, null, 30 days, null]}
+- {ops: [NearCache, get, put, get], args: [[0.5, 3], [hi], ['??', x], ['??']], expected: [null, null,
+    null, null], note: empty cache and a question with no words}
+- {ops: [NearCache, put, get, get], args: [[0.75, 5], [is it safe, 'yes'], [is it not safe], [is it]],
+  expected: [null, null, 'yes', null], note: '3 of 4 words match, 2 of 3 do not'}
+- {ops: [NearCache, put, put, get], args: [[0.5, 5], [a b c, first], [a b d, second], [a b]], expected: [
+    null, null, null, second], note: a tie goes to the newest}
+- {ops: [NearCache, put, put, put, put, get, get], args: [[1.0, 2], [one, '1'], [two, '2'], [One!, uno],
+    [three, '3'], [one], [two]], expected: [null, null, null, null, null, uno, null], note: replacing
+    keeps it; the oldest goes}
+- {ops: [NearCache, put, get], args: [[0.5, 0], [a, '1'], [a]], expected: [null, null, null], note: a
+    limit of 0}
+hints:
+- Use a frozenset of words as the dict key; it also detects the same question.
+- 'A dict keeps insertion order: pop before insert to make an entry newest.'
+- Scan from oldest to newest and keep a later entry when its score is >= the best.
+solution: |
+  import re
+
+
+  class NearCache:
+      def __init__(self, threshold, limit):
+          self.threshold = threshold
+          self.limit = limit
+          self.entries = {}
+
+      def _words(self, question):
+          return frozenset(re.findall(r"[a-z0-9]+", question.lower()))
+
+      def put(self, question, answer):
+          words = self._words(question)
+          if not words:
+              return
+          self.entries.pop(words, None)
+          self.entries[words] = answer
+          while len(self.entries) > self.limit:
+              del self.entries[next(iter(self.entries))]
+
+      def get(self, question):
+          words = self._words(question)
+          best, found = self.threshold, None
+          for other, answer in self.entries.items():
+              if not words:
+                  break
+              score = len(words & other) / len(words | other)
+              if score >= best:
+                  best, found = score, answer
+          return found

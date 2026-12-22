@@ -130,6 +130,18 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                     fs::write(home.data.join(".settings.yaml.lock"), "").unwrap();
                 }
             } else if !recording() {
+                if *args == ["data", "encrypt"] {
+                    let keys = |create| {
+                        careerbrew_vault::synthetic::key_for_data(
+                            &home.data,
+                            std::path::Path::new(&home.key),
+                            create,
+                        )
+                    };
+                    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+                    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+                    continue;
+                }
                 if *args == ["machine", "set", "corporate"] {
                     let keys = |create| {
                         careerbrew_vault::synthetic::key_for_data(
@@ -224,6 +236,28 @@ pub fn next_case() -> String {
     let name = thread.name().expect("named test");
     let n = CALL.with(|count| count.replace(count.get() + 1));
     format!("{name}#{n}")
+}
+
+/// A planted difference uses a separate Python input as the control.
+#[allow(dead_code)]
+pub fn control(home: &Home, args: &[&str]) -> Observed {
+    let key = next_case();
+    let saved = answer(&key, || {
+        let want = common::observe(home, args, &Side::Python);
+        json!({"args":portable_args(home,args), "control":result(&want)})
+    });
+    assert_eq!(
+        saved["args"],
+        json!(portable_args(home, args)),
+        "{key}: stale control"
+    );
+    let mut value = saved["control"].clone();
+    Observed {
+        code: serde_json::from_value(value["code"].take()).unwrap(),
+        stdout: serde_json::from_value(value["stdout"].take()).unwrap(),
+        files: serde_json::from_value(value["files"].take()).unwrap(),
+        events: serde_json::from_value(value["events"].take()).unwrap(),
+    }
 }
 
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {

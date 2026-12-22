@@ -1118,33 +1118,36 @@
           "text": ""
         }
       },
-      "inputs": [
-        [
-          "day",
-          "update",
-          "/synth-plain",
-          "--status",
-          "running"
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "update",
+            "/synth-plain",
+            "--status",
+            "running"
+          ],
+          [
+            "day",
+            "update",
+            "/synth-browse",
+            "--status",
+            "blocked",
+            "--needs-you",
+            "synthetic ask"
+          ],
+          [
+            "day",
+            "update",
+            "/synth-scoped",
+            "--status",
+            "failed",
+            "--error-class",
+            "tool"
+          ]
         ],
-        [
-          "day",
-          "update",
-          "/synth-browse",
-          "--status",
-          "blocked",
-          "--needs-you",
-          "synthetic ask"
-        ],
-        [
-          "day",
-          "update",
-          "/synth-scoped",
-          "--status",
-          "failed",
-          "--error-class",
-          "tool"
-        ]
-      ]
+        "start": "50f9ae5975b22d10e40c6de5fe019d7dc5bfc87ff684402a361862c0a3481921"
+      }
     },
     "setup/day_run_shows_todays_rows_natively#3": {
       "files": {
@@ -1177,23 +1180,26 @@
           "text": ""
         }
       },
-      "inputs": [
-        [
-          "day",
-          "question",
-          "add",
-          "/synth-plain",
-          "synthetic question?",
-          "--option",
-          "a",
-          "--option",
-          "b",
-          "--pick",
-          "a",
-          "--recheck",
-          "true"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "question",
+            "add",
+            "/synth-plain",
+            "synthetic question?",
+            "--option",
+            "a",
+            "--option",
+            "b",
+            "--pick",
+            "a",
+            "--recheck",
+            "true"
+          ]
+        ],
+        "start": "50f9ae5975b22d10e40c6de5fe019d7dc5bfc87ff684402a361862c0a3481921"
+      }
     },
     "setup/day_run_shows_todays_rows_natively#6": {
       "files": {
@@ -1222,17 +1228,20 @@
           "text": ""
         }
       },
-      "inputs": [
-        [
-          "day",
-          "update",
-          "/synth-plain",
-          "--handled",
-          "checkout:/nonexistent-synthetic",
-          "--handled",
-          "pr:synth-owner/synth-repo#3"
-        ]
-      ]
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "update",
+            "/synth-plain",
+            "--handled",
+            "checkout:/nonexistent-synthetic",
+            "--handled",
+            "pr:synth-owner/synth-repo#3"
+          ]
+        ],
+        "start": "50f9ae5975b22d10e40c6de5fe019d7dc5bfc87ff684402a361862c0a3481921"
+      }
     }
   },
   "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"

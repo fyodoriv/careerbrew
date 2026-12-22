@@ -312,6 +312,7 @@ The Actions view shows the command’s exit code and any error message it gives 
 - **Actions** — `learn.list`, `learn.start`, `learn.note`, `learn.concepts`, `learn.next`, `learn.answer`, `learn.status`, `learn.replay.list`, `learn.replay.start`, `learn.replay.check`, `learn.replay.measure`, `learn.tour.add`, `learn.tour.approve`, `learn.tour.export`
 - **Stories** — `US-80`, `US-83`
 - **Skills** — `careerbrew-learn-project`
+- **Ready-made course** — the [AI engineering track](ai-engineering.md): cited concepts over open-source guides, with cards and drills.
 
 <a name="indie-run"></a>
 ### Income bets, independent day and review
@@ -461,7 +462,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 <a name="exercises"></a>
 ### Coding exercises
 
-**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md).
+**Learning · Rank 40.** `careerbrew exercises list`, `careerbrew exercises submit`. [Workflow guide](practice.md). A goal with the `ai engineering` topic teaches the [AI engineering track](practice.md#the-ai-engineering-track) first.
 
 **Setup (3/5)** — Language tools and exercise files.
 

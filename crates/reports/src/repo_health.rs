@@ -508,27 +508,13 @@ fn check_rows(
     Ok(())
 }
 
-/// Sensitive terms: `<data root>/sensitive-terms.txt`, read through the
-/// native store. rust-followup: profile and plugin terms join this list when
-/// `privacy.sensitive_terms` ports with its owner step.
+/// `privacy.sensitive_terms()`: the terms file, the profile and the plugins.
+/// An input Python reads in another way is an error, so nothing is exported.
 pub fn sensitive_terms() -> Result<Vec<String>> {
-    let context = crate::context()?;
-    let path = context.root.join("sensitive-terms.txt");
-    let text = context
-        .store()
-        .read_text(&path, None, true)
-        .map_err(|_| "cannot read sensitive terms".to_owned())?
-        .unwrap_or_default();
-    let mut terms = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3)
-        .map(str::to_owned)
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect::<Vec<_>>();
-    terms.sort_by_key(|term| std::cmp::Reverse(term.chars().count()));
-    Ok(terms)
+    let root = crate::data_root()?;
+    careerbrew_setup::redaction::installed()
+        .and_then(|plugins| careerbrew_setup::redaction::sensitive_terms(&root, &plugins))
+        .ok_or_else(|| "cannot read sensitive terms".to_owned())
 }
 
 /// `repo_health.validate`: the allowlist.
