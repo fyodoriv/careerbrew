@@ -9063,3 +9063,9 @@ drop in any seed or a one-sided pin edit fails.
 before setting a minimum. Reject a guard that misses any planted error.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The three seeds currently require 7,906, 7,934 and 7,921 matching native
+answers out of 8,000 each, in `SEEDS` order. Raise a count when more
+cases pass. Regenerating Python answers leaves the counts unchanged.
+When changing a recorder pin, edit its Rust reader in the same commit.
+The pin check covers the step, release and YAML recorders.
