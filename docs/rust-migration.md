@@ -1003,8 +1003,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
     keeps Python. A bare run stays on Python. Startup flags alone use
-    the `start` route. Help routes only with `COLUMNS=80`. The action is the
-    two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
+    the `start` route. At `COLUMNS=80`, root and group help use the catalog
+    route (rust-26). Each action uses the longest matching route key, up to
+    three command words.
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
     `CAREERBREW_NATIVE_BIN` or `target/release/careerbrew-native`. A missing
@@ -5070,6 +5071,32 @@ The console tries native `work feed pending` (a count outside a terminal),
 and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
+
+#### Native help for root and group paths (#302, 2026-12-19)
+
+At `COLUMNS=80`, the console uses the catalog route for root and
+group help. The path must match a prefix of a registered command.
+`CAREERBREW_ROUTE_ACTIONS=python` rolls these pages back with the
+catalog. Leaf commands keep their own routes. A bare start and other
+root flags stay on their existing paths.
+
+Rust reads `-h`, `--help`, `--he` and `--hel`. A conflicting option
+on a command prevents a shortened flag from selecting its help page.
+The CLI suite checks 334 pages against argparse and verifies that the
+53 root and group requests avoid the full CLI import. The console
+still uses Python for help when the width is unset or differs from 80.
+
+- **Hypothesis**: The console can use the native catalog for root and
+  group help at 80 columns, and Rust can recognize unambiguous long
+  help prefixes without executing a handler.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 334 stored pages match Python with zero events.
+  Root and 52 group paths avoid importing the Python CLI. Both width
+  and rollback controls use Python. Python files stay at 491.
+- **Pivot**: Forward a form on one output mismatch, ambiguous prefix,
+  unexpected event or handler call. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Question text checks and live stamps (#302)
 
