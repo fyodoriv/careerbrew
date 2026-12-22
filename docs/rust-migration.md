@@ -3305,7 +3305,9 @@ No route calls the new parts yet.
 
 - **Hypothesis**: these parts can live in the library and give Python's output.
 - **Measurement**: `cargo test --locked -p careerbrew-day --test log_parts` on hosted Linux.
-- **Success**: 7 of 7 tests pass, with 0 differences from Python's recorded values.
+- **Success**: 8 of 8 tests pass, with 0 differences from Python's recorded values.
+  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  Where Python raises, Rust returns an error.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 

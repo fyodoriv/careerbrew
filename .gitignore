@@ -112,6 +112,9 @@ __pycache__/
 !/crates/day/tests/
 /crates/day/tests/*
 !/crates/day/tests/log_parts.rs
+!/crates/day/tests/fixtures/
+/crates/day/tests/fixtures/*
+!/crates/day/tests/fixtures/log_parts.json
 !/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
