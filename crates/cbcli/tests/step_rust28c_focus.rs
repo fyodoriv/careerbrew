@@ -71,6 +71,26 @@ const EVENT: (&str, &str) = (
     tasks: [t001]
 ",
 );
+/// A private word, and a task id and a project name that break it over two
+/// lines.
+const TERMS: (&str, &str) = ("sensitive-terms.txt", "zorble quix\n");
+const SPLIT_TASK: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: \"zorble\\nquix\", title: Synthetic split id, impact: 5, estimate_h: 1}\n",
+);
+const SPLIT_EVENT: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:
+  \"zorble\\nquix\":
+    memory: ''
+    created_at: '2026-11-01T09:00:00+00:00'
+    stale_after_days: 7
+    sources: []
+    kind: prep
+    event_on: '2026-12-01T14:00'
+    tasks: []
+",
+);
 /// A calendar source that only Python reads.
 const OUTLOOK: (&str, &str) = (
     "work/sources.yaml",
@@ -138,6 +158,32 @@ fn the_focus_build_matches_python() {
         files: &[PLAIN, SETTINGS, TASKS, OUTLOOK],
     });
     common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
+    // A ref over two lines would slip past the redaction of each line. With no
+    // private word the same home is served, so the word is why it is refused.
+    serve("focus-split-task", &[PLAIN, SETTINGS, SPLIT_TASK], FOCUS);
+    serve(
+        "focus-split-gate",
+        &[PLAIN, SETTINGS, TASKS, SPLIT_EVENT],
+        FOCUS,
+    );
+    let refused: [(&str, &[(&str, &str)]); 2] = [
+        (
+            "focus-split-task-term",
+            &[PLAIN, SETTINGS, SPLIT_TASK, TERMS],
+        ),
+        (
+            "focus-split-gate-term",
+            &[PLAIN, SETTINGS, TASKS, SPLIT_EVENT, TERMS],
+        ),
+    ];
+    for (id, files) in refused {
+        let home = common::prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        common::assert_refused_unwritten(&home, &["work", "focus"], id);
+    }
     strict("2026-11-30T18:00:00");
     serve("focus-after-hours", &[PLAIN, SETTINGS, TASKS], ALL);
     strict("2026-12-05T10:00:00");

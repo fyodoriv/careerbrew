@@ -9894,6 +9894,7 @@ The day log's advice now comes from this build, not from a fixed ladder line.
 It returns ids and titles only.
 The `why` texts and `tomorrow` stay in Python.
 `work focus` refuses, before the first write, when a ladder horizon has no item.
+With private words set, it also refuses an id over two lines: a task id, or a gate id that holds a project's name.
 An unassessable ladder also refuses.
 
 - **Hypothesis**: one focus build gives `work focus` and the day log the same horizons as Python, with the same files and event rows.

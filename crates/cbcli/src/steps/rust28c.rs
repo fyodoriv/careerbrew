@@ -810,26 +810,28 @@ fn focus_tasks(
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, home)?;
 
-    // Each line is one `say` text; `said` redacts them at the end. Legacy task
-    // IDs can span lines.
-    if !terms.is_empty() && planner.tasks.iter().any(|task| task.id.contains('\n')) {
+    let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
+    let now = parts.now_task.map(|next| match next {
+        plan::NextTask::Gate { index, .. } => planner.gates(day_plan.day.0)[index].id.clone(),
+        plan::NextTask::Planned(ri) | plan::NextTask::Urgent(ri) | plan::NextTask::Fallback(ri) => {
+            id(ri)
+        }
+    });
+    let week = parts.week_first.as_ref().map(|(id, _)| id.clone());
+    let month = parts.month_first.map(id);
+    // Each line is one `say` text; `said` redacts them at the end. A legacy task
+    // id, or a gate id with a project's name, can span lines.
+    let spans = [&now, &parts.today_first, &week, &month]
+        .into_iter()
+        .flatten()
+        .any(|ref_| ref_.contains('\n'));
+    if spans && !terms.is_empty() {
         return None;
     }
-    let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
     let say = |text: &str| format!("{text}\n");
     let mut out = say(&format!(
         "Right now: {}",
-        parts.now_task.map_or_else(
-            || "see the web app".to_string(),
-            |next| match next {
-                plan::NextTask::Gate { index, .. } => {
-                    planner.gates(day_plan.day.0)[index].id.clone()
-                }
-                plan::NextTask::Planned(ri)
-                | plan::NextTask::Urgent(ri)
-                | plan::NextTask::Fallback(ri) => id(ri),
-            }
-        )
+        now.unwrap_or_else(|| "see the web app".to_string())
     ));
     out.push_str(&say(WHY));
     let mut horizons = 1;
@@ -848,12 +850,12 @@ fn focus_tasks(
     );
     line(
         "This week",
-        parts.week_first.as_ref().map(|(id, _)| id.clone()),
+        week,
         "Nothing beyond today fits this week: add tasks with due dates.",
     );
     line(
         "This month",
-        parts.month_first.map(id),
+        month,
         "No task is due within 31 days or bigger than a day.",
     );
     // Python prints another line for a horizon with nothing left: refuse.
