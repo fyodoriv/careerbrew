@@ -388,6 +388,21 @@ fn option<'a>(args: &'a Parsed, name: &str) -> Option<Option<&'a str>> {
     }
 }
 
+fn scaffold_entries(lock: &mut Canon) -> Option<&mut Vec<(Canon, Canon)>> {
+    let Canon::Map(top) = lock else {
+        return None;
+    };
+    let [(Canon::Str(key), Canon::Map(entries))] = top.as_mut_slice() else {
+        return None;
+    };
+    (key == "plugins").then_some(entries)
+}
+
+fn scaffold_yaml(value: &Canon) -> Option<String> {
+    // The wizard uses safe_dump without allow_unicode.
+    crate::pyyaml::safe_dump(value).filter(|text| text.is_ascii())
+}
+
 fn check_prior_plugins(
     name: &str,
     entry_count: usize,
@@ -494,15 +509,7 @@ fn scaffold(
             false,
         )
         .ok()?;
-    let Canon::Map(top) = &mut lock else {
-        return None;
-    };
-    let [(Canon::Str(key), Canon::Map(entries))] = top.as_mut_slice() else {
-        return None;
-    };
-    if key != "plugins" {
-        return None;
-    }
+    let entries = scaffold_entries(&mut lock)?;
     check_prior_plugins(
         &name,
         entries.len(),
@@ -574,7 +581,7 @@ fn scaffold(
             None => ladder.push((s(key), s(&value))),
         }
     }
-    let ladder_text = crate::pyyaml::safe_dump(&Canon::Map(ladder))?;
+    let ladder_text = scaffold_yaml(&Canon::Map(ladder))?;
     let terms_text = format!(
         "# Names that must never leave careerbrew: codenames, customers, people.\n{company}\n"
     );
@@ -652,17 +659,13 @@ fn scaffold(
         ("connector_defaults", map(defaults.clone())),
         ("policy", map(policy)),
     ]);
-    let manifest_text = crate::pyyaml::safe_dump(&manifest)?;
+    let manifest_text = scaffold_yaml(&manifest)?;
     let readme_text = format!(
         "# careerbrew-{name}\n\nPrivate careerbrew plugin for {company}. Keep this repo private.\n\n\
 1. Edit `ladders/{name}-eng.yaml` with the real promotion criteria (skill: promo-research).\n\
 2. Add codenames, customers, and people to `sensitive-terms.txt`.\n\
 3. Reinstall after edits: `careerbrew plugin add <this folder>`.\n"
     );
-    // `yaml.safe_dump` without `allow_unicode` escapes non-ASCII text.
-    if !ladder_text.is_ascii() || !manifest_text.is_ascii() {
-        return None;
-    }
 
     // `wizard.user_connectors`: the plugin's defaults (all but
     // `token_page`), then who this person is on the tool.
@@ -945,15 +948,33 @@ fn scaffold(
 
 #[cfg(test)]
 mod tests {
-    use super::{check_prior_plugins, TERMS_FIELD};
+    use super::{
+        check_prior_plugins, guide, map, s, scaffold_entries, scaffold_yaml, Canon, TERMS_FIELD,
+    };
     use careerbrew_setup::plugins::Installed;
     use serde_json::json;
+
+    #[test]
+    fn scaffold_checks_the_raw_lock_and_rendered_yaml_independently() {
+        assert!(guide("unknown").is_none());
+        // The dispatcher can already reject the lock or company name.
+        // Exercise the rewrite checks directly so neither masks the other.
+        for (key, accepted) in [("plugins", true), ("other", false)] {
+            let mut lock = map(vec![(key, Canon::Map(Vec::new()))]);
+            assert_eq!(scaffold_entries(&mut lock).is_some(), accepted);
+        }
+        for (description, accepted) in [("sample", true), ("échantillon", false)] {
+            let manifest = map(vec![("description", s(description))]);
+            assert_eq!(scaffold_yaml(&manifest).is_some(), accepted);
+        }
+    }
 
     #[test]
     fn only_independent_terms_only_plugins_can_share_the_lock() {
         for case in [
             "valid",
             "name collision",
+            "different manifest name",
             "commands",
             "extends",
             "policy",
@@ -969,6 +990,7 @@ mod tests {
             let mut count = 1;
             match case {
                 "name collision" => name = "demo",
+                "different manifest name" => prior.manifest["name"] = json!("other"),
                 "commands" => prior.entry["commands"] = json!(["demo.md"]),
                 "extends" => prior.entry["extends"] = json!("base"),
                 "policy" => prior.manifest["policy"] = json!({"public_metrics":false}),

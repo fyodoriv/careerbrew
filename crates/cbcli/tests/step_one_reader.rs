@@ -232,7 +232,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
         "crates/cbcli/src/steps/rust07.rs",
         [3, 1, 1, 4, 4],
-        "init and refresh preconditions",
+        "init and refresh preconditions, including the raw single-plugin lock entry",
     ),
     (
         "crates/cbcli/src/steps/rust09.rs",
@@ -252,7 +252,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
         "crates/cbcli/src/steps/rust15.rs",
         [1, 0, 0, 1, 1],
-        "list of known data files",
+        "allow the lock path and plugin files when checking the plan home",
     ),
     (
         "crates/cbcli/src/steps/rust16.rs",
@@ -312,7 +312,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
         "crates/cbcli/src/steps/rust28c_plugin.rs",
         [2, 1, 0, 1, 0],
-        "writes a scaffold and checks the terms-only manifest shape",
+        "check the terms-only manifest and read the raw lock to preserve large integers",
     ),
     (
         "crates/cbcli/src/steps/rust28m_linkedin.rs",

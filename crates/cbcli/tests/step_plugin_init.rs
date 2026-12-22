@@ -147,6 +147,51 @@ fn scaffold_retains_the_signed_release_and_its_terms() {
 }
 
 #[test]
+fn scaffold_refuses_before_writing() {
+    for case in [
+        "interactive",
+        "unknown tool",
+        "destination",
+        "staging",
+        "connectors",
+        "non-ASCII company",
+        "lock key",
+    ] {
+        let h = home();
+        let snap = h._dir.path().join("snap");
+        let root = snap.join("data");
+        let dest = "careerbrew-plugins/careerbrew-samplekit";
+        let mut args = vec!["plugin", "new", "Samplekit", "--no-prompt"];
+        match case {
+            "interactive" => {
+                args.pop();
+                common::native_tty_refusal(&h, &args, case);
+                assert!(!h.home.join(dest).exists());
+                continue;
+            }
+            "unknown tool" => args.extend(["--connect", "unknown"]),
+            "destination" => std::fs::create_dir_all(snap.join("home").join(dest)).unwrap(),
+            "staging" => std::fs::create_dir_all(root.join("plugins/.staging")).unwrap(),
+            "connectors" => {
+                std::fs::create_dir_all(root.join("work")).unwrap();
+                std::fs::write(root.join("work/connectors.yaml"), "{}\n").unwrap();
+            }
+            "non-ASCII company" => args[2] = "Samplekít",
+            "lock key" => {
+                std::fs::create_dir_all(root.join("plugins")).unwrap();
+                std::fs::write(root.join(PLUGIN_LOCK), r#"{"other":{}}"#).unwrap();
+            }
+            _ => unreachable!(),
+        }
+        common::assert_refused_unwritten(&h, &args, case);
+        assert!(
+            !h.home.join(dest).join("careerbrew-plugin.yaml").exists(),
+            "{case}"
+        );
+    }
+}
+
+#[test]
 fn overlapping_prior_term_stops_the_scaffold_before_writes() {
     let h = home();
     install_acme(
@@ -264,19 +309,26 @@ fn signed_refresh_hands_off_uncertain_sources_and_verifiers() {
 }
 
 #[test]
-fn signed_refresh_never_installs_without_verification() {
+fn valid_tag_needs_both_a_signer_file_and_a_verifier() {
     common::strict("2026-12-03T10:00:00");
     let mut h = signed_home::snapshot(true);
     let args = ["plugin", "refresh"];
     common::with_env(&mut h, "GIT_ALLOW_PROTOCOL", "file");
+    change_release(&h, "tag", "v1".into());
+    let signer = h._dir.path().join("signers");
+    assert!(signer.is_file());
+    let verifier = std::path::Path::new(&h.path).join("ssh-keygen");
+    assert!(!verifier.exists());
     let (out, _) = common::compare_live(&h, &args, true, "missing verifier");
     assert_eq!(out.code, Some(2));
     assert!(out.stdout.contains("release verification failed"));
-    h.path = "/usr/bin:/bin".into();
-    common::assert_refused_unwritten(&h, &args, "signature verification needs Python");
-    std::fs::remove_file(h._dir.path().join("signers")).unwrap();
+    std::os::unix::fs::symlink("/usr/bin/ssh-keygen", &verifier).unwrap();
+    assert!(verifier.is_file());
+    common::assert_refused_unwritten(&h, &args, "valid tag, signer and PATH verifier");
+    std::fs::remove_file(signer).unwrap();
     let (out, _) = common::compare_live(&h, &args, true, "missing signer file");
     assert_eq!(out.code, Some(2));
+    assert!(out.stdout.contains("release verification failed"));
 }
 
 /// In a home with a key file Python seals the new lock, and so does Rust.
