@@ -3385,6 +3385,16 @@ Retire one Python suite.
 **Anchor.** [Rust 1.83 symlink metadata](https://doc.rust-lang.org/1.83.0/std/fs/fn.symlink_metadata.html)
 (2024) describes how to examine a link without following the last component.
 
+**Review hypothesis.** The workflow inventory and legacy step check
+need separate file selection rules. Run
+`cargo test --locked -p careerbrew-setup --lib agentfile`.
+Require both selection tests to pass. A missing local target contributes
+zero missing steps. A missing or non-file repository configuration selects
+defaults, and a linked configuration may select a command in the checkout.
+Keep all three malformed-input diagnostics. Revisit either reader on one
+mismatch. [Python 3.11 Path.is_file](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.is_file)
+(2022) defines the file check used for repository configuration.
+
 The same preflight also checks paths in the default work command (#933).
 **Hypothesis.** Selecting the default command when the Agentfile is absent
 lets Rust distinguish required paths from placeholders and fallback paths.
