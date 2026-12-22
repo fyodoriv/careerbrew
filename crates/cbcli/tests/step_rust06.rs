@@ -580,9 +580,7 @@ fn backup_restore_overwrites_files_already_in_the_folder() {
     observe(&home, &args, &Side::Native);
     let got = tree(&target);
     assert_eq!(got, want);
-    assert!(got
-        .iter()
-        .any(|line| line.ends_with(" synthetic note\n")));
+    assert!(got.iter().any(|line| line.ends_with(" synthetic note\n")));
 }
 
 #[test]

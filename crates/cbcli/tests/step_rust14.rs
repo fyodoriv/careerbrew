@@ -1213,7 +1213,7 @@ fn a_term_across_two_lines_refuses_before_any_write() {
 
 #[test]
 fn a_plugin_without_a_business_grant_is_served() {
-    strict(NOW);
+    strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "guard-14-plugin",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
@@ -1226,7 +1226,7 @@ fn a_plugin_without_a_business_grant_is_served() {
 
 #[test]
 fn a_plugin_that_grants_business_reading_refuses() {
-    strict(NOW);
+    strict("2026-11-20T09:00:00");
     let home = prepare_setup(&Setup {
         id: "guard-14-grant",
         cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
