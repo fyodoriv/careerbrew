@@ -212,7 +212,12 @@ jobs:
 
       - name: Replay recorded Rust steps without Python or a virtual environment
         if: inputs.rust_group == 'cli-nextest'
-        run: scripts/step-oracle.sh replay
+        run: |
+          if ! command -v strace; then
+            sudo apt-get update -qq
+            sudo apt-get install -y strace
+          fi
+          scripts/step-oracle.sh replay --trace
 
       - name: Compare the YAML emitter with recorded answers
         if: inputs.rust_group == 'cli-nextest'

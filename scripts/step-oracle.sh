@@ -100,8 +100,10 @@ hosted_controls() {
 }
 
 mode=${1:-}
+trace_replay=false
 case "$mode" in
     hosted)
+        trace_replay=true
         # A blank dispatch must never select the default (every suite).
         [[ ${STEP_SUITES:-} != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
         read -r -a requested <<< "${STEP_SUITES:-}"
@@ -109,8 +111,15 @@ case "$mode" in
         set -- "${requested[@]}"
         ;;
     record) shift ;;
-    replay) shift; [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; } ;;
-    *) echo "usage: $0 hosted | record [suite ...] | replay" >&2; exit 2 ;;
+    replay)
+        shift
+        if [[ ${1:-} == --trace ]]; then
+            trace_replay=true
+            shift
+        fi
+        [[ $# == 0 ]] || { echo "replay runs all suites" >&2; exit 2; }
+        ;;
+    *) echo "usage: $0 hosted | record [suite ...] | replay [--trace]" >&2; exit 2 ;;
 esac
 
 step_suites "$tests" > "$scratch/names" || { echo "cannot list recorded step tests" >&2; exit 1; }
@@ -175,7 +184,7 @@ stage_answers() {
 # execution during replay, including absolute paths and ignored failures.
 without_python() {
     local trace="$scratch/exec" status=0
-    if [[ $mode == hosted ]]; then
+    if [[ $trace_replay == true ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
         [[ -s $trace ]] || return 1
         if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
@@ -207,13 +216,16 @@ record)
     ;;
 replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
-    if [[ $mode == hosted ]]; then
-        hosted_controls
+    if [[ $trace_replay == true ]]; then
         # Prove the tracer sees an absolute path even if the parent ignores the result.
         ln -s /bin/true "$scratch/python3.12"
         control=0
         without_python bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
         [[ $control == 64 ]] || { echo 'Live Python replay control failed' >&2; exit 1; }
+        echo 'Replay control detected a Python child whose parent returned success'
+    fi
+    if [[ $mode == hosted ]]; then
+        hosted_controls
         record_twice
     else
         check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }

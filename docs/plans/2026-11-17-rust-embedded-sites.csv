@@ -211,7 +211,6 @@ workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/component-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/web-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: scripts/step-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/yaml-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
@@ -222,6 +221,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #8",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
