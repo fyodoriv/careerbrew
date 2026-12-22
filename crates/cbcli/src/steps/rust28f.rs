@@ -32,6 +32,8 @@
 //!   and reading them stays Python (`career_ops.applications`).
 //!
 //! Every refusal comes before any write.
+use careerbrew_career::career_ops::{company_key, tracker_paths};
+pub(super) use careerbrew_career::stored::py_round;
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
 use super::{run_page, Ctx};
 use crate::args::Parsed;
@@ -467,48 +469,6 @@ fn dumps(value: &J, indent: Option<usize>) -> Option<String> {
     Some(out)
 }
 
-/// Python `round(x, n)` on a float: the exact binary value, ties to even.
-pub(crate) fn py_round(x: f64, n: usize) -> f64 {
-    if !x.is_finite() {
-        return x;
-    }
-    let text = format!("{:.1100}", x.abs());
-    let (int, frac) = text.split_once('.').unwrap_or((&text, ""));
-    let mut digits: Vec<u8> = int.bytes().chain(frac.bytes().take(n)).collect();
-    let next = frac.as_bytes().get(n).copied().unwrap_or(b'0');
-    let rest_nonzero = frac.bytes().skip(n + 1).any(|b| b != b'0');
-    let last_odd = digits.last().is_some_and(|d| (d - b'0') % 2 == 1);
-    let up = next > b'5' || (next == b'5' && (rest_nonzero || last_odd));
-    if up {
-        let mut i = digits.len();
-        loop {
-            if i == 0 {
-                digits.insert(0, b'1');
-                break;
-            }
-            i -= 1;
-            if digits[i] == b'9' {
-                digits[i] = b'0';
-            } else {
-                digits[i] += 1;
-                break;
-            }
-        }
-    }
-    let split = digits.len() - n;
-    let mut s = String::from_utf8(digits[..split].to_vec()).unwrap_or_default();
-    if n > 0 {
-        s.push('.');
-        s.push_str(std::str::from_utf8(&digits[split..]).unwrap_or("0"));
-    }
-    let value: f64 = s.parse().unwrap_or(0.0);
-    if x.is_sign_negative() {
-        -value
-    } else {
-        value
-    }
-}
-
 /// `f"{x:g}"` for values whose exponent is in -4..6; None otherwise.
 fn fmt_g(x: f64) -> Option<String> {
     if x == 0.0 {
@@ -775,75 +735,10 @@ fn applications(ctx: &Ctx, io: &Io) -> Option<Vec<App>> {
     Some(out)
 }
 
-/// Legal forms `strategy.company_key` drops from the end of a name.
-const LEGAL: &[&str] = &[
-    "inc",
-    "incorporated",
-    "llc",
-    "ltd",
-    "limited",
-    "corp",
-    "corporation",
-    "co",
-    "company",
-    "gmbh",
-    "ag",
-    "sa",
-    "plc",
-    "bv",
-    "oy",
-    "ab",
-    "pty",
-];
-
-/// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
-/// trailing legal form dropped ("Acme Inc." is "acme").
-pub(super) fn company_key(name: &str) -> String {
-    let mut key = name
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_ascii_lowercase()
-        .trim_end_matches('.')
-        .to_string();
-    loop {
-        let short = drop_legal(&key)
-            .trim_end_matches([' ', ',', '.'])
-            .to_string();
-        if short.is_empty() || short == key {
-            return key;
-        }
-        key = short;
-    }
-}
-
-/// `_LEGAL.sub("", key)`: `[\s,]+(legal form)\.?$` removed once.
-fn drop_legal(key: &str) -> &str {
-    let bare = key.strip_suffix('.').unwrap_or(key);
-    for form in LEGAL {
-        if let Some(head) = bare.strip_suffix(form) {
-            let kept = head.trim_end_matches([' ', ',']);
-            if kept.len() < head.len() {
-                return kept;
-            }
-        }
-    }
-    key
-}
-
-/// Career-ops prefers the tracker under data/ over the legacy path.
-pub(super) fn tracker_paths(ctx: &Ctx) -> [PathBuf; 2] {
-    let dir = ctx.root.join("career-ops");
-    [
-        dir.join("data/applications.md"),
-        dir.join("applications.md"),
-    ]
-}
-
 /// A folder with a career-ops tracker: its rows join the funnel through
 /// `career_ops.applications`, which stays Python.
 fn tracker_blank(ctx: &Ctx) -> Option<()> {
-    for file in tracker_paths(ctx) {
+    for file in tracker_paths(&ctx.root) {
         if file.exists() {
             return None;
         }

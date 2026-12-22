@@ -12,6 +12,7 @@ pub mod focus;
 pub mod handoff;
 pub mod inbox;
 pub mod loader;
+pub mod log_build;
 pub mod log_detail;
 pub mod log_parts;
 pub mod log_view;

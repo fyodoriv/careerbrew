@@ -1,0 +1,2 @@
+xtask/src/python_growth.rs,keep-native,rust-00,Gate step that stops net new product Python (#1392); no production dispatch
+xtask/tests/python_growth.rs,keep-native,rust-00,Gate step controls on synthetic repos (#1392)

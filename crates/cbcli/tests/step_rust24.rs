@@ -2328,13 +2328,179 @@ fn telemetry_status_matches_python() {
     );
 }
 
+/// No key variable: both sides ask the Keychain. A fake `security`, first
+/// in `PATH`, answers, so no test reads the real login Keychain.
+#[test]
+fn telemetry_status_reads_the_keychain_like_python() {
+    strict(NOW);
+    let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
+    for (id, answer, missing) in [
+        ("tel-kc-none", "exit 44", true),
+        ("tel-kc-key", "printf 'phc_%s\\n' synthetic0key", false),
+        ("tel-kc-odd", "echo not-a-key", false),
+    ] {
+        // Python looks twice after a yes, and once when the answer blocks.
+        for (settings, state_json, python_looks, yes) in [
+            (YES, state(YES_TIME), 2, true),
+            ("{}\n", state(""), 1, false),
+        ] {
+            let log = tempfile::NamedTempFile::new().unwrap();
+            let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
+            let mut h = telemetry_home(id, settings, state_json);
+            fake_tools(&mut h, &[("security", &body)]);
+            // A missing key after a yes leaves pending rows: Python runs it.
+            let serves = !(missing && yes);
+            if serves {
+                same_env(&h, &["telemetry", "status"], track, true, id);
+                // Python, then one lookup by the binary and the console script.
+                let asked = std::fs::read_to_string(log.path()).unwrap();
+                assert_eq!(asked.lines().count(), python_looks + 2, "{id}: {asked}");
+            } else {
+                // The console script would log its own refusal, and that row
+                // counts as pending: check the refusal alone.
+                let got = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
+                assert_eq!(got.code, Some(64), "{id}: {got:?}");
+                assert!(
+                    got.stdout.is_empty() && got.events.is_empty(),
+                    "{id}: {got:?}"
+                );
+            }
+        }
+    }
+    // No `security` tool at all.
+    let mut bare = telemetry_home("tel-kc-tool", "{}\n", state(""));
+    bare.path = "/nonexistent".to_owned();
+    let want = observe_env(&bare, &["telemetry", "status"], &Side::Python, track);
+    let direct = observe_env(&bare, &["telemetry", "status"], &Side::Native, track);
+    assert_eq!(direct, want, "telemetry.status with no Keychain tool");
+}
+
+/// A home whose one installed plugin has the given synthetic policy.
+fn telemetry_plugin_home(id: &'static str, policy: &str) -> Home {
+    let setup = Setup {
+        id,
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    };
+    let manifest = format!(
+        "name: test-policy\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic policy.\npolicy:\n  {policy}\n"
+    );
+    prepare_step(&setup, tempfile::tempdir().unwrap(), |h, _| {
+        let plugin = h.home.join("policy-plugin");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("careerbrew-plugin.yaml"), manifest).unwrap();
+        let done = python(h, &["plugin", "add", plugin.to_str().unwrap()])
+            .env("CAREERBREW_NATIVE", "off")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{done:?}");
+    })
+}
+
+/// Runs Python, then the binary, with a fake `security` that records its
+/// calls: the same answer. Python looks up once or twice, the binary once.
+/// Returns Python's count.
+fn same_keychain_calls(mut h: Home, track: &[(&str, &str)], answer: &str, label: &str) -> usize {
+    let log = tempfile::NamedTempFile::new().unwrap();
+    let body = format!("echo \"$*\" >> '{}'\n{answer}", log.path().display());
+    fake_tools(&mut h, &[("security", &body)]);
+    let asked = || std::fs::read_to_string(log.path()).unwrap().lines().count();
+    let want = observe_env(&h, &["telemetry", "status"], &Side::Python, track);
+    let python_asked = asked();
+    let direct = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
+    assert_eq!(direct, want, "{label}");
+    assert_eq!(
+        asked() - python_asked,
+        python_asked.min(1),
+        "{label}: lookups"
+    );
+    python_asked
+}
+
+/// Each reason that blocks sending, read through the Keychain.
+#[test]
+fn telemetry_status_reads_the_keychain_when_blocked() {
+    strict(NOW);
+    const KEY: &str = "printf 'phc_%s\\n' synthetic0key";
+    let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
+    for (machine, label) in [
+        ("role: corporate\n", "corporate machine file"),
+        ("day: 2026-12-22\n", "machine file with no role"),
+    ] {
+        same_keychain_calls(machine_telemetry_home(machine), track, KEY, label);
+    }
+    let yes = telemetry_home("tel-kc-dnt", YES, state(YES_TIME));
+    same_keychain_calls(yes, &[], KEY, "do not track");
+    let off = telemetry_plugin_home("tel-kc-plugin-off", "telemetry: false");
+    same_keychain_calls(off, track, KEY, "plugin telemetry off");
+    let env_only = telemetry_plugin_home("tel-kc-env-only", "secret_backends: [env]");
+    let asked = same_keychain_calls(env_only, track, KEY, "no keychain backend");
+    assert_eq!(asked, 0, "a disallowed backend is never asked");
+    let spaced = telemetry_home("tel-kc-spaced", YES, state(YES_TIME));
+    let answer = "printf '  phc_%s  \\n' synthetic0key";
+    same_keychain_calls(spaced, track, answer, "a value with spaces around it");
+}
+
+/// The bytes of `telemetry.json` after the write match Python's.
+#[test]
+fn telemetry_status_writes_the_same_bytes() {
+    strict(NOW);
+    for (id, state_json) in [
+        ("tel-bytes-sent", "{\"last_send_day\": \"2026-11-19\"}"),
+        (
+            "tel-bytes-invalid",
+            "{\"install_id\": \"not-an-id\", \"last_send_day\": \"2026-11-19\"}",
+        ),
+    ] {
+        let h = telemetry_home(id, "{}\n", state_json);
+        let run = |side: &Side| {
+            let got = observe_env(&h, &["telemetry", "status"], side, NO_KEY);
+            assert_eq!(got.code, Some(0), "{id}: {got:?}");
+            let saved = std::fs::read_to_string(h.data.join("telemetry.json")).unwrap();
+            let parsed: serde_json::Value = serde_json::from_str(&saved).unwrap();
+            let fresh = parsed["install_id"].as_str().unwrap().to_owned();
+            assert_eq!(fresh.len(), 32, "{id}: {saved}");
+            saved.replace(&fresh, "ID")
+        };
+        assert_eq!(run(&Side::Native), run(&Side::Python), "{id}");
+    }
+}
+
+/// No saved install id: each side writes its own random one.
+#[test]
+fn telemetry_status_writes_a_random_install_id() {
+    strict(NOW);
+    let fresh = telemetry_home("tel-fresh", "{}\n", "{}");
+    let run = |side: &Side| {
+        let got = observe_env(&fresh, &["telemetry", "status"], side, NO_KEY);
+        let saved = std::fs::read_to_string(fresh.data.join("telemetry.json")).unwrap();
+        let saved: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        let id = saved["install_id"].as_str().unwrap().to_owned();
+        assert_eq!(id.len(), 32, "{id}");
+        assert_eq!(&id[12..13], "4", "{id}");
+        assert!("89ab".contains(&id[16..17]), "{id}");
+        assert!(got.stdout.contains(&id), "{got:?}");
+        (got.code, got.stdout.replace(&id, "ID"), got.events, id)
+    };
+    let want = run(&Side::Python);
+    let first = run(&Side::Native);
+    let second = run(&Side::Native);
+    assert_eq!(
+        (&first.0, &first.1, &first.2),
+        (&want.0, &want.1, &want.2),
+        "telemetry.status fresh install"
+    );
+    assert_ne!(first.3, second.3, "the id is random");
+}
+
 #[test]
 fn telemetry_status_refuses_what_it_cannot_prove() {
     strict(NOW);
     let unset = telemetry_home("tel-refuse", "{}\n", state(""));
-    // No key variable: Python asks the Keychain (never run here).
-    let direct = observe_env(&unset, &["telemetry", "status"], &Side::Native, &[]);
-    assert_eq!(direct.code, Some(64), "telemetry.status keychain");
     // An endpoint override Python parses.
     assert!(!same_env(
         &unset,
@@ -2346,10 +2512,6 @@ fn telemetry_status_refuses_what_it_cannot_prove() {
         false,
         "telemetry.status endpoint"
     ));
-    // No install id: Python writes a random one.
-    let fresh = telemetry_home("tel-fresh", "{}\n", "{}");
-    let direct = observe_env(&fresh, &["telemetry", "status"], &Side::Native, NO_KEY);
-    assert_eq!(direct.code, Some(64), "telemetry.status random id");
     // A yes with no time: Python stamps the wall clock.
     let stamp = telemetry_home("tel-stamp", YES, state(""));
     let direct = observe_env(

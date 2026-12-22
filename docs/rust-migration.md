@@ -1,5 +1,7 @@
 # Rust migration plan
 
+New Python features stopped on 22 December 2026: [the rule](../AGENTS.md#no-new-python-features) and [the gate step](ci.md#no-new-python).
+
 ## Recorded step comparisons (#1236 package 1, #303)
 
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
@@ -241,6 +243,18 @@ hand over before any command write.
 The existing parity harness compares synthetic homes with and without
 terms against forced Python. It checks stdout, status, files and event
 rows. The supported command forms and their routing keys stay the same.
+
+## `work promo` (#1279)
+
+`work promo` writes the promotion document, its `promo_coverage` row and the chart page natively.
+The summary comes from the business model route, as in Python, else from the same fixed text.
+Every input and output is checked before the model is asked.
+An HTTP or connection error falls back to the fixed text, as in Python.
+A failed write of the files logs the same `cli.error` class and exit code as Python.
+A reply Python crashes on ends the run with exit 1 and the same `cli.error` row, so the model is never asked a second time.
+A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
+
+Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
 
 ## Plugin commands in an initialized home (#1279)
 
@@ -1831,7 +1845,7 @@ the crate until the rust-05 and rust-07 closure is native, so
     lock.
   - `events.emit` is `events.record` (the clean row) then `events.write_row`
     (the append). The `ts` stamp stays on the wall clock.
-  - Tests: `tests/unit/test_rust05a_provider_seams.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b` (Python hardening, done first):** the Python oracle
   now holds the contract the Rust port must match.
   - `vault._rewrite` uses a temp name unique to each writer and removes it
@@ -1842,12 +1856,12 @@ the crate until the rust-05 and rust-07 closure is native, so
     root) across read, change and write.
   - A plaintext `store.append_jsonl` takes the same `.<name>.lock` that
     `upsert_jsonl` takes.
-  - Tests: `tests/unit/test_rust05b_storage_hardening.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b2` (Python hardening):** `approvals.request` and
   `approvals.decide` hold `.approvals.json.lock` (data root) across load,
   change and save, like `upsert_jsonl`. Readers take no lock. The event is
   emitted after the lock is released. Tests:
-  `tests/unit/test_rust05b2_approvals_lock.py`.
+  `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05c` (native key provider, component only):**
   `crates/vault/src/keyfile.rs` ports `keyfile.key_path` and
   `keyfile.load_key`. The caller supplies the facts Python reads from its
@@ -2107,6 +2121,25 @@ the crate until the rust-05 and rust-07 closure is native, so
 
 ### rust-06: Port backup, restore and cross-machine sync
 
+**Transfer guards (#303, #423).** `xtask/tests/transfer_guards.rs`
+covers the key, bundle and missing-key cases. The backup command
+validates its target directories before it asks the writer to create
+an archive. A child process supplies isolated backup settings.
+The recorded rust-06 comparison and live cross-engine checks remain.
+
+**Hypothesis.** Rust can enforce the
+same key and bundle boundaries in temporary homes without Python.
+**Measurement.** Compare `cargo test --locked -p careerbrew-xtask --test transfer_guards`
+with the original keys, bundles and missing-key suites.
+**Success.** Compare the original Python run on the parent of the
+retirement commit (7 key cases, 8 bundle cases and 4 missing-key cases)
+with the grouped checks in `transfer_guards`. Require zero unsafe writes,
+both environment keys rejected inside the data folder and the Python
+bundle refusal text for all three bundle formats. Retire three suites.
+**Pivot.** Retain any suite with an untested branch, changed file or
+unexpectedly accepted destination.
+**Anchor.** [Python 3.12, pathlib and symbolic links](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.resolve) (2023).
+
 - **Depends on:** `rust-05`.
 - **Boundary:** encrypted archives and explicit data transfer.
 - **Change:**
@@ -2272,6 +2305,21 @@ the crate until the rust-05 and rust-07 closure is native, so
   facts from `check_facts`; `plugins.installed()` re-checks every installed
   manifest with `validate_manifest` and refuses an invalid one (`remove` skips
   the check so the owner can still uninstall it).
+- **Native rust-07c checks (#303).** `crates/setup/tests/plugin_lock.rs`
+  replaces the last rust-07 setup suite. It checks installed manifests
+  and removal in a temporary home. For preflight without repair, injected
+  probes supply facts for `check_rows`. The JSON keeps only absent, empty
+  or set for each variable. Credential comparison still uses separate
+  facts on the repair path.
+  **Hypothesis.** Installed manifests
+  and MCP rows can be tested without a Python process or a real connection.
+  **Measurement.** Run `cargo test --locked -p careerbrew-setup --test plugin_lock`
+  and compare the six original cases with `test_rust07c_leftovers.py`.
+  **Success.** Reject both invalid manifests, uninstall the damaged plugin,
+  load the valid plugin, and reproduce all three MCP results after a JSON
+  round trip. Retire one Python file with zero unassigned paths.
+  **Pivot.** Keep the file if one case differs or a probe reads the host.
+  **Anchor.** [Python 3.12, unittest.mock (2023)](https://docs.python.org/3.12/library/unittest.mock.html).
 - **Component oracle baseline before native implementation (2026-11-23, macOS):**
   clean source revision `acd35d36be893766d0653385c2308dec4b12f5c3`; 30 runs;
   CPU p50/p95 260,867/276,440 microseconds and tree-RSS p50/p95
@@ -3872,7 +3920,7 @@ and scan history also stay on Python.
   `jobs_choose_rejects_unusable_reports_like_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
 - **Season strategy (2026-12-15, issue 906)**. `jobs.strategy` runs in
-  `crates/cbcli/src/steps/rust19_strategy.rs`. It joins scored reports to
+  `crates/career/src/strategy.rs`. It joins scored reports to
   saved picks, the application log, the tracker and its status history.
   It uses interview cooldowns, pass rates and core topic readiness to plan
   the season. The terminal lists report numbers and Want scores. The
@@ -4726,7 +4774,7 @@ command so a second implementation cannot replay a partial update.
   Kalibera and Jones 2013, doi:10.1145/2464157.2464160.
 
 When a page disappears and evaluation reports exist, `changes` prepares
-the plan with the [native jobs builder](../crates/cbcli/src/steps/rust19_strategy.rs)
+the plan with the [native jobs builder](../crates/career/src/strategy.rs)
 before writing the snapshot. Each removed page saves the plan and emits
 `jobs.strategy` before its prep marks, even if no company cites that page.
 The command prints only pivot lines. Company changes alone skip the build.
@@ -9529,7 +9577,6 @@ The recorded tests use the signed census plugin and synthetic restrictions.
 Keep the redaction term inside the temporary report. If it appears in
 recorded arguments, the repository scan finds it in the fixture itself.
 
-## The focus build in the day library (#1256)
 ## The focus build in the day library (#1073)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
@@ -9588,29 +9635,6 @@ clock and usage masks. Record the notification case on macOS so the record
 includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
-
-## Local calendar files in the planner (#1256)
-
-`day plan`, `day next` and `work focus` now read the local `.ics` files of `day/calendars.yaml` (`crates/day/src/meetings.rs`, over the parser in `crates/sources`).
-Meetings split the free time, `day next` answers "in a meeting" and "meeting in N min", and a missing file is the `ics: FileNotFoundError` note.
-
-These still hand over to Python before the first write:
-
-- a `graph` calendar, an `ics` link (so every `keychain:`, `op:` or `env:` reference), and a plugin that adds an Outlook connector;
-- an unreadable or relative path, and a file with `DURATION`, `RDATE`, `EXRULE`, `RANGE=`, an escaped title, a floating time or an unknown time zone;
-- a lower-case property name, and a repeated event with more instances than the expansion returns;
-- `work focus` with no workday (`work_days: []`);
-- `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
-- as before, `day next` when no planned task fits.
-
-`/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
-No census row changes: the three commands were already native, for fewer homes.
-
-- **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
-- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
-- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
-- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### Day rows in an initialized home (#1277)
 
@@ -9749,6 +9773,31 @@ and `cargo test --locked -p careerbrew-sources transport`.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## Native `telemetry status` without a key variable (#1281)
+
+`telemetry status` now runs without Python in a home that `init` made.
+It looks the key up in the Keychain through the #1281 secret reader,
+and writes the random install id when none is saved.
+
+Python still runs it with `CAREERBREW_TELEMETRY_URL` set, when events wait
+to be counted, and after a yes with no key in the Keychain.
+It also runs it when `security` does not answer in 30 seconds.
+
+One Python fix came with it: on a system with no `security` tool,
+`telemetry status` stopped with a traceback. It now reports no key.
+
+**Hypothesis.** The command needs no Python in the `init`, `plugin` and `tty` homes.
+
+**Measurement.** `config/python-need.csv`, and
+`cargo test --locked -p careerbrew-cli --test step_rust24 telemetry_status` on hosted CI.
+
+**Success.** 3 rows, `telemetry.status` in `init`, `plugin` and `tty`, move from `python` to `native`,
+with 0 differences from Python apart from the random id.
+
+**Pivot.** 1 difference in printed text: the command goes back to Python.
+
+**Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
 ## Client hardening and `telemetry users` (#1281)
 
 The native HTTP client is stricter before commands use it.
@@ -9759,6 +9808,7 @@ and a first request over plain HTTP outside loopback.
 `security`, `op` and `scutil` each have a time limit.
 
 `telemetry users` is the first command on the client.
+Python runs it when `security` does not answer in 30 seconds.
 It needed the least new code: one POST, and its argument checks were native already.
 `work feed pull` needs a native component provider first.
 
@@ -9799,6 +9849,63 @@ A damaged settings file, machine policy or plugin lock, a locked key, and a plug
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
 
+### Setup decisions and plugin detection (#303)
+
+**Hypothesis.** The setup crate can check manifest shapes and pure
+decisions directly. Detection of a path under `~/` should use the
+configured home, as Python does.
+**Measurement.** Run `cargo test --locked -p careerbrew-setup --test setup_contracts`,
+`cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all cases from the rust-07a and rust-07b suites.
+A missing marker gives no suggestion. An existing home marker or a
+nonempty configured variable suggests the corporate role. Remove two
+Python test files with zero unassigned inventory entries.
+**Pivot.** Keep any suite with an unmatched assertion or a live probe.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
+`crates/setup/tests/setup_contracts.rs` replaces the rust-07a shape
+checks with fixed refusal messages and runtime canaries. It replaces
+the rust-07b checks with tests of supplied path and version facts,
+policy intersections, refresh order, machine guards, readiness, cloud
+folders and sign-in decisions. It also starts an isolated process for
+the home marker check. The rust-07c cases cover installed manifests and
+the comparison of MCP probes with recorded facts.
+
+**Marker expansion (#303, #1380).** **Hypothesis.** A native detection
+must never miss a marker that Python uses to suggest a corporate role.
+**Measurement.** Run `scripts/setup-oracle.sh` from the repository root,
+then `cargo test --locked -p careerbrew-setup --test setup_contracts`.
+The recorder reads the pinned Python package in a temporary checkout.
+It substitutes the current account at run time and records a placeholder
+for the account name. Review `crates/setup/tests/setup_answers.json`
+after each refresh. Replay needs no Python.
+**Success.** Match the recorded decisions for empty markers, doubled
+slashes, account names and unset or empty HOME. Return the exact role
+refusal and cover every recorded reason for ending a sign-in.
+**Pivot.** Defer to Python on any unresolved account before printing a role.
+**Anchor.** Python 3.12 (2023), [Path.expanduser](https://docs.python.org/3.12/library/pathlib.html#pathlib.Path.expanduser).
+
+## Native job picks on the web (#1280)
+
+`POST /api/jobs/choose` and `POST /api/jobs/unchoose` answer in the native
+web server. The CLI and the server share `crates/career/src/strategy.rs`.
+The server builds the new strategy before the first write. It forwards to
+Python when it cannot build that strategy as Python would, for example a
+non-ASCII company name, a staff target level or a damaged picks file.
+The server handles one pick at a time, so two requests sent at once both stay.
+
+**Hypothesis.** Both routes can answer and write as the Python handler does.
+
+**Measurement.** `heavy-run scripts/step-oracle.sh record step_web_choose`
+compares the answer bytes, written files and event rows.
+
+**Success.** Zero differences on the recorded homes, and both rows of the
+route census move to native.
+
+**Pivot.** Keep the routes in Python if any answer or file differs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Day plan page in an initialized home (#1277)
 
 - **Hypothesis**: `day plan` stays with Python in an `init` home only because `run_pages` is on and no shared code writes a day page. A writer in `careerbrew-day` will let the empty plan run natively with the same page bytes.
@@ -9822,6 +9929,27 @@ A list with an entry, a plugin lock or an unknown setting goes to Python before 
 Each command reads only some of these files, so a change it never reads does not stop it.
 `day send --yes` stays in Python because it posts to Slack.
 A day file with questions also sends `day pm-grade` and `day send` to Python.
+
+## Day log (#1368)
+
+- **Hypothesis**: A native `build` of the day log lets `day log` and `GET /api/daylog` run without Python in a home with tasks, results, the work feed, evidence and local calendars.
+- **Measurement**: `uv run python scripts/record-day-log.py`, then `crates/cbcli/tests/day_log.rs` on hosted Linux.
+- **Success**: 100% of the 14 recorded homes print, write and log what Python does, and answer `GET /api/daylog` with the same bytes, `updated_at` aside.
+- **Pivot**: 1 mismatch after two fix rounds keeps the route in Python and ships only the command.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`crates/day/src/log_build.rs` builds the day dict and the owner's launch posts and check-ins.
+`day log` without `--date` uses it.
+A home as `init` leaves it is served, on a terminal too: the `day.log` `init` and `tty` rows are native.
+`day log --show` on a terminal prints the log, so Python runs it.
+These homes stay with Python before any write: a ranked project priority, a project source to check, a remote calendar, a setting or a file the planner does not read.
+A clock pin whose offset is not the local one stays with Python, which keeps that offset.
+`day log --date` for a day with no kept log and `day end` stay with Python.
+
+On the opt-in native web front, `GET /api/daylog` is native.
+`web-component` cannot link the command crate, so it runs the `careerbrew-native` binary beside it (`__web-daylog`).
+Any refusal there forwards the request to Python.
+The narrow writer in `rust28c.rs` still serves `start`, `day pm-grade` and `day send`.
 
 ### Verify policy answers without Python (#303)
 
@@ -9851,6 +9979,13 @@ and six metrics (`readiness`, `retention`, `promo_coverage`, `gap_closure`,
 `estimate_ratio`, `evidence_freshness_days`) moved from
 `crates/cbcli/src/steps/rust28e3.rs` to `crates/reports/src/review.rs`, so the
 CLI and the coming web route share them. Behavior does not change.
+
+**Review story metrics (#1280, step B):** the seven story metrics moved to
+`crates/reports/src/stories.rs`. The library now also measures `loops_sourced`
+(companies from `knowledge/` and plugins) and `plugin_setup_minutes`, which the
+web route needs. `careerbrew metrics weekly` behaves as before: it still hands
+a strategy with dream or target companies, and any installed plugin, to
+Python.
 
 ### Indie confirmation reference check (#303, #355)
 
@@ -9917,6 +10052,60 @@ writes to a new case. Reject a reordered write or a truncated log.
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
 
+**File markers (#1380).** **Hypothesis.** Removing redundant separators
+and single dots before testing a path will prevent a plain file from
+being treated as a missing directory. Preserve parent steps and links.
+**Measurement.** Run `scripts/setup-oracle.sh` and
+`cargo test --locked -p careerbrew-setup --test setup_contracts`.
+**Success.** Match all recorded markers, including six additional spellings,
+and the full refusal for a reason outside the sign-in end list.
+**Pivot.** Defer to Python if any corporate marker still goes undetected.
+**Anchor.** [Python 3.12 path components](https://docs.python.org/3.12/library/pathlib.html#pure-paths) (2023).
+
+### Storage and approval locks (#303)
+
+**Hypothesis.** The native store and CLI can enforce the rust-05a, 05b and
+05b2 contracts in temporary homes without starting Python.
+**Measurement.** Run the three original suites, then
+`cargo test --locked -p careerbrew-cli --test storage_contracts` and
+`cargo test --locked -p careerbrew-vault --lib keyfile`.
+Check `cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all 20 examples. Retain both decisions in 50 concurrent
+pairs. Leave no partial writes or unused files and remove three suites.
+**Pivot.** Keep any suite with a missing check, a missed lock or a lost update.
+**Anchor.** [Rust 1.89 file locks](https://doc.rust-lang.org/1.89.0/std/fs/struct.File.html#method.lock) (2025).
+
+### Access directories and draft decisions (#303)
+
+**Hypothesis.** The native policy and draft handlers can reject each
+malformed directory with the fixed Python message and preserve the
+routing and draft checks of #314.
+**Measurement.** Compare `tests/unit/test_access_validate.py` and
+`tests/unit/test_issue_314.py` on the parent with
+`cargo test --locked -p careerbrew-cli --lib access_contracts`.
+Check the inventory and the tracked Python count.
+**Success.** Cover 30 original cases. Match all 11 refusals at validation,
+load, route and judge. Leak no input text. Remove two Python files.
+**Pivot.** Keep a suite if a refusal differs, a draft passes in the wrong
+channel or a valid ask loses its owning channel or thread.
+**Anchor.** [Python 3.12 unittest comparisons](https://docs.python.org/3.12/library/unittest.html#unittest.TestCase.assertEqual) (2023).
+
+The test module `crates/cbcli/src/steps/access_contracts.rs` checks the
+policy with synthetic channels and the loader with temporary files.
+The draft test parses registry arguments and checks the handler response
+including the exit code and the absence of diagnostic output on stderr.
+
+#### Day render page in an initialized home (#1278)
+
+`day render` writes `runs.work_day`'s page natively through `careerbrew_day::page`, the writer `day plan` uses.
+With `run_pages` off it prints the same summary line from the same run.
+A report folder Python would read another way stays with Python, before any write.
+
+#### Day start in an initialized home (#1278)
+
+`day start` now accepts the `ladder`, `target_level` and `backup_targets` that `init` writes, like the other day commands.
+Any other value of those keys stays with Python.
+
 ## Dashboard blocks with no planner (#1256)
 
 The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
@@ -9945,6 +10134,7 @@ The row is for the route prefix: five of its nine blocks still forward.
 `crates/day/src/loader.rs` now holds what the planner reads from a data folder: the clock, the planner's settings, the calendar, prep gates, study blocks and tasks.
 It moved from the `rust28c` step, so the web server can use the same loader.
 Behaviour does not change, and no census row changes.
+The caller passes the clock pin, the local zone and the time in, so the loader never touches the process-wide panic hook.
 The checks that belong to one command stay with that command: the allowed files of a home, and the PM update's task list check.
 
 Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `why` texts, then `GET /api/today` and `GET /api/week`.
@@ -9955,3 +10145,40 @@ Left for #1256: serve the planner focus blocks and `GET /api/focus` with their `
 - **Pivot**: more than 2 recorded answers that differ after one fix round. Then drop the move and report.
 - **Anchor**: Fowler, Refactoring (2018), "Move Function".
 
+### Job choices and strategy reports (#303)
+
+**Hypothesis.** The native job commands preserve report parsing, stale
+choices, choice refusals and tier selection when imported rows move.
+**Measurement.** Run the #677, #833, #836 and #838 suites on the parent.
+Run `cargo test --locked -p careerbrew-cli --test strategy_contracts`
+in UTC and Asia/Tokyo, then `cargo xtask migration inventory --check`.
+**Success.** Cover 37 original examples including 23 pinned headings.
+Preserve all decisions and expose zero report names in the summary.
+Retire four Python suites.
+**Pivot.** Keep a suite if a report disappears, a refused choice writes
+a pick, or a different input order changes the winning tier.
+**Anchor.** [The pinned report templates](../config/career-ops.yaml) (2026).
+
+`crates/cbcli/tests/strategy_contracts.rs` uses an empty executable
+search path and runs the native CLI directly. It reads back the choices
+and Markdown plan after each change. The CLI stores report scores on
+a scale of 100, so a template score of 4.2 out of 5 must yield 84.0.
+
+### PM draft edits and cache inputs (#303)
+
+**Hypothesis.** The native PM save, report and change token preserve
+draft timestamps, evidence notes and the distinction between an empty
+control lock and a changed business file.
+**Measurement.** Compare the #145, #372 and PM sent-cache tests on the
+parent with `cargo test --locked -p careerbrew-cli --test pm_projection`
+in UTC and Asia/Tokyo. Run `cargo xtask migration inventory --check`.
+**Success.** Cover nine cases, including all nine changes that must
+invalidate the token. Preserve both original notes on reset and keep
+unsupported lines separate. Remove three Python files.
+**Pivot.** Keep any suite if a day, edit, note or cache transition differs.
+**Anchor.** [Rust 1.83 File modification times](https://doc.rust-lang.org/1.83.0/std/fs/struct.File.html#method.set_modified) (2024).
+
+`crates/cbcli/tests/pm_projection.rs` saves and resets a draft through
+the native web action. The report uses two synthetic tasks with their
+own evidence. The #373 source manifest includes the test so a later
+edit invalidates older proof.

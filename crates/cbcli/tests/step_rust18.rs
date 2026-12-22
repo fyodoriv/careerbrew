@@ -722,8 +722,8 @@ const LOG_A: (&str, &str) = (
 );
 const LOG_B: (&str, &str) = ("day/log-2026-11-18.md", "# Work log 2026-11-18\n");
 
-/// "day.log": `--list` and kept days are served; a day with no kept log
-/// (Python builds and writes it) and other date forms refuse.
+/// "day.log": today, `--list` and kept days are served; another day with no
+/// kept log (Python builds and writes it) and other date forms refuse.
 #[test]
 fn day_log_matches_python() {
     strict(NOW);
@@ -772,7 +772,7 @@ fn day_log_matches_python() {
         &["day", "log", "--date", "2026-11-17"],
         "day.log day with no log",
     );
-    refused(&kept, &["day", "log"], "day.log today");
+    same(&kept, &["day", "log"], "day.log today");
     refused(
         &kept,
         &["day", "log", "--date", "20261119"],
