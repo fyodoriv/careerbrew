@@ -8555,3 +8555,29 @@ Rust refuses before its first write, and Python then runs the command:
 - **Success**: 100% of the compared cases match and 0 writes happen before a refusal.
 - **Pivot**: More than 3 item types that need a refusal stop the port. The count now is 2.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Five recorded CLI suites (#1236 package 1, #303)
+
+**Hypothesis.** Recorded Python answers let telemetry, peer transfers,
+proof intake, watcher status and workday tests run without Python. Replacing
+only the per-test temporary directory in path arguments keeps comparisons
+stable across checkouts. The remaining path components must still match.
+
+**Measurement.** From a clean checkout, run the following twice and compare
+the JSON files. Replay with no virtual environment and no Python on PATH.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust02 step_peertransfer step_rust19intake step_rust23 step_rust29g
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 11 original tests and the new watcher control pass in both
+modes. The records match
+byte for byte. Five fewer step suites start Python. Relative to #1245 alone
+the count drops from 52 to 47. No runtime refusal changes.
+
+**Pivot.** Keep live checks for any suite with an unstable record, a missing
+native control, a path mismatch or a single failure in isolated replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
