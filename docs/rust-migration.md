@@ -9791,6 +9791,31 @@ and `cargo test --locked -p careerbrew-sources transport`.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## Native `telemetry status` without a key variable (#1281)
+
+`telemetry status` now runs without Python in a home that `init` made.
+It looks the key up in the Keychain through the #1281 secret reader,
+and writes the random install id when none is saved.
+
+Python still runs it with `CAREERBREW_TELEMETRY_URL` set, when events wait
+to be counted, and after a yes with no key in the Keychain.
+It also runs it when `security` does not answer in 30 seconds.
+
+One Python fix came with it: on a system with no `security` tool,
+`telemetry status` stopped with a traceback. It now reports no key.
+
+**Hypothesis.** The command needs no Python in the `init`, `plugin` and `tty` homes.
+
+**Measurement.** `config/python-need.csv`, and
+`cargo test --locked -p careerbrew-cli --test step_rust24 telemetry_status` on hosted CI.
+
+**Success.** 3 rows, `telemetry.status` in `init`, `plugin` and `tty`, move from `python` to `native`,
+with 0 differences from Python apart from the random id.
+
+**Pivot.** 1 difference in printed text: the command goes back to Python.
+
+**Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
 ## Client hardening and `telemetry users` (#1281)
 
 The native HTTP client is stricter before commands use it.
@@ -9801,6 +9826,7 @@ and a first request over plain HTTP outside loopback.
 `security`, `op` and `scutil` each have a time limit.
 
 `telemetry users` is the first command on the client.
+Python runs it when `security` does not answer in 30 seconds.
 It needed the least new code: one POST, and its argument checks were native already.
 `work feed pull` needs a native component provider first.
 
