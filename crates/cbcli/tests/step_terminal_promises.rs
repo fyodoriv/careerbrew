@@ -42,6 +42,12 @@ fn promise_writes_match_python_and_redact_the_name() {
         let mut missing = args.to_vec();
         missing[3] = "promise-missing";
         common::assert_same_tty(&home, &missing, "unknown promise");
+        missing[3] = "missing-quillstone";
+        common::assert_same_tty(&home, &missing, "private name in error");
+        let error = common::native_terminal(&home, &missing);
+        assert_eq!(error.code, Some(2));
+        assert!(error.stdout.contains("[REDACTED]"));
+        assert!(!error.stdout.contains("quillstone"));
     }
 }
 
@@ -49,6 +55,21 @@ fn promise_writes_match_python_and_redact_the_name() {
 fn terminal_refusals_leave_projects_and_locks_untouched() {
     strict(NOW);
     terminal_writes::check_refusals(&HOME, WRITES);
+}
+
+#[test]
+fn the_same_plugin_allows_a_pipe_but_hands_off_a_terminal() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "tty-promise-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: HOME.files,
+    });
+    for args in WRITES {
+        let pipe = common::observe(&home, args, &Side::Native);
+        assert_eq!(pipe.code, Some(0), "{args:?}");
+        common::native_tty_refusal(&home, args, "plugin on a terminal");
+    }
 }
 
 #[test]
