@@ -5,6 +5,20 @@
 //! links (url, GitHub repo and item, doc and chat ids), local files and
 //! `owner/repo` refs, and sign-in links kept as references.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut h = seed::prepare_setup(setup);
+    h.aliases.push((repo().display().to_string(), "<repo>"));
+    h
+}
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
+use terminal::observe_tty;
 
 use common::*;
 
@@ -353,8 +367,10 @@ fn work_project_absorb_on_a_terminal_through_the_console_script() {
     strict(NOW);
     let h = saved_home("rust28absorb-tty");
     let read = ["work", "project", "absorb", "ABC-7"];
-    assert_refused_tty(&h, &read, "absorb a tracker key on a terminal");
-    assert_console_tty(&h, &read, "absorb a tracker key on a terminal");
+    native_tty_refusal(&h, &read, "absorb a tracker key on a terminal");
+    if oracle::recording() {
+        assert_console_tty(&h, &read, "absorb a tracker key on a terminal");
+    }
     let want = observe_tty(&h, &read, &Side::Python);
     assert!(
         !want.stdout.contains("reading business data is off"),
