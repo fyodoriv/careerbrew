@@ -9593,13 +9593,17 @@ checks with fixed refusal messages and runtime canaries. It replaces
 the rust-07b checks with tests of supplied path and version facts,
 policy intersections, refresh order, machine guards, readiness, cloud
 folders and sign-in decisions. It also starts an isolated process for
-the home marker check. The rust-07c Python suite still compares
-the MCP probes with recorded facts.
+the home marker check. The rust-07c cases cover installed manifests and
+the comparison of MCP probes with recorded facts.
 
 **Marker expansion (#303, #1380).** **Hypothesis.** A native detection
 must never miss a marker that Python uses to suggest a corporate role.
 **Measurement.** Run `scripts/setup-oracle.sh` from the repository root,
 then `cargo test --locked -p careerbrew-setup --test setup_contracts`.
+The recorder reads the pinned Python package in a temporary checkout.
+It substitutes the current account at run time and records a placeholder
+for the account name. Review `crates/setup/tests/setup_answers.json`
+after each refresh. Replay needs no Python.
 **Success.** Match the recorded decisions for empty markers, doubled
 slashes, account names and unset or empty HOME. Return the exact role
 refusal and cover every recorded reason for ending a sign-in.

@@ -150,7 +150,8 @@ fn expanded_path(home: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(OsString::from_vec(bytes))
 }
 
-fn expand_user(value: &str, home: &Path) -> Result<PathBuf, KeyError> {
+/// Expand a leading tilde with the supplied home or the named account's home.
+pub fn expand_user(value: &str, home: &Path) -> Result<PathBuf, KeyError> {
     if !value.starts_with('~') {
         return Ok(PathBuf::from(value));
     }

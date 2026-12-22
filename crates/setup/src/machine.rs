@@ -715,23 +715,43 @@ pub fn suggest_decision(
     matches.then(|| "corporate".into())
 }
 
+fn marker_path(path: &str) -> Result<PathBuf> {
+    if path.is_empty() {
+        return Ok(PathBuf::from("."));
+    }
+    if !path.starts_with('~') {
+        return Ok(PathBuf::from(path));
+    }
+    let unresolved = || SetupError::new("RuntimeError", "could not determine home directory");
+    // On Unix Python treats an explicit empty HOME as the filesystem root.
+    // Only an absent HOME needs the current account's password database entry.
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .or_else(std::env::home_dir)
+        .ok_or_else(unresolved)?;
+    careerbrew_vault::keyfile::expand_user(path, &home).map_err(|_| unresolved())
+}
+
 pub fn suggest() -> Result<Option<String>> {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    for plugin in crate::plugins::installed()? {
-        let Some(detect) = plugin.manifest.get("detect") else {
-            continue;
-        };
-        let decision = suggest_decision(
-            detect,
-            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
-            |path| match &home {
-                Some(home) => crate::expand_user(Path::new(path), home).exists(),
-                None => Path::new(path).exists(),
-            },
-        );
-        if decision.is_some() {
-            return Ok(decision);
+    let plugins = crate::plugins::installed()?;
+    let mut detects = plugins
+        .iter()
+        .filter_map(|plugin| plugin.manifest.get("detect"));
+    // Python expands all paths before it considers an environment match.
+    // Propagate an unknown account so machine.show can decline the whole command.
+    let mut existing = BTreeSet::new();
+    for detect in detects.clone() {
+        for path in value::strings(detect.get("paths")) {
+            if marker_path(&path)?.exists() {
+                existing.insert(path);
+            }
         }
     }
-    Ok(None)
+    Ok(detects.find_map(|detect| {
+        suggest_decision(
+            detect,
+            |name| std::env::var_os(name).is_some_and(|value| !value.is_empty()),
+            |path| existing.contains(path),
+        )
+    }))
 }

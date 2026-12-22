@@ -3,43 +3,77 @@ use careerbrew_setup::{machine, plugins};
 use serde_json::{json, Value};
 use std::{fs, process::Command};
 
+fn answers() -> Value {
+    let answers: Value = serde_json::from_str(include_str!("setup_answers.json")).unwrap();
+    assert!(include_str!("../../../scripts/setup-oracle.sh")
+        .contains(&format!("pin={}", answers["pin"].as_str().unwrap())));
+    answers
+}
+
 #[test]
 fn detect_under_home() {
-    // Keep the synthetic environment out of other tests in this binary.
+    // Keep each synthetic HOME and the process environment out of other tests.
     if let Ok(expected) = std::env::var("CB_SETUP_CHILD") {
-        let want = (!expected.is_empty()).then_some(expected);
-        assert_eq!(machine::suggest().unwrap(), want);
+        let actual = machine::suggest();
+        if expected == "refuse" {
+            assert!(actual.is_err());
+            assert!(careerbrew_setup::cli::cmd_machine_show().is_err());
+        } else {
+            assert_eq!(actual.unwrap(), (!expected.is_empty()).then_some(expected));
+        }
         return;
     }
-    let scratch = tempfile::tempdir().unwrap();
-    let root = scratch.path();
-    let plugin = root.join("plugins/sample");
-    fs::create_dir_all(&plugin).unwrap();
-    fs::write(root.join(".plaintext"), "").unwrap();
-    fs::write(
-        root.join("plugins.lock.json"),
-        r#"{"plugins":{"sample":{}}}"#,
-    )
-    .unwrap();
-    let manifest = json!({"name":"sample","version":"0.1.0","detect":{"env":["SETUP_FLAG"],"paths":["~/.setup-marker"]}});
-    fs::write(plugin.join(plugins::MANIFEST), manifest.to_string()).unwrap();
-    let check = |flag: &str, expected: &str| {
-        let status = Command::new(std::env::current_exe().unwrap())
+
+    let answers = answers();
+    let cases = answers["markers"].as_array().unwrap();
+    assert_eq!(cases.len(), 11);
+    let (user, _) = careerbrew_vault::keyfile::current_user().unwrap();
+    let mut failed = Vec::new();
+    for (index, case) in cases.iter().enumerate() {
+        let scratch = tempfile::tempdir().unwrap();
+        let root = scratch.path();
+        let plugin = root.join("plugins/sample");
+        fs::create_dir_all(&plugin).unwrap();
+        fs::write(root.join(".plaintext"), "").unwrap();
+        fs::write(
+            root.join("plugins.lock.json"),
+            r#"{"plugins":{"sample":{}}}"#,
+        )
+        .unwrap();
+        if case["present"] == true {
+            fs::write(root.join(".setup-marker"), "").unwrap();
+        }
+        let path = case["path"].as_str().unwrap().replace("@account", &user);
+        let manifest = json!({"name":"sample","version":"0.1.0","detect":{"env":["SETUP_FLAG"],"paths":[path]}});
+        fs::write(plugin.join(plugins::MANIFEST), manifest.to_string()).unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
             .args(["--exact", "detect_under_home"])
             .current_dir(root)
             .env_clear()
-            .env("CB_SETUP_CHILD", expected)
-            .env("SETUP_FLAG", flag)
-            .env("HOME", root)
-            .env("CAREERBREW_HOME", root)
-            .status()
-            .unwrap();
-        assert!(status.success());
-    };
-    check("", "");
-    check("1", "corporate");
-    fs::write(root.join(".setup-marker"), "").unwrap();
-    check("", "corporate");
+            .env("CB_SETUP_CHILD", case["answer"].as_str().unwrap_or(""))
+            .env("SETUP_FLAG", case["flag"].as_str().unwrap())
+            .env("CAREERBREW_HOME", root);
+        match case["home"].as_str().unwrap() {
+            "fixture" => {
+                child.env("HOME", root);
+            }
+            "empty" => {
+                child.env("HOME", "");
+            }
+            "absent" => {}
+            _ => panic!("unrecognized home fixture"),
+        }
+        let output = child.output().unwrap();
+        if !output.status.success() || !String::from_utf8_lossy(&output.stdout).contains("1 passed")
+        {
+            failed.push(index);
+        }
+    }
+    assert!(
+        failed.is_empty(),
+        "marker cases differing from Python: {failed:?}"
+    );
 }
 
 #[test]
@@ -269,7 +303,10 @@ fn policies_use_intersections_and_keep_safe_defaults() {
 
 #[test]
 fn guards_and_personal_fields_use_supplied_facts() {
-    assert!(machine::guard_decision("jobs", "corporate").is_some());
+    assert_eq!(
+        machine::guard_decision("jobs", "corporate").unwrap(),
+        answers()["guard"]
+    );
     assert_eq!(machine::guard_decision("jobs", "personal"), None);
     assert_eq!(machine::guard_decision("day", "corporate"), None);
     assert!(machine::per_user(&json!({"email":"x"})));
@@ -352,8 +389,11 @@ fn sign_in_classifiers_distinguish_retry_and_refusal() {
         .contains("you declined the sign-in"));
     assert!(classify_poll(&json!({})).contains("with no token"));
     assert_eq!(classify_refresh(&json!({"access_token":"a"})), "token");
-    for reason in ["invalid_grant", "interaction_required"] {
-        assert_eq!(classify_refresh(&json!({"error":reason})), "reconnect");
+    let answers = answers();
+    let ended = answers["ended"].as_object().unwrap();
+    assert!(!ended.is_empty());
+    for (reason, expected) in ended {
+        assert_eq!(classify_refresh(&json!({"error": reason})), *expected);
     }
     assert!(classify_refresh(&json!({"error":"synthetic_refusal"}))
         .contains("refused the token (synthetic_refusal)"));

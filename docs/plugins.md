@@ -52,8 +52,12 @@ policy:
 ```
 
 A nonempty variable in `detect.env` or an existing path in
-`detect.paths` suggests the corporate role. The setup check expands
-`~/` against the user's home folder before checking a path.
+`detect.paths` suggests the corporate role. An empty path means the current directory.
+The setup check resolves `~` and `~/` against HOME. If HOME is unset,
+it uses the account's home. An explicitly empty HOME means the root
+directory. A named home such as `~user` uses the account database.
+If the account cannot be resolved, the native command returns 64 before
+printing a role so Python can handle the error.
 
 ## Team settings file
 
