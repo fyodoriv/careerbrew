@@ -418,3 +418,51 @@ fn a_career_ops_tracker_refuses() {
         refused(h, &["jobs", "week", "--json"], "week tracker");
     }
 }
+
+#[test]
+fn job_search_with_terms() {
+    strict(NOW);
+    let h = home(
+        "rust28f-terms",
+        &[
+            ZONE,
+            PLAIN,
+            SETTINGS,
+            HOURS,
+            (
+                "profile.yaml",
+                "sensitive: [hours, search, apply, 2026-10-05, '1.33']\n",
+            ),
+        ],
+    );
+    for args in [
+        &["jobs", "search-start"][..],
+        &["jobs", "hours", "2.5", "--kind", "apply"],
+        &["jobs", "metric", "hours-total"],
+        &["jobs", "metric", "hours-total", "--json"],
+        &["jobs", "metric", "hours-week"],
+        &["jobs", "week", "--json"],
+        &["jobs", "plan", "--json"],
+    ] {
+        same(&h, args, "job search with profile terms");
+    }
+}
+
+#[test]
+fn job_search_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "job-search-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, SETTINGS],
+    });
+    for args in [
+        &["jobs", "search-start"][..],
+        &["jobs", "hours", "2"],
+        &["jobs", "metric", "hours-total"],
+        &["jobs", "week", "--json"],
+        &["jobs", "plan", "--json"],
+    ] {
+        same(&h, args, "job-search records with a plugin");
+    }
+}

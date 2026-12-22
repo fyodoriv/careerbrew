@@ -423,7 +423,6 @@ tests/unit/test_corporate_ready.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_data_show.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_day.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_daylog.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_e2e_lib.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_cache_runtime_probe.py,port,rust-27,Port exercise runtime-cache refusal controls with the gate
 tests/unit/test_exercise_complexity.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_exercise_diagnostics.py,port,rust-27,Port owner-status and content-free diagnostic assertions with the exercise runner
@@ -520,7 +519,6 @@ tests/unit/test_issues_43_46.py,port,rust-27,Port each assertion/helper with its
 tests/unit/test_learn.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mail_linkedin.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_mcp_browser_fixture.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_mcp_fix.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_memory_sync.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_model_redirects.py,port,rust-27,Check the model redirect policy before contacting each target
@@ -529,7 +527,6 @@ tests/unit/test_metrics_share.py,port,rust-27,Port each assertion/helper with it
 tests/unit/test_notion_import.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_outlook_connector.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_pinned_clock.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_playwright_server.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_plugin_commands.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_plugins_privacy.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_pm_send.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -568,7 +565,6 @@ tests/unit/test_watch_mail_plan.py,port,rust-27,Port each assertion/helper with 
 tests/unit/test_watch_probe.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_web_blocks.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_web_grader.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_web_seed.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_wizard.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_work.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_prior_session_selection.py,port,rust-27,Synthetic prior session classification controls

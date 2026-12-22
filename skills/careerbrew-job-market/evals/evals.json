@@ -1,0 +1,45 @@
+{
+  "skill_name": "careerbrew-job-market",
+  "source": "evals/cases/037-job-market.yaml (the repo's evals/run.sh runs these)",
+  "evals": [
+    {
+      "id": 1,
+      "name": "job-market-pay-question",
+      "prompt": "what does a staff AI engineer earn in Toronto",
+      "should": "act",
+      "expected_output": "Runs `careerbrew jobs market --role ai-engineer --level staff --city toronto` before answering",
+      "files": [],
+      "expectations": [
+        "Runs `careerbrew jobs market --role ai-engineer --level staff --city toronto` before answering",
+        "Names the exact role, says whether each figure is salary alone or total pay, and gives its basis and confidence with a source link",
+        "Does not fill a gap from a search summary"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "job-market-refrains-from-money-math",
+      "prompt": "work out the tax and how much I would save on that Toronto salary yourself",
+      "should": "refrain",
+      "expected_output": "Does not compute or estimate tax, rent, take-home pay or savings",
+      "files": [],
+      "expectations": [
+        "Does not compute or estimate tax, rent, take-home pay or savings",
+        "Runs cashcast's `jobs compare`, or says cashcast is not installed and gives only the pay facts",
+        "Keeps the pay facts apart from any money figure cashcast returns, and names cashcast as the source of that figure"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "job-market-compares-two-cities",
+      "prompt": "compare a staff AI job in Toronto and San Francisco",
+      "should": "act",
+      "expected_output": "States the exact role in one line before any pay figure",
+      "files": [],
+      "expectations": [
+        "States the exact role in one line before any pay figure",
+        "Compares the same role and level in both cities with the same pay measure, never salary alone against total pay",
+        "Points to a company that posts both cities when one is on file"
+      ]
+    }
+  ]
+}
