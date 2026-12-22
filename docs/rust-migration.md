@@ -126,6 +126,11 @@ sets on the locked folder. The generic snapshot does not sign ambient
 permissions or stdin. Ordinary commands get EOF. The piped cards test
 checks live native refusal directly. Terminal probes use their own harness.
 
+Tests in one suite can run in parallel. Use the same `strict(NOW)` clock
+in each test. For a case that needs another time, set `CAREERBREW_NOW`
+with `common::with_env` on its home. Changing the process clock can
+invalidate another test's input digest during replay.
+
 The hosted `native-cli` part runs `scripts/step-oracle.sh replay --trace`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
