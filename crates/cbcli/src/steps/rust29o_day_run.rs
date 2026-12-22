@@ -1160,8 +1160,8 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         plan_o
     };
     // Computed on every run, so a goal change steers the next one (US-133).
-    let repo = super::unowned::repo_root()?;
-    let report = super::rust30::report(ctx, &repo, !hidden)?;
+    let repo = crate::steps::unowned::repo_root()?;
+    let report = crate::steps::rust30::report(ctx, &repo, !hidden)?;
     if let O::M(pairs) = &mut got {
         pairs.push(("growth".to_owned(), from_canon(&report)?));
     }
