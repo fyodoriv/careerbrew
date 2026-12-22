@@ -294,7 +294,7 @@ GET /api/jobs/search,init,python,forwarded
 GET /api/jobs/profession,init,python,forwarded
 GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
-GET /api/work,init,python,forwarded
+GET /api/work,init,native,ported
 GET /api/work/projects,init,native,ported
 GET /api/standup,init,python,forwarded
 GET /api/priority,init,native,ported
@@ -642,7 +642,7 @@ GET /api/jobs/search,plugin,python,forwarded
 GET /api/jobs/profession,plugin,python,forwarded
 GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
-GET /api/work,plugin,python,forwarded
+GET /api/work,plugin,native,ported
 GET /api/work/projects,plugin,native,ported
 GET /api/standup,plugin,python,forwarded
 GET /api/priority,plugin,native,ported
@@ -990,7 +990,7 @@ GET /api/jobs/search,tty,python,forwarded
 GET /api/jobs/profession,tty,python,forwarded
 GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported
-GET /api/work,tty,python,forwarded
+GET /api/work,tty,native,ported
 GET /api/work/projects,tty,native,ported
 GET /api/standup,tty,python,forwarded
 GET /api/priority,tty,native,ported

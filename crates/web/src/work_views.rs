@@ -8,6 +8,7 @@
 //! - `GET /api/priority` (`project_priority.summary`: open tasks, the
 //!   projects that link them, their links and ticket keys, and today's
 //!   work rows with their evidence links);
+//! - `GET /api/work` (`server.work`, in `work_page`);
 //! - `GET /api/checklist` (`checklist.build`) with no plugin installed;
 //! - `GET /api/time-saved` (`time_saved.compute`).
 //!
@@ -29,13 +30,13 @@ type Pairs = [(Canon, Canon)];
 pub fn serves(path: &str) -> bool {
     matches!(
         path,
-        "/api/promises" | "/api/priority" | "/api/checklist" | "/api/time-saved"
+        "/api/promises" | "/api/priority" | "/api/work" | "/api/checklist" | "/api/time-saved"
     )
 }
 
 /// A route Python's response cache marks (`X-Careerbrew-Cache: miss` on a rebuild).
 pub fn cached(path: &str) -> bool {
-    path == "/api/priority"
+    matches!(path, "/api/priority" | "/api/work")
 }
 
 /// The view of one served route; None forwards the request.
@@ -43,6 +44,7 @@ pub fn get(ctx: &Context, path: &str) -> Option<Answer> {
     match path {
         "/api/promises" => promises(ctx).map(Ok),
         "/api/priority" => priority(ctx).map(Ok),
+        "/api/work" => crate::work_page::work(ctx),
         "/api/checklist" => checklist(ctx).map(Ok),
         "/api/time-saved" => time_saved(ctx).map(Ok),
         _ => None,

@@ -9062,3 +9062,24 @@ To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
 This reads the emitter and locked dependencies from the commit named
 in the script. Keep that revision and `PIN` in the Rust test in sync.
 Review the changed records and replay before committing them.
+
+## Native `GET /api/work` (#1280)
+
+**Hypothesis.** The native web server can answer the Work page without
+Python. The body keeps Python's key order and redacts private terms.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` in a clean
+checkout, and `cargo xtask python-need`.
+
+**Success.** `step_web_work` matches the recorded Python bytes on empty,
+initialized, plugin and sealed homes. One web route fewer needs Python in
+each census home.
+
+**Pivot.** Send the route back to Python if one byte differs after redaction.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The request still goes to Python for a stored shape the view does not read
+the same way. Examples are a damaged file, a task with the old `link` key, a
+time without an offset, team settings in a plugin, or a ladder file that does
+not validate. A forwarded request writes no file and no event.
