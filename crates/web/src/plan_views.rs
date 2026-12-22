@@ -85,6 +85,20 @@ fn load(ctx: &Context, dist: &Path, at: &DateTime<FixedOffset>, days: i64) -> Op
         return None;
     }
     let cfg = loader::settings(&store, root, true)?;
+    // Python keeps a pin's own offset: it names the day, and it is printed on
+    // the blocks that start now. Another offset is Python's.
+    let zone = careerbrew_tutor::local_zone(root);
+    if at.with_timezone(&zone).naive_local() != at.naive_local() {
+        return None;
+    }
+    // A link to nowhere cannot be made. Refuse before the planner makes `work/`.
+    let blocked = |name: &str| {
+        let path = root.join(name);
+        std::fs::symlink_metadata(&path).is_ok() && !path.is_dir()
+    };
+    if blocked("work") || blocked("day") {
+        return None;
+    }
     focus_views::plain_evidence(ctx)?;
     let mut day_plan = DayPlan::new(at.naive_local().and_utc().timestamp_micros());
     day_plan.days = days;

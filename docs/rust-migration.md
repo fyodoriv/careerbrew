@@ -10482,6 +10482,8 @@ These still hand over to Python:
 - a setting, task, project, goal or evidence field that the planner loader or the ladder port refuses;
 - a task link label over 80 characters or a link over 300;
 - `CAREERBREW_EXTRA_KNOWLEDGE`, and a `days` value that is not plain digits.
+- a `CAREERBREW_NOW` offset that is not the local one: Python keeps it on the day and on the blocks that start now;
+- a `work/` or `day/` that is a link to nowhere or a file.
 
 The census moves `GET /api/week` to native in the three homes (3 rows).
 `crates/web/tests/week_view.rs` runs a table of made-up homes through the native front and through Python in `.venv`, and compares the bytes.

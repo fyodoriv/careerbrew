@@ -101,6 +101,8 @@ fn timed(day: &str, start: &str, end: &str) -> String {
     )
 }
 
+/// A case file of this name makes `day` a link to a missing folder.
+const DAY_LINK: &str = "day.link";
 /// A calendar source that only Python reads.
 const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
 /// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
@@ -124,7 +126,11 @@ fn cases() -> Vec<Case> {
     let gone = "calendars:\n- {kind: ics, path: '~/none.ics'}\n";
     let tasks = fs::read_to_string(here().join("home/work/tasks.yaml")).unwrap();
     let linked = "- {id: t900, title: Synthetic link, impact: 5, urgency: 5, estimate_h: 1, \
-                  links: ['https://User@Docs.Example.com:8443/path?x=1#top']}\n";
+                  links: ['HTTPS://User@Docs.Example.com:8443/path?x=1#top']}\n";
+    let long_label = format!(
+        "tasks:\n- {{id: a, title: A, links: [{{label: {}, url: 'https://example.com'}}]}}\n",
+        "x".repeat(81)
+    );
     vec![
         case("base", Same),
         // Dates: before the March clock change, a window into the next year,
@@ -173,7 +179,12 @@ fn cases() -> Vec<Case> {
                 timed("20261120", "1100", "1400"),
             ]),
         ),
-        // A link with a user, a port and a query has Python's short label.
+        // A pin with the local offset answers. With another offset it names
+        // the day and the printed times, so it is Python's.
+        case("local-offset-pin", Same).pin("2026-11-20T09:20:00-05:00"),
+        case("other-offset-pin", Python).pin("2026-11-20T18:00:00+00:00"),
+        // A link with a user, a port, a query and an upper-case scheme has
+        // Python's short label.
         case("link-port", Same).file("work/tasks.yaml", tasks + linked),
         // Calendar sources that only Python reads.
         case("outlook-source", Python)
@@ -208,6 +219,7 @@ fn cases() -> Vec<Case> {
             "work/tasks.yaml",
             "tasks:\n- {id: a, title: A, links: [1]}\n",
         ),
+        case("long-label", Python).file("work/tasks.yaml", long_label),
         case("missing-calendar", Python).file("day/calendars.yaml", gone),
         // A home with no `work/` folder: a native answer makes it, a
         // handed-over request does not.
@@ -228,6 +240,8 @@ fn cases() -> Vec<Case> {
         case("bare-extra-knowledge", Python)
             .bare()
             .env("CAREERBREW_EXTRA_KNOWLEDGE", "0"),
+        // `day/` is a link to nowhere: nothing is written first.
+        case("bare-day-link", Python).bare().file(DAY_LINK, ""),
         // Refused late, after the planner reads the home.
         case("bare-missing-calendar", Python)
             .bare()
@@ -274,7 +288,11 @@ fn make(case: &Case, top: &Path) {
             _ => data.join(name),
         };
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
+        if *name == DAY_LINK {
+            std::os::unix::fs::symlink("missing", data.join("day")).unwrap();
+        } else {
+            fs::write(path, text).unwrap();
+        }
     }
 }
 
