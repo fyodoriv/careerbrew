@@ -7964,3 +7964,27 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+## Recorded plugin, connector and proof tests (#1236 package 1)
+
+**Hypothesis.** A fixed synthetic repository and explicit normalization
+of temporary paths and loopback addresses let plugin installation, new
+user setup, readiness, proof history and connector tests replay without
+Python. Keep the proof terminal refusal and the actual HTTP exchanges.
+
+**Measurement.** Record twice from the pinned tree. Compare the JSON bytes.
+Run replay in a clean checkout. Count live suites before and after.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_plugin_install step_rust19proofs step_rust28b_newuser step_rust28c_ready step_rust29b
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 33 existing tests pass, zero changed recording bytes,
+five fewer live suites, zero runtime refusal changes.
+
+**Pivot.** Keep a live test on any mismatch, lost negative control or
+dependency on a local Python installation.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
