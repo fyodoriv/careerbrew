@@ -21,7 +21,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "80558dec5bc5233bbf014ac5e4fe05aac1a86ba7945bb6070104d14a9acd4c1c"
     },
     "local_calendar_files_match_python#1": {
       "args": [
@@ -46,7 +47,8 @@
         ],
         "stdout": "next: Work on t001 now (120 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "cbd25b8287aa3b84626b3cbf6b06a68d42e2785861dbe7e191ad5197635316bc"
     },
     "local_calendar_files_match_python#10": {
       "args": [
@@ -69,7 +71,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 335 free min, 268 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  14:00-14:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:35-15:35  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d79ff9fd313882e83d41c0b39fc719f00a5005f6df1fe8ad26f8eb1ab2cc2de2"
     },
     "local_calendar_files_match_python#11": {
       "args": [
@@ -90,7 +93,8 @@
         ],
         "stdout": "next: Meeting in 5 min: skim its agenda and write one question.\n"
       },
-      "served": true
+      "served": true,
+      "start": "1f610b492581ab52b00d2ee4f6f53b58d71c0e0cb475359ef327f42ffbef3c51"
     },
     "local_calendar_files_match_python#12": {
       "args": [
@@ -113,7 +117,8 @@
         ],
         "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "60715ec3126b10802389f25ece5a672755385add9e7e42e784a6fc5662d3a6c4"
     },
     "local_calendar_files_match_python#13": {
       "args": [
@@ -136,7 +141,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 335 free min, 268 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  14:00-14:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:35-15:35  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d79ff9fd313882e83d41c0b39fc719f00a5005f6df1fe8ad26f8eb1ab2cc2de2"
     },
     "local_calendar_files_match_python#14": {
       "args": [
@@ -157,7 +163,8 @@
         ],
         "stdout": "next: Meeting in 5 min: skim its agenda and write one question.\n"
       },
-      "served": true
+      "served": true,
+      "start": "1f610b492581ab52b00d2ee4f6f53b58d71c0e0cb475359ef327f42ffbef3c51"
     },
     "local_calendar_files_match_python#15": {
       "args": [
@@ -180,7 +187,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 330 free min, 264 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  14:00-14:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:35-15:35  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "e3406fbb92ccece2889968d0dde8b841d673282dddde223432eac7997fa76566"
     },
     "local_calendar_files_match_python#16": {
       "args": [
@@ -201,7 +209,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "63cc3928b7d7e458971b462129546f6faa38a99442871bea630ddf027c24521b"
     },
     "local_calendar_files_match_python#17": {
       "args": [
@@ -224,7 +233,8 @@
         ],
         "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "cbef117f5b6322d2f3917c49c4d07529a293eb5499335cdbe48abc55eedced98"
     },
     "local_calendar_files_match_python#18": {
       "args": [
@@ -247,7 +257,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 330 free min, 264 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  14:00-14:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:35-15:35  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "e3406fbb92ccece2889968d0dde8b841d673282dddde223432eac7997fa76566"
     },
     "local_calendar_files_match_python#19": {
       "args": [
@@ -268,7 +279,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "63cc3928b7d7e458971b462129546f6faa38a99442871bea630ddf027c24521b"
     },
     "local_calendar_files_match_python#2": {
       "args": [
@@ -293,7 +305,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "5b5091a00efca176bd4fb7b2a1b55c9dcb0e0630b33a909ce50b6f6e97389adc"
     },
     "local_calendar_files_match_python#20": {
       "args": [
@@ -316,7 +329,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 0 free min, 0 focus min, estimates x1.0\n  not today (no room): t001, t003, t002, t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "618b21daa90371be57a267fe7c20adc6af5633a7115c30248db8b8053444a5ce"
     },
     "local_calendar_files_match_python#21": {
       "args": [
@@ -341,7 +355,8 @@
         ],
         "stdout": "next: 60 min free: t003 fits.\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false
+      "served": false,
+      "start": "51ccdf1a47ea5ff057354824b43e099b762a53f5c70829ee7aad372cbb610a10"
     },
     "local_calendar_files_match_python#22": {
       "args": [
@@ -366,7 +381,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: nothing yet. Add a task with hours (Week view) and today gets a time-blocked plan.\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: t004\n  why: run in your terminal or open the Dashboard view\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "523ea5a49da64c80c018d2b646bed8f3f28bc31573725a019d68e988aa946d75"
     },
     "local_calendar_files_match_python#23": {
       "args": [
@@ -389,7 +405,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "c49487e5de973659a76d26da90563a6817dc9f3736748125e2808511c0e8c64f"
     },
     "local_calendar_files_match_python#24": {
       "args": [
@@ -412,7 +429,8 @@
         ],
         "stdout": "plan for 2026-11-30: 2 meeting(s), 360 free min, 288 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  12:05-12:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  12:40-13:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "91bcdf0506c90261e2dc382cc146ee978cfc75da0a0129e7895da16c4336f796"
     },
     "local_calendar_files_match_python#25": {
       "args": [
@@ -436,7 +454,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca341a6883a30a69e91a20d2150b6b0091300500f40d9484eb5800c62c93155c"
     },
     "local_calendar_files_match_python#26": {
       "args": [
@@ -459,7 +478,8 @@
         ],
         "stdout": "plan for 2026-11-30: 2 meeting(s), 360 free min, 288 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  12:05-12:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  12:40-13:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "91bcdf0506c90261e2dc382cc146ee978cfc75da0a0129e7895da16c4336f796"
     },
     "local_calendar_files_match_python#27": {
       "args": [
@@ -480,7 +500,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "b93046363d699a4b2ef705cc6c9b4c80a3bd3d9f995901f0476b420c05fd3fe0"
     },
     "local_calendar_files_match_python#28": {
       "args": [
@@ -503,7 +524,8 @@
         ],
         "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "d81123355c3f1df47d962a7dcf618c1a649d869413d85639c8de7108815e7258"
     },
     "local_calendar_files_match_python#29": {
       "args": [
@@ -526,7 +548,8 @@
         ],
         "stdout": "plan for 2026-11-30: 2 meeting(s), 360 free min, 288 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  12:05-12:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  12:40-13:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "91bcdf0506c90261e2dc382cc146ee978cfc75da0a0129e7895da16c4336f796"
     },
     "local_calendar_files_match_python#3": {
       "args": [
@@ -549,7 +572,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "80558dec5bc5233bbf014ac5e4fe05aac1a86ba7945bb6070104d14a9acd4c1c"
     },
     "local_calendar_files_match_python#30": {
       "args": [
@@ -570,7 +594,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "b93046363d699a4b2ef705cc6c9b4c80a3bd3d9f995901f0476b420c05fd3fe0"
     },
     "local_calendar_files_match_python#31": {
       "args": [
@@ -594,7 +619,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": true
+      "served": true,
+      "start": "0a73f7840ececce2f7c06714d299beae18629bc0ec14d698ebf19ea90c0c26ae"
     },
     "local_calendar_files_match_python#32": {
       "args": [
@@ -621,7 +647,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "17d7f62a076302a5025d98ab89044920b27064b01cda6cfd7b64f10336989956"
     },
     "local_calendar_files_match_python#33": {
       "args": [
@@ -656,7 +683,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "21d518477caaf258bf3e1b5962bf197acd68eaf8ec1de295b9d8a1839c982d03"
     },
     "local_calendar_files_match_python#34": {
       "args": [
@@ -680,7 +708,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": true
+      "served": true,
+      "start": "0a73f7840ececce2f7c06714d299beae18629bc0ec14d698ebf19ea90c0c26ae"
     },
     "local_calendar_files_match_python#35": {
       "args": [
@@ -707,7 +736,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "17d7f62a076302a5025d98ab89044920b27064b01cda6cfd7b64f10336989956"
     },
     "local_calendar_files_match_python#36": {
       "args": [
@@ -731,7 +761,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca341a6883a30a69e91a20d2150b6b0091300500f40d9484eb5800c62c93155c"
     },
     "local_calendar_files_match_python#37": {
       "args": [
@@ -758,7 +789,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "51e5bcf08ce8cc713888df7067b53ed522ba499b5871a3d60141ea7c020a7b62"
     },
     "local_calendar_files_match_python#38": {
       "args": [
@@ -793,7 +825,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "782b1bf0eb8bb0557360eba4c452d4393f5fd376f0dc273e0447370b87d7ebbb"
     },
     "local_calendar_files_match_python#39": {
       "args": [
@@ -817,7 +850,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": true
+      "served": true,
+      "start": "ca341a6883a30a69e91a20d2150b6b0091300500f40d9484eb5800c62c93155c"
     },
     "local_calendar_files_match_python#4": {
       "args": [
@@ -842,7 +876,8 @@
         ],
         "stdout": "next: Work on t001 now (120 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "cbd25b8287aa3b84626b3cbf6b06a68d42e2785861dbe7e191ad5197635316bc"
     },
     "local_calendar_files_match_python#40": {
       "args": [
@@ -869,7 +904,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "51e5bcf08ce8cc713888df7067b53ed522ba499b5871a3d60141ea7c020a7b62"
     },
     "local_calendar_files_match_python#41": {
       "args": [
@@ -894,7 +930,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: MissingSecretError\n"
       },
-      "served": false
+      "served": false,
+      "start": "ae8be5f9b3b39457db93199189e1d681c8df98fa36f68f7998372253eef3bc94"
     },
     "local_calendar_files_match_python#42": {
       "args": [
@@ -923,7 +960,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false
+      "served": false,
+      "start": "1b80d9d089f2897a738464463527344813676ed68ad21df71d0b33aa7f087056"
     },
     "local_calendar_files_match_python#43": {
       "args": [
@@ -968,7 +1006,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "b0b135674c5c7c7e63dd7fd04ec185f122306efd5e464749256edcb97b691341"
     },
     "local_calendar_files_match_python#44": {
       "args": [
@@ -992,7 +1031,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error ics: FileNotFoundError\n"
       },
-      "served": false
+      "served": false,
+      "start": "82283970c0224de2baf0c74b57d46833c658e4b658cd25cd5e98453984fa2861"
     },
     "local_calendar_files_match_python#45": {
       "args": [
@@ -1019,7 +1059,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false
+      "served": false,
+      "start": "6e5e07a07b405fa0b870cbef834b4c996a7198a051a927aae02497759fe22dad"
     },
     "local_calendar_files_match_python#46": {
       "args": [
@@ -1054,7 +1095,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "f6d916383c54a1927d2c6ad3f2fb07c8700b6be4c17af900c7b83b95c14948e1"
     },
     "local_calendar_files_match_python#47": {
       "args": [
@@ -1079,7 +1121,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n  calendar error graph: MissingSecretError\n"
       },
-      "served": false
+      "served": false,
+      "start": "98feadc901096f6ebcde087aa93b2af99bc08a1c6cd311147b345425277a69b7"
     },
     "local_calendar_files_match_python#48": {
       "args": [
@@ -1108,7 +1151,8 @@
         ],
         "stdout": "next: Work on t001 now (510 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": false
+      "served": false,
+      "start": "f3a77ee84f0ed29f535800ce329c0578dd072761746a5fc8b405d14083150780"
     },
     "local_calendar_files_match_python#49": {
       "args": [
@@ -1153,7 +1197,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "695aa112fca2318bea10f86358770476061cc4230f8f5a009b555ca713082bd9"
     },
     "local_calendar_files_match_python#5": {
       "args": [
@@ -1176,7 +1221,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "c49487e5de973659a76d26da90563a6817dc9f3736748125e2808511c0e8c64f"
     },
     "local_calendar_files_match_python#50": {
       "args": [
@@ -1199,7 +1245,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
     },
     "local_calendar_files_match_python#51": {
       "args": [
@@ -1224,7 +1271,8 @@
         ],
         "stdout": "next: Work on t001 now (240 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "8fbddbfa4179e14cce45916d61d43b4f26755c6c8b1fd8ec2b3c07a4d0262c90"
     },
     "local_calendar_files_match_python#52": {
       "args": [
@@ -1249,7 +1297,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "fd6b7e6e8aa39f9179a84cd371bfa0b11f181364bb483de0e95d7f31d9257dd3"
     },
     "local_calendar_files_match_python#53": {
       "args": [
@@ -1272,7 +1321,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
     },
     "local_calendar_files_match_python#54": {
       "args": [
@@ -1297,7 +1347,8 @@
         ],
         "stdout": "next: Work on t001 now (240 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "8fbddbfa4179e14cce45916d61d43b4f26755c6c8b1fd8ec2b3c07a4d0262c90"
     },
     "local_calendar_files_match_python#55": {
       "args": [
@@ -1320,7 +1371,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d62817f90598f714df1544a8ceeaf05ef32cfca75efcdfcf14cbe44d5464afa7"
     },
     "local_calendar_files_match_python#56": {
       "args": [
@@ -1345,7 +1397,8 @@
         ],
         "stdout": "next: Work on t001 now (300 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "14b2fbd43f05cf9390cf9bdf334ab293915deba7e31020a266022c981c96a1b2"
     },
     "local_calendar_files_match_python#57": {
       "args": [
@@ -1370,7 +1423,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "4dfd6a2faf51409824e02c93bff1768b4c26733f573cd77e259bc32660b1b523"
     },
     "local_calendar_files_match_python#58": {
       "args": [
@@ -1393,7 +1447,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d62817f90598f714df1544a8ceeaf05ef32cfca75efcdfcf14cbe44d5464afa7"
     },
     "local_calendar_files_match_python#59": {
       "args": [
@@ -1418,7 +1473,8 @@
         ],
         "stdout": "next: Work on t001 now (300 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "14b2fbd43f05cf9390cf9bdf334ab293915deba7e31020a266022c981c96a1b2"
     },
     "local_calendar_files_match_python#6": {
       "args": [
@@ -1443,7 +1499,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "56fccbdc22448e3df0a2e6fee74d21b0d1d9f9bfdeafeb236cd97054ab3f1789"
     },
     "local_calendar_files_match_python#60": {
       "args": [
@@ -1466,7 +1523,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "64cf5f3146d44158430681751dd14275c18da2eb824b9bc8d90c37b71cbfb9b4"
     },
     "local_calendar_files_match_python#61": {
       "args": [
@@ -1489,7 +1547,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d62817f90598f714df1544a8ceeaf05ef32cfca75efcdfcf14cbe44d5464afa7"
     },
     "local_calendar_files_match_python#62": {
       "args": [
@@ -1512,7 +1571,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false
+      "served": false,
+      "start": "d1d7502f3bb783353cd0b2a76436292f6049a3b68e62940300868b11691314b4"
     },
     "local_calendar_files_match_python#63": {
       "args": [
@@ -1537,7 +1597,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false
+      "served": false,
+      "start": "215b20c03619821614f164b711b03faf02a2cd6a6d1606db2f02f493e46a5cc8"
     },
     "local_calendar_files_match_python#64": {
       "args": [
@@ -1562,7 +1623,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "a7cd4e8e7354eec9bacba3d2df11b699ee91e8e4a57dd9336ca454ecfa361950"
     },
     "local_calendar_files_match_python#65": {
       "args": [
@@ -1585,7 +1647,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false
+      "served": false,
+      "start": "2df48ae71cc9d6b350cfdc3c84638697447de75bfd1e939a251fd7a5d24c997b"
     },
     "local_calendar_files_match_python#66": {
       "args": [
@@ -1610,7 +1673,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false
+      "served": false,
+      "start": "dea0bee44178fb821acc2eb2a25c2b6949f2b875cbde5a0e42d193534de09272"
     },
     "local_calendar_files_match_python#67": {
       "args": [
@@ -1635,7 +1699,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "98ad79c9a2977c26fcb15f391a71e55282b359477811e2bc61532434fd3479fa"
     },
     "local_calendar_files_match_python#68": {
       "args": [
@@ -1658,7 +1723,8 @@
         ],
         "stdout": "plan for 2026-11-30: 1 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:05-14:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": false
+      "served": false,
+      "start": "b4e2aa6d64abea1011b21684838147181ce8a0bfd92fc8aae63be150bf52b83b"
     },
     "local_calendar_files_match_python#69": {
       "args": [
@@ -1683,7 +1749,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": false
+      "served": false,
+      "start": "4edfc5f2c08f48437986785c2fba745e33f83dda1ba325ef52aead865b153737"
     },
     "local_calendar_files_match_python#7": {
       "args": [
@@ -1708,7 +1775,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "5ed1ed9555bd8dafd822917606a573559617a9f2e8a430616e161042ecc7af31"
     },
     "local_calendar_files_match_python#70": {
       "args": [
@@ -1733,7 +1801,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": false
+      "served": false,
+      "start": "57f4c5c9a2942801dac35f7805167918aa5e5e86b84ecca7689b1d32ddfca838"
     },
     "local_calendar_files_match_python#71": {
       "args": [
@@ -1756,7 +1825,8 @@
         ],
         "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
     },
     "local_calendar_files_match_python#72": {
       "args": [
@@ -1779,7 +1849,8 @@
         ],
         "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
     },
     "local_calendar_files_match_python#73": {
       "args": [
@@ -1804,7 +1875,8 @@
         ],
         "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
     },
     "local_calendar_files_match_python#74": {
       "args": [
@@ -1829,7 +1901,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t003\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "5b640d789baf666d76512df5cf343069b243027b44048d70056b0386af3901b5"
     },
     "local_calendar_files_match_python#75": {
       "args": [
@@ -1852,7 +1925,8 @@
         ],
         "stdout": "plan for 2027-03-13: 1 meeting(s), 90 free min, 72 focus min, estimates x1.0\n  16:00-16:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001, t002, t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "d21c8b1e9930c13400be40dbe58b0aca19ac150a8a2b63a61bcb1aa3596777f4"
     },
     "local_calendar_files_match_python#76": {
       "args": [
@@ -1877,7 +1951,8 @@
         ],
         "stdout": "next: Work on t003 now (90 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "1169da029ef13decad458bb1d935c4dc7291767f93dad593dc8c7ab4557bcce9"
     },
     "local_calendar_files_match_python#77": {
       "args": [
@@ -1900,7 +1975,8 @@
         ],
         "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
     },
     "local_calendar_files_match_python#78": {
       "args": [
@@ -1925,7 +2001,8 @@
         ],
         "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
     },
     "local_calendar_files_match_python#79": {
       "args": [
@@ -1950,7 +2027,8 @@
         ],
         "stdout": "Right now: t003\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "e8e503e5369f498e85a5bab385a41f8743e8104c090461b70f3ed371d3bce0c9"
     },
     "local_calendar_files_match_python#8": {
       "args": [
@@ -1973,7 +2051,8 @@
         ],
         "stdout": "plan for 2026-11-30: 4 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  09:00-09:30  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  14:00-15:00  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "c49487e5de973659a76d26da90563a6817dc9f3736748125e2808511c0e8c64f"
     },
     "local_calendar_files_match_python#80": {
       "args": [
@@ -1996,7 +2075,8 @@
         ],
         "stdout": "plan for 2027-03-14: 2 meeting(s), 390 free min, 312 focus min, estimates x1.0\n  11:00-13:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  13:05-13:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  13:40-14:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "900c40dc3a32febb54bfa887cd810d4fc6762d09345a6bd0e53b9fb6a6c5a2d3"
     },
     "local_calendar_files_match_python#81": {
       "args": [
@@ -2021,7 +2101,8 @@
         ],
         "stdout": "next: Work on t003 now (30 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "f35e91106d26b694882e54e319ad7f7409802ac7189512a8880a94127edda633"
     },
     "local_calendar_files_match_python#82": {
       "args": [
@@ -2044,7 +2125,8 @@
         ],
         "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
     },
     "local_calendar_files_match_python#83": {
       "args": [
@@ -2065,7 +2147,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
     },
     "local_calendar_files_match_python#84": {
       "args": [
@@ -2088,7 +2171,8 @@
         ],
         "stdout": "Right now: see the web app\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "434652d5a78bdcdb554a84f964fe5a2c220cffa5c7e0a2ccb9ebde65e9df4f2e"
     },
     "local_calendar_files_match_python#85": {
       "args": [
@@ -2111,7 +2195,8 @@
         ],
         "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "c89a333d45a27be7aad477126e5cb5f40d89966f73e32d5a33039b69a433e87e"
     },
     "local_calendar_files_match_python#86": {
       "args": [
@@ -2132,7 +2217,8 @@
         ],
         "stdout": "next: You are in a meeting. Afterwards, log any decision with `careerbrew work note`.\n"
       },
-      "served": true
+      "served": true,
+      "start": "b2e3dc4cf9cbd7cffcdb1116390d9fc136b1b19fb0663848aad0e321dc55e736"
     },
     "local_calendar_files_match_python#87": {
       "args": [
@@ -2155,7 +2241,8 @@
         ],
         "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "8d0b5522042b8c5494d87af7a2a23a286b32eab44536c022290b4980b9943ef9"
     },
     "local_calendar_files_match_python#88": {
       "args": [
@@ -2180,7 +2267,8 @@
         ],
         "stdout": "next: Work on t001 now (660 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "f08e777aceb560e0d198dd76f0047d77f0fb4e54c64607b203a3093c6376246d"
     },
     "local_calendar_files_match_python#89": {
       "args": [
@@ -2205,7 +2293,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t004\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a54bfd5c323fd7719ccfc6631a31269e24dec0b45cc6fad2c34a4b448102b08"
     },
     "local_calendar_files_match_python#9": {
       "args": [
@@ -2230,7 +2319,8 @@
         ],
         "stdout": "next: Work on t003 now (60 min free).\nwhy: closes promotion gap ; impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "56fccbdc22448e3df0a2e6fee74d21b0d1d9f9bfdeafeb236cd97054ab3f1789"
     },
     "local_calendar_files_match_python#90": {
       "args": [
@@ -2253,7 +2343,8 @@
         ],
         "stdout": "plan for 2027-03-14: 1 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-11:00  t001  (title hidden; run in your terminal)  (due 2026-12-02; closes promotion gap ; impact 5)\n  11:05-11:35  t003  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  11:40-12:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 4)\n  not today (no room): t004\n"
       },
-      "served": true
+      "served": true,
+      "start": "8d0b5522042b8c5494d87af7a2a23a286b32eab44536c022290b4980b9943ef9"
     },
     "local_calendar_files_match_python#91": {
       "args": [
@@ -2278,7 +2369,8 @@
         ],
         "stdout": "next: Work on t001 now (660 min free).\nwhy: due 2026-12-02; closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "f08e777aceb560e0d198dd76f0047d77f0fb4e54c64607b203a3093c6376246d"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

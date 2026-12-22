@@ -361,8 +361,11 @@ fn unsupported_homes_are_left_alone() {
             }
             if never_reads(args, n) {
                 common::native_checkout(&mut h);
-                // Without the alias the comparison never opens the cut file.
-                h.aliases.pop();
+                // Without the `<repo>` label the comparison never opens the cut
+                // file. The path stays masked: it is part of the signature.
+                if let Some(built) = h.aliases.last_mut() {
+                    built.1 = "<built>";
+                }
                 oracle::assert_same(&h, args, true, file);
             } else {
                 assert_untouched(&h, args, &format!("row {n}"));

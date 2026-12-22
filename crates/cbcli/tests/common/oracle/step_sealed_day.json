@@ -529,7 +529,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "3e778c5fe3f6570ee9a0afda6988ecdfda7e89f67e982da8090948e94d7d08c5"
+      "start": "00d411a6db530d7446bcf7dd15afd66252f506807973351b3c671b9342149430"
     },
     "day_commands_match_python_in_an_init_home#24": {
       "args": [
@@ -554,7 +554,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "ce6bcb7e48bfeb4b1f96295f774407df2457de4011c6126da489f02aaa4353cf"
+      "start": "a649638ce1fb93743564a5577ffd480eca0fa67b2c263a086a0451ed2a3704f0"
     },
     "day_commands_match_python_in_an_init_home#25": {
       "args": [
@@ -579,7 +579,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "d10da1bb029e174a4c2b5f14874bfc66d96b92047bdfa0101059ccc75c41c40e"
+      "start": "4a2bfa8b0012ca6f9a4473aebb025f5867db88aa9260a8a6ca38b31da11fe98f"
     },
     "day_commands_match_python_in_an_init_home#26": {
       "args": [
@@ -604,7 +604,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "a6dc10ffd7b267fc4d883b69ea655f05234880b86d2b96443c13f846eb02fe55"
+      "start": "f2a9135c718f589ee6f529975a1bc2695acc889a34fae8d7be2d9e173d835dbb"
     },
     "day_commands_match_python_in_an_init_home#27": {
       "args": [
@@ -636,7 +636,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
       "served": true,
-      "start": "b1eb2f72f517beda51818f5e4e6f2280073ee56862159772b1e4349157d7d40b"
+      "start": "41e25e3cc28f58b43d7f675fb49c8c946777642f0353de5a9c0c76c4286c4395"
     },
     "day_commands_match_python_in_an_init_home#28": {
       "args": [
@@ -669,7 +669,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "c716414aa0678a4322dc96475566ec32e3edc05af0a6895112603cd1b7c28632"
+      "start": "934560aeebd46fbfe6e05ed2b00db0474a1ebd37a71f8f7429f2cefb0a112f79"
     },
     "day_commands_match_python_in_an_init_home#29": {
       "args": [
@@ -702,7 +702,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true,
-      "start": "91ab8f20e6cd6158ca68e459a49c701d5cb0d5de092c8fcb25218387fdd86c70"
+      "start": "6a5443c0a7179180eeccb074d7f265fe4e10ca23f79efdef58fbb8974d37e27f"
     },
     "day_commands_match_python_in_an_init_home#3": {
       "args": [
@@ -757,7 +757,7 @@
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
       "served": true,
-      "start": "7f94bb73bcdfad5f34fae0ced384fc56eb80132029a17363d5dec7f77c14b975"
+      "start": "b794a7edb814024fad2b8d6355c435e1ca7773df7aa0a4af723024181e1d1078"
     },
     "day_commands_match_python_in_an_init_home#31": {
       "args": [
@@ -790,7 +790,7 @@
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "f64804c047b5c41750c852e9263fbc226e944d05b8dbe8ba921cd1419fcf334f"
+      "start": "b5e7fd7493e5cd10ea602593d25740c4d11658a672953098f12c6eeb33380ae5"
     },
     "day_commands_match_python_in_an_init_home#32": {
       "args": [
@@ -815,7 +815,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "4999c30b6ee4890873ab8c4c032348b471e0eb15d1eb687846e1275f75d90fae"
+      "start": "1b154ef78ffb6cc58161d7f34905b0fcd4f747ce5cedf3b2e2635fac516a55ca"
     },
     "day_commands_match_python_in_an_init_home#33": {
       "args": [
@@ -847,7 +847,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
       "served": true,
-      "start": "663c1c9d2c67e38352d0621e252839f9db9794d2e8593677b7c865b1b390ef57"
+      "start": "7359aeb7db0385e24a9323d13091ca52d565adc88de7a04b695a4e921e197408"
     },
     "day_commands_match_python_in_an_init_home#34": {
       "args": [
@@ -880,7 +880,7 @@
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true,
-      "start": "e579c7415144cb7194e683ff96094ee994290e1cc5e5eb98d929ad8d310e9fe3"
+      "start": "6a8c8055c86f93f5b89847d352f06e3f75a2a44bd9e5546c10bf694fffc42f18"
     },
     "day_commands_match_python_in_an_init_home#35": {
       "args": [
@@ -913,7 +913,7 @@
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true,
-      "start": "7f82e42712e1335987985c0eeaf88e621a2363e2f81bcde97788bdc24083f6d4"
+      "start": "f095c67838c2065dc5a29d7d9435cb4b63fc1500e14a513485c08d4cf4f55258"
     },
     "day_commands_match_python_in_an_init_home#36": {
       "args": [
@@ -944,7 +944,7 @@
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
       "served": true,
-      "start": "392e906cdd09e8a12477747ed28cbf8c108f09e56e3441b2599845f5334f0992"
+      "start": "078a1d5b0d1b8d38e2886517c8558ab352338e718ae3ebbbe805bf7579725840"
     },
     "day_commands_match_python_in_an_init_home#37": {
       "args": [
@@ -977,7 +977,7 @@
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true,
-      "start": "2d43a0e557f601e415e8b8d104aba490c2fd9a34ae7da55eecae82967e7e7bd9"
+      "start": "8b81ba7dec56e03f04cc1179e7dc16aea2a543abb1e333ddc51744619844bdd1"
     },
     "day_commands_match_python_in_an_init_home#38": {
       "args": [
@@ -1003,7 +1003,7 @@
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
       "served": true,
-      "start": "0d8b568f8c30888c55bd66cfc7d78cd5711e578560359fc5b9fc285b22cf37cf"
+      "start": "c0c8eb35192d04968849684c2ae0db03c53ca4ac86cc0a4aec18a6cfb0168d8b"
     },
     "day_commands_match_python_in_an_init_home#39": {
       "args": [
