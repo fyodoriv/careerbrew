@@ -454,7 +454,6 @@ tests/unit/test_issue_199.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_210.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_214_why.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_216.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_223.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_226.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_227.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -526,7 +525,6 @@ tests/unit/test_project_research.py,port,rust-27,Port each assertion/helper with
 tests/unit/test_project_since.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_projects.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_pro_data_sample.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_promo_matching.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_public_cards.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_regrade.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_regrade_notion.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here

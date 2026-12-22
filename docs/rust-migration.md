@@ -246,14 +246,6 @@ rows. The supported command forms and their routing keys stay the same.
 
 ## `work promo` (#1279)
 
-### Native promotion evidence checks (#303)
-
-- **Hypothesis** — Rust can check ladder grading and promotion evidence together without launching Python.
-- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
-- **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
-- **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
-- **Anchor** — The original [ladder checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_issue_216.py) and [matching checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_promo_matching.py) (2026).
-
 `work promo` writes the promotion document, its `promo_coverage` row and the chart page natively.
 The summary comes from the business model route, as in Python, else from the same fixed text.
 Every input and output is checked before the model is asked.
@@ -263,6 +255,19 @@ A reply Python crashes on ends the run with exit 1 and the same `cli.error` row,
 A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
+
+### Native promotion evidence checks (#1505, #303)
+
+- **Hypothesis** — Rust can check ladder grading and promotion evidence together without launching Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
+- **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
+- **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
+- **Anchor** — The original [ladder checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_issue_216.py) and [matching checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_promo_matching.py) (2026).
+
+Four isolated cases cover the two original suites. The privacy check first
+finds the synthetic task in the saved draft. It then checks that the agent
+receives the grade without the task text. A repeat grade must leave both
+the record count and the design credit unchanged.
 
 ## Plugin commands in an initialized home (#1279)
 
