@@ -131,16 +131,7 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             ),
         ],
     });
-    let redacted = prepare_setup(&Setup {
-        id: "work-tasks-redaction",
-        cli: &[],
-        files: &[
-            (".plaintext", ""),
-            ("work/tasks.yaml", TASKS),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
-    });
-    for home in [&sealed, &odd, &linked, &redacted] {
+    for home in [&sealed, &odd, &linked] {
         for (words, label) in [
             (
                 vec!["work", "task-set", "t001", "--impact", "2"],
@@ -151,6 +142,68 @@ fn work_task_commands_refuse_what_they_do_not_port() {
             assert!(!check(home, &words, false, label), "{label}: served");
         }
     }
+}
+
+/// With terms to redact, every `say` line of the `work` commands comes out
+/// as Python writes it, errors included.
+#[test]
+fn work_commands_redact_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-tasks-redaction",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", TASKS),
+            ("profile.yaml", "name: urgency\n"),
+            (
+                "sensitive-terms.txt",
+                "planned\nunknown\nconnector\nproject\nexpected impact\n",
+            ),
+        ],
+    });
+    for words in [
+        &["work", "task-set", "t001", "--impact", "2"][..],
+        &["work", "task-set", "t009", "--impact", "2"],
+        &["work", "done", "t001", "1"],
+        &["work", "impact", "t003", "--who", "ops"],
+        &["work", "feed", "pull"],
+        &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        &["work", "priority", "show"],
+        &["work", "priority", "set", "acme", "--match", "*acme*"],
+    ] {
+        check(&home, words, true, "work terms");
+        let native = observe(&home, words, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    }
+}
+
+/// A term with a line break. Its letters match inside one `say` line, and
+/// never across two: Python redacts each `say` text on its own.
+#[test]
+fn a_term_with_a_line_break_redacts_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-line-break-term",
+        cli: RANKED,
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", PRIORITY_TASKS),
+            (
+                "profile.yaml",
+                "sensitive:\n- \"rank\\n1 first\"\n- \"today\\nchange it\"\n",
+            ),
+        ],
+    });
+    let words = &["work", "priority", "show"];
+    check(&home, words, true, "line-break term");
+    let native = observe(&home, words, &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    assert!(
+        native.stdout.contains("today\nchange it"),
+        "{}",
+        native.stdout
+    );
 }
 
 /// Negative control: two grades differ in stdout and the stored file, so a
@@ -606,7 +659,20 @@ fn work_impact_refuses_what_it_does_not_port() {
         "impact-redaction",
         &[("profile.yaml", "name: Synthetic Person\n")],
     );
-    for home in [&sealed, &odd, &redacted] {
+    // Impact redacts the profile terms itself, so this home is served.
+    assert!(check(
+        &redacted,
+        &[
+            "work",
+            "impact",
+            "t001",
+            "--result",
+            "Synthetic Person approved"
+        ],
+        true,
+        "work.impact: redacted"
+    ));
+    for home in [&sealed, &odd] {
         assert!(
             !check(
                 home,

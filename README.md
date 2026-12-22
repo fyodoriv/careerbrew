@@ -272,6 +272,7 @@ uv run careerbrew work proofs save --file proofs.json --verdict pass   # keep th
 uv run careerbrew work proofs view promo   # judged proofs by role (also `monthly --month YYYY-MM`, `linkedin`); `list` filters; `correct` and `retire` never delete
 uv run careerbrew work linkedin --pack --role "Staff Engineer"  # private proof pack page: accomplishments, public proof links, a suggested headline, about text and bullets (public facts only; plugins add rows with `provides.proofs`)
 # job boards, filters, scores and LinkedIn: career-ops (`ops run scan`, `ops mode oferta`); pay bands: `jobs levels` below
+uv run careerbrew jobs market --role ai-engineer --city toronto   # public pay, demand and permit facts; cashcast adds tax and savings (docs/cashcast.md)
 uv run careerbrew jobs levels Stripe   # levels.fyi pay by level for career-ops's offer modes (your own sign-in: `careerbrew secret set levels-fyi`)
 uv run careerbrew mail scan            # interview and recruiter emails in the inbox (Outlook, Fastmail, Proton)
 uv run careerbrew interview Stripe --show    # every step of the loop, tips, traps, sources

@@ -243,8 +243,21 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
         return Some(refuse(name));
     }
-    let Some(parsed) = crate::args::parse(reg, name, &args[take..]) else {
-        return Some(refuse(name));
+    let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
+        Some(Ok(parsed)) => parsed,
+        Some(Err(message))
+            if crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) =>
+        {
+            let path = name.replace('.', " ");
+            let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{usage}\ncareerbrew {path}: error: {message}\n"),
+                code: 2,
+                emit_event: false,
+            });
+        }
+        _ => return Some(refuse(name)),
     };
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx { env, root, reg };

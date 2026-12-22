@@ -36,6 +36,12 @@ fn route302_export() {
         observe(&h, args, &Side::Native).stdout,
         format!("{NEW}\n{VERDICT}\n")
     );
+    let safe = scratch(&[
+        (FILE, FIRST),
+        ("peer/experiments.jsonl", TRIALS),
+        ("profile.yaml", "name: Synthetic\n"),
+    ]);
+    assert_same(&safe, args, true, "safe export with profile");
     let protected = scratch(&[
         (FILE, FIRST),
         ("peer/experiments.jsonl", TRIALS),
@@ -53,6 +59,22 @@ fn route302_import() {
     assert_eq!(
         std::fs::read_to_string(h.data.join(FILE)).unwrap(),
         format!("{FIRST}\n{NEW}\n{VERDICT}\n")
+    );
+    let redacted = scratch(&[
+        (FILE, FIRST),
+        ("machine.yaml", "role: personal\n"),
+        ("profile.yaml", "sensitive: [imported]\n"),
+    ]);
+    assert_same(&redacted, args, true, "import status");
+    let unsafe_metric = scratch(&[
+        (FILE, FIRST),
+        ("machine.yaml", "role: personal\n"),
+        ("sensitive-terms.txt", "step_minutes\n"),
+    ]);
+    assert_refused(&unsafe_metric, args, "sensitive metric");
+    assert_eq!(
+        std::fs::read_to_string(unsafe_metric.data.join(FILE)).unwrap(),
+        FIRST
     );
     std::fs::write(&source, FIRST).unwrap();
     assert_same(&h, args, true, "duplicate");

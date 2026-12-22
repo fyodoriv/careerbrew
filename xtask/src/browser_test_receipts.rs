@@ -338,3 +338,36 @@ pub fn command(args: &[OsString]) -> ExitCode {
     println!("browser test receipts: all discovered tests passed once");
     ExitCode::SUCCESS
 }
+
+#[cfg(test)]
+#[path = "../tests/support/browser.rs"]
+mod browser;
+
+#[test]
+fn browser_shards_cover_full_discovery_once() {
+    let tmp = tempfile::tempdir().unwrap();
+    let web = browser::root().join("web");
+    let discover = |shard: Option<&str>| {
+        let mut cmd = browser::command(tmp.path(), "./node_modules/.bin/playwright");
+        cmd.current_dir(&web)
+            .env_remove("CAREERBREW_HOME")
+            .env("PWTEST_CACHE_DIR", tmp.path().join("cache"))
+            .args(["test", "--list", "--reporter=json"]);
+        if let Some(shard) = shard {
+            cmd.arg(format!("--shard={shard}"));
+        }
+        let (out, _) = browser::run(&mut cmd, 180, 0);
+        let report: Value = serde_json::from_str(&out).unwrap();
+        identities(&report, false).expect("invalid discovery report")
+    };
+    let full = discover(None);
+    let mut combined = discover(Some("1/2"));
+    for (id, count) in discover(Some("2/2")) {
+        assert!(
+            combined.insert(id, count).is_none(),
+            "both shards listed the same test"
+        );
+    }
+    assert!(full.len() > 60);
+    assert!(combined == full, "shards do not cover the full suite");
+}
