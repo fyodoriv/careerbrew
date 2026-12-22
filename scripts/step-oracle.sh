@@ -40,13 +40,72 @@ check_pair_controls() {
     if check_pairs "$dir" "$dir/names" >/dev/null; then return 1; fi
 }
 
+batch_size() {
+    (( $1 >= 1 && $1 <= 5 )) || { echo 'Name one to five step suites' >&2; return 2; }
+}
+
+portable_suite() {
+    local name=$1 file
+    shift
+    for file in "$@"; do
+        if grep -Eiq 'darwin|macos|target_os' "$file"; then
+            echo "$name: platform-specific suite. Linux recording could discard Mac answers." >&2
+            return 2
+        else
+            [[ $? == 1 ]] || return 1
+        fi
+    done
+}
+
+# Decode JSON escapes. Count affected strings, including object keys,
+# without copying their contents into a public log.
+check_answer() {
+    local file=$1 count
+    count=$(jq -e --arg tmp "${RUNNER_TEMP:?}" '
+        [.. | (strings, (objects | keys[]))
+         | select(contains("/home/runner") or contains($tmp) or
+                  contains("/Users/") or contains("/var/folders"))] | length
+    ' "$file") || return 1
+    if [[ $count != 0 ]]; then
+        echo "${file##*/}: $count machine path(s)" >&2
+        return 1
+    fi
+}
+
+hosted_controls() {
+    local dir="$scratch/controls" path status
+    mkdir "$dir"
+    status=0
+    batch_size 6 2>/dev/null || status=$?
+    [[ $status == 2 ]] || return 1
+    echo 'mod oracle;' > "$dir/demo.rs"
+    echo '{"label":"Darwin"}' > "$dir/demo.json"
+    status=0
+    portable_suite step_demo "$dir/demo.rs" "$dir/demo.json" 2>/dev/null || status=$?
+    [[ $status == 2 ]] || return 1
+    echo '#[cfg(target_os = "macos")]' >> "$dir/demo.rs"
+    status=0
+    portable_suite step_demo "$dir/demo.rs" 2>/dev/null || status=$?
+    [[ $status == 2 ]] || return 1
+    for path in /home/runner /synthetic-temp /Users/ /var/folders; do
+        printf '{"cases":{"entry":"hidden%s"}}\n' "$path" > "$dir/demo.json"
+        if RUNNER_TEMP=/synthetic-temp check_answer "$dir/demo.json" 2>"$dir/error"; then
+            return 1
+        fi
+        [[ $(<"$dir/error") == 'demo.json: 1 machine path(s)' ]] || return 1
+    done
+    echo '{"cases":{"entry":"<home>"}}' > "$dir/demo.json"
+    check_answer "$dir/demo.json" || return 1
+    echo 'Recorder controls passed: batch limit, platform source and recording, four machine paths'
+}
+
 mode=${1:-}
 case "$mode" in
     hosted)
         # A blank dispatch must never select the default (every suite).
         [[ ${STEP_SUITES:-} != *$'\n'* ]] || { echo 'Use one line of suite names' >&2; exit 2; }
         read -r -a requested <<< "${STEP_SUITES:-}"
-        (( ${#requested[@]} )) || { echo 'Name at least one step suite' >&2; exit 2; }
+        batch_size "${#requested[@]}"
         set -- "${requested[@]}"
         ;;
     record) shift ;;
@@ -68,6 +127,13 @@ for suite in "${suites[@]}"; do
     if ! grep -Fxq "$suite" "$scratch/names"; then
         echo "missing oracle test for $suite" >&2
         exit 1
+    fi
+    if [[ $mode == hosted ]]; then
+        inputs=("$tests/$suite.rs")
+        if [[ -f "$fixtures/$suite.json" ]]; then
+            inputs+=("$fixtures/$suite.json")
+        fi
+        portable_suite "$suite" "${inputs[@]}"
     fi
 done
 
@@ -98,6 +164,7 @@ stage_answers() {
         else
             echo "$suite: changed"
             cp "$file" "$out/"
+            check_answer "$out/$suite.json"
             changed=true
         fi
     done
@@ -141,6 +208,7 @@ record)
 replay|hosted)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     if [[ $mode == hosted ]]; then
+        hosted_controls
         # Prove the tracer sees an absolute path even if the parent ignores the result.
         ln -s /bin/true "$scratch/python3.12"
         control=0
