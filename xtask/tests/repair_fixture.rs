@@ -10,7 +10,9 @@ const LAUNCHER: &str = r##"#!/bin/bash
 printf '%s\n' "$$" > launcher.pid
 # The synthetic child can outlive its launcher during the early-exit
 # control. Stop only when the owning Node test worker itself is gone.
-export FIXTURE_WORKER="$PPID"
+# Node passes its PID before spawn. PPID can already be the reaper if
+# the worker crashed before this detached shell started.
+: "${FIXTURE_WORKER:?}"
 for server_port do :; done
 export FIXTURE_PORT="$server_port"
 if [ "$FIXTURE_START_MODE" = resist ]; then trap '' TERM; fi
@@ -43,6 +45,7 @@ import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const [source, repo, mode, variant] = process.argv.slice(1);
+process.env.FIXTURE_WORKER = String(process.pid);
 
 const ts = createRequire(source)('typescript');
 const file = join(repo, 'diagnostic-fixture.mjs');
@@ -405,4 +408,46 @@ fn interrupted_worker_leaves_no_owned_processes() {
         survivors, 0,
         "fixture processes survived the interrupted worker"
     );
+}
+
+#[test]
+fn timeout_removes_the_entire_resistant_process_group() {
+    use std::time::{Duration, Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let timeout = std::panic::catch_unwind(|| {
+        run(
+            command(dir.path(), "/bin/sh").args([
+                "-c",
+                r#"trap '' TERM
+sleep 20 &
+echo "$$ $!" > "$HOME/ids"
+wait"#,
+            ]),
+            1,
+            0,
+        );
+    })
+    .expect_err("expected timeout");
+    assert!(timeout
+        .downcast_ref::<String>()
+        .unwrap()
+        .contains("timed out"));
+    let ids = fs::read_to_string(dir.path().join("ids")).unwrap();
+    let [group, descendant]: [i32; 2] = ids
+        .split_whitespace()
+        .map(|id| id.parse().unwrap())
+        .collect::<Vec<_>>()
+        .try_into()
+        .unwrap();
+    assert!(group > 1 && descendant > 1);
+    let gone = || {
+        // SAFETY: signal zero only probes the recorded process and group.
+        (unsafe { libc::getpgid(descendant) == -1 && libc::killpg(group, 0) == -1 })
+            && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !gone() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(gone(), "a fixture descendant survived the timeout");
 }
