@@ -3423,6 +3423,10 @@ decision was `activate`. Fetch the four records with
 - **Pivot** — Hand unsupported text and session admission to Python before any state change. Keep tests for the session writers.
 - **Anchor** — [Python session admission](../src/careerbrew/work/sessions.py) at `011bda764` (2026).
 
+The command checks the project before the supplied ID. For printable
+ASCII, an invalid ID shows at most 40 characters. Other text, a missing
+ID and actual session admission still use Python.
+
 #### Agentfile ownership under a linked home (#303, #899)
 
 **Hypothesis.** Resolving the parent before checking the final file lets

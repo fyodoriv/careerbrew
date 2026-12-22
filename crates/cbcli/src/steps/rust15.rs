@@ -1,6 +1,6 @@
 //! Native CLI handlers owned by `rust-15` (see `steps/mod.rs`): the work
 //! day's `work session handoff`, over `careerbrew_sessions`, and (wave 4)
-//! the unknown-project error of `work session open`.
+//! early project and ID errors from `work session open`.
 //!
 //! The handler checks every input Python's `sessions.write_handoff` and
 //! `day/handoff.add` read before it writes anything: the text and link, the
@@ -317,11 +317,8 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
 
 // ---------- work session open ----------
 
-/// `work session open` for a project `projects.records()` does not hold:
-/// `sessions._project` raises `SessionError` before any lock or write (only
-/// `paths.sub` makes the `work` folder), and `cmd_work_session` prints it
-/// with exit 2. Every other open (a known project) stays with Python: a new
-/// session takes a random record id.
+/// Python checks project existence before the ID. Both errors happen
+/// before the locks for session admission and the watch loop.
 fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
     let project = args.text("project")?;
@@ -340,16 +337,26 @@ fn session_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .any(|(key, _)| matches!(key, Canon::Str(name) if name == project)),
         Some(_) => return None,
     };
-    if known {
+    if !known {
+        std::fs::create_dir_all(root.join("work")).ok()?;
+        return refused_session("unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them)".to_owned());
+    }
+    let raw = args.text("id")?;
+    if raw.is_empty() || !printable(raw) || careerbrew_sessions::sessions::check_id(raw).is_ok() {
         return None;
     }
-    std::fs::create_dir_all(root.join("work")).ok()?;
-    Some(Outcome {
-        stdout: "error: unknown project: add it first with `careerbrew work project add <name>` (careerbrew work project list shows them) (breaks US-107)\n".to_owned(),
-        stderr: String::new(),
-        code: 2,
-        emit_event: true,
-    })
+    // Python prints repr() of at most 40 characters. Printable ASCII
+    // needs only the chosen quote and backslash escaped.
+    let id = raw.trim().chars().take(40).collect::<String>();
+    let quote = if id.contains('\'') && !id.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let shown = id
+        .replace('\\', "\\\\")
+        .replace(quote, &format!("\\{quote}"));
+    refused_session(format!("session id {quote}{shown}{quote}: use the agent tool's own session id, 1 to 64 letters, digits, . _ : - (no spaces)"))
 }
 
 // ---------- wave 6: work session ask ----------
