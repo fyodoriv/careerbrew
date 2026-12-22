@@ -2643,6 +2643,14 @@ bytes in the home and data folders before and after the refusal.
   both ratios are below 1.10. `decide` returned component-only `activate` with
   no reasons. Production routes, shipped crates and activation remain unchanged.
 
+#### Project lock checks (#1528, #303)
+
+- **Hypothesis** — The project writers and CSV importer use the same lock. Each writer sees the edit that the last holder saved.
+- **Measurement** — Run `cargo test --locked -p careerbrew-memory --test component` in hosted `native`. Inspect the two project records after competing writes and after import.
+- **Success** — Both updates and both source statuses survive. A nested write finishes. One waiting import keeps the edited title and adds one project. Retire one Python file.
+- **Pivot** — Keep the Python suite if a writer finishes under another process's lock, times out, loses one field or duplicates an update.
+- **Anchor** — [Project import transaction](../src/careerbrew/work/project_import.py) at `011bda764` (2026).
+
 ### rust-10: Port sessions, claims, agents and reply drafts
 
 - **Depends on:** `rust-09`.
