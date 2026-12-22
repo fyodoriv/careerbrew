@@ -1,6 +1,6 @@
 # Plan: measured answer quality, to June 2027
 
-The order of work is in [the vision](../VISION.md#order-of-work): the floor first, then this track.
+The order of work is in [the vision](VISION.md#order-of-work): every blocking floor row first, then this track.
 Reason: people can only trust AI output that is measured.
 
 ## Three milestones

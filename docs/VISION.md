@@ -22,21 +22,23 @@ People can only trust AI output that is measured. Work in this order.
 
 **1. The floor, always first.** Run each check from the repo root.
 
-| Must hold | Check | When this order was set |
-|---|---|---|
-| Runs without Python by 8 February 2027 (#1236) | `git ls-files '*.py' \| wc -l` prints 0 | 421 files |
-| No private data is committed | `scripts/leak-check.sh` reports 0 findings | 0 findings |
-| An update goes out once, to the target you approved (#1592) | `gh issue view 1592 --json state -q .state` prints `CLOSED` | open |
-| `main` is green | `gh run list --branch main --workflow CI --limit 1` shows success | success |
-| Daily use works: the day plan follows your saved plan (#1595), daily lessons (#1550), a fresh install builds the native program (#1449) | `gh issue view` and `gh pr view` on those three show closed or merged | all open |
+| Must hold | Check | Gate | When this order was set |
+|---|---|---|---|
+| Data stays safe: nothing private is committed, an update goes once to the approved target (#1592), owner-only actions ignore test variables (#1462) | `scripts/leak-check.sh` reports 0 findings; `gh issue view` shows 1592 and 1462 closed | blocks | 0 findings; both open |
+| `main` is green | `gh run list --branch main --workflow CI --limit 1` shows success | blocks | success |
+| A fresh install and the daily refresh build the native program (#1449) | `gh issue view 1449 --json state -q .state` prints `CLOSED` | blocks | open |
+| Daily use is complete: the day plan follows your saved plan (#1595), daily lessons (#1550) | `gh issue view 1595` shows closed and `gh pr view 1550` shows merged | watched | both open |
+| Runs without Python by 8 February 2027 (#1236) | `git ls-files '*.py' \| wc -l` prints 0 | watched | 421 files |
+
+Only a row marked `blocks` holds back the track; tasks for a `watched` row come first in the queue but do not block it.
 
 **2. The answer quality track, next in line.** It must show that the AI answers are tested, and that the test is checked against a person.
-When the floor holds, this track comes before every other improvement.
+When every blocking row holds, this track comes before every other improvement.
 
 - **Number**: how often the judge agrees with a person on 30 held-out answers (`evals/run.sh report`, #1596 and #341).
 - **Baseline**: not measured (0 labels). **Target**: at least 85%, with at least 70% of failed answers caught, by 31 January 2027.
 - **Stop**: under 70% after one change to the judge prompt: check each criterion with code instead. Fewer than 10 failed answers in 60: add harder cases before any claim.
-- **After that**: answers that name their source in the public AI course guides of this repo ([milestones](plans/2026-12-22-answer-quality.md)).
+- **After that**: answers that name their source in the public AI course guides of this repo ([milestones](answer-quality.md)).
 
 ## Success
 
