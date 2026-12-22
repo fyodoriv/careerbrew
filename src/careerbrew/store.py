@@ -232,7 +232,7 @@ def outline(path: Path, strict: bool = False) -> dict[str, Any]:
     elif kind == "yaml":
         try:
             data = yaml.load(text, Loader=_SAFE_LOADER)  # noqa: S506 (a safe loader, as in read_yaml)
-        except yaml.YAMLError as e:
+        except Exception as e:  # noqa: BLE001 (a bad tag raises KeyError or ValueError that quotes the value)
             mark = getattr(e, "problem_mark", None)
             raise ValueError(f"cannot parse as yaml (line {mark.line + 1})" if mark else "cannot parse as yaml") from None
         if data is not None:

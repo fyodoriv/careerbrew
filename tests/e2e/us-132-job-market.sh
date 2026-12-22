@@ -24,6 +24,10 @@ expect "$json" '"schema": "careerbrew.jobs-market/1"' "the contract name"
 expect "$json" '"id": "offer-exampleco"' "a private row is added"
 expect "$json" '"private": true' "a private row is marked"
 
+rc=0; out="$(cb data show jobs/market.yaml 2>&1)" || rc=$?
+[ "$rc" -eq 3 ] || fail "a piped data show of your offers is refused (got $rc)"
+refute "$out" "exampleco" "and prints none of them"
+
 rc=0; out="$(cb jobs market --role astronaut 2>&1)" || rc=$?
 [ "$rc" -eq 2 ] || fail "an unknown role exits 2 (got $rc)"
 expect "$out" "on file: ai-engineer" "it lists the roles on file"

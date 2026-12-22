@@ -6,9 +6,11 @@ interactive terminal, unless a plugin policy sets `agent_may_read_business:
 true`. Reason: an agent's transcript goes to its model provider, so a piped
 stdout is a data exit. Every printed line passes through privacy.redact.
 
-One exception to both: `jobs market --json --show` with `CAREERBREW_READER=cashcast`
-in the environment prints your own job-market rows to a pipe, unredacted. cashcast
-sets it for its own subprocess and shows them behind its consent gate (docs/cashcast.md).
+Two exceptions, both in `jobs market` (docs/cashcast.md):
+- Redaction: `--json --show` prints unredacted whenever it shows your own rows: in your terminal,
+  the web app, under `agent_may_read_business`, or to cashcast.
+- The pipe rule: `--json --show` with `CAREERBREW_READER=cashcast` in the environment shows them to
+  a pipe. cashcast sets it for its own subprocess and shows the rows behind its consent gate.
 """
 
 from __future__ import annotations
@@ -2022,6 +2024,9 @@ def cmd_data_set(a: argparse.Namespace) -> int:
     return 0
 
 
+OFFERS_FILE = "jobs/market.yaml"  # your offers name employers: business data, although it is in a job-hunt folder
+
+
 def _personal_data(rel: Path) -> bool:
     """True when the data file at `rel` holds personal data only: a file at the top of the data root, or one
     in a job-hunt folder (`machine.PERSONAL_DIRS`). Its text may print to an agent.
@@ -2029,6 +2034,8 @@ def _personal_data(rel: Path) -> bool:
     An allowlist, so the gate fails closed: work/, day/, ladders/, cache/ (work git evidence), plugins/,
     out/, any new folder, and a folder named in another case (macOS opens WORK/ as work/) count as business.
     """
+    if rel.as_posix().casefold() == OFFERS_FILE:
+        return False
     return len(rel.parts) == 1 or rel.parts[0] in machine.PERSONAL_DIRS
 
 
@@ -2060,9 +2067,10 @@ def cmd_data_show(a: argparse.Namespace) -> int:
             events.emit("data.show", status="keys", items=len(o["keys"]))
             return 0
         if hidden:
+            exception = f" {OFFERS_FILE} is the exception: it holds your offers." if rel.as_posix().casefold() == OFFERS_FILE else ""
             say(
                 f"{rel.as_posix()} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business."
-                f" Agents can read files at the top of the data root and in {', '.join(f'{d}/' for d in machine.PERSONAL_DIRS)}. For its structure: careerbrew data show {rel.as_posix()} --keys"
+                f" Agents can read files at the top of the data root and in {', '.join(f'{d}/' for d in machine.PERSONAL_DIRS)}.{exception} For its structure: careerbrew data show {rel.as_posix()} --keys"
             )
             events.emit("data.show", status="hidden")
             return 3

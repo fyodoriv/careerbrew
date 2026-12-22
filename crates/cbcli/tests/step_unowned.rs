@@ -359,6 +359,17 @@ fn data_show_matches_python() {
         "data.show missing",
     );
     assert_same(&plain, &["data", "show", "work"], true, "data.show folder");
+    let offers = prepare_setup(&Setup {
+        id: "show-offers",
+        cli: &[],
+        files: &[("jobs/market.yaml", "pay: []\n")],
+    });
+    assert_same(
+        &offers,
+        &["data", "show", "jobs/market.yaml"],
+        true,
+        "data.show offers hidden",
+    );
     let sealed = prepare_setup(&Setup {
         id: "show-sealed",
         cli: &[&["data", "encrypt"]],

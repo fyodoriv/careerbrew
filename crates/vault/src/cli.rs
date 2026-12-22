@@ -250,7 +250,9 @@ pub fn cmd_data_show_with_host(
                 Some("jobs" | "tutor" | "prep" | "linkedin")
             )
         });
-    let hidden = !personal && !may_show_business;
+    // Your offers name employers: business data, although they are in a job-hunt folder.
+    let offers = rel.eq_ignore_ascii_case("jobs/market.yaml");
+    let hidden = (!personal || offers) && !may_show_business;
     let emit = |status: &str, items: Option<usize>| -> Result<(), CliError> {
         let mut fields = vec![(Canon::Str("status".into()), Canon::Str(status.into()))];
         if let Some(items) = items {
@@ -312,10 +314,15 @@ pub fn cmd_data_show_with_host(
         });
     }
     if hidden {
+        let exception = if offers {
+            " jobs/market.yaml is the exception: it holds your offers."
+        } else {
+            ""
+        };
         let output = Outcome::line(
             3,
             format!(
-                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show {rel} --keys"
+                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/.{exception} For its structure: careerbrew data show {rel} --keys"
             ),
         );
         emit("hidden", None)?;

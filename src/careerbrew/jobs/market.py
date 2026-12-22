@@ -16,11 +16,12 @@ from typing import Any
 
 import yaml
 
-from .. import paths, store
+from .. import paths, store, vault
 
 SCHEMA = "careerbrew.jobs-market/1"
 SECTIONS = ("pay", "postings", "hiring", "permits")
 FILTERS = ("role", "level", "city")
+_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 _TEXT = {
     "pay": ("id", "city", "role", "level", "currency"),
     "postings": ("id", "city", "role", "level", "currency"),
@@ -47,11 +48,13 @@ def _private() -> dict[str, list[dict[str, Any]]]:
     name = "jobs/market.yaml"
     fix = f"fix it with `careerbrew data edit {name}`"
     try:
-        data = store.read_yaml(private_path(), {})
-    except yaml.YAMLError as exc:
-        mark = getattr(exc, "problem_mark", None)
-        where = f" near line {mark.line + 1}" if mark else ""
-        raise ValueError(f"{name} is not valid YAML{where}; {fix}") from None
+        text = store.read_text(private_path())
+        data = None if text is None else yaml.load(text, Loader=_SAFE_LOADER)  # noqa: S506 (a safe loader)
+    except vault.VaultError:
+        raise
+    except Exception:  # noqa: BLE001 (a parser error of any class can quote the file's text, so none of it prints)
+        raise ValueError(f"{name} is not valid YAML; {fix}") from None
+    data = {} if data is None else data
     if not isinstance(data, dict):
         raise ValueError(f"{name} must be a mapping of sections ({', '.join(SECTIONS)}); {fix}")
     unknown = [str(k) for k in data if k not in (*SECTIONS, "as_of", "review_by")]

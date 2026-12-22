@@ -9,7 +9,7 @@ import tomllib
 import pytest
 import yaml
 
-from careerbrew import actions, machine, paths, store
+from careerbrew import actions, machine, paths, plugins, store
 from careerbrew.cli import main
 from careerbrew.jobs import market
 
@@ -205,6 +205,41 @@ def test_show_keeps_real_values_in_the_json(home, capsys, as_cashcast):
     _write(home, yaml.safe_dump({"pay": [_row("offer-examplecorp", company="Examplecorp")]}))
     row = next(r for r in _facts(capsys, "--show")["pay"] if r.get("private"))
     assert (row["id"], row["company"]) == ("offer-examplecorp", "Examplecorp")
+
+
+@pytest.mark.parametrize("name", ["jobs/market.yaml", "private/jobs/market.yaml", "JOBS/Market.yaml"])
+def test_data_show_hides_the_offers_from_a_pipe(home, capsys, name):
+    _canary(home)
+    if not (home / name.removeprefix("private/")).is_file():
+        pytest.skip("this file system tells the letter cases apart")
+    assert main(["data", "show", name]) == 3
+    out = capsys.readouterr().out
+    assert "canary" not in out and "holds your offers" in out
+
+
+def test_data_show_keys_and_other_job_files_keep_their_rule(home, capsys):
+    _canary(home)
+    store.write_text(home / "jobs" / "leads.md", "a lead\n")
+    assert main(["data", "show", "jobs/market.yaml", "--keys"]) == 0
+    assert "canary" not in capsys.readouterr().out
+    assert main(["data", "show", "jobs/leads.md"]) == 0
+    assert "a lead" in capsys.readouterr().out
+
+
+def test_data_show_prints_the_offers_when_the_policy_allows(home, capsys, monkeypatch):
+    _canary(home)
+    monkeypatch.setattr(plugins, "effective_policy", lambda: {"agent_may_read_business": True})
+    assert main(["data", "show", "jobs/market.yaml"]) == 0
+    assert "offer-canary" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("tag", ["bool", "int", "float", "timestamp"])
+@pytest.mark.parametrize("command", [["jobs", "market"], ["data", "show", "jobs/market.yaml", "--keys"]])
+def test_a_parse_error_never_quotes_the_file(home, capsys, tag, command):
+    _write(home, f"pay: !!{tag} canaryco\n")
+    assert main(command) != 0
+    out = capsys.readouterr().out
+    assert "canary" not in out and "jobs/market.yaml" in out
 
 
 def test_the_plain_view_prints_sources_and_notes():

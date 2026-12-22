@@ -90,6 +90,18 @@ A `hiring` row needs `id`, `role`, `fact` and `source`.
 A `permits` row needs `id`, `country`, `fact` and `source`.
 Offers and Levels.fyi figures go only here: Levels.fyi allows personal use only.
 
+## Who can read your file
+
+`careerbrew data show jobs/market.yaml` is business data, although other files in `jobs/` are not.
+It prints in your own terminal or the web app, or to an agent when a plugin policy sets `agent_may_read_business: true`.
+`--keys` prints its structure without a value.
+An agent can still write it, and no write prints its content.
+A file careerbrew cannot read is reported by name, never by content.
+
+Whenever `jobs market --json --show` shows your rows, it prints them unredacted, so ids and company names stay real.
+That is true in your terminal, the web app, under the policy and for cashcast.
+The plain table is redacted like other output.
+
 ## What crosses between the apps
 
 Everything stays on this machine.
