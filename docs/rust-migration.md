@@ -10186,3 +10186,27 @@ because a record is not there yet:
   recorded case matches.
 - **Pivot**: leave a command with Python when its record cannot match.
 - **Anchor**: issue #1250, group "Missing record or setup".
+
+## One answer for business text on a terminal (#1420)
+
+Python's `may_show_business()` is true on a terminal.
+`Ctx::shows_business()` gives the same answer for a home with no plugin.
+With a plugin, a terminal refuses, because the plugin policy decides.
+These nine commands print both forms: `data show`, `day history`,
+`day question list`, `day results`, `draft show`, `signals`,
+`work agent show`, `work claim list` and `work team list`.
+A form that is not ported still refuses, for example `day results --show`.
+`crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
+and the refusal cases.
+
+**Hypothesis.** One shared answer removes most of the 30 terminal refusals.
+
+**Measurement.** `cargo xtask python-need`, home `tty`.
+
+**Success.** 30 rows become 5 or fewer by 6 January 2027.
+
+**Pivot.** Fewer than 8 rows move in the first pull request: list the real
+reason for each row and split the work by reason.
+
+**Anchor.** Fowler (2024),
+[Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).

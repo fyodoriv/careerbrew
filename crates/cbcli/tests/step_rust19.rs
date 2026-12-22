@@ -437,6 +437,25 @@ fn jobs_interview_gaps_matches_python() {
         &["jobs", "interview-gaps", "--top", "1"],
         "jobs.interview-gaps top scored",
     );
+    refused(
+        &scored,
+        &["jobs", "interview-gaps", "--top=-1"],
+        "jobs.interview-gaps negative top",
+    );
+    // The only scored company already has a sourced loop.
+    let sourced = prepare_setup(&Setup {
+        id: "gaps-scored-sourced",
+        cli: &[],
+        files: &[(
+            "career-ops/reports/1-stripe.md",
+            "# Evaluation: Stripe \u{2014} Engineer\n\n**Score:** 3.6/5\n",
+        )],
+    });
+    same(
+        &sourced,
+        &["jobs", "interview-gaps"],
+        "jobs.interview-gaps scored and sourced",
+    );
     let odd = prepare_setup(&Setup {
         id: "gaps-odd",
         cli: &[],

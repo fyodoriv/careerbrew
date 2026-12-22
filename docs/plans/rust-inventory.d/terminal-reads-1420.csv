@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_terminal_reads.rs,keep-native,rust-00,Recorded terminal parity and plugin refusals for nine read commands (#1420)
+crates/cbcli/tests/common/oracle/step_terminal_reads.json,keep-native,rust-00,Recorded Python answers for step_terminal_reads

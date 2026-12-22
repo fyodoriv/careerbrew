@@ -168,7 +168,9 @@ fn odd_breaks(text: &str) -> bool {
 }
 
 fn results(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
+    let show = ctx.shows_business()?;
+    // The titles sort by local time, which stays Python's.
+    if show && args.flag("show") {
         return None;
     }
     let root = ctx.root.as_path();

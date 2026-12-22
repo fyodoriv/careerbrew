@@ -20,8 +20,9 @@
 //!
 //! Each handler calls the `careerbrew_workexec` / `careerbrew_workday`
 //! component and prints what `cli.py` prints, with each `say` text redacted
-//! as Python does it (`Said`). It refuses (exit 64, Python runs it) before
-//! any write when:
+//! as Python does it (`Said`). `day history` and `day question list` print
+//! the full form where business data shows (a terminal with no plugin,
+//! #1420). The others refuse (exit 64, Python runs it) before any write when:
 //! - Python's `may_show_business()` could be true where the output depends
 //!   on it (stdout is a terminal, or a plugin grants it), or the command
 //!   reads more from a plugin than that and a plugin lock exists,
@@ -666,7 +667,8 @@ fn public_json(q: &Value, out: &mut String) -> Option<()> {
 }
 
 fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("all") || ctx.terminal() {
+    let show = ctx.shows_business()?;
+    if args.flag("all") {
         return None;
     }
     let root = ctx.root.as_path();
@@ -675,6 +677,11 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let rows =
         careerbrew_workday::questions::open_records(root, careerbrew_workday::today()).ok()?;
     let mut stdout = String::new();
+    // The full JSON keeps each record's stored key order; only the empty
+    // list is served.
+    if args.flag("json") && show && !rows.is_empty() {
+        return None;
+    }
     if args.flag("json") {
         stdout.push_str("{\"questions\": [");
         for (i, q) in rows.iter().enumerate() {
@@ -689,11 +696,21 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for q in &rows {
         let text = |key: &str| q.get(key).and_then(Value::as_str).map(str::to_owned);
         stdout.push_str(&format!(
-            "  {}  {}  {} old  (text hidden)\n",
+            "  {}  {}  {} old",
             text("id")?,
             text("step")?,
             text("age")?
         ));
+        // A state other than `open` comes from a recheck: Python prints it.
+        if !matches!(q.get("state"), None | Some(Value::Null)) && text("state")? != "open" {
+            return None;
+        }
+        if show {
+            stdout.push_str(&question_text(q)?);
+        } else {
+            stdout.push_str("  (text hidden)");
+        }
+        stdout.push('\n');
     }
     stdout.push_str(&format!("questions: {} open", rows.len()));
     if !rows.is_empty() {
@@ -701,6 +718,39 @@ fn question_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     stdout.push('\n');
     Some(out(stdout, 0))
+}
+
+/// The business half of `cli._question_line`: the text, the options and the
+/// pick. None for a value that is not plain one-line text.
+fn question_text(q: &Value) -> Option<String> {
+    let line = |value: &Value| {
+        value
+            .as_str()
+            .filter(|text| !text.chars().any(char::is_control))
+            .map(str::to_owned)
+    };
+    let pick = match q.get("pick") {
+        None => String::new(),
+        Some(value) => line(value)?,
+    };
+    let mut options = Vec::new();
+    if let Some(value) = q.get("options") {
+        for option in value.as_array()? {
+            let option = line(option)?;
+            options.push(if option == pick {
+                format!("{option} (pick)")
+            } else {
+                option
+            });
+        }
+    }
+    let mut out = format!("  {}", line(q.get("text")?)?);
+    if !options.is_empty() {
+        out += &format!("  [{}]", options.join(", "));
+    } else if !pick.is_empty() {
+        out += &format!("; pick: {pick}");
+    }
+    Some(out)
 }
 
 fn question_close(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
@@ -1334,9 +1384,8 @@ fn entry_seconds(entry: &Canon) -> Result<Option<i64>, ()> {
 type DayRow<'a> = (&'a str, usize, [i64; 3], i64);
 
 fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
-        return None;
-    }
+    // Where business data shows, each step keeps its own name.
+    let show = ctx.shows_business()?;
     let n_days = match args.get("days") {
         crate::args::Value::Number(t) | crate::args::Value::Text(t)
             if (1..=3).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit()) =>
@@ -1440,7 +1489,7 @@ fn history(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let labels: Vec<(&str, String)> = names
         .iter()
         .map(|name| {
-            if *name == "/careerbrew" {
+            if show || *name == "/careerbrew" {
                 (*name, (*name).to_owned())
             } else {
                 n += 1;

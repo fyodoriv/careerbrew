@@ -127,6 +127,14 @@ impl Ctx<'_> {
                 != Some(false)
     }
 
+    /// Python's `cli.may_show_business()` in a home with no plugin: the
+    /// terminal. None when the answer is not known: a terminal with a plugin
+    /// lock, where the plugin's policy decides, so the command refuses. Off a
+    /// terminal each caller keeps its own plugin check.
+    pub fn shows_business(&self) -> Option<bool> {
+        shows_business(self.terminal(), self.plugins_present())
+    }
+
     /// Python's `sys.stdout.isatty()`, the terminal half of
     /// `may_show_business()`. The console script captures this binary's
     /// output, so its own stdout is never a terminal there: the script says
@@ -141,6 +149,10 @@ impl Ctx<'_> {
             self.env.stdout_is_terminal,
         )
     }
+}
+
+fn shows_business(terminal: bool, plugins: bool) -> Option<bool> {
+    (!terminal || !plugins).then_some(terminal)
 }
 
 /// `Ctx::terminal` from the console script's flag and the binary's own
