@@ -10211,8 +10211,12 @@ The binary then decides the line as Python's `Fernet(key.encode())` does, and wr
 It never prints the key.
 A terminal with no key still goes to Python, which shows a hidden prompt.
 
-One known difference: for stdin text that is not UTF-8, Python under a UTF-8 locale prints a codec error.
-The binary prints the `not a valid pairing key` line. Both exit 2 and write nothing.
+Stdin text that is not UTF-8 gets Python's answer for the locale.
+In the C and POSIX locales and in UTF-8 mode, the key is not valid.
+In another UTF-8 locale, the line is the codec error, with class `unicodedecodeerror`.
+The binary refuses before the read when `PYTHONIOENCODING` is set or the locale has another codeset.
+It also refuses before the read when this user cannot write the key file or its folder, or does not own an older key file.
+The key file has mode 600 before it holds the key.
 
 #### Day review points
 
