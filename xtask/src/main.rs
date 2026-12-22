@@ -124,6 +124,31 @@ fn exec_check_command(
 
 fn main() -> ExitCode {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
+    // Keep the CLI, registry and web route table out of unrelated xtask
+    // builds. Cargo supplies the matching native binary to the test.
+    if args == ["python-need"] || args == ["python-need", "--write"] {
+        let mut cargo = std::process::Command::new("cargo");
+        cargo.args([
+            "test",
+            "--locked",
+            "--offline",
+            "-p",
+            "careerbrew-cli",
+            "--test",
+            "python_need",
+            "--",
+            "--nocapture",
+        ]);
+        cargo.env(
+            "CAREERBREW_WRITE_PYTHON_NEED",
+            if args.len() == 2 { "1" } else { "0" },
+        );
+        return if cargo.status().is_ok_and(|s| s.success()) {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
+    }
     if args == ["e2e"] || args == ["capability-coverage"] {
         return story_batches::command(args[0] == "e2e");
     }
@@ -479,6 +504,7 @@ fn main() -> ExitCode {
     eprintln!("usage: cargo xtask migration self-test");
     eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
+    eprintln!("       cargo xtask python-need [--write]");
     eprintln!("       cargo xtask check-sources | check-stories | ai-coverage | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");

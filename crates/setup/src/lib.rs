@@ -11,6 +11,7 @@ pub mod plugins;
 pub mod preflight;
 pub mod redaction;
 pub mod synthetic;
+pub mod team_settings;
 pub mod value;
 pub mod workflow;
 

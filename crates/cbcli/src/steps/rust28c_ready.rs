@@ -8,11 +8,8 @@
 //! shared engine of `cargo xtask leak-check`
 //! (`careerbrew_setup::leak_check`).
 //!
-//! It serves a data folder with no redaction input (`Ctx::
-//! redact_inputs_present`): no `profile.yaml`, no `plugins.lock.json` and no
-//! `sensitive-terms.txt`. So no plugin is installed, the plugin facts are
-//! fixed (no plugin, no plugin ladder, no plugin evidence, no terms) and the
-//! scan runs with no terms. It refuses (exit 64, Python runs it) when:
+//! The readiness checks read the installed plugins and their terms.
+//! Rust refuses (exit 64, Python runs it) when:
 //! - a value could print or compare differently (a non-text `ladder` or
 //!   `target_level`, a non-text level, a level Python's `repr` quotes
 //!   differently, a settings file that is not a map);

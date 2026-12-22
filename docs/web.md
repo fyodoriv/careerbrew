@@ -150,7 +150,7 @@ A direct run serves on port 8799 and writes traces and screenshots to `web/test-
 
 The generated `day.start` repair form has a real-effect test in `web/e2e/mcp-repair.spec.ts`, with explicit `fix` and `yes` entries in the control inventory. The test checks that withdrawing confirmation leaves settings unchanged, an approved repair writes once, and a repeat changes nothing. Each test owns one minimal Python server process group and synthetic client folder, with a settings symlink and fake authentication tools. Cleanup waits for the direct child to exit, confirms the group has stopped, then removes its own folder; unit regressions cover normal shutdown and startup failure. The browser keeps its own HOME for binary discovery. Four comfort modes and US-102's phone and desktop visual cases also cover the form. Browser execution and reviewed visual snapshots remain required before delivery. These cases target configuration behavior; they do not establish live GitHub authentication.
 
-`browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`tests/unit/test_e2e_lib.py`) fails and says to remove the per-story cache.
+`browser_story` also gives each story a Playwright compile cache of its own (`PWTEST_CACHE_DIR` in the story's temp folder). Playwright 1.59 writes each cache entry in place. Before this, a run that started beside another one on a cold cache (a fresh worktree, or a changed spec) could read an entry while it was still empty. That spec then listed 0 tests, with exit 0 and no error. A config read empty stopped the list with a `TypeError`. A story that counts its tests uses `pw_total <test dir> [args]` (`tests/e2e/lib.sh`). It fails and shows the list, stderr included, when the list leaves out any spec file in that folder. Playwright 1.62 fixed this upstream (microsoft/playwright#41739). After an upgrade, `test_a_spec_read_back_empty_from_the_compile_cache_fails_the_count_by_name` (`xtask/tests/story_controls.rs`) fails and says to remove the per-story cache.
 
 The PM draft reload story waits for the matching save response and a fresh Day log before checking the saved text. Its controlled delay proves the reload does not outrun that test save; it does not promise that arbitrary navigation waits for a save.
 
@@ -239,7 +239,7 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
   legacy archived records in Rust and uses the shared day-keyed response cache. Prep records and sources that need plugin
   policy still go to Python.
 
-- **Writes**: any POST clears every entry. Reading a view never writes a file that changed nothing: today's plan and the day log are written only when their content changes (`store.write_text_if_changed`), so a read does not move `/api/changes` and the live views do not refetch in a loop. A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
+- **Writes**: any POST clears every entry. The Day log writes only when its text changes. Today returns live minutes and task times on every rebuild. The first read saves a snapshot. Changes to ordered tasks, planned durations, unplaced tasks, meetings or calendar state update that snapshot. A clock-only shift leaves `/api/changes` unchanged (#1234). A watcher cycle that finds nothing new moves no version either: the notification list, the project memory sync state, and the hourly change snapshot are written only when they change, and the watcher's state and checkpoints (`day/watch.json`, `day/cursors.json`), which every cycle rewrites, are left out of both versions (`server.CHANGE_SKIP`). No cached or live view may read a file on that list (test: `test_no_cached_or_live_view_reads_a_file_the_versions_skip`).
 - **Not cached**: the watcher state (overview), keychain checks (Setup), the teacher's step timer, Review (it records history), Settings, the inbox (a fast file read), Getting started (`/api/checklist`: it reads the watcher state, which the change version skips, so the page reads it when Dashboard opens, not on each change), and `/api/changes`.
 - **Warm** (issue #142): `careerbrew serve` starts a warmer thread (`server.Warmer`, server-instance scope). At start, and whenever the data version moves (a watcher cycle, the CLI, a plugin; it looks every 2 s), it builds the work views a page opens first (`WARM_VIEWS`: the day log, Today, open asks, Week of 7 days, Work, and every Dashboard block), so the first open after a start or after new data answers from memory too. The day log and Today go first: their first rebuild can write a file, which moves the version the others are keyed by. Views keyed by the minute (Today's next step, open asks, Week, the day log, the first four Dashboard blocks, and Tomorrow) stay warm until the minute changes. `/api/ping` says `warm: done` once every warm view is built for the current data. With `web_cache_seconds 0` it does nothing. Each warm logs a content-free `web.warm` event (`status: fail` with a `failed` count when a warm view raised; that view's own request then answers 500, issue #840).
 - **Native open asks** (#1073) uses the same expiry, minute and data-root
@@ -251,6 +251,27 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 - **Dashboard blocks** (issue #142): the blocks a page asks for at once share one `focus.Build` (kept per minute and data version on the server's cache), which computes each shared input (the ranked tasks, the day and week plans, the ladder assessment) once, even for parallel requests.
 - **Lifecycle**: one `ResponseCache` per server (server-instance scope); it holds one entry per view and query (at most 64, oldest out first) and goes away with the server. Two requests for the same view wait for one rebuild. Responses stay `Cache-Control: no-store`, so nothing lands in the browser's disk cache.
 - **Measure**: `heavy-run --exclusive cargo run --quiet --locked -p careerbrew-xtask --bin api-timing --` seeds the e2e data root in a temp folder, waits for the start warm, and prints two requests per endpoint (`--check` fails when a cached view's second request is not a hit, a warm view's first open is not a hit at start or after new data (a CLI note and a watcher cycle), a read moved `/api/changes`, or an idle `careerbrew day watch once` moved it or cost a cached view its hit). On your own machine, `grep '"web.api"' private/logs/events.jsonl` gives `route`, `cached`, and `ms` per request.
+
+### Today reads during work hours (#1234, 2026-12-21)
+
+The saved schedule records when the work last changed. The comparison keeps
+task order, titles, reasons, carry-over flags and block metadata. It compares
+the duration of each task and both timestamps of each meeting. Today uses
+the live plan for its next step, so a study block that is still open on
+screen stays eligible. Standalone `day next` uses the saved deadline so the
+block can expire (#811).
+
+- **Hypothesis**: Saving only meaningful plan changes keeps the live version stable when a minute passes without new work.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures today_read_keeps_version`. Read Today at 10:00 and 10:01, then add a task and read Today again.
+- **Success**: Both minute counts update with zero changes to `/api/changes` during the idle minute. After adding a task, the next read shows one new version and the saved schedule includes that task.
+- **Pivot**: If one view needs the saved minutes to be current, separate the live counters from the saved plan.
+- **Anchor**: PR 1233 (2026).
+
+**Scheduled-task prediction (PR #1235).** Repeat the same measurement with a
+one-hour task already scheduled at 10:00. At 10:01 the response should move
+both endpoints by one minute, with zero version changes. Adding another task
+at 10:01 must update the saved schedule once. If either check fails, inspect
+the ordered task fields and durations before changing the comparison.
 
 ## Blocks: loading, errors, the page's cache, and spacing
 
@@ -310,6 +331,25 @@ The Copy update and PM update blocks expose a content-free `data-daylog-fresh` s
 
 Every form, button, and inline answer shows a "working" note (Saving…, Sending…, Adding…, Running…) and disables its button while the request runs. When it fails, an alert shows the server's message and a **Fix:** step: start careerbrew (`uv run careerbrew`) when the server does not answer, reopen the link (`uv run careerbrew open`) on 401, see Setup on 403, reload on 404, check the input on other 4xx, and check the server log or `scripts/doctor.sh` on 5xx. What you typed stays in the box. A block whose data fails to load shows the same alert, with Retry (see Blocks above). A button with nothing to act on yet (Add task with no title, Open loop with no company, a long-term goal's Add with nothing typed) is disabled, so no click does nothing. The shared pieces are `web/src/act.ts` (`useAct`, `explain`) and `web/src/act-status.tsx`; `web/e2e/feedback.spec.ts` checks both states in every view. A view control that reloads its data only when an action succeeds calls `api.runActionOrThrow` inside `useAct().run`: `POST /api/actions/<name>` answers 200 with `exit !== 0` when the CLI fails, and `runActionOrThrow` turns that into the alert (issue #856). `api.runAction` stays for the Actions runner, which prints every run's exit code and output itself.
 
+### Source-health expiry stability (#1144, 2026-12-21)
+
+- **Hypothesis**: Rebuilding Today across a minute boundary during working hours changes the saved plan even without new intake. Starting synthetic work after the test window should keep the version stable while real time still advances.
+- **Measurement**: Compare watched file metadata across the boundary. Run `npx playwright test live-source-health.spec.ts --grep "both views expire"` from `web/` on five fresh Linux runners.
+- **Success**: All five runs keep the initial version through both views’ expiry and change it after intake. No retry and no change to the timeouts.
+- **Pivot**: If one version changes early, trace the changed path to its writer before changing the fixture again.
+- **Anchor**: [Playwright, Best Practices (2026)](https://github.com/microsoft/playwright/blob/v1.59.1/docs/src/best-practices-js.md#make-tests-as-isolated-as-possible) and the original expiry failure (Actions run 50943710936, 2026).
+
+The live fixture uses the real clock near local noon to keep both incidents on the same date.
+Its workday starts at 14:00. Starting later keeps the remaining work minutes constant
+when Today rebuilds the plan after a minute boundary. After both views expire, the test
+reads Today again to exercise that rebuild. If the version moves, the test reports the
+relative paths, sizes, modification times in nanoseconds and inodes that changed under
+the fixture’s `work/` and `day/` folders. It reads no file contents for that comparison.
+
+For five isolated Linux samples, run
+`gh workflow run visual-pictures.yml --ref <branch> -f source_health=true`.
+This mode runs just the expiry case in each job and skips picture generation.
+
 ## Bad input
 
 If a command stops with `SystemExit(message)`, Actions appends the message to the output and returns exit code 2 (issue #852). For example, running `work.project.prd` with a slot of `0` shows the allowed range in weeks. For a numeric exit, Actions keeps the exit code and any text the command already printed, including usage help.
@@ -336,6 +376,14 @@ In Interviews, open **Tips and traps** to see the source links beside
 each piece of advice. **Open loop** checks alternate names even when
 the list filter has no matching display name.
 Link numbers follow the order of the Sources list. Hover over a number for the source title.
+
+### Browser shard and native readiness coverage (#303, #1225)
+
+- **Hypothesis**: Two shard lists cover the full Playwright list once. The launcher chooses the requested backend and signals readiness only for its own port after the handler responds.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test story_controls --test browser_fixtures --test repair_fixture`. Compare the controls with `test_e2e_lib.py` and `test_playwright_server.py` at `1568e3797`. Count `git ls-files '*.py' | wc -l`.
+- **Success**: More than 60 distinct discovered identities, 100% coverage, zero duplicates, both backends selected correctly, zero false ready signals and four fewer Python files.
+- **Pivot**: Keep the affected tests on any lost assertion, missing identity, duplicate, backend mismatch or premature signal.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ### Native visual picture transport (#303)
 
@@ -399,3 +447,18 @@ The browser test requests Day log, Today and Day log again before it takes
 a snapshot. It checks the learned omission and restores the line in the
 editor. All records and the server token belong to this story invocation.
 The ordinary app still provides the CLI preview and web server.
+
+### Browser fixture timeouts (#303)
+
+**Hypothesis.** Killing only the direct child can leave its server running.
+Give each harness command its own process group and stop the group on drop,
+including when the harness unwinds after a timeout. The detached repair
+launcher must also watch its original Node owner.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-xtask --test repair_fixture timeout_removes`
+five times. The command ignores TERM and starts another process.
+
+**Success.** All five runs time out as planned and leave zero group members
+within five seconds. **Pivot.** Any surviving process or missed timeout fails
+the check. **Anchor.** [POSIX.1-2024, kill](https://pubs.opengroup.org/onlinepubs/9799919799/functions/kill.html)
+defines group delivery.

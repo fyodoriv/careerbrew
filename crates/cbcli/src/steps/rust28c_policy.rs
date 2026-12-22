@@ -7,7 +7,7 @@
 //!   shared `careerbrew_setup::plugins::effective_policy`) runs first, as in
 //!   Python, before any argument error. A denied kind prints one line and
 //!   exits 3; today that case always goes to Python, since an installed
-//!   plugin leaves `plugins.lock.json`, an input of `privacy.redact`. With stdin not a terminal, a missing field prints the token
+//!   plugin leaves `plugins.lock.json`. With stdin not a terminal, a missing field prints the token
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
 //!   pipe refusal and exits 3. `--ref env:NAME` with the variable set runs
 //!   the who-am-I check over the recorded fixtures that
@@ -41,12 +41,20 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     match name {
-        "connect" => connect(args),
-        "plugin.new" => plugin_new(args, ctx),
+        "connect" => connect(args, &terms),
+        "plugin.new" => {
+            let out = plugin_new(args, ctx, &terms)?;
+            if out.code == 0 {
+                // The scaffold redacts its output with the newly installed terms.
+                return Some(out);
+            }
+            super::said(out, &terms, super::Said::One)
+        }
         _ => None,
     }
 }
@@ -175,7 +183,7 @@ fn plugin_defaults(kind: &str) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
-fn connect(args: &Parsed) -> Option<Outcome> {
+fn connect(args: &Parsed, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let kind = args.text("kind")?;
     let (page, looks_like, needs, scope) = guide(kind)?;
@@ -194,7 +202,12 @@ fn connect(args: &Parsed) -> Option<Outcome> {
             if !allowed.contains(&kind) {
                 let list = repr_list(allowed.iter().copied())?;
                 return served(
-                    format!("connector {kind} is not allowed by plugin policy (allowed: {list})\n"),
+                    super::say_text(
+                        &format!(
+                            "connector {kind} is not allowed by plugin policy (allowed: {list})"
+                        ),
+                        terms,
+                    ),
                     3,
                 );
             }
@@ -225,9 +238,11 @@ fn connect(args: &Parsed) -> Option<Outcome> {
         None if kind == "github" && api.is_some() => return None,
         None => page,
     };
-    let mut out = format!(
-        "1. Create a {kind} token: {token_page}\n   It looks like {looks_like}. Scope: {scope}.\n"
-    );
+    let mut out = super::say_text(&format!("1. Create a {kind} token: {token_page}"), terms);
+    out.push_str(&super::say_text(
+        &format!("   It looks like {looks_like}. Scope: {scope}."),
+        terms,
+    ));
     let has = |key: &str| -> bool {
         if key == "days" {
             return args.int("days").is_some_and(|days| days != 0) || default("days").is_some();
@@ -242,16 +257,17 @@ fn connect(args: &Parsed) -> Option<Outcome> {
                 "email" => "you@example.com",
                 _ => "your-login",
             };
-            out.push_str(&format!(
-                "missing --{flag} (fix: rerun with it, e.g. --{flag} {example})\n"
+            out.push_str(&super::say_text(
+                &format!("missing --{flag} (fix: rerun with it, e.g. --{flag} {example})"),
+                terms,
             ));
             return served(out, 2);
         }
     }
     let Some(reference) = reference else {
-        out.push_str(
-            "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:\n",
-        );
+        out.push_str(&super::say_text(
+            "refusing to read a token from a pipe; run in your terminal, or pass --ref keychain:/op:/env:", terms,
+        ));
         return served(out, 3);
     };
     // The config Python builds, in its key order: flags win, then the
@@ -304,9 +320,11 @@ fn connect(args: &Parsed) -> Option<Outcome> {
             Path::new(&fixtures),
             allowed.as_deref(),
         )?;
-        out.push_str(if check.ok { "ok    " } else { "FAIL  " });
-        out.push_str(&check.message);
-        out.push('\n');
+        let prefix = if check.ok { "ok    " } else { "FAIL  " };
+        out.push_str(&super::say_text(
+            &format!("{prefix}{}", check.message),
+            terms,
+        ));
         if !check.ok {
             return served(out, 1);
         }
@@ -319,8 +337,9 @@ fn connect(args: &Parsed) -> Option<Outcome> {
     }
     cfg.push(("token".into(), Cfg::Text(reference.into())));
     save_connector(kind, cfg)?;
-    out.push_str(&format!(
-        "connector {kind} saved with secret reference env (no token stored in files)\n"
+    out.push_str(&super::say_text(
+        &format!("connector {kind} saved with secret reference env (no token stored in files)"),
+        terms,
     ));
     served(out, 0)
 }
@@ -667,7 +686,7 @@ pub(super) fn outside_root(path: &Path, root: &Path) -> Option<bool> {
     Some(!full.starts_with(&root))
 }
 
-fn plugin_new(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn plugin_new(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let company = args.text("company")?;
     // `machine.role()` runs before `wizard.scaffold`.
     careerbrew_setup::machine::role().ok()?;
@@ -692,7 +711,10 @@ fn plugin_new(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 .filter(|t| !KINDS.contains(t))
                 .collect();
             if bad.is_empty() {
-                // It creates, installs and connects the plugin.
+                // The scaffold renderer knows only the new plugin terms.
+                if !terms.is_empty() {
+                    return None;
+                }
                 return super::rust28c_plugin::plugin_new(args, ctx, company, &tools);
             }
             // The folder checks come first: only a new absolute `--dir`

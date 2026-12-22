@@ -198,6 +198,54 @@ fn a_home_used_day_after_day_is_served() {
         }
     }
 
+    // Whole-number ratios: Python keeps an `int` median, and writes it
+    // without a point. A `true` counts as 1, a `false` not at all.
+    const WHOLE: &[(&str, &[(&str, &str)])] = &[
+        (
+            "rust28l-int-ratio",
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "metrics.jsonl",
+                    "{\"metric\": \"estimate_ratio\", \"value\": 2}\n",
+                ),
+            ],
+        ),
+        (
+            "rust28l-mixed-ratios",
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "metrics.jsonl",
+                    "{\"metric\": \"estimate_ratio\", \"value\": 3, \"source\": \"agent\"}\n\
+                     {\"metric\": \"estimate_ratio\", \"value\": true}\n\
+                     {\"metric\": \"estimate_ratio\", \"value\": false}\n\
+                     {\"metric\": \"estimate_ratio\", \"value\": 2.5}\n",
+                ),
+            ],
+        ),
+        (
+            "rust28l-large-ratio",
+            &[
+                ("work/tasks.yaml", TASKS),
+                (
+                    "metrics.jsonl",
+                    "{\"metric\": \"estimate_ratio\", \"value\": 40}\n",
+                ),
+            ],
+        ),
+    ];
+    for &(id, files) in WHOLE {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        for args in FORMS {
+            assert!(assert_same(&home, args, true, id));
+        }
+    }
+
     // What this port could read differently goes to Python.
     const REFUSED: &[(&str, &[(&str, &str)])] = &[
         (
@@ -211,16 +259,6 @@ fn a_home_used_day_after_day_is_served() {
         (
             "rust28l-unknown-key",
             &[("settings.yaml", "synthetic_unknown: 1\n")],
-        ),
-        (
-            "rust28l-int-ratio",
-            &[
-                ("work/tasks.yaml", TASKS),
-                (
-                    "metrics.jsonl",
-                    "{\"metric\": \"estimate_ratio\", \"value\": 2}\n",
-                ),
-            ],
         ),
         (
             "rust28l-plan-no-task",

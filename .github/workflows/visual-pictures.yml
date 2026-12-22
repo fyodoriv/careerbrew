@@ -20,6 +20,10 @@ on:
         description: "Optional test name pattern (Playwright --grep), for example US-117. Empty: every visual test."
         type: string
         default: ""
+      source_health:
+        description: "Run only the source-health expiry case on five fresh runners. Skip picture generation."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,7 +38,11 @@ env:
 
 jobs:
   draw:
-    name: draw (ubuntu-24.04)
+    name: ${{ inputs.source_health && format('source health {0} (ubuntu-24.04)', matrix.sample) || 'draw (ubuntu-24.04)' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: ${{ fromJSON(inputs.source_health && '[1,2,3,4,5]' || '[1]') }}
     # The image of `gate (ubuntu-24.04)`: the same fonts draw and compare. It draws the only approved pictures.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -77,7 +85,17 @@ jobs:
         working-directory: web
         timeout-minutes: 10
         run: npx playwright install --with-deps chromium
+      - name: Build the live fixture before Playwright starts it offline
+        if: inputs.source_health
+        run: cargo build --locked -p careerbrew-xtask --bin live-health-fixture
+
+      - name: Check the real-clock expiry and subsequent intake
+        if: inputs.source_health
+        working-directory: web
+        run: npx playwright test live-source-health.spec.ts --grep "both views expire" --reporter=list
+
       - name: Draw, compare and print the pictures
+        if: ${{ !inputs.source_health }}
         env:
           UPDATE: ${{ inputs.update || 'changed' }}
           GREP: ${{ inputs.grep }}
