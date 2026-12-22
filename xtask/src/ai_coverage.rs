@@ -28,6 +28,47 @@ fn folder(path: &Path) -> Result<Vec<Value>, String> {
     files.iter().map(|file| read(file)).collect()
 }
 
+/// `url` is `base` or a page below it.
+fn under(url: &str, base: &str) -> bool {
+    !base.is_empty()
+        && url
+            .strip_prefix(base.trim_end_matches('/'))
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Every guide link of a course exercise has an entry: a cloned guide, a checked site or link only.
+fn check_links(guides: &Value, areas: &[Value], exercises: &[Value]) -> Result<(), String> {
+    let repos = rows(&guides["guides"])
+        .iter()
+        .map(|guide| format!("https://github.com/{}", text(&guide["repo"])))
+        .collect::<Vec<_>>();
+    let checked = rows(&guides["links"])
+        .iter()
+        .filter(|link| !text(&link["licence"]).is_empty() && !text(&link["checked"]).is_empty());
+    let sites = checked
+        .chain(rows(&guides["link_only"]))
+        .map(|link| text(&link["url"]))
+        .collect::<Vec<_>>();
+    for exercise in exercises {
+        let pattern = text(&exercise["pattern"]);
+        if !areas.iter().any(|area| text(&area["pattern"]) == pattern) {
+            continue;
+        }
+        for guide in rows(&exercise["guides"]) {
+            let url = text(&guide["url"]);
+            if !repos.iter().any(|base| under(url, base))
+                && !sites.iter().any(|base| under(url, base))
+            {
+                return Err(format!(
+                    "guides.yaml: no entry for '{url}' (exercise '{}')",
+                    text(&exercise["id"])
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// One report line per area and the number of ready areas.
 fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
     let course = root.join(COURSE);
@@ -44,6 +85,7 @@ fn report(root: &Path) -> Result<(Vec<String>, usize), String> {
             areas.len()
         ));
     }
+    check_links(&guides, areas, &exercises)?;
     let mut lines = Vec::new();
     let mut ready = 0;
     let mut area_ids = HashSet::new();
