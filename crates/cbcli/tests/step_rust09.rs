@@ -945,13 +945,58 @@ fn work_commands_match_python_in_a_plugin_home() {
         &Side::Native,
     );
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
-    // Feed sources and connector policy are the plugin's: Python reads them.
-    for words in [
-        &["work", "feed", "pull"][..],
+    assert_same(&home, &["work", "feed", "pull"], true, "terms only");
+    assert_refused(
+        &home,
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        "plugin home",
+    );
+}
+
+#[test]
+fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-outputs",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_routes: []\n  allowed_connectors: []\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "connectors\npublic metrics\n"),
+        ],
+    );
+    for (args, term) in [
+        (&["work", "feed", "pull"][..], "connectors"),
+        (&["work", "linkedin", "--show"], "public metrics"),
     ] {
-        assert_refused(&home, words, "plugin home");
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(0));
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
     }
+}
+
+#[test]
+fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-policy",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+            ),
+            ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+        ],
+    );
+    assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
+    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
 }
 
 /// A team-aware plugin that defaults `project_priority` gives the priority

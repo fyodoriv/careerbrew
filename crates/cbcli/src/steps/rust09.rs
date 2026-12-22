@@ -48,9 +48,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // A plugin adds feed sources, connector policy and the right to show
-    // business data: these two commands read them.
-    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.plugins_present() {
+    if name == "work.review-ask" && ctx.plugins_present() {
+        return None;
+    }
+    // The installer would create a missing plugin folder while reading the lock.
+    if name == "work.feed.pull" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
         return None;
     }
     // `project_priority` is a workflow setting a plugin or team can default.
@@ -1028,9 +1030,8 @@ mod priority {
 }
 
 /// `work feed pull` and `work review-ask` where Python never reaches the
-/// network: no plugin, no base evidence files, and neither
-/// `work/sources.yaml` nor `work/connectors.yaml` exists, so
-/// `evidence.sources_list()` is empty.
+/// network. With no base or plugin evidence files and no entries in the
+/// owner's source and connector lists, `evidence.sources_list()` is empty.
 /// - `work feed pull` prints its "no feed connectors" line after one
 ///   `work.feed.pull` row with zero counts.
 /// - `work review-ask URL` (no `--check`) stops at `parse_url` or at
@@ -1059,20 +1060,14 @@ mod no_sources {
         }
     }
 
-    /// True only when `evidence.sources_list()` is surely empty and no
-    /// plugin policy applies.
+    /// With no evidence sources Python never consults a connector or a roster.
     fn nothing(ctx: &Ctx) -> Option<()> {
-        if !ctx.root.to_str()?.starts_with('/') {
+        if !ctx.root.is_absolute() || !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
             return None;
         }
-        let empty = [
-            ctx.root.join("plugins.lock.json"),
-            ctx.root.join("plugins"),
-            ctx.root.join("agentbrew"),
-            repo_root()?.join("knowledge/evidence_sources"),
-        ];
-        for path in &empty {
-            if !absent(path)? {
+        if ctx.plugins_present() {
+            use careerbrew_setup::redaction::{installed, plugin_resources};
+            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
                 return None;
             }
         }

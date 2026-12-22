@@ -555,7 +555,7 @@ work.feed.links,plugin,native,handled
 work.feed.mark,plugin,native,handled
 work.feed.open,plugin,native,handled
 work.feed.pending,plugin,native,handled
-work.feed.pull,plugin,python,exit-64
+work.feed.pull,plugin,native,handled
 work.feed.research,plugin,native,handled
 work.feed.retriage,plugin,native,handled
 work.feed.rules,plugin,native,handled
@@ -564,7 +564,7 @@ work.feed.transcript,plugin,native,handled
 work.focus,plugin,python,exit-64
 work.gaps,plugin,native,handled
 work.impact,plugin,native,handled
-work.linkedin,plugin,python,exit-64
+work.linkedin,plugin,native,handled
 work.live.cycle,plugin,native,handled
 work.live.start,plugin,native,handled
 work.live.status,plugin,native,handled

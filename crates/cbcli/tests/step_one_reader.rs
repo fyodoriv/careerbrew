@@ -235,11 +235,6 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
         "init and refresh preconditions",
     ),
     (
-        "crates/cbcli/src/steps/rust09.rs",
-        [0, 0, 0, 1, 0],
-        "refuses a home with plugins",
-    ),
-    (
         "crates/cbcli/src/steps/rust13.rs",
         [0, 0, 0, 1, 0],
         "refuses a home with plugins",
@@ -316,8 +311,8 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28m_linkedin.rs",
-        [1, 0, 0, 1, 0],
-        "refuses plugins, names the file",
+        [1, 0, 0, 0, 0],
+        "names the file for rejected terms",
     ),
     (
         "crates/cbcli/src/steps/unowned.rs",
