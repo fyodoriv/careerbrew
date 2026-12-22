@@ -339,7 +339,7 @@ POST /api/drill/voice,init,native,ported
 POST /api/teach/complete,init,native,ported
 POST /api/teach/draft,init,native,ported
 POST /api/teach/feedback,init,native,ported
-POST /api/goals,init,python,forwarded
+POST /api/goals,init,native,ported
 POST /api/jobs/choose,init,python,forwarded
 POST /api/jobs/unchoose,init,python,forwarded
 POST /api/jobs/profession,init,python,forwarded
@@ -687,7 +687,7 @@ POST /api/drill/voice,plugin,native,ported
 POST /api/teach/complete,plugin,native,ported
 POST /api/teach/draft,plugin,native,ported
 POST /api/teach/feedback,plugin,native,ported
-POST /api/goals,plugin,python,forwarded
+POST /api/goals,plugin,native,ported
 POST /api/jobs/choose,plugin,python,forwarded
 POST /api/jobs/unchoose,plugin,python,forwarded
 POST /api/jobs/profession,plugin,python,forwarded
@@ -1035,7 +1035,7 @@ POST /api/drill/voice,tty,native,ported
 POST /api/teach/complete,tty,native,ported
 POST /api/teach/draft,tty,native,ported
 POST /api/teach/feedback,tty,native,ported
-POST /api/goals,tty,python,forwarded
+POST /api/goals,tty,native,ported
 POST /api/jobs/choose,tty,python,forwarded
 POST /api/jobs/unchoose,tty,python,forwarded
 POST /api/jobs/profession,tty,python,forwarded

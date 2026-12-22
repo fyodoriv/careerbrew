@@ -7,6 +7,7 @@ pub mod acts;
 pub mod cases;
 pub mod day_views;
 pub mod drill_views;
+mod goals_act;
 pub mod http;
 pub mod jobs_views;
 pub mod json;

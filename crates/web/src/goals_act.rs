@@ -1,0 +1,772 @@
+//! `POST /api/goals` on the native front: `goals.set_long_term`,
+//! `set_upcoming` and `set_queue`, with the day re-planned as
+//! `planner.build(persist=True)` does.
+//!
+//! Everything is computed before the first write. None forwards the request
+//! to the Python handler, which then answers it, errors included:
+//! - a body that does not hold exactly one of `long_term`, `upcoming` and
+//!   `queue`, or a value of an unexpected type;
+//! - a change Python refuses (a bad kind, title, date or minutes, two equal
+//!   titles, a job-hunt goal on a corporate machine);
+//! - an interview goal that names a company (its loop stays in Python);
+//! - a home whose day plan this port cannot build: a plugin, projects, a
+//!   calendar, an Outlook source, a setting that is not listed here, or a
+//!   task, metrics row or saved plan that the planner does not read as Python
+//!   does.
+
+use crate::acts::pyyaml;
+use crate::json::{self, J};
+use crate::server::emit;
+use crate::tutor_views::{cj, plain, sub, truthy};
+use crate::views::Answer;
+use careerbrew_day::planner::{self, Gate, Inputs, Planner};
+use careerbrew_teacher::{goals, seams};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use chrono::{DateTime, FixedOffset, NaiveDate, Offset, TimeZone};
+use serde_json::{Map, Value};
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+type Pairs = Vec<(Canon, Canon)>;
+
+/// Settings that change nothing in the day plan.
+const SETTINGS: &[&str] = &[
+    "backup_targets",
+    "first_run_checklist",
+    "metrics_share",
+    "run_pages",
+    "start_watch",
+    "start_web",
+    "telemetry_consent",
+    "web_cache_seconds",
+    "web_server",
+    "web_tab_cache",
+    "web_token_max_days",
+];
+
+fn s(text: &str) -> Canon {
+    Canon::Str(text.to_owned())
+}
+
+fn get<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
+    let Canon::Map(pairs) = value else {
+        return None;
+    };
+    pairs
+        .iter()
+        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+        .map(|(_, v)| v)
+}
+
+fn text_of<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
+    match get(value, key)? {
+        Canon::Str(text) => Some(text),
+        _ => None,
+    }
+}
+
+/// Text without U+001C..U+001F, where Python's `split` and `strip` also cut.
+fn plain_text(value: &Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|t| !t.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)))
+}
+
+/// Null, empty, or `YYYY-MM-DD`.
+fn plain_date(value: &Value) -> bool {
+    match value {
+        Value::Null => true,
+        Value::String(d) => {
+            d.is_empty() || (d.len() == 10 && NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok())
+        }
+        _ => false,
+    }
+}
+
+/// A goal whose fields `_clean` reads the same way here.
+fn plain_goal(goal: &Value) -> bool {
+    let Some(fields) = goal.as_object() else {
+        return false;
+    };
+    fields.iter().all(|(key, value)| match key.as_str() {
+        "kind" | "id" | "company" | "set_at" => value.is_null() || plain_text(value),
+        "title" => plain_text(value),
+        "date" => plain_date(value),
+        "topics" => value.is_null() || value.as_array().is_some_and(|a| a.iter().all(plain_text)),
+        "minutes_per_day" => value.as_i64().is_some(),
+        _ => true,
+    })
+}
+
+/// `goals._clean`, with the keys in Python's order.
+fn clean(ctx: &careerbrew_teacher::Ctx, goal: &Value) -> Option<Pairs> {
+    if !plain_goal(goal) {
+        return None;
+    }
+    let row = goals::clean(ctx, goal).ok()?;
+    [
+        "id",
+        "kind",
+        "title",
+        "date",
+        "company",
+        "topics",
+        "minutes_per_day",
+        "set_at",
+    ]
+    .iter()
+    .map(|key| Some((s(key), careerbrew_setup::value::to_canon(row.get(*key)?))))
+    .collect()
+}
+
+/// `goals._current` over ordered goals.
+fn current(queue: &[Canon], today: NaiveDate) -> Option<Option<Canon>> {
+    let today = today.format("%Y-%m-%d").to_string();
+    let mut ahead = Vec::new();
+    let mut undated = None;
+    for goal in queue {
+        match get(goal, "date") {
+            Some(Canon::Str(d)) if !d.is_empty() => {
+                if d.as_str() >= today.as_str() {
+                    ahead.push((d, goal));
+                }
+            }
+            Some(value) if truthy(value) => return None,
+            _ => {
+                undated.get_or_insert(goal);
+            }
+        }
+    }
+    ahead.sort_by(|a, b| a.0.cmp(b.0));
+    Some(ahead.first().map(|(_, g)| *g).or(undated).cloned())
+}
+
+/// A value the answer and the YAML file hold as Python does: no YAML date,
+/// and only maps with distinct text keys.
+fn jsonable(value: &Canon) -> bool {
+    match value {
+        Canon::Date(_) | Canon::DateTime(_) => false,
+        Canon::List(items) => items.iter().all(jsonable),
+        Canon::Map(pairs) => plain(value) && pairs.iter().all(|(_, v)| jsonable(v)),
+        _ => true,
+    }
+}
+
+/// `goals.load()` of the saved file.
+struct Saved {
+    long_term: Canon,
+    queue: Vec<Canon>,
+    upcoming: Option<Canon>,
+    history: Vec<Canon>,
+}
+
+fn load(ctx: &Context, path: &Path, today: NaiveDate) -> Option<Saved> {
+    let data = ctx.store().read_yaml(path, Canon::Null, false).ok()?;
+    let data = if truthy(&data) {
+        data
+    } else {
+        Canon::Map(Vec::new())
+    };
+    if !matches!(data, Canon::Map(_)) || !jsonable(&data) {
+        return None;
+    }
+    let queue = match get(&data, "queue") {
+        Some(Canon::Null) | None => match get(&data, "upcoming") {
+            Some(goal) if truthy(goal) => vec![goal.clone()],
+            _ => Vec::new(),
+        },
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    if !queue.iter().all(|g| matches!(g, Canon::Map(_))) {
+        return None;
+    }
+    let history = match get(&data, "history") {
+        None => Vec::new(),
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    Some(Saved {
+        long_term: get(&data, "long_term")
+            .cloned()
+            .unwrap_or(Canon::List(Vec::new())),
+        upcoming: current(&queue, today)?,
+        queue,
+        history,
+    })
+}
+
+fn failed() -> (u16, String) {
+    (
+        500,
+        "server error: the change started but did not finish; check it before you repeat it"
+            .to_owned(),
+    )
+}
+
+/// The file `goals._save` writes, with the last 20 history rows, through
+/// PyYAML's own emitter. None for a value it cannot write as Python does.
+fn file_text(data: &Saved) -> Option<String> {
+    let keep = data.history.len().saturating_sub(20);
+    pyyaml::safe_dump(&Canon::Map(vec![
+        (s("long_term"), data.long_term.clone()),
+        (s("queue"), Canon::List(data.queue.clone())),
+        (s("history"), Canon::List(data.history[keep..].to_vec())),
+    ]))
+}
+
+fn save(ctx: &Context, path: &Path, text: &str) -> Result<(), (u16, String)> {
+    ctx.store().write_text(path, text).map_err(|_| failed())
+}
+
+fn saved_fields(data: &Saved) -> Option<Vec<(&'static str, J)>> {
+    Some(vec![
+        ("long_term", cj(&data.long_term)?),
+        ("queue", cj(&Canon::List(data.queue.clone()))?),
+        (
+            "upcoming",
+            match &data.upcoming {
+                Some(goal) => cj(goal)?,
+                None => J::Null,
+            },
+        ),
+        ("history", cj(&Canon::List(data.history.clone()))?),
+    ])
+}
+
+fn updated(ctx: &Context, status: &str, items: usize) {
+    emit(
+        &ctx.root,
+        "goals.update",
+        vec![
+            ("items", Canon::Int((items as i64).into())),
+            ("status", s(status)),
+        ],
+    );
+}
+
+/// The served body shapes; None forwards the request.
+pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> Option<Answer> {
+    if body.len() != 1 {
+        return None;
+    }
+    let teacher = teacher(&repo)?;
+    if teacher.root != ctx.root {
+        return None;
+    }
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    let path = sub(&ctx.root, "goals.yaml")?;
+    let data = load(ctx, &path, now.date_naive())?;
+    let (key, value) = body.iter().next()?;
+    match key.as_str() {
+        "long_term" => set_long_term(ctx, &path, data, value.as_array()?),
+        "queue" => set_queue(ctx, &teacher, &path, data, value.as_array()?, &now),
+        "upcoming" => {
+            let queue = with_upcoming(&data, value)?;
+            set_queue(ctx, &teacher, &path, data, &queue, &now)
+        }
+        _ => None,
+    }
+}
+
+/// `goals.set_upcoming`: the queue with the current goal replaced (null
+/// removes it).
+fn with_upcoming(data: &Saved, value: &Value) -> Option<Vec<Value>> {
+    let mut queue = Vec::new();
+    if !value.is_null() {
+        let mut goal = value.as_object()?.clone();
+        goal.insert("id".into(), Value::Null);
+        queue.push(Value::Object(goal));
+    }
+    let dropped = match data.upcoming.as_ref().filter(|g| truthy(g)) {
+        Some(current) => Some(get(current, "id")?),
+        None => None,
+    };
+    for goal in &data.queue {
+        if let Some(dropped) = dropped {
+            if get(goal, "id")? == dropped {
+                continue;
+            }
+        }
+        queue.push(careerbrew_setup::value::from_canon(goal));
+    }
+    Some(queue)
+}
+
+/// `goals.set_long_term`.
+fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -> Option<Answer> {
+    let mut rows = Vec::new();
+    for item in items {
+        let item = item.as_object()?;
+        let line = match item.get("text") {
+            None => String::new(),
+            Some(text) if plain_text(text) => text
+                .as_str()?
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+            Some(_) => return None,
+        };
+        if line.is_empty() {
+            continue;
+        }
+        let id = match item.get("id") {
+            None | Some(Value::Null) => goals::slug(&line),
+            Some(Value::String(id)) if id.is_empty() => goals::slug(&line),
+            Some(Value::String(id)) => id.clone(),
+            Some(_) => return None,
+        };
+        let by = item.get("by").unwrap_or(&Value::Null);
+        if !plain_date(by) {
+            return None;
+        }
+        rows.push(Canon::Map(vec![
+            (s("id"), Canon::Str(id)),
+            (
+                s("text"),
+                Canon::Str(line.chars().take(300).collect::<String>()),
+            ),
+            (
+                s("by"),
+                by.as_str().filter(|d| !d.is_empty()).map_or(Canon::Null, s),
+            ),
+        ]));
+    }
+    let count = rows.len();
+    data.long_term = Canon::List(rows);
+    let answer = json::obj(saved_fields(&data)?);
+    let text = file_text(&data)?;
+    if let Err(e) = save(ctx, path, &text) {
+        return Some(Err(e));
+    }
+    updated(ctx, "long_term", count);
+    Some(Ok(answer))
+}
+
+/// `goals.set_queue`.
+fn set_queue(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    path: &Path,
+    mut data: Saved,
+    queue: &[Value],
+    now: &DateTime<FixedOffset>,
+) -> Option<Answer> {
+    let mut rows = queue
+        .iter()
+        .map(|goal| clean(teacher, goal).map(Canon::Map))
+        .collect::<Option<Vec<_>>>()?;
+    let mut titles = HashSet::new();
+    for row in &rows {
+        if !titles.insert(careerbrew_tutor::casefold(text_of(row, "title")?)) {
+            return None;
+        }
+    }
+    free_ids(queue, &mut rows)?;
+    if !matches!(ctx.role(), Ok(careerbrew_vault::sync::Role::Personal))
+        && rows
+            .iter()
+            .any(|g| text_of(g, "kind").is_none_or(|kind| goals::JOB_HUNT_KINDS.contains(&kind)))
+    {
+        return None;
+    }
+    let after = current(&rows, now.date_naive())?;
+    if let Some(before) = data.upcoming.as_ref().filter(|g| truthy(g)) {
+        let replaced = match &after {
+            Some(after) => get(after, "id")? != get(before, "id")?,
+            None => true,
+        };
+        if replaced {
+            let Canon::Map(mut pairs) = before.clone() else {
+                return None;
+            };
+            let stamp = Canon::Str(careerbrew_teacher::stamp(&ctx.root));
+            match pairs
+                .iter_mut()
+                .find(|(k, _)| matches!(k, Canon::Str(k) if k == "replaced_at"))
+            {
+                Some(pair) => pair.1 = stamp,
+                None => pairs.push((s("replaced_at"), stamp)),
+            }
+            data.history.push(Canon::Map(pairs));
+        }
+    }
+    let count = rows.len();
+    data.upcoming = after;
+    data.queue = rows;
+    let plan = day_plan(ctx, teacher, &data.queue, now)?;
+    // The file keeps 20 history rows, and the answer reads it back.
+    let keep = data.history.len().saturating_sub(20);
+    data.history.drain(..keep);
+    let mut fields = saved_fields(&data)?;
+    fields.push(("plan", plan.answer));
+    let answer = json::obj(fields);
+    let text = file_text(&data)?;
+    if let Err(e) = save(ctx, path, &text) {
+        return Some(Err(e));
+    }
+    updated(ctx, "upcoming", count);
+    if let Some(file) = plan.write {
+        if ctx.store().write_json(&plan.path, &file).is_err() {
+            return Some(Err(failed()));
+        }
+    }
+    emit(
+        &ctx.root,
+        "day.plan",
+        vec![
+            ("meetings", Canon::Int(0.into())),
+            ("status", s("ok")),
+            ("tasks", Canon::Int((plan.blocks as i64).into())),
+        ],
+    );
+    Some(Ok(answer))
+}
+
+/// An edited goal keeps its id, even after a rename; a new goal gets its
+/// title's slug, with `-2`, `-3`, ... when that id is taken.
+fn free_ids(given: &[Value], rows: &mut [Canon]) -> Option<()> {
+    let mut taken = HashSet::new();
+    let mut fresh = Vec::new();
+    for (index, (given, row)) in given.iter().zip(rows.iter()).enumerate() {
+        let has_id = given
+            .get("id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| !id.is_empty());
+        if !(has_id && taken.insert(text_of(row, "id")?.to_owned())) {
+            fresh.push(index);
+        }
+    }
+    for index in fresh {
+        let base = goals::slug(text_of(&rows[index], "title")?);
+        let mut id = base.clone();
+        let mut n = 1;
+        while taken.contains(&id) {
+            n += 1;
+            id = format!("{base}-{n}");
+        }
+        taken.insert(id.clone());
+        let Canon::Map(pairs) = &mut rows[index] else {
+            return None;
+        };
+        pairs[0].1 = Canon::Str(id);
+    }
+    Some(())
+}
+
+// ---------- the day plan ----------
+
+struct DayPlan {
+    answer: J,
+    path: PathBuf,
+    /// The plan file to write; None when the saved plan holds the same work.
+    write: Option<Canon>,
+    blocks: usize,
+}
+
+/// Study blocks never reach the teacher's runner, loops or planner, except
+/// for an interview goal that names a company: that one fails here.
+struct Unserved;
+
+fn unserved() -> careerbrew_teacher::TutorError {
+    careerbrew_teacher::err("RuntimeError", "not served natively")
+}
+
+impl seams::Runner for Unserved {
+    fn run(&self, _: &Value, _: &str) -> careerbrew_teacher::Result<Value> {
+        Err(unserved())
+    }
+    fn grade(&self, _: &Value, _: &str, _: &Value) -> careerbrew_teacher::Result<Value> {
+        Err(unserved())
+    }
+}
+
+impl seams::Loops for Unserved {
+    fn loop_steps(&self, _: &str) -> careerbrew_teacher::Result<seams::InterviewLoop> {
+        Err(unserved())
+    }
+}
+
+impl seams::Planner for Unserved {
+    fn replan(&self) -> careerbrew_teacher::Result<Value> {
+        Err(unserved())
+    }
+}
+
+fn teacher(repo: &Path) -> Option<careerbrew_teacher::Ctx> {
+    let seams = seams::Seams {
+        runner: Box::new(Unserved),
+        loops: Box::new(Unserved),
+        planner: Box::new(Unserved),
+        plant_utc_day: false,
+    };
+    careerbrew_teacher::Ctx::from_env(repo, seams).ok()
+}
+
+fn yaml(ctx: &Context, rel: &str) -> Option<Canon> {
+    let path = ctx.root.join(rel);
+    if !path.exists() {
+        return Some(Canon::Null);
+    }
+    ctx.store().read_yaml(&path, Canon::Null, false).ok()
+}
+
+/// The rows of `key` in a source file; an absent file or key holds none.
+fn rows_of(ctx: &Context, rel: &str, key: &str) -> Option<Vec<Canon>> {
+    let data = yaml(ctx, rel)?;
+    match &data {
+        Canon::Null => Some(Vec::new()),
+        Canon::Map(_) => match get(&data, key) {
+            None => Some(Vec::new()),
+            Some(Canon::List(items)) => Some(items.clone()),
+            Some(_) => None,
+        },
+        _ => None,
+    }
+}
+
+/// `HH:MM`, in minutes after midnight.
+fn minutes(value: &Canon) -> Option<i64> {
+    let Canon::Str(text) = value else {
+        return None;
+    };
+    let (h, m) = text.split_once(':')?;
+    let digits = |t: &str| t.len() == 2 && t.bytes().all(|b| b.is_ascii_digit());
+    if !digits(h) || !digits(m) {
+        return None;
+    }
+    let (h, m): (i64, i64) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// The work hours and days of `settings.yaml`.
+fn hours(ctx: &Context) -> Option<Inputs> {
+    let mut inputs = Inputs::default();
+    let pairs = match yaml(ctx, "settings.yaml")? {
+        Canon::Null => return Some(inputs),
+        Canon::Map(pairs) => pairs,
+        _ => return None,
+    };
+    for (key, value) in &pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        match key.as_str() {
+            "work_start" => inputs.start_min = minutes(value)?,
+            "work_end" => inputs.end_min = minutes(value)?,
+            "work_days" => {
+                let Canon::List(items) = value else {
+                    return None;
+                };
+                let mut days = [false; 7];
+                for item in items {
+                    let Canon::Int(n) = item else {
+                        return None;
+                    };
+                    *days.get_mut(n.to_string().parse::<usize>().ok()?)? = true;
+                }
+                if items.is_empty() {
+                    return None;
+                }
+                inputs.days = days;
+            }
+            "ladder" if matches!(value, Canon::Str(v) if v == "generic-swe") => {}
+            "target_level" if matches!(value, Canon::Str(v) if v == "senior") => {}
+            key if SETTINGS.contains(&key) => {}
+            _ => return None,
+        }
+    }
+    Some(inputs)
+}
+
+/// `planner.build()` for today with the goals in `queue`, and whether its
+/// file changes. Nothing is written here.
+fn day_plan(
+    ctx: &Context,
+    teacher: &careerbrew_teacher::Ctx,
+    queue: &[Canon],
+    now: &DateTime<FixedOffset>,
+) -> Option<DayPlan> {
+    let root = &ctx.root;
+    if root.join("plugins.lock.json").exists() || root.join("work/projects.yaml").exists() {
+        return None;
+    }
+    if !rows_of(ctx, "day/calendars.yaml", "calendars")?.is_empty() {
+        return None;
+    }
+    for (rel, key) in [
+        ("work/sources.yaml", "sources"),
+        ("work/connectors.yaml", "connectors"),
+    ] {
+        if !rows_of(ctx, rel, key)?
+            .iter()
+            .all(|row| text_of(row, "kind").is_some_and(|kind| kind != "outlook"))
+        {
+            return None;
+        }
+    }
+    let mut inputs = hours(ctx)?;
+    let day = now
+        .date_naive()
+        .signed_duration_since(NaiveDate::from_ymd_opt(1970, 1, 1)?)
+        .num_days();
+    let store = ctx.store();
+    let yesterday = root.join(format!("day/plan-{}.json", planner::iso_day(day - 1)));
+    if yesterday.exists() {
+        inputs.carry = planner::load_carry(&store, &yesterday)?;
+    }
+    if root.join("metrics.jsonl").exists() {
+        inputs.ratios = planner::load_ratios(&store, root)?;
+    }
+    let tasks = if root.join("work/tasks.yaml").exists() {
+        planner::load(root)?
+    } else {
+        Vec::new()
+    };
+    let values = queue
+        .iter()
+        .map(careerbrew_setup::value::from_canon)
+        .collect::<Vec<_>>();
+    let gates = goals::study_blocks_for(teacher, &values, Some(now.date_naive()))
+        .ok()?
+        .iter()
+        .map(Gate::study)
+        .collect::<Option<Vec<_>>>()?;
+    inputs.gates.insert(day, gates);
+    let planner = Planner::new(tasks, day, now, inputs)?;
+    let built = planner.build(day, now.naive_local().and_utc().timestamp_micros());
+    let zone = careerbrew_tutor::local_zone(root);
+    let file = planner.plan_canon(day, &built, &|wall| {
+        let naive = DateTime::from_timestamp_micros(wall)?.naive_utc();
+        let secs = zone
+            .from_local_datetime(&naive)
+            .single()?
+            .offset()
+            .fix()
+            .local_minus_utc();
+        let sign = if secs < 0 { '-' } else { '+' };
+        (secs % 60 == 0).then(|| {
+            format!(
+                "{}{sign}{:02}:{:02}",
+                naive.format("%Y-%m-%dT%H:%M"),
+                secs.abs() / 3600,
+                secs.abs() % 3600 / 60
+            )
+        })
+    })?;
+    let path = sub(root, &format!("day/plan-{}.json", planner::iso_day(day)))?;
+    // An unreadable saved plan is rebuilt, as Python does.
+    let same = match store.read_json(&path, Canon::Null, false) {
+        Ok(saved) => same_plan(&saved, &file)?,
+        Err(_) => false,
+    };
+    Some(DayPlan {
+        answer: plan_answer(&file)?,
+        path,
+        blocks: built.len(),
+        write: (!same).then_some(file),
+    })
+}
+
+/// The plan with its keys in the order `build` makes them; the file sorts
+/// them.
+fn plan_answer(file: &Canon) -> Option<J> {
+    let Canon::List(blocks) = get(file, "schedule")? else {
+        return None;
+    };
+    let mut schedule = Vec::new();
+    for block in blocks {
+        let mut fields = Vec::new();
+        for key in [
+            "task",
+            "title",
+            "start",
+            "end",
+            "carry_over",
+            "reason",
+            "goal",
+        ] {
+            if let Some(value) = get(block, key) {
+                fields.push((key, cj(value)?));
+            }
+        }
+        schedule.push(json::obj(fields));
+    }
+    let mut schedule = Some(J::List(schedule));
+    let mut fields = Vec::new();
+    for key in [
+        "day",
+        "meetings",
+        "free_minutes",
+        "focus_minutes",
+        "calibration",
+        "schedule",
+        "unplaced",
+        "calendar_errors",
+        "calendar_connected",
+    ] {
+        let value = if key == "schedule" {
+            schedule.take()?
+        } else {
+            cj(get(file, key)?)?
+        };
+        fields.push((key, value));
+    }
+    Some(json::obj(fields))
+}
+
+/// `planner._same_plan`: the same work, even when the clock moved both ends
+/// of every block. None for a saved time this cannot read as Python does.
+fn same_plan(saved: &Canon, plan: &Canon) -> Option<bool> {
+    let Canon::Map(_) = saved else {
+        return Some(false);
+    };
+    for key in [
+        "day",
+        "unplaced",
+        "meetings",
+        "calendar_connected",
+        "calendar_errors",
+    ] {
+        if get(saved, key) != get(plan, key) {
+            return Some(false);
+        }
+    }
+    let (Some(Canon::List(old)), Some(Canon::List(new))) =
+        (get(saved, "schedule"), get(plan, "schedule"))
+    else {
+        return Some(false);
+    };
+    if old.len() != new.len() {
+        return Some(false);
+    }
+    for (old, new) in old.iter().zip(new) {
+        if get(old, "start").is_none() || get(old, "end").is_none() {
+            return Some(false);
+        }
+        if work(old)? != work(new)? {
+            return Some(false);
+        }
+    }
+    Some(true)
+}
+
+/// A block without its two times, keys sorted, and its length in seconds.
+fn work(block: &Canon) -> Option<(Vec<(&str, &Canon)>, i64)> {
+    let at = |key: &str| DateTime::parse_from_str(text_of(block, key)?, "%Y-%m-%dT%H:%M%:z").ok();
+    let Canon::Map(pairs) = block else {
+        return None;
+    };
+    let mut fields = Vec::new();
+    for (key, value) in pairs {
+        let Canon::Str(key) = key else {
+            return None;
+        };
+        if key != "start" && key != "end" {
+            fields.push((key.as_str(), value));
+        }
+    }
+    fields.sort_by_key(|(key, _)| *key);
+    Some((fields, (at("end")? - at("start")?).num_seconds()))
+}

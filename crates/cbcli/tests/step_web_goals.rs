@@ -1,0 +1,320 @@
+//! `POST /api/goals` on the native web front: the answer bytes, the written
+//! files and the event rows equal the recorded answers of the Python handler.
+//! A request the front forwards writes nothing.
+mod common;
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
+use common::*;
+use oracle::prepare_setup;
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Command, Stdio};
+
+/// A Friday inside the work hours. No offset: the zone of the case reads it.
+const NOW: &str = "2026-11-20T09:15:00";
+const TOKEN: &str = "synthetic-token";
+const PORT: u16 = 4173;
+const SERVE: &str = "import sys\nfrom careerbrew import server\ns = server.make_server(0, sys.argv[1])\nprint(s.server_address[1], flush=True)\ns.serve_forever()\n";
+const GOALS: &str = "/api/goals";
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+const PERSONAL: (&str, &str) = ("machine.yaml", "role: personal\n");
+const SETTINGS: (&str, &str) = (
+    "settings.yaml",
+    "work_start: '08:30'\nwork_end: '18:00'\nwork_days: [0, 1, 2, 3, 4]\n",
+);
+const SAVED: (&str, &str) = (
+    "goals.yaml",
+    "long_term:\n- {id: lead, text: Lead PROJECTZEBRA, by: null}\nqueue:\n- {id: old-exam, kind: custom, title: AcmeSecretCustomer exam, date: '2026-12-01', company: null, topics: [], minutes_per_day: 60, set_at: '2026-11-01T10:00:00+00:00'}\n- {id: someday, kind: learn, title: Zorblatt notes, date: null, company: null, topics: [evals], minutes_per_day: 30, set_at: '2026-11-02T10:00:00+00:00', note: kept}\nhistory:\n- {id: gone, kind: custom, title: Gone, replaced_at: '2026-10-01T00:00:00+00:00'}\n",
+);
+const TASKS: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: t1, title: Ship the Quibblefrost design, impact: 5, urgency: 4, estimate_h: 1.5, status: open}\n- {id: t2, title: Review PROJECTZEBRA, impact: 3, urgency: 2, estimate_h: 0.5, status: open, due: '2026-11-20'}\n- {id: t3, title: Too big, impact: 1, urgency: 1, estimate_h: 40, status: open}\n",
+);
+const METRICS: (&str, &str) = (
+    "metrics.jsonl",
+    "{\"metric\": \"estimate_ratio\", \"value\": 1.25, \"task\": \"x\", \"source\": \"user\"}\n",
+);
+const YESTERDAY: (&str, &str) = (
+    "day/plan-2026-11-19.json",
+    "{\"day\": \"2026-11-19\", \"schedule\": [{\"task\": \"t3\"}, {\"task\": \"t1\"}]}",
+);
+const TERMS: (&str, &str) = ("sensitive-terms.txt", "Zorblatt\nQuibblefrost\n");
+
+const FILLED: &[(&str, &str)] = &[
+    PLAIN, PERSONAL, SETTINGS, SAVED, TASKS, METRICS, YESTERDAY, TERMS,
+];
+
+const UP_LEARN: &str = r#"{"upcoming": {"kind": "learn", "title": "  Quibblefrost   evals ", "date": "2026-12-04", "topics": ["AI Engineering", " ", "Zorblatt"], "minutes_per_day": 120}}"#;
+const UP_SEARCH: &str = r#"{"upcoming": {"kind": "job-search", "title": "Zörblatt — new job", "date": "", "company": " ", "extra": 1}}"#;
+const UP_INTERVIEW: &str =
+    r#"{"upcoming": {"kind": "interview", "title": "Onsite PROJECTZEBRA", "date": "2026-11-20"}}"#;
+const UP_NONE: &str = r#"{"upcoming": null}"#;
+const QUEUE: &str = r#"{"queue": [{"id": "someday", "title": "Same Slug!", "minutes_per_day": 10}, {"title": "same slug", "kind": "promotion", "date": "2027-01-04"}, {"id": "someday", "title": "Third", "set_at": "2026-01-01T00:00:00+00:00"}]}"#;
+const QUEUE_EMPTY: &str = r#"{"queue": []}"#;
+const LONG: &str = r#"{"long_term": [{"text": "  Staff   engineer at Zorblatt  "}, {"text": ""}, {"id": "keep", "text": "Ünïcode Quibblefrost", "by": "2027-06-01"}, {}]}"#;
+const LONG_EMPTY: &str = r#"{"long_term": []}"#;
+
+const ALL: &[&str] = &[
+    LONG,
+    UP_LEARN,
+    UP_LEARN,
+    UP_SEARCH,
+    UP_INTERVIEW,
+    UP_NONE,
+    QUEUE,
+    LONG_EMPTY,
+    QUEUE_EMPTY,
+];
+
+fn files(home: &Home) -> Vec<String> {
+    let mut out = Vec::new();
+    walk(&home.data, &home.data, &mut out);
+    out.sort();
+    out
+}
+
+/// The event rows without the clock and version fields.
+fn events(home: &Home) -> Vec<String> {
+    std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(|row| {
+            normalize(row)
+                .split_inclusive(';')
+                .filter(|part| !part.starts_with("v\""))
+                .collect()
+        })
+        .collect()
+}
+
+fn seal(home: &Home) {
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(
+            &home.data,
+            std::path::Path::new(&home.key),
+            create,
+        )
+    };
+    std::fs::remove_file(home.data.join(".plaintext")).unwrap();
+    let store = careerbrew_vault::store::Store::new(&home.data, true, &keys);
+    careerbrew_vault::bulk::encrypt_all(&store).unwrap();
+}
+
+/// The status and body the Python handler answers.
+fn python_post(home: &Home, zone: &str, path: &str, body: &str) -> (u16, String) {
+    let mut cmd = Command::new(repo().join(".venv/bin/python"));
+    cmd.args(["-c", SERVE, TOKEN]);
+    base(&mut cmd, home);
+    let mut child = cmd
+        .env("TZ", zone)
+        .env("CAREERBREW_NATIVE", "off")
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let port: u16 = line.trim().parse().expect("the handler's port");
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "POST {path} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {TOKEN}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    let status = answer.split(' ').nth(1).unwrap().parse().unwrap();
+    let body = answer.split_once("\r\n\r\n").unwrap().1.to_owned();
+    (status, body)
+}
+
+/// The native front on this home. The variables are process-wide, so one
+/// test runs every case.
+fn front(home: &Home, zone: &str) -> State {
+    for (name, value) in [
+        ("HOME", home.home.as_os_str()),
+        ("CAREERBREW_HOME", home.data.as_os_str()),
+        ("CAREERBREW_KEY_FILE", home.key.as_ref()),
+        ("CAREERBREW_EVENTS", "on".as_ref()),
+        ("CAREERBREW_NOW", NOW.as_ref()),
+        ("DO_NOT_TRACK", "1".as_ref()),
+        ("TZ", zone.as_ref()),
+    ] {
+        std::env::set_var(name, value);
+    }
+    std::env::remove_var("CAREERBREW_NATIVE_REPO");
+    State::new(
+        Context::from_env().unwrap(),
+        PORT,
+        Some(TOKEN.into()),
+        // The knowledge files of this checkout, not of the recording tree.
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/dist"),
+    )
+}
+
+/// The front's answer; None when it forwards the request.
+fn ask(state: &State, path: &str, body: &str) -> Option<(u16, String)> {
+    let request = Request {
+        method: "POST".into(),
+        target: path.into(),
+        headers: vec![
+            ("Host".into(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".into(), TOKEN.into()),
+            ("Content-Length".into(), body.len().to_string()),
+        ],
+        http09: false,
+    };
+    match state.handle(&request, body.as_bytes()) {
+        Outcome::Answer(response) => {
+            Some((response.status, String::from_utf8(response.body).unwrap()))
+        }
+        Outcome::Forward(_) => None,
+    }
+}
+
+fn native_post(home: &Home, zone: &str, path: &str, body: &str) -> Option<(u16, String)> {
+    ask(&front(home, zone), path, body)
+}
+
+/// Requests in turn on one copy of the home, each compared with Python.
+fn same(home: &Home, zone: &str, sealed: bool, requests: &[&str]) {
+    let prepare = || {
+        restore(home);
+        if sealed {
+            seal(home);
+        }
+    };
+    let key = oracle::next_case();
+    let saved = oracle::answer(&key, json!([zone, sealed, requests]), || {
+        prepare();
+        let steps: Vec<Value> = requests
+            .iter()
+            .map(|body| {
+                let (status, answer) = python_post(home, zone, GOALS, body);
+                json!({"body": body, "status": status, "answer": answer,
+                    "files": files(home), "events": events(home)})
+            })
+            .collect();
+        json!(steps)
+    });
+    prepare();
+    assert_eq!(saved.as_array().unwrap().len(), requests.len(), "{key}");
+    for (step, body) in saved.as_array().unwrap().iter().zip(requests) {
+        let label = format!("{key}: {body}");
+        assert_eq!(step["body"], *body, "{label}: stale record");
+        assert_eq!(step["status"], 200, "{label}: Python's status");
+        let (got, answer) =
+            native_post(home, zone, GOALS, body).unwrap_or_else(|| panic!("{label}: forwarded"));
+        assert_eq!(got, 200, "{label}: {answer}");
+        assert_eq!(step["answer"], answer, "{label}");
+        assert_eq!(step["files"], json!(files(home)), "{label}: files");
+        assert_eq!(step["events"], json!(events(home)), "{label}: events");
+    }
+}
+
+/// The front forwards these, and leaves every file and the event log alone.
+fn forwards(home: &Home, requests: &[&str]) {
+    restore(home);
+    let before = files(home);
+    for body in requests {
+        assert_eq!(
+            native_post(home, "UTC", GOALS, body),
+            None,
+            "{body}: served"
+        );
+        assert_eq!(files(home), before, "{body}: wrote");
+        assert!(events(home).is_empty(), "{body}: logged");
+    }
+}
+
+fn home(
+    id: &'static str,
+    cli: &'static [&'static [&'static str]],
+    files: &'static [(&'static str, &'static str)],
+) -> Home {
+    prepare_setup(&Setup { id, cli, files })
+}
+
+#[test]
+fn goal_saves_match_the_python_handler() {
+    strict(NOW);
+    let empty = home("web-goals-empty", &[], &[]);
+    same(&empty, "UTC", false, ALL);
+    let init = home("web-goals-init", &[&["init"]], &[]);
+    same(&init, "UTC", false, ALL);
+    let filled = home("web-goals-filled", &[], FILLED);
+    same(&filled, "UTC", false, ALL);
+    same(&filled, "America/New_York", false, &[UP_LEARN, LONG, QUEUE]);
+    let sealed = home("web-goals-sealed", &[], FILLED);
+    same(&sealed, "UTC", true, ALL);
+    // A plugin changes the planner's inputs: only long-term goals are served.
+    let plugin = home(
+        "web-goals-plugin",
+        &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        FILLED,
+    );
+    same(&plugin, "UTC", false, &[LONG, LONG_EMPTY]);
+    let corporate = home(
+        "web-goals-corporate",
+        &[],
+        &[PLAIN, ("machine.yaml", "role: corporate\n")],
+    );
+    same(&corporate, "UTC", false, &[UP_LEARN, LONG]);
+
+    // Python must answer these, so the front writes nothing first.
+    forwards(&plugin, &[UP_LEARN, QUEUE, UP_NONE]);
+    forwards(&corporate, &[UP_SEARCH, UP_INTERVIEW]);
+    forwards(
+        &filled,
+        &[
+            "{}",
+            "[]",
+            r#"{"upcoming": null, "long_term": []}"#,
+            r#"{"upcoming": {"title": ""}}"#,
+            r#"{"upcoming": {"title": "x", "kind": "bad"}}"#,
+            r#"{"upcoming": {"title": "x", "date": "soon"}}"#,
+            r#"{"upcoming": {"title": "x", "minutes_per_day": 9}}"#,
+            r#"{"upcoming": {"title": "x", "minutes_per_day": "90"}}"#,
+            r#"{"upcoming": {"kind": "interview", "title": "x", "company": "Zorblatt"}}"#,
+            r#"{"queue": [{"title": "x"}, {"title": "X"}]}"#,
+            r#"{"queue": null}"#,
+            r#"{"long_term": [{"text": "x", "by": "soon"}]}"#,
+            r#"{"long_term": ["x"]}"#,
+        ],
+    );
+    let calendar = home(
+        "web-goals-calendar",
+        &[],
+        &[
+            PLAIN,
+            PERSONAL,
+            (
+                "day/calendars.yaml",
+                "calendars:\n- {kind: ics, url: x.ics}\n",
+            ),
+        ],
+    );
+    let projects = home(
+        "web-goals-projects",
+        &[],
+        &[PLAIN, PERSONAL, ("work/projects.yaml", "projects: {}\n")],
+    );
+    let ladder = home(
+        "web-goals-ladder",
+        &[],
+        &[PLAIN, PERSONAL, ("settings.yaml", "target_level: staff\n")],
+    );
+    for home in [&calendar, &projects, &ladder] {
+        forwards(home, &[UP_LEARN, QUEUE]);
+    }
+}
