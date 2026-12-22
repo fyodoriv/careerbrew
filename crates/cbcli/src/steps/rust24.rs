@@ -2971,6 +2971,18 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let days = parse_days(stale)?.ok()?;
         let memory = memory.as_ref()?;
         start_log(store, name, memory)?;
+        // `projects.add`: notes of its own are the project's first source.
+        let sources: Vec<Canon> = (!memory.value.is_empty())
+            .then(|| {
+                Canon::Map(vec![
+                    (Canon::Str("kind".into()), Canon::Str("memory".into())),
+                    (Canon::Str("ref".into()), Canon::Str(memory.value.clone())),
+                    (Canon::Str("checked_at".into()), Canon::Null),
+                    (Canon::Str("status".into()), Canon::Str(String::new())),
+                ])
+            })
+            .into_iter()
+            .collect();
         let mut record: Pairs = vec![
             (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
             (Canon::Str("created_at".into()), Canon::Str(created.clone())),
@@ -2982,7 +2994,7 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 Canon::Str("stale_after_days".into()),
                 Canon::Int(days.into()),
             ),
-            (Canon::Str("sources".into()), Canon::List(Vec::new())),
+            (Canon::Str("sources".into()), Canon::List(sources)),
             (Canon::Str("tasks".into()), Canon::List(Vec::new())),
         ];
         record.extend(fields);
