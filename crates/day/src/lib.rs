@@ -8,6 +8,7 @@
 pub mod difflib;
 pub mod done_elsewhere;
 pub mod handoff;
+pub mod inbox;
 pub mod log_detail;
 pub mod log_parts;
 pub mod log_view;
@@ -19,6 +20,7 @@ pub mod pm_text;
 mod promise_target;
 pub mod promises;
 pub mod results;
+pub mod signals;
 pub mod synthetic;
 pub mod watch;
 

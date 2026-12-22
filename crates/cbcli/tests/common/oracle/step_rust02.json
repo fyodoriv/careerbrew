@@ -1,0 +1,201 @@
+{
+  "cases": {
+    "telemetry_record_install_matches_python#0": {
+      "args": [
+        "telemetry",
+        "record-install",
+        "--started",
+        "1",
+        "--ok",
+        "true"
+      ],
+      "label": "record-install ok",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "install numbers not recorded (an off switch is set)\n"
+      },
+      "served": true
+    },
+    "telemetry_record_install_matches_python#1": {
+      "args": [
+        "telemetry",
+        "record-install",
+        "--started",
+        "7",
+        "--ok",
+        "false"
+      ],
+      "label": "record-install failed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "install numbers not recorded (an off switch is set)\n"
+      },
+      "served": true
+    },
+    "telemetry_record_install_matches_python#2": {
+      "args": [
+        "telemetry",
+        "record-install",
+        "--started",
+        "1",
+        "--ok",
+        "true"
+      ],
+      "label": "record-install with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.record-install\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 20 bd869ffc0f5cbd1e"
+        ],
+        "stdout": "install numbers not recorded (an off [REDACTED] is set)\n"
+      },
+      "served": true
+    },
+    "telemetry_send_matches_python#0": {
+      "args": [
+        "telemetry",
+        "send"
+      ],
+      "label": "telemetry.send off",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "nothing sent: DO_NOT_TRACK is set\n"
+      },
+      "served": true
+    },
+    "telemetry_send_matches_python#1": {
+      "args": [
+        "telemetry",
+        "send"
+      ],
+      "label": "telemetry.send sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "nothing sent: DO_NOT_TRACK is set\n"
+      },
+      "served": true
+    },
+    "telemetry_send_matches_python#2": {
+      "args": [
+        "telemetry",
+        "send",
+        "--dry-run"
+      ],
+      "label": "send dry run",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"DO_NOT_TRACK is set\",\n \"would_send\": false\n}\ndry run: nothing sent\n"
+      },
+      "served": false
+    },
+    "telemetry_send_matches_python#3": {
+      "args": [
+        "telemetry",
+        "send",
+        "--dry-run",
+        "--json"
+      ],
+      "label": "send dry run json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "{\n \"body\": {\n  \"api_key\": \"<posthog_key>\",\n  \"batch\": []\n },\n \"events_pending\": 0,\n \"url\": \"https://eu.i.posthog.com/batch/\",\n \"why\": \"DO_NOT_TRACK is set\",\n \"would_send\": false\n}\n"
+      },
+      "served": false
+    },
+    "telemetry_send_matches_python#4": {
+      "args": [
+        "telemetry",
+        "send"
+      ],
+      "label": "send with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 20 bd869ffc0f5cbd1e"
+        ],
+        "stdout": "[REDACTED]: DO_NOT_TRACK is set\n"
+      },
+      "served": true
+    },
+    "telemetry_send_matches_python#5": {
+      "args": [
+        "telemetry",
+        "send"
+      ],
+      "label": "send with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"telemetry.send\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 20 bd869ffc0f5cbd1e"
+        ],
+        "stdout": "[REDACTED]: DO_NOT_TRACK is set\n"
+      },
+      "served": true
+    },
+    "telemetry_send_matches_python#6": {
+      "args": [
+        "telemetry",
+        "send"
+      ],
+      "label": "send with an odd profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"telemetry.send\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    }
+  },
+  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

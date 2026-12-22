@@ -601,10 +601,6 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
-    // A sealed write differs on every run.
-    if store.encryption_enabled() {
-        return None;
-    }
     let src = Path::new(file);
     if !std::fs::symlink_metadata(src).ok()?.is_file() {
         return None;
@@ -627,6 +623,9 @@ fn ladder_import(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let path = dir.join(format!("{id}.yaml"));
     if std::fs::symlink_metadata(&path).is_ok_and(|meta| !meta.is_file()) {
         return None;
+    }
+    if store.encryption_enabled() {
+        store.read_bytes(&path, false).ok()?;
     }
     std::fs::create_dir_all(&dir).ok()?;
     store.write_text(&path, &dump).ok()?;

@@ -488,3 +488,33 @@ fn rewriting_a_deck_keeps_review_history() {
         "scheduling state survives a re-import"
     );
 }
+
+/// Values py-fsrs 6.3.2 writes: a first review of each rating, then good,
+/// good 30 s later, good 5 days later, again 40 days after the first.
+#[test]
+fn memory_values_match_py_fsrs_to_the_last_bit() {
+    let at = DateTime::from_timestamp(1_000_000_000, 0)
+        .unwrap()
+        .fixed_offset();
+    let new = fsrs::CardState::new(1, at);
+    let good = fsrs::next_state(Some(&new), 3, at).unwrap();
+    assert_eq!((good.phase.code(), good.step), (1, Some(1)));
+    assert_eq!(good.stability, Some(2.3065));
+    assert_eq!(good.difficulty, Some(2.118103970459016));
+    assert_eq!(good.due, at + Duration::seconds(600));
+    let wait = |rating| fsrs::next_state(Some(&new), rating, at).unwrap().due - at;
+    assert_eq!(wait(1), Duration::seconds(60));
+    assert_eq!(wait(2), Duration::seconds(330));
+    let two = fsrs::next_state(Some(&good), 3, at + Duration::seconds(30)).unwrap();
+    assert_eq!((two.phase.code(), two.step), (2, None));
+    assert_eq!(two.difficulty, Some(2.111214235785395));
+    assert_eq!(two.due, at + Duration::seconds(30) + Duration::days(2));
+    let three = fsrs::next_state(Some(&two), 3, at + Duration::days(5)).unwrap();
+    assert_eq!(three.stability, Some(16.18802282851261));
+    assert_eq!(three.difficulty, Some(2.1043313908464483));
+    let four = fsrs::next_state(Some(&three), 1, at + Duration::days(40)).unwrap();
+    assert_eq!((four.phase.code(), four.step), (3, Some(0)));
+    assert_eq!(four.stability, Some(2.055073891063532));
+    assert_eq!(four.difficulty, Some(7.389975788014609));
+    assert_eq!(four.due, at + Duration::days(40) + Duration::seconds(600));
+}

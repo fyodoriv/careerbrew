@@ -71,8 +71,9 @@ impl Fixture {
             "hooks/pre-commit",
             "hooks/pre-push",
             "hooks/lefthook/pre-push/privacy.sh",
+            "scripts/check-commit-files.sh",
             "scripts/check-docs.sh",
-            "scripts/check-xtask-sources.py",
+            "scripts/check-xtask-sources.sh",
             "scripts/leak-check.sh",
         ] {
             fs::copy(source.join(file), root.join(file)).unwrap();
@@ -84,9 +85,13 @@ impl Fixture {
             root.join("bin/verify-push-context"),
         )
         .unwrap();
+        symlink(XTASK, root.join("bin/careerbrew-xtask")).unwrap();
         executable(
             &root.join("bin/cargo"),
             r#"#!/bin/sh
+if [ "$*" = "run --quiet --locked --offline -p careerbrew-xtask --bin careerbrew-xtask -- check-xtask-sources" ]; then
+    exec "$PWD/bin/careerbrew-xtask" check-xtask-sources
+fi
 [ "$*" = "run --quiet --locked --offline -p careerbrew-xtask --bin verify-push-context" ] || exit 95
 exec "$PWD/bin/verify-push-context"
 "#,
@@ -214,6 +219,78 @@ esac
     fn push(&self) -> String {
         format!("HEAD {} refs/heads/topic {}\n", self.base, "0".repeat(40))
     }
+}
+
+#[test]
+fn pre_commit_reports_ignored_xtask_sources() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    let config = yaml_rust2::YamlLoader::load_from_str(include_str!("../../lefthook.yml")).unwrap();
+    let run = config[0]["pre-commit"]["commands"]["xtask-sources"]["run"]
+        .as_str()
+        .unwrap();
+    assert_eq!(run, "scripts/check-xtask-sources.sh");
+    let mut rules = include_str!("../../.gitignore").to_owned();
+    fs::write(root.join(".gitignore"), &rules).unwrap();
+    for name in [
+        "xtask/src/new.rs",
+        "xtask/tests/new [test].rs",
+        "xtask/src/notes.txt",
+        "xtask/target/generated.rs",
+        "xtask/src/main.rs",
+    ] {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "").unwrap();
+    }
+    let guard = || {
+        Command::new(root.join(run))
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+            .env("HOME", root)
+            .output()
+            .unwrap()
+    };
+    let blocked = guard();
+    assert_eq!(blocked.status.code(), Some(1), "{blocked:?}");
+    let stderr = String::from_utf8(blocked.stderr).unwrap();
+    let reported: Vec<_> = stderr
+        .lines()
+        .filter(|line| line.starts_with("!/"))
+        .collect();
+    assert_eq!(
+        reported,
+        ["!/xtask/src/new.rs", r"!/xtask/tests/new \[test\].rs"]
+    );
+    rules.push_str(&format!("\n{}\n", reported.join("\n")));
+    fs::write(root.join(".gitignore"), rules).unwrap();
+    assert!(guard().status.success());
+}
+
+#[test]
+fn source_guard_builds_only_for_ignored_rust_and_propagates_failures() {
+    let repo = Fixture::new();
+    let root = repo.dir.path();
+    let guard = || {
+        Command::new("/bin/bash")
+            .arg("scripts/check-xtask-sources.sh")
+            .current_dir(root)
+            .env_clear()
+            .env("PATH", format!("{}/bin:/usr/bin:/bin", root.display()))
+            .env("HOME", root)
+            .output()
+            .unwrap()
+    };
+    executable(&root.join("bin/cargo"), "#!/bin/sh\nexit 101\n");
+    fs::write(root.join("xtask/src/notes.txt"), "").unwrap();
+    assert!(guard().status.success());
+    fs::create_dir_all(root.join("xtask/tests/nested")).unwrap();
+    fs::write(root.join("xtask/tests/nested/new [test].rs"), "").unwrap();
+    assert_eq!(guard().status.code(), Some(101));
+    fs::remove_file(root.join("bin/git")).unwrap();
+    executable(&root.join("bin/git"), "#!/bin/sh\nexit 91\n");
+    assert_eq!(guard().status.code(), Some(91));
 }
 
 #[test]
