@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Run from the repository root. Re-record only from the frozen Python tree.
+set -euo pipefail
+pin=75c94762b77ba1e2d16a9cf10c5387bf71d2f06c
+tests=crates/cbcli/tests
+fixtures="$tests/common/oracle"
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+suites=(step_rust21)
+
+case "${1:-}" in
+record)
+    git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+    mkdir -p "$scratch/$fixtures"
+    uv sync --directory "$scratch" --locked --no-dev --quiet
+    for suite in "${suites[@]}"; do
+        CAREERBREW_STEP_RECORD="$pin" CAREERBREW_STEP_RECORD_ROOT="$scratch" \
+            cargo test --locked -p careerbrew-cli --test "$suite"
+    done
+    mkdir -p "$fixtures"
+    for suite in "${suites[@]}"; do
+        cp "$scratch/$fixtures/$suite.json" "$fixtures/"
+    done
+    ;;
+replay)
+    [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
+    mkdir "$scratch/bin"
+    # Only the synthetic speech scripts need these tools.
+    for tool in cat dirname; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    for suite in "${suites[@]}"; do
+        binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
+            jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
+        env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"
+    done
+    ;;
+*) echo "usage: $0 record|replay" >&2; exit 2 ;;
+esac

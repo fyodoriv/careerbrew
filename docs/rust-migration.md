@@ -22,6 +22,31 @@ record, lost assertion or Python dependency in replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Adding a recorded suite
+
+Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
+from `common/oracle.rs`, keep the existing native controls and add the Cargo
+test name to `suites` in `scripts/step-oracle.sh`. Pin the clock with `strict`.
+Use only synthetic inputs. Keep keys, machine paths and real payloads out of
+the records. Run `heavy-run scripts/step-oracle.sh record` from the root.
+The script exports the pinned revision into scratch, then runs the current
+Rust binary and tests against the pinned Python and console entry points.
+It copies results back only after all selected tests pass.
+
+The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
+`revision` and a `cases` object. Each `<test name>#<zero-based call>`
+holds `args`, `label`, `served` and `python`. The latter holds the exit
+`code`, exact `stdout`, sorted `files` and ordered `events`. As in live
+parity, file rows contain path, size and plaintext digest. Randomized
+ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
+entry holds the synthetic installation lock with the checkout path removed.
+
+In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
+runs the native binary against fresh homes. A changed argument, label,
+dispatch decision or served observation fails. A refusal must return 64
+with no standard output or event. The console fallback is tested during
+recording because the console entry point still needs Python.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route

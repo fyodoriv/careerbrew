@@ -181,6 +181,10 @@ jobs:
             ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
+      - name: Replay recorded Rust steps without Python or a virtual environment
+        if: inputs.rust_group == 'cli-nextest'
+        run: scripts/step-oracle.sh replay
+
       - name: Setup (scripts/setup.sh)
         env:
           SETUP_SKIP_RELEASE: ${{ inputs.skip_release && '1' || '0' }}
