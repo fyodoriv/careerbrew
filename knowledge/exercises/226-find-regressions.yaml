@@ -33,6 +33,10 @@ tests:
     improved: [], missing: [], added: []}, note: biggest drop first}
 - {args: [{a: 0.8}, {a: 0.7}, 0.1], expected: {regressed: [], improved: [], missing: [], added: []}, note: exactly
     the tolerance is not a regression}
+- {args: [{a: 0.5, b: 0.5}, {a: 0.50004, b: 0.5004}, 0.0], expected: {regressed: [], improved: [b], missing: [],
+      added: []}, note: changes are rounded to 4 decimals}
+- {args: [{a: 0.7}, {a: 0.8}, 0.1], expected: {regressed: [], improved: [], missing: [], added: []}, note: exactly
+      the tolerance is not an improvement}
 hints:
 - Set operations on the dict keys give the ids in both, only old and only new.
 - 'Round the difference before comparing: 0.7 - 0.8 is not exactly -0.1.'

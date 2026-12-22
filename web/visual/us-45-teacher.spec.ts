@@ -25,3 +25,17 @@ test("US-45: an agent's request to approve comes first", async ({ page }) => {
   await open(page, "teach");
   await shot(region(page, "Approve or reject: send the resume to Northwind"), "approve-step");
 });
+
+test("US-45: a drill step", async ({ page }) => {
+  await teachStep(page, {
+    kind: "drill", title: "Drill: ai debugging", why: "One AI drill a week. Answer from memory, then mark what you covered.",
+    drill: {
+      id: "ai-debug-loop-1", topic: "ai debugging", minutes: 15,
+      teach: "Read the trace and find the first step that went wrong.",
+      prompt: "An agent calls the same search again and again until it hits the step limit. How do you find the cause and fix it?",
+      criteria: [{ id: "scope", text: "Stated the goal and what counts as a failure" }],
+    },
+  });
+  await open(page, "teach");
+  await shot(region(page, "Drill: ai debugging"), "drill-step");
+});

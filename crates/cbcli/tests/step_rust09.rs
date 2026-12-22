@@ -1063,6 +1063,88 @@ fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
     assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
 }
 
+#[test]
+fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+    strict(NOW);
+    let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
+        assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn draft_with_agent_access_hands_off_before_writing() {
+    strict(NOW);
+    let mut h = empty_home(
+        "draft-agent-grant",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  agent_may_read_business: true\n",
+            ),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+}
+
+/// Use an IPv4-mapped loopback address outside the local route allowlist.
+/// Even a broken guard can only reach the test listener.
+fn assert_remote_business_refused(args: &[&str]) {
+    let mut h = empty_home(
+        "plugin-business-route",
+        &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  allowed_routes: [local]\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    std::fs::copy(
+        built.join("pyproject.toml"),
+        checkout.join("pyproject.toml"),
+    )
+    .unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let configure = |host: &str| {
+        std::fs::write(
+            checkout.join("config/models.yaml"),
+            format!("routes:\n  - name: local\n    private_data: true\n    base_url: http://{host}:{port}/v1\n"),
+        ).unwrap();
+    };
+    // Rule out an earlier refusal caused by the synthetic checkout.
+    configure("127.0.0.1");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_eq!(observe(&h, args, &Side::Native).code, Some(0));
+    configure("[::ffff:127.0.0.1]");
+    with_env(&mut h, "CAREERBREW_LLM", "on");
+    assert_refused_unwritten(&h, args, "non-local business route");
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn draft_refuses_a_remote_business_route_before_connecting() {
+    strict(NOW);
+    assert_remote_business_refused(&["work", "linkedin"]);
+}
+
 /// A team-aware plugin that defaults `project_priority` gives the priority
 /// commands a value only Python reads.
 #[test]
