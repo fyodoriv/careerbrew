@@ -8475,6 +8475,14 @@ after decryption. Missing or wrong keys on the inbox, tasks, evidence,
 settings, feed events and user ladders left every path and byte unchanged
 in 12 cases. Unsupported candidate sources and grouping still use Python.
 
+#### Merge concurrent decisions before saving (#1322)
+
+- **Hypothesis**: Rebuilding the refresh from the locked inbox preserves a concurrent decision. Checking inputs before creating keys and locks lets both writers refuse damaged records without changing the home.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_inbox step_sealed_ask` against the pinned Python checkout. Compare folder snapshots and key presence for each refusal. Hosted Linux runs the complete Rust steps.
+- **Success**: 1 concurrent decision survives, both damaged plaintext inputs leave 0 changes, and 0 decisions reopen. The sealed proposal matches Python. Damaged ciphertext, an answered item with a proposal and a linked sealed task with no key cause 0 writes.
+- **Pivot**: Stop on 1 lost decision, 1 unexpected plaintext output or 1 new path after a refusal.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
 - `src/careerbrew/` (1): `notify.py`
