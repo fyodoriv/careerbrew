@@ -51,7 +51,7 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if ctx.plugins_present() || !context_ok(ctx) {
+    if !inputs_ok(ctx) {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -79,15 +79,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- shared checks (also used by rust15) ----------
 
-/// The checks of a module that does not redact: no redaction input (Python's
-/// `say` would read it), a readable data context, and a clock and time
-/// zone that Python and the domain crates read the same way.
+/// Live, recorded review, workday and replay handlers require a home
+/// without plugins. Callers load redaction terms before any write.
 pub(super) fn inputs_ok(ctx: &Ctx) -> bool {
-    !ctx.redact_inputs_present() && context_ok(ctx)
+    !ctx.plugins_present() && context_ok(ctx)
 }
 
-/// `inputs_ok` without the redaction check, for a module that redacts what
-/// it prints itself (`steps::said`).
+/// A readable vault, clock and time zone that match Python.
 pub(super) fn context_ok(ctx: &Ctx) -> bool {
     careerbrew_vault::transfer::Context::from_env().is_ok()
         && pinned_clock_ok()
@@ -941,6 +939,7 @@ fn live_start(args: &Parsed, ctx: &Ctx, started: Instant, terms: &[String]) -> O
 }
 
 pub(super) fn recorded_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // The caller reads the terms and redacts the result.
     if !inputs_ok(ctx)
         || !event_version_ok()
         || ctx.terminal()

@@ -20,9 +20,10 @@ pub const STEP: super::Step = super::Step {
 type Entry = (String, String);
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
+    if ctx.plugins_present() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let root = match std::env::var_os("CAREERBREW_PEER_ROOT") {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => repo_root()?,
@@ -34,7 +35,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "peer.export" {
         let original = fs::read_to_string(&target).ok()?;
         let lines = pending(&original, trials(ctx)?)?;
-        checked(&lines)?;
+        checked(&lines, &terms)?;
         let text = lines.into_iter().map(|line| line + "\n").collect();
         return Some(out(text, 0));
     }
@@ -51,7 +52,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let text = fs::read_to_string(source).ok()?;
-    let entries = checked(&text.lines().map(str::to_owned).collect::<Vec<_>>())?;
+    let entries = checked(&text.lines().map(str::to_owned).collect::<Vec<_>>(), &terms)?;
     let directory = fs::File::open(target.parent()?).ok()?;
     directory.lock().ok()?;
     let mut original = fs::read_to_string(&target).ok()?;
@@ -67,7 +68,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         original.push('\n');
         replace(&target, &original)?;
     }
-    Some(out(format!("imported {} lesson line(s)\n", lines.len()), 0))
+    Some(out(
+        super::say_text(&format!("imported {} lesson line(s)", lines.len()), &terms),
+        0,
+    ))
 }
 
 // Preserve the checkout's mode and keep the temporary file private until
@@ -177,8 +181,12 @@ fn decimal(s: &str) -> bool {
         .map_or_else(|| digits(s), |(a, b)| digits(a) && digits(b))
 }
 
-fn checked(lines: &[String]) -> Option<Vec<Entry>> {
+fn checked(lines: &[String], terms: &[String]) -> Option<Vec<Entry>> {
     let rules = Rules::python();
+    // Scan the whole transfer, including the metric and verdict.
+    if !rules.find_leaks(&lines.join("\n"), terms).is_empty() {
+        return None;
+    }
     let mut entries = vec![];
     for line in lines {
         // This subset cannot name the data root, a home path or an URL.
@@ -213,7 +221,7 @@ fn checked(lines: &[String]) -> Option<Vec<Entry>> {
             _ => return None,
         };
         if !(8..=300).contains(&rule.len())
-            || scrub::scrub_public(&rules, rule, &[], scrub::REPLACEMENT).ok()? != rule
+            || scrub::scrub_public(&rules, rule, terms, scrub::REPLACEMENT).ok()? != rule
             || !allow::public_suspects(rule).is_empty()
         {
             return None;

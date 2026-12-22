@@ -1,0 +1,1039 @@
+command,home,result,reason
+actions,init,native,handled
+approvals.decide,init,native,handled
+approvals.guidance,init,native,handled
+approvals.list,init,native,handled
+approvals.request,init,python,exit-64
+approvals.show,init,native,handled
+backup.create,init,python,exit-64
+backup.restore,init,python,exit-64
+backup.verify,init,python,exit-64
+cards.add,init,python,exit-64
+cards.explain-queue,init,native,handled
+cards.grade,init,python,exit-64
+cards.next,init,native,handled
+cards.public-check,init,native,handled
+cards.publish,init,python,exit-64
+cards.review,init,native,handled
+cards.stats,init,native,handled
+cards.unsuspend,init,python,exit-64
+career.gain.add,init,native,handled
+career.gain.judge,init,native,handled
+career.gains,init,native,handled
+changes,init,native,handled
+checklist,init,native,handled
+checkup,init,native,handled
+config.set,init,python,exit-64
+config.show,init,native,handled
+config.unset,init,native,handled
+connect,init,native,handled
+connectors.list,init,native,handled
+data.decrypt,init,native,handled
+data.edit,init,native,handled
+data.encrypt,init,native,handled
+data.set,init,native,handled
+data.show,init,native,handled
+data.status,init,native,handled
+day.accept,init,native,handled
+day.accept-all,init,native,handled
+day.active,init,native,handled
+day.answer,init,native,handled
+day.check,init,python,exit-64
+day.dismiss,init,native,handled
+day.dismiss-all,init,native,handled
+day.end,init,python,exit-64
+day.handoff,init,native,handled
+day.history,init,python,exit-64
+day.inbox,init,python,exit-64
+day.log,init,python,exit-64
+day.loop,init,native,handled
+day.next,init,python,exit-64
+day.plan,init,python,exit-64
+day.pm-grade,init,python,exit-64
+day.pm-sent,init,native,handled
+day.question.add,init,python,exit-64
+day.question.check-text,init,python,exit-64
+day.question.close,init,native,handled
+day.question.list,init,native,handled
+day.question.recheck,init,python,exit-64
+day.question.stamp,init,python,exit-64
+day.render,init,python,exit-64
+day.reopen,init,native,handled
+day.results,init,native,handled
+day.run,init,python,exit-64
+day.send,init,python,exit-64
+day.sessions-page,init,native,handled
+day.start,init,python,exit-64
+day.suggest,init,native,handled
+day.suggestions,init,native,handled
+day.update,init,python,exit-64
+day.watch,init,native,handled
+day.wrap,init,native,handled
+draft.check,init,native,handled
+draft.fit,init,python,exit-64
+draft.judge,init,python,exit-64
+draft.replace,init,native,handled
+draft.route,init,python,exit-64
+draft.show,init,native,handled
+drill.answer,init,native,handled
+drill.list,init,native,handled
+drill.next,init,python,exit-64
+drill.progress,init,native,handled
+drill.session,init,python,exit-64
+drill.speak,init,native,handled
+exercises.check,init,native,handled
+exercises.list,init,native,handled
+exercises.submit,init,native,handled
+exercises.sync,init,python,exit-64
+goals.add-long-term,init,native,handled
+goals.set,init,native,handled
+goals.show,init,native,handled
+import.notion,init,python,exit-64
+indie.bet,init,native,handled
+indie.bets,init,native,handled
+indie.dashboard,init,native,handled
+indie.decide,init,native,handled
+indie.end,init,native,handled
+indie.goal,init,native,handled
+indie.income,init,native,handled
+indie.measure,init,native,handled
+indie.review,init,python,exit-64
+indie.run,init,native,handled
+indie.scan,init,native,handled
+init,init,native,handled
+interview,init,native,handled
+interview-patterns,init,native,handled
+jobs.choose,init,native,handled
+jobs.hours,init,native,handled
+jobs.interview-gaps,init,python,exit-64
+jobs.levels,init,native,handled
+jobs.log,init,native,handled
+jobs.metric,init,native,handled
+jobs.plan,init,python,exit-64
+jobs.search-start,init,native,handled
+jobs.strategy,init,native,handled
+jobs.unchoose,init,native,handled
+jobs.week,init,python,exit-64
+ladder.import,init,python,exit-64
+ladder.levels,init,native,handled
+ladder.list,init,native,handled
+learn.answer,init,python,exit-64
+learn.concepts,init,python,exit-64
+learn.list,init,native,handled
+learn.next,init,python,exit-64
+learn.note,init,python,exit-64
+learn.replay.check,init,native,handled
+learn.replay.list,init,native,handled
+learn.replay.measure,init,python,exit-64
+learn.replay.start,init,native,handled
+learn.start,init,native,handled
+learn.status,init,python,exit-64
+learn.tour.add,init,python,exit-64
+learn.tour.approve,init,native,handled
+learn.tour.export,init,native,handled
+library.list,init,native,handled
+library.show,init,python,exit-64
+machine.new-user,init,native,handled
+machine.ready,init,native,handled
+machine.set,init,native,handled
+machine.show,init,native,handled
+machine.split-plugin-evidence,init,native,handled
+mail.scan,init,native,handled
+metrics.field,init,python,exit-64
+metrics.time-saved,init,native,handled
+metrics.weekly,init,native,handled
+notify.act,init,python,exit-64
+notify.check,init,native,handled
+notify.list,init,native,handled
+notify.open,init,python,exit-64
+notify.status,init,native,handled
+open,init,python,exit-64
+ops.coverage,init,native,handled
+ops.install,init,native,handled
+ops.mode,init,native,handled
+ops.run,init,native,handled
+ops.status,init,python,exit-64
+pair.init,init,native,handled
+pair.join,init,python,exit-64
+peer.experiment,init,native,handled
+peer.export,init,native,handled
+peer.import,init,python,exit-64
+peer.status,init,native,handled
+plugin.add,init,python,exit-64
+plugin.list,init,native,handled
+plugin.new,init,native,handled
+plugin.refresh,init,native,handled
+plugin.remove,init,python,exit-64
+plugin.update,init,python,exit-64
+plugin.verify,init,native,handled
+prep.check,init,python,exit-64
+prep.story,init,native,handled
+privacy.scan,init,native,handled
+report.latest,init,native,handled
+report.list,init,native,handled
+report.public,init,native,handled
+research.page,init,native,handled
+research.stale,init,native,handled
+review,init,python,exit-64
+secret.set,init,native,handled
+serve,init,python,python-exec
+settings.team,init,python,exit-64
+signals,init,native,handled
+start,init,python,python-exec
+sync.export,init,python,exit-64
+sync.import,init,python,exit-64
+teach.feedback,init,native,handled
+teach.improvements,init,native,handled
+teach.next,init,native,handled
+telemetry.off,init,python,exit-64
+telemetry.on,init,python,exit-64
+telemetry.record-install,init,native,handled
+telemetry.send,init,native,handled
+telemetry.status,init,python,exit-64
+telemetry.users,init,python,exit-64
+time.baseline,init,python,exit-64
+web.rotate-token,init,native,handled
+work.agent.event,init,native,handled
+work.agent.show,init,native,handled
+work.claim.list,init,native,handled
+work.claim.release,init,native,handled
+work.claim.take,init,python,exit-64
+work.collect,init,native,handled
+work.done,init,python,exit-64
+work.feed.add,init,native,handled
+work.feed.analyze,init,python,exit-64
+work.feed.cycle,init,native,handled
+work.feed.links,init,native,handled
+work.feed.mark,init,native,handled
+work.feed.open,init,native,handled
+work.feed.pending,init,native,handled
+work.feed.pull,init,python,exit-64
+work.feed.research,init,python,exit-64
+work.feed.retriage,init,native,handled
+work.feed.rules,init,native,handled
+work.feed.show,init,native,handled
+work.feed.transcript,init,native,handled
+work.focus,init,python,exit-64
+work.gaps,init,native,handled
+work.impact,init,native,handled
+work.linkedin,init,native,handled
+work.live.cycle,init,native,handled
+work.live.start,init,native,handled
+work.live.status,init,native,handled
+work.live.stop,init,native,handled
+work.note,init,native,handled
+work.plan,init,native,handled
+work.priority.remove,init,python,exit-64
+work.priority.set,init,python,exit-64
+work.priority.show,init,python,exit-64
+work.project.absorb,init,native,handled
+work.project.activate,init,native,handled
+work.project.add,init,python,exit-64
+work.project.archive,init,native,handled
+work.project.check,init,python,exit-64
+work.project.deactivate,init,native,handled
+work.project.explain,init,native,handled
+work.project.gate,init,native,handled
+work.project.import,init,native,handled
+work.project.list,init,native,handled
+work.project.memory,init,native,handled
+work.project.next,init,native,handled
+work.project.prd,init,native,handled
+work.project.quiz,init,native,handled
+work.project.reference,init,native,handled
+work.project.remove,init,native,handled
+work.project.rules,init,native,handled
+work.project.rules-set,init,native,handled
+work.project.set,init,native,handled
+work.project.show,init,native,handled
+work.project.source,init,native,handled
+work.project.sync,init,native,handled
+work.project.unarchive,init,native,handled
+work.project.update,init,native,handled
+work.promise.accept,init,native,handled
+work.promise.add,init,python,exit-64
+work.promise.done,init,python,exit-64
+work.promise.dropped,init,python,exit-64
+work.promise.list,init,native,handled
+work.promise.outcomes,init,native,handled
+work.promise.scan,init,native,handled
+work.promise.stats,init,native,handled
+work.promise.step,init,python,exit-64
+work.promo,init,python,exit-64
+work.proofs.correct,init,native,handled
+work.proofs.import,init,python,exit-64
+work.proofs.list,init,native,handled
+work.proofs.retire,init,native,handled
+work.proofs.save,init,python,exit-64
+work.proofs.view,init,python,exit-64
+work.review-ask,init,python,exit-64
+work.session.ask,init,python,exit-64
+work.session.end,init,native,handled
+work.session.handoff,init,python,exit-64
+work.session.list,init,native,handled
+work.session.open,init,native,handled
+work.session.pr-state,init,python,exit-64
+work.standup,init,native,handled
+work.task,init,python,exit-64
+work.task-set,init,native,handled
+work.team.add,init,python,exit-64
+work.team.feed,init,python,exit-64
+work.team.list,init,native,handled
+work.team.remove,init,native,handled
+GET /api/changes,init,native,native-route
+GET /api/tab-key,init,native,native-route
+GET /api/ping,init,python,forwarded
+GET /api/overview,init,native,ported
+GET /api/today,init,python,forwarded
+GET /api/week,init,python,forwarded
+GET /api/daylog,init,python,forwarded
+GET /api/daylog/*,init,native,ported
+GET /api/inbox,init,python,forwarded
+GET /api/jobs,init,native,ported
+GET /api/jobs/search,init,python,forwarded
+GET /api/interviews,init,native,ported
+GET /api/interviews/*,init,native,ported
+GET /api/work,init,python,forwarded
+GET /api/work/projects,init,native,ported
+GET /api/standup,init,python,forwarded
+GET /api/priority,init,native,ported
+GET /api/focus,init,python,forwarded
+GET /api/focus/*,init,python,forwarded
+GET /api/promises,init,native,ported
+GET /api/agents,init,native,ported
+GET /api/feed/asks,init,native,ported
+GET /api/feed/health,init,native,ported
+GET /api/notifications,init,native,ported
+GET /api/checklist,init,native,ported
+GET /api/review,init,python,forwarded
+GET /api/reports,init,native,ported
+GET /api/reports/*,init,native,ported
+GET /api/time-saved,init,native,ported
+GET /api/config,init,native,ported
+GET /api/actions,init,native,ported
+GET /api/setup,init,python,forwarded
+GET /api/cards,init,native,ported
+GET /api/library,init,native,ported
+GET /api/library/*,init,native,ported
+GET /api/teach,init,python,forwarded
+GET /api/teach/improvements,init,native,ported
+GET /api/drill,init,python,forwarded
+GET /api/goals,init,native,ported
+GET /api/mistakes,init,native,ported
+GET /api/exercises,init,native,ported
+GET /api/indie,init,native,ported
+POST /api/inbox/*,init,python,forwarded
+POST /api/inbox-group/*,init,python,forwarded
+POST /api/pm/draft,init,python,forwarded
+POST /api/pm/send,init,python,forwarded
+POST /api/watch/*,init,python,forwarded
+POST /api/notifications/*,init,native,ported
+POST /api/promises/*,init,native,ported
+POST /api/tasks,init,native,ported
+POST /api/tasks/*,init,native,ported
+POST /api/actions/*,init,native,ported
+POST /api/timing,init,native,ported
+POST /api/config,init,native,ported
+POST /api/drill/voice,init,python,forwarded
+POST /api/teach/complete,init,python,forwarded
+POST /api/teach/draft,init,native,ported
+POST /api/teach/feedback,init,native,ported
+POST /api/goals,init,python,forwarded
+POST /api/jobs/choose,init,python,forwarded
+POST /api/jobs/unchoose,init,python,forwarded
+POST /api/approvals/*,init,native,ported
+POST /api/cards/*,init,python,forwarded
+POST /api/explanations/*,init,native,ported
+watcher,init,python,exit-64
+actions,plugin,native,handled
+approvals.decide,plugin,native,handled
+approvals.guidance,plugin,native,handled
+approvals.list,plugin,native,handled
+approvals.request,plugin,python,exit-64
+approvals.show,plugin,native,handled
+backup.create,plugin,python,exit-64
+backup.restore,plugin,python,exit-64
+backup.verify,plugin,python,exit-64
+cards.add,plugin,python,exit-64
+cards.explain-queue,plugin,python,exit-64
+cards.grade,plugin,python,exit-64
+cards.next,plugin,python,exit-64
+cards.public-check,plugin,python,exit-64
+cards.publish,plugin,python,exit-64
+cards.review,plugin,python,exit-64
+cards.stats,plugin,python,exit-64
+cards.unsuspend,plugin,python,exit-64
+career.gain.add,plugin,native,handled
+career.gain.judge,plugin,native,handled
+career.gains,plugin,native,handled
+changes,plugin,python,exit-64
+checklist,plugin,python,exit-64
+checkup,plugin,native,handled
+config.set,plugin,python,exit-64
+config.show,plugin,native,handled
+config.unset,plugin,native,handled
+connect,plugin,python,exit-64
+connectors.list,plugin,native,handled
+data.decrypt,plugin,python,exit-64
+data.edit,plugin,python,exit-64
+data.encrypt,plugin,python,exit-64
+data.set,plugin,native,handled
+data.show,plugin,python,exit-64
+data.status,plugin,native,handled
+day.accept,plugin,python,exit-64
+day.accept-all,plugin,python,exit-64
+day.active,plugin,python,exit-64
+day.answer,plugin,python,exit-64
+day.check,plugin,python,exit-64
+day.dismiss,plugin,python,exit-64
+day.dismiss-all,plugin,python,exit-64
+day.end,plugin,python,exit-64
+day.handoff,plugin,python,exit-64
+day.history,plugin,python,exit-64
+day.inbox,plugin,python,exit-64
+day.log,plugin,python,exit-64
+day.loop,plugin,python,exit-64
+day.next,plugin,python,exit-64
+day.plan,plugin,python,exit-64
+day.pm-grade,plugin,python,exit-64
+day.pm-sent,plugin,python,exit-64
+day.question.add,plugin,python,exit-64
+day.question.check-text,plugin,python,exit-64
+day.question.close,plugin,python,exit-64
+day.question.list,plugin,python,exit-64
+day.question.recheck,plugin,python,exit-64
+day.question.stamp,plugin,python,exit-64
+day.render,plugin,python,exit-64
+day.reopen,plugin,python,exit-64
+day.results,plugin,python,exit-64
+day.run,plugin,python,exit-64
+day.send,plugin,python,exit-64
+day.sessions-page,plugin,native,handled
+day.start,plugin,python,exit-64
+day.suggest,plugin,python,exit-64
+day.suggestions,plugin,python,exit-64
+day.update,plugin,python,exit-64
+day.watch,plugin,native,handled
+day.wrap,plugin,python,exit-64
+draft.check,plugin,python,exit-64
+draft.fit,plugin,python,exit-64
+draft.judge,plugin,python,exit-64
+draft.replace,plugin,python,exit-64
+draft.route,plugin,python,exit-64
+draft.show,plugin,python,exit-64
+drill.answer,plugin,python,exit-64
+drill.list,plugin,python,exit-64
+drill.next,plugin,python,exit-64
+drill.progress,plugin,python,exit-64
+drill.session,plugin,python,exit-64
+drill.speak,plugin,python,exit-64
+exercises.check,plugin,native,handled
+exercises.list,plugin,native,handled
+exercises.submit,plugin,native,handled
+exercises.sync,plugin,python,exit-64
+goals.add-long-term,plugin,python,exit-64
+goals.set,plugin,python,exit-64
+goals.show,plugin,python,exit-64
+import.notion,plugin,python,exit-64
+indie.bet,plugin,python,exit-64
+indie.bets,plugin,python,exit-64
+indie.dashboard,plugin,native,handled
+indie.decide,plugin,python,exit-64
+indie.end,plugin,python,exit-64
+indie.goal,plugin,python,exit-64
+indie.income,plugin,python,exit-64
+indie.measure,plugin,python,exit-64
+indie.review,plugin,python,exit-64
+indie.run,plugin,python,exit-64
+indie.scan,plugin,python,exit-64
+init,plugin,python,exit-64
+interview,plugin,python,exit-64
+interview-patterns,plugin,python,exit-64
+jobs.choose,plugin,python,exit-64
+jobs.hours,plugin,native,handled
+jobs.interview-gaps,plugin,python,exit-64
+jobs.levels,plugin,python,exit-64
+jobs.log,plugin,python,exit-64
+jobs.metric,plugin,native,handled
+jobs.plan,plugin,python,exit-64
+jobs.search-start,plugin,native,handled
+jobs.strategy,plugin,python,exit-64
+jobs.unchoose,plugin,python,exit-64
+jobs.week,plugin,python,exit-64
+ladder.import,plugin,python,exit-64
+ladder.levels,plugin,native,handled
+ladder.list,plugin,native,handled
+learn.answer,plugin,python,exit-64
+learn.concepts,plugin,python,exit-64
+learn.list,plugin,native,handled
+learn.next,plugin,python,exit-64
+learn.note,plugin,python,exit-64
+learn.replay.check,plugin,native,handled
+learn.replay.list,plugin,native,handled
+learn.replay.measure,plugin,python,exit-64
+learn.replay.start,plugin,native,handled
+learn.start,plugin,native,handled
+learn.status,plugin,python,exit-64
+learn.tour.add,plugin,python,exit-64
+learn.tour.approve,plugin,native,handled
+learn.tour.export,plugin,native,handled
+library.list,plugin,python,exit-64
+library.show,plugin,python,exit-64
+machine.new-user,plugin,native,handled
+machine.ready,plugin,native,handled
+machine.set,plugin,python,exit-64
+machine.show,plugin,native,handled
+machine.split-plugin-evidence,plugin,python,exit-64
+mail.scan,plugin,python,exit-64
+metrics.field,plugin,python,exit-64
+metrics.time-saved,plugin,python,exit-64
+metrics.weekly,plugin,python,exit-64
+notify.act,plugin,python,exit-64
+notify.check,plugin,python,exit-64
+notify.list,plugin,python,exit-64
+notify.open,plugin,python,exit-64
+notify.status,plugin,python,exit-64
+open,plugin,python,exit-64
+ops.coverage,plugin,python,exit-64
+ops.install,plugin,python,exit-64
+ops.mode,plugin,python,exit-64
+ops.run,plugin,python,exit-64
+ops.status,plugin,python,exit-64
+pair.init,plugin,native,handled
+pair.join,plugin,python,exit-64
+peer.experiment,plugin,python,exit-64
+peer.export,plugin,python,exit-64
+peer.import,plugin,python,exit-64
+peer.status,plugin,python,exit-64
+plugin.add,plugin,python,exit-64
+plugin.list,plugin,native,handled
+plugin.new,plugin,python,exit-64
+plugin.refresh,plugin,python,exit-64
+plugin.remove,plugin,python,exit-64
+plugin.update,plugin,python,exit-64
+plugin.verify,plugin,native,handled
+prep.check,plugin,python,exit-64
+prep.story,plugin,python,exit-64
+privacy.scan,plugin,python,exit-64
+report.latest,plugin,python,exit-64
+report.list,plugin,python,exit-64
+report.public,plugin,python,exit-64
+research.page,plugin,python,exit-64
+research.stale,plugin,python,exit-64
+review,plugin,python,exit-64
+secret.set,plugin,python,exit-64
+serve,plugin,python,python-exec
+settings.team,plugin,python,exit-64
+signals,plugin,python,exit-64
+start,plugin,python,python-exec
+sync.export,plugin,python,exit-64
+sync.import,plugin,python,exit-64
+teach.feedback,plugin,python,exit-64
+teach.improvements,plugin,python,exit-64
+teach.next,plugin,python,exit-64
+telemetry.off,plugin,python,exit-64
+telemetry.on,plugin,python,exit-64
+telemetry.record-install,plugin,native,handled
+telemetry.send,plugin,native,handled
+telemetry.status,plugin,python,exit-64
+telemetry.users,plugin,python,exit-64
+time.baseline,plugin,python,exit-64
+web.rotate-token,plugin,python,exit-64
+work.agent.event,plugin,python,exit-64
+work.agent.show,plugin,python,exit-64
+work.claim.list,plugin,python,exit-64
+work.claim.release,plugin,python,exit-64
+work.claim.take,plugin,python,exit-64
+work.collect,plugin,native,handled
+work.done,plugin,python,exit-64
+work.feed.add,plugin,python,exit-64
+work.feed.analyze,plugin,python,exit-64
+work.feed.cycle,plugin,python,exit-64
+work.feed.links,plugin,python,exit-64
+work.feed.mark,plugin,python,exit-64
+work.feed.open,plugin,python,exit-64
+work.feed.pending,plugin,python,exit-64
+work.feed.pull,plugin,python,exit-64
+work.feed.research,plugin,python,exit-64
+work.feed.retriage,plugin,python,exit-64
+work.feed.rules,plugin,python,exit-64
+work.feed.show,plugin,python,exit-64
+work.feed.transcript,plugin,python,exit-64
+work.focus,plugin,python,exit-64
+work.gaps,plugin,native,handled
+work.impact,plugin,python,exit-64
+work.linkedin,plugin,python,exit-64
+work.live.cycle,plugin,python,exit-64
+work.live.start,plugin,python,exit-64
+work.live.status,plugin,python,exit-64
+work.live.stop,plugin,python,exit-64
+work.note,plugin,native,handled
+work.plan,plugin,native,handled
+work.priority.remove,plugin,python,exit-64
+work.priority.set,plugin,python,exit-64
+work.priority.show,plugin,python,exit-64
+work.project.absorb,plugin,native,handled
+work.project.activate,plugin,python,exit-64
+work.project.add,plugin,python,exit-64
+work.project.archive,plugin,python,exit-64
+work.project.check,plugin,python,exit-64
+work.project.deactivate,plugin,python,exit-64
+work.project.explain,plugin,python,exit-64
+work.project.gate,plugin,python,exit-64
+work.project.import,plugin,native,handled
+work.project.list,plugin,python,exit-64
+work.project.memory,plugin,python,exit-64
+work.project.next,plugin,python,exit-64
+work.project.prd,plugin,python,exit-64
+work.project.quiz,plugin,python,exit-64
+work.project.reference,plugin,python,exit-64
+work.project.remove,plugin,python,exit-64
+work.project.rules,plugin,python,exit-64
+work.project.rules-set,plugin,python,exit-64
+work.project.set,plugin,python,exit-64
+work.project.show,plugin,python,exit-64
+work.project.source,plugin,python,exit-64
+work.project.sync,plugin,python,exit-64
+work.project.unarchive,plugin,python,exit-64
+work.project.update,plugin,python,exit-64
+work.promise.accept,plugin,python,exit-64
+work.promise.add,plugin,python,exit-64
+work.promise.done,plugin,python,exit-64
+work.promise.dropped,plugin,python,exit-64
+work.promise.list,plugin,python,exit-64
+work.promise.outcomes,plugin,python,exit-64
+work.promise.scan,plugin,python,exit-64
+work.promise.stats,plugin,python,exit-64
+work.promise.step,plugin,python,exit-64
+work.promo,plugin,python,exit-64
+work.proofs.correct,plugin,python,exit-64
+work.proofs.import,plugin,python,exit-64
+work.proofs.list,plugin,python,exit-64
+work.proofs.retire,plugin,python,exit-64
+work.proofs.save,plugin,python,exit-64
+work.proofs.view,plugin,python,exit-64
+work.review-ask,plugin,python,exit-64
+work.session.ask,plugin,python,exit-64
+work.session.end,plugin,python,exit-64
+work.session.handoff,plugin,python,exit-64
+work.session.list,plugin,python,exit-64
+work.session.open,plugin,python,exit-64
+work.session.pr-state,plugin,python,exit-64
+work.standup,plugin,native,handled
+work.task,plugin,python,exit-64
+work.task-set,plugin,python,exit-64
+work.team.add,plugin,python,exit-64
+work.team.feed,plugin,python,exit-64
+work.team.list,plugin,python,exit-64
+work.team.remove,plugin,python,exit-64
+GET /api/changes,plugin,native,native-route
+GET /api/tab-key,plugin,native,native-route
+GET /api/ping,plugin,python,forwarded
+GET /api/overview,plugin,native,ported
+GET /api/today,plugin,python,forwarded
+GET /api/week,plugin,python,forwarded
+GET /api/daylog,plugin,python,forwarded
+GET /api/daylog/*,plugin,native,ported
+GET /api/inbox,plugin,python,forwarded
+GET /api/jobs,plugin,native,ported
+GET /api/jobs/search,plugin,python,forwarded
+GET /api/interviews,plugin,native,ported
+GET /api/interviews/*,plugin,native,ported
+GET /api/work,plugin,python,forwarded
+GET /api/work/projects,plugin,native,ported
+GET /api/standup,plugin,python,forwarded
+GET /api/priority,plugin,native,ported
+GET /api/focus,plugin,python,forwarded
+GET /api/focus/*,plugin,python,forwarded
+GET /api/promises,plugin,native,ported
+GET /api/agents,plugin,native,ported
+GET /api/feed/asks,plugin,native,ported
+GET /api/feed/health,plugin,native,ported
+GET /api/notifications,plugin,native,ported
+GET /api/checklist,plugin,native,ported
+GET /api/review,plugin,python,forwarded
+GET /api/reports,plugin,native,ported
+GET /api/reports/*,plugin,native,ported
+GET /api/time-saved,plugin,native,ported
+GET /api/config,plugin,native,ported
+GET /api/actions,plugin,native,ported
+GET /api/setup,plugin,python,forwarded
+GET /api/cards,plugin,native,ported
+GET /api/library,plugin,native,ported
+GET /api/library/*,plugin,native,ported
+GET /api/teach,plugin,python,forwarded
+GET /api/teach/improvements,plugin,native,ported
+GET /api/drill,plugin,python,forwarded
+GET /api/goals,plugin,native,ported
+GET /api/mistakes,plugin,native,ported
+GET /api/exercises,plugin,native,ported
+GET /api/indie,plugin,native,ported
+POST /api/inbox/*,plugin,python,forwarded
+POST /api/inbox-group/*,plugin,python,forwarded
+POST /api/pm/draft,plugin,python,forwarded
+POST /api/pm/send,plugin,python,forwarded
+POST /api/watch/*,plugin,python,forwarded
+POST /api/notifications/*,plugin,native,ported
+POST /api/promises/*,plugin,native,ported
+POST /api/tasks,plugin,native,ported
+POST /api/tasks/*,plugin,native,ported
+POST /api/actions/*,plugin,native,ported
+POST /api/timing,plugin,native,ported
+POST /api/config,plugin,native,ported
+POST /api/drill/voice,plugin,python,forwarded
+POST /api/teach/complete,plugin,python,forwarded
+POST /api/teach/draft,plugin,native,ported
+POST /api/teach/feedback,plugin,native,ported
+POST /api/goals,plugin,python,forwarded
+POST /api/jobs/choose,plugin,python,forwarded
+POST /api/jobs/unchoose,plugin,python,forwarded
+POST /api/approvals/*,plugin,native,ported
+POST /api/cards/*,plugin,python,forwarded
+POST /api/explanations/*,plugin,native,ported
+watcher,plugin,python,exit-64
+actions,tty,native,handled
+approvals.decide,tty,native,handled
+approvals.guidance,tty,native,handled
+approvals.list,tty,native,handled
+approvals.request,tty,python,exit-64
+approvals.show,tty,native,handled
+backup.create,tty,python,exit-64
+backup.restore,tty,python,exit-64
+backup.verify,tty,python,exit-64
+cards.add,tty,python,exit-64
+cards.explain-queue,tty,native,handled
+cards.grade,tty,python,exit-64
+cards.next,tty,native,handled
+cards.public-check,tty,native,handled
+cards.publish,tty,python,exit-64
+cards.review,tty,native,handled
+cards.stats,tty,native,handled
+cards.unsuspend,tty,python,exit-64
+career.gain.add,tty,native,handled
+career.gain.judge,tty,native,handled
+career.gains,tty,native,handled
+changes,tty,native,handled
+checklist,tty,native,handled
+checkup,tty,native,handled
+config.set,tty,python,exit-64
+config.show,tty,native,handled
+config.unset,tty,native,handled
+connect,tty,native,handled
+connectors.list,tty,native,handled
+data.decrypt,tty,native,handled
+data.edit,tty,native,handled
+data.encrypt,tty,native,handled
+data.set,tty,native,handled
+data.show,tty,python,exit-64
+data.status,tty,native,handled
+day.accept,tty,native,handled
+day.accept-all,tty,native,handled
+day.active,tty,native,handled
+day.answer,tty,native,handled
+day.check,tty,python,exit-64
+day.dismiss,tty,native,handled
+day.dismiss-all,tty,native,handled
+day.end,tty,python,exit-64
+day.handoff,tty,python,exit-64
+day.history,tty,python,exit-64
+day.inbox,tty,python,exit-64
+day.log,tty,python,exit-64
+day.loop,tty,native,handled
+day.next,tty,python,exit-64
+day.plan,tty,python,exit-64
+day.pm-grade,tty,python,exit-64
+day.pm-sent,tty,native,handled
+day.question.add,tty,python,exit-64
+day.question.check-text,tty,python,exit-64
+day.question.close,tty,python,exit-64
+day.question.list,tty,python,exit-64
+day.question.recheck,tty,python,exit-64
+day.question.stamp,tty,python,exit-64
+day.render,tty,python,exit-64
+day.reopen,tty,native,handled
+day.results,tty,python,exit-64
+day.run,tty,python,exit-64
+day.send,tty,python,exit-64
+day.sessions-page,tty,native,handled
+day.start,tty,python,exit-64
+day.suggest,tty,native,handled
+day.suggestions,tty,native,handled
+day.update,tty,python,exit-64
+day.watch,tty,native,handled
+day.wrap,tty,native,handled
+draft.check,tty,native,handled
+draft.fit,tty,python,exit-64
+draft.judge,tty,python,exit-64
+draft.replace,tty,native,handled
+draft.route,tty,python,exit-64
+draft.show,tty,python,exit-64
+drill.answer,tty,native,handled
+drill.list,tty,native,handled
+drill.next,tty,python,exit-64
+drill.progress,tty,native,handled
+drill.session,tty,python,exit-64
+drill.speak,tty,native,handled
+exercises.check,tty,native,handled
+exercises.list,tty,native,handled
+exercises.submit,tty,native,handled
+exercises.sync,tty,python,exit-64
+goals.add-long-term,tty,native,handled
+goals.set,tty,native,handled
+goals.show,tty,native,handled
+import.notion,tty,python,exit-64
+indie.bet,tty,native,handled
+indie.bets,tty,native,handled
+indie.dashboard,tty,native,handled
+indie.decide,tty,native,handled
+indie.end,tty,native,handled
+indie.goal,tty,native,handled
+indie.income,tty,native,handled
+indie.measure,tty,native,handled
+indie.review,tty,python,exit-64
+indie.run,tty,native,handled
+indie.scan,tty,native,handled
+init,tty,native,handled
+interview,tty,native,handled
+interview-patterns,tty,native,handled
+jobs.choose,tty,native,handled
+jobs.hours,tty,native,handled
+jobs.interview-gaps,tty,python,exit-64
+jobs.levels,tty,native,handled
+jobs.log,tty,native,handled
+jobs.metric,tty,native,handled
+jobs.plan,tty,python,exit-64
+jobs.search-start,tty,native,handled
+jobs.strategy,tty,native,handled
+jobs.unchoose,tty,native,handled
+jobs.week,tty,python,exit-64
+ladder.import,tty,python,exit-64
+ladder.levels,tty,native,handled
+ladder.list,tty,native,handled
+learn.answer,tty,python,exit-64
+learn.concepts,tty,python,exit-64
+learn.list,tty,native,handled
+learn.next,tty,python,exit-64
+learn.note,tty,python,exit-64
+learn.replay.check,tty,native,handled
+learn.replay.list,tty,native,handled
+learn.replay.measure,tty,python,exit-64
+learn.replay.start,tty,native,handled
+learn.start,tty,native,handled
+learn.status,tty,python,exit-64
+learn.tour.add,tty,python,exit-64
+learn.tour.approve,tty,native,handled
+learn.tour.export,tty,native,handled
+library.list,tty,native,handled
+library.show,tty,python,exit-64
+machine.new-user,tty,native,handled
+machine.ready,tty,native,handled
+machine.set,tty,native,handled
+machine.show,tty,native,handled
+machine.split-plugin-evidence,tty,native,handled
+mail.scan,tty,native,handled
+metrics.field,tty,python,exit-64
+metrics.time-saved,tty,native,handled
+metrics.weekly,tty,native,handled
+notify.act,tty,python,exit-64
+notify.check,tty,native,handled
+notify.list,tty,native,handled
+notify.open,tty,python,exit-64
+notify.status,tty,native,handled
+open,tty,python,exit-64
+ops.coverage,tty,native,handled
+ops.install,tty,native,handled
+ops.mode,tty,native,handled
+ops.run,tty,native,handled
+ops.status,tty,python,exit-64
+pair.init,tty,python,exit-64
+pair.join,tty,python,exit-64
+peer.experiment,tty,native,handled
+peer.export,tty,native,handled
+peer.import,tty,python,exit-64
+peer.status,tty,native,handled
+plugin.add,tty,python,exit-64
+plugin.list,tty,native,handled
+plugin.new,tty,native,handled
+plugin.refresh,tty,native,handled
+plugin.remove,tty,python,exit-64
+plugin.update,tty,python,exit-64
+plugin.verify,tty,native,handled
+prep.check,tty,python,exit-64
+prep.story,tty,native,handled
+privacy.scan,tty,native,handled
+report.latest,tty,native,handled
+report.list,tty,native,handled
+report.public,tty,native,handled
+research.page,tty,native,handled
+research.stale,tty,native,handled
+review,tty,python,exit-64
+secret.set,tty,native,handled
+serve,tty,python,python-exec
+settings.team,tty,python,exit-64
+signals,tty,python,exit-64
+start,tty,python,python-exec
+sync.export,tty,python,exit-64
+sync.import,tty,python,exit-64
+teach.feedback,tty,native,handled
+teach.improvements,tty,native,handled
+teach.next,tty,native,handled
+telemetry.off,tty,python,exit-64
+telemetry.on,tty,python,exit-64
+telemetry.record-install,tty,native,handled
+telemetry.send,tty,native,handled
+telemetry.status,tty,python,exit-64
+telemetry.users,tty,python,exit-64
+time.baseline,tty,python,exit-64
+web.rotate-token,tty,native,handled
+work.agent.event,tty,native,handled
+work.agent.show,tty,python,exit-64
+work.claim.list,tty,python,exit-64
+work.claim.release,tty,native,handled
+work.claim.take,tty,python,exit-64
+work.collect,tty,native,handled
+work.done,tty,python,exit-64
+work.feed.add,tty,native,handled
+work.feed.analyze,tty,python,exit-64
+work.feed.cycle,tty,native,handled
+work.feed.links,tty,native,handled
+work.feed.mark,tty,native,handled
+work.feed.open,tty,python,exit-64
+work.feed.pending,tty,native,handled
+work.feed.pull,tty,python,exit-64
+work.feed.research,tty,python,exit-64
+work.feed.retriage,tty,native,handled
+work.feed.rules,tty,native,handled
+work.feed.show,tty,native,handled
+work.feed.transcript,tty,native,handled
+work.focus,tty,python,exit-64
+work.gaps,tty,native,handled
+work.impact,tty,native,handled
+work.linkedin,tty,native,handled
+work.live.cycle,tty,native,handled
+work.live.start,tty,native,handled
+work.live.status,tty,native,handled
+work.live.stop,tty,native,handled
+work.note,tty,native,handled
+work.plan,tty,python,exit-64
+work.priority.remove,tty,python,exit-64
+work.priority.set,tty,python,exit-64
+work.priority.show,tty,python,exit-64
+work.project.absorb,tty,native,handled
+work.project.activate,tty,native,handled
+work.project.add,tty,python,exit-64
+work.project.archive,tty,native,handled
+work.project.check,tty,python,exit-64
+work.project.deactivate,tty,native,handled
+work.project.explain,tty,native,handled
+work.project.gate,tty,native,handled
+work.project.import,tty,native,handled
+work.project.list,tty,native,handled
+work.project.memory,tty,native,handled
+work.project.next,tty,native,handled
+work.project.prd,tty,native,handled
+work.project.quiz,tty,native,handled
+work.project.reference,tty,native,handled
+work.project.remove,tty,native,handled
+work.project.rules,tty,native,handled
+work.project.rules-set,tty,native,handled
+work.project.set,tty,native,handled
+work.project.show,tty,python,exit-64
+work.project.source,tty,native,handled
+work.project.sync,tty,python,exit-64
+work.project.unarchive,tty,native,handled
+work.project.update,tty,native,handled
+work.promise.accept,tty,native,handled
+work.promise.add,tty,python,exit-64
+work.promise.done,tty,python,exit-64
+work.promise.dropped,tty,python,exit-64
+work.promise.list,tty,python,exit-64
+work.promise.outcomes,tty,native,handled
+work.promise.scan,tty,native,handled
+work.promise.stats,tty,native,handled
+work.promise.step,tty,python,exit-64
+work.promo,tty,python,exit-64
+work.proofs.correct,tty,native,handled
+work.proofs.import,tty,python,exit-64
+work.proofs.list,tty,python,exit-64
+work.proofs.retire,tty,native,handled
+work.proofs.save,tty,python,exit-64
+work.proofs.view,tty,python,exit-64
+work.review-ask,tty,python,exit-64
+work.session.ask,tty,python,exit-64
+work.session.end,tty,native,handled
+work.session.handoff,tty,python,exit-64
+work.session.list,tty,python,exit-64
+work.session.open,tty,native,handled
+work.session.pr-state,tty,python,exit-64
+work.standup,tty,python,exit-64
+work.task,tty,python,exit-64
+work.task-set,tty,native,handled
+work.team.add,tty,python,exit-64
+work.team.feed,tty,python,exit-64
+work.team.list,tty,python,exit-64
+work.team.remove,tty,native,handled
+GET /api/changes,tty,native,native-route
+GET /api/tab-key,tty,native,native-route
+GET /api/ping,tty,python,forwarded
+GET /api/overview,tty,native,ported
+GET /api/today,tty,python,forwarded
+GET /api/week,tty,python,forwarded
+GET /api/daylog,tty,python,forwarded
+GET /api/daylog/*,tty,native,ported
+GET /api/inbox,tty,python,forwarded
+GET /api/jobs,tty,native,ported
+GET /api/jobs/search,tty,python,forwarded
+GET /api/interviews,tty,native,ported
+GET /api/interviews/*,tty,native,ported
+GET /api/work,tty,python,forwarded
+GET /api/work/projects,tty,native,ported
+GET /api/standup,tty,python,forwarded
+GET /api/priority,tty,native,ported
+GET /api/focus,tty,python,forwarded
+GET /api/focus/*,tty,python,forwarded
+GET /api/promises,tty,native,ported
+GET /api/agents,tty,native,ported
+GET /api/feed/asks,tty,native,ported
+GET /api/feed/health,tty,native,ported
+GET /api/notifications,tty,native,ported
+GET /api/checklist,tty,native,ported
+GET /api/review,tty,python,forwarded
+GET /api/reports,tty,native,ported
+GET /api/reports/*,tty,native,ported
+GET /api/time-saved,tty,native,ported
+GET /api/config,tty,native,ported
+GET /api/actions,tty,native,ported
+GET /api/setup,tty,python,forwarded
+GET /api/cards,tty,native,ported
+GET /api/library,tty,native,ported
+GET /api/library/*,tty,native,ported
+GET /api/teach,tty,python,forwarded
+GET /api/teach/improvements,tty,native,ported
+GET /api/drill,tty,python,forwarded
+GET /api/goals,tty,native,ported
+GET /api/mistakes,tty,native,ported
+GET /api/exercises,tty,native,ported
+GET /api/indie,tty,native,ported
+POST /api/inbox/*,tty,python,forwarded
+POST /api/inbox-group/*,tty,python,forwarded
+POST /api/pm/draft,tty,python,forwarded
+POST /api/pm/send,tty,python,forwarded
+POST /api/watch/*,tty,python,forwarded
+POST /api/notifications/*,tty,native,ported
+POST /api/promises/*,tty,native,ported
+POST /api/tasks,tty,native,ported
+POST /api/tasks/*,tty,native,ported
+POST /api/actions/*,tty,native,ported
+POST /api/timing,tty,native,ported
+POST /api/config,tty,native,ported
+POST /api/drill/voice,tty,python,forwarded
+POST /api/teach/complete,tty,python,forwarded
+POST /api/teach/draft,tty,native,ported
+POST /api/teach/feedback,tty,native,ported
+POST /api/goals,tty,python,forwarded
+POST /api/jobs/choose,tty,python,forwarded
+POST /api/jobs/unchoose,tty,python,forwarded
+POST /api/approvals/*,tty,native,ported
+POST /api/cards/*,tty,python,forwarded
+POST /api/explanations/*,tty,native,ported
+watcher,tty,python,exit-64

@@ -68,7 +68,7 @@ fn work_note_matches_python() {
         cli: &[],
         files: &[ZONE, ("sensitive-terms.txt", "synthetic\n")],
     });
-    refused(
+    same(
         &redact,
         &["work", "note", "Synthetic secret"],
         "work.note redaction input",
@@ -839,7 +839,7 @@ fn day_log_matches_python() {
         cli: &[],
         files: &[ZONE, PLAIN, LOG_A, ("sensitive-terms.txt", "synthetic\n")],
     });
-    refused(
+    same(
         &redact,
         &["day", "log", "--list"],
         "day.log redaction input",
@@ -868,4 +868,160 @@ fn day_log_comparison_detects_a_planted_difference() {
     assert_ne!(a, b);
     assert!(a.stdout.starts_with("1 kept log(s)"));
     assert!(b.stdout.starts_with("2 kept log(s)"));
+}
+
+#[test]
+fn work_and_ladder_commands_with_profile_terms() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-ladder-terms",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive: [Synthetic, imported-ladder, delivery, standup, planned, noted]\n",
+            ),
+            ("ladders/synthetic-ladder.yaml", USER_LADDER),
+            ("import/good.yaml", IMPORT_LADDER),
+        ],
+    });
+    for args in [
+        &["work", "note", "Synthetic change", "--tags", "delivery"][..],
+        &[
+            "work",
+            "gaps",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        &["work", "plan"],
+        &["work", "standup"],
+        &["ladder", "list"],
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+        ],
+        &[
+            "ladder",
+            "levels",
+            "--ladder",
+            "synthetic-ladder",
+            "--level",
+            "two",
+            "--json",
+        ],
+        &["ladder", "levels", "--ladder", "imported-ladder", "--json"],
+    ] {
+        same(&h, args, "profile text, JSON and errors");
+    }
+    same_owned(
+        &h,
+        &import_args(&h, "good.yaml"),
+        "ladder.import with terms",
+    );
+}
+
+#[test]
+fn multiline_profile_term_is_redacted_as_one_note_message() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-note-multiline-term",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive:\n  - |-\n    synthnote\n    hiddenword\n",
+            ),
+        ],
+    });
+    let args = [
+        "work",
+        "note",
+        "Synthetic note",
+        "--tags",
+        "synthnote\nhiddenword",
+    ];
+    same(&h, &args, "whole note message with a multiline term");
+    let direct = observe(&h, &args, &Side::Native);
+    assert!(direct.stdout.contains("tags=[REDACTED]"));
+    assert!(!direct.stdout.contains("hiddenword"));
+}
+
+#[test]
+fn work_and_ladder_commands_use_installed_plugin_inputs() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "work-ladder-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN, ("import/good.yaml", IMPORT_LADDER)],
+    });
+    for args in [
+        &["work", "note", "Synthetic note", "--tags", "PROJECTZEBRA"][..],
+        &["ladder", "list"],
+        &["ladder", "levels"],
+        &["work", "gaps"],
+        &["work", "plan"],
+        &["work", "standup", "--show"],
+        &["day", "log", "--list"],
+    ] {
+        same(&h, args, "installed plugin with business reading denied");
+    }
+    same_owned(
+        &h,
+        &import_args(&h, "good.yaml"),
+        "ladder import with a plugin",
+    );
+}
+
+#[test]
+fn plugin_grant_defers_views_that_can_show_business_text() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust18-business-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            ZONE,
+            PLAIN,
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: t001, title: Synthetic task, estimate_h: 1}\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "plan"][..],
+        &["work", "standup", "--show"],
+        &["day", "log", "--show"],
+    ] {
+        refused(&h, args, "plugin grants business reading");
+        assert_refused(&h, args, "plugin grant before writes");
+        assert!(!h.data.join("out/standup.html").exists());
+        assert!(!h.data.join("day/log-2026-11-20.md").exists());
+    }
+}
+
+#[test]
+fn work_gaps_defers_to_the_selected_team_ladder() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust18-team-ladder",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: sample\n",
+            ),
+        ],
+    });
+    refused(&h, &["work", "gaps"], "team ladder settings");
 }
