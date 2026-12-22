@@ -6104,8 +6104,9 @@ Draft replacement opens the previous record before the lock and again
 under it. Store replaces the file atomically. The concepts importer opens
 both destinations before changing either one. Profile edits read through
 Store and review appends its history under the vault lock. The 16 recorded
-successes cover four home variants per command. This changes no census
-rows because those probes do not reach the writes.
+successes cover four home variants per command. The census probes do
+not reach these writes. Refreshing the table on train D also picks up
+two web routes in each home, for six rows independent of this change.
 
 #### Profile-aware CLI output (#1250)
 
