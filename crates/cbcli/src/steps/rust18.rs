@@ -1059,7 +1059,9 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
-    if ctx.terminal() {
+    // Without `--show` the owner's terminal gets the same text as a pipe.
+    // Titles stay with Python.
+    if ctx.shows_business()? && (args.flag("show") || !super::unowned::utf8_stdout()) {
         return None;
     }
     let mut inputs = serde_json::json!({});

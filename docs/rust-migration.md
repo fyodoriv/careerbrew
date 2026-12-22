@@ -10676,6 +10676,7 @@ title, with live comparisons in `crates/cbcli/tests/step_rust24.rs`.
 evidence file.
 `work plan` shows each task title there (`step_rust18.rs`).
 `day handoff` shows each item's text there (`step_rust16.rs`).
+`work standup` without `--show` prints the same there as in a pipe.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 
