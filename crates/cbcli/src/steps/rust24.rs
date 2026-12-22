@@ -23,7 +23,7 @@
 //!   (`rust28absorb::source`, #452) with its canonical ref and errors;
 //! - `work project check --since --status`, and `work project prd --slot`
 //!   out of range (Python's `SystemExit`);
-//! - wave 4 writers in a plaintext data folder, saved with
+//! - wave 4 writers in plaintext and encrypted homes, saved with
 //!   `pyyaml::safe_dump` under the project lock: `next` (`link_task`),
 //!   `reference` for a ref saved literally, `memory` for an empty path or
 //!   a path that names no folder or `MEMORY.md` index, and `set` with only
@@ -49,8 +49,8 @@
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   before any card, attempt or readiness row exists.
 //! - wave 8: `signals` (text and `--json`) when stdout is no terminal and
-//!   plugin policy keeps sources and effects hidden; `signals
-//!   reset` of an inbox key or a PM label in a plaintext folder.
+//!   plugin policy keeps sources and effects hidden. The vault handles
+//!   `signals reset` for an inbox key or a PM label.
 //!
 //! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
 //!   Keychain read), the state file already holds an install id, no
@@ -829,14 +829,6 @@ enum Change {
 /// refusal leaves the folder alone), then take the lock, decide again from
 /// the records read under it, and save only when both agree.
 fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<Outcome> {
-    project_write_checked(ctx, false, plan)
-}
-
-fn project_write_checked(
-    ctx: &Ctx,
-    sealed_supported: bool,
-    plan: impl Fn(&Store) -> Option<Change>,
-) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
@@ -845,9 +837,8 @@ fn project_write_checked(
     let first = plan(&store)?;
     match &first {
         Change::Error(message) if !printable(message) => return None,
-        // Require a sealed-home parity case before enabling sealed writes.
-        Change::Save { .. } if !sealed_supported && store.encryption_enabled() => return None,
-        _ => {}
+        Change::Save { .. } => store.prepare_write_key().ok()?,
+        Change::Error(_) => {}
     }
     let file = ctx.root.join("work").join("projects.yaml");
     let done = under_lock(ctx, || -> Option<Change> {
@@ -886,7 +877,7 @@ fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
     let stamp = careerbrew_teacher::now_local(&ctx.root)
         .to_utc()
         .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-    project_write_checked(ctx, true, |store| {
+    project_write(ctx, |store| {
         let mut every = load_projects(store, &ctx.root)?;
         if let Some(message) = unknown_text(&every, name)? {
             return Some(Change::Error(message));
@@ -1468,10 +1459,8 @@ fn explain_scaffold(ctx: &Ctx, name: &str, short: bool, deep: bool) -> Option<Ou
         }
     }
     task_ids(&store, &ctx.root)?;
-    // Require a sealed-home parity case before enabling sealed writes.
-    if store.encryption_enabled() {
-        return None;
-    }
+    // Project inputs are protected. The generated outline goes in the
+    // same plaintext output folder as Python's other templates.
     make_dirs(&ctx.root, &["out"])?;
     let out = ctx.root.join("out").join(format!("explain-{name}.md"));
     store
@@ -3196,13 +3185,10 @@ fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- wave 8: signals ----------
 //
-// `careerbrew signals` (Python `cmd_signals` and `signals.py`). Served only
-// when stdout is no terminal and no plugin is installed (no plugin lock
-// file, a redaction input checked in `run`): then `may_show_business()` is
-// false and every row's source and effect are hidden, so only kinds,
-// counts, weights and mutes print. `signals reset` is served for an inbox
-// key and for a PM label (`cut`, `rename`, `part`) in a plaintext data
-// folder, with the pinned clock. Every stamp must be in the subset of
+// Serve `signals` when stdout is piped and policy hides the source and
+// effect of each row. Only kinds, counts, weights and mutes print.
+// `signals reset` supports inbox keys and PM labels in either home
+// with the pinned clock. Every stamp must be in the subset of
 // `datetime.fromisoformat` that `iso_micros` reads; any other shape refuses.
 
 const SIGNAL_WINDOW_DAYS: i128 = 90;
@@ -3768,9 +3754,9 @@ fn pm_label_days(rows: &[Pairs], key: &str) -> usize {
         .count()
 }
 
-/// `signals.reset(kind, source)` and its line, in a plaintext data folder.
+/// `signals.reset(kind, source)` and its line in either home.
 fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<Outcome> {
-    if !printable(kind) || !printable(source) || store.encryption_enabled() {
+    if !printable(kind) || !printable(source) {
         return None;
     }
     let now = signal_now(store)?;
@@ -3794,6 +3780,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
         }
         data.retain(|(k, _)| !matches!(k, Canon::Str(k) if *k == key));
         data.push((Canon::Str(key), Canon::Str(stamp)));
+        store.prepare_write_key().ok()?;
         store
             .write_json(&ctx.root.join("day/pm-resets.json"), &Canon::Map(data))
             .ok()?;
@@ -3821,6 +3808,7 @@ fn signals_reset(ctx: &Ctx, store: &Store, kind: &str, source: &str) -> Option<O
             .collect(),
     );
     let top = Canon::Map(vec![(Canon::Str("resets".to_owned()), map)]);
+    store.prepare_write_key().ok()?;
     store
         .write_json(&ctx.root.join("day/signal-resets.json"), &top)
         .ok()?;
