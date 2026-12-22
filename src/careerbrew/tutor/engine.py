@@ -131,6 +131,8 @@ def next_item(focus_topics: list[str] | None = None, at: datetime | None = None)
         return {**its[due[0][1]], "mode": "review"}
     new = [it for iid, it in its.items() if iid not in cs]
     wanted = goal_topics()
+    if not wanted:  # the AI drills are a separate track: only its goal, or an explicit focus, gets them
+        new = [it for it in new if it["topic"] not in AI_DRILL_TOPICS or it["topic"] in (focus_topics or [])]
     if ai := [it for it in new if it["topic"] in wanted]:
         new, focus_topics = ai, None
     if focus_topics:

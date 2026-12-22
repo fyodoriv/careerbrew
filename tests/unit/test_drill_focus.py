@@ -80,4 +80,12 @@ def test_an_ai_learner_meets_the_worked_example_first():
 
 
 def test_without_the_ai_goal_ties_still_break_by_id():
-    assert engine.next_item()["id"] == min(engine.items())
+    others = [iid for iid, it in engine.items().items() if it["topic"] not in engine.AI_DRILL_TOPICS]
+    assert engine.next_item()["id"] == min(others)
+
+
+def test_without_the_ai_goal_no_ai_drill_is_offered_after_the_focus_is_done():
+    for iid, it in engine.items().items():
+        if it["topic"] in engine.target_topics():
+            engine.record(iid, [])
+    assert engine.next_item(engine.target_topics())["topic"] not in engine.AI_DRILL_TOPICS

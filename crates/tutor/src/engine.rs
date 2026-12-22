@@ -318,6 +318,13 @@ pub fn next_item(
         .cloned()
         .collect::<Vec<_>>();
     let teaches_ai = goal_teaches_ai(root, at)?;
+    // The AI drills are a separate track: only its goal, or an explicit focus, gets them.
+    if !teaches_ai {
+        new.retain(|item| {
+            let topic = text(field(item, "topic"));
+            !AI_DRILL_TOPICS.contains(&topic.as_str()) || focus_topics.contains(&topic)
+        });
+    }
     let ai = if teaches_ai {
         new.iter()
             .filter(|item| AI_DRILL_TOPICS.contains(&text(field(item, "topic")).as_str()))
