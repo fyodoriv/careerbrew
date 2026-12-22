@@ -6031,6 +6031,14 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Settings and first consent in an initialized home (#1277)
+
+- **Hypothesis**: The current settings writers reject the initial backup path and priority edits reject a changed YAML layout. Reading the value once per plan and rechecking it under the settings lock with the shared PyYAML emitter will serve all six settings probes. The pinned consent clock will serve the seventh without sending any event.
+- **Measurement**: Compare 200 strings with real PyYAML using `cargo test --locked -p careerbrew-cli --test settings_scalars`, run `scripts/step-oracle.sh record step_settings_edits`, then `cargo xtask python-need --write`. Verify the timestamp and offset after a partial final event. Keep tracking disabled in all consent cases.
+- **Success**: 0 of the 7 settings and consent probes still require Python, 200 of 200 dumps match byte for byte and 0 records change on unsupported input.
+- **Pivot**: Stop and report if more than 10 strings differ after one day or any pre-consent event can be sent.
+- **Anchor**: PyYAML 6.0.2 (2024), [SafeDumper emitter source](https://github.com/yaml/pyyaml/blob/6.0.2/lib/yaml/emitter.py).
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
