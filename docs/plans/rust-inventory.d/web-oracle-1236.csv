@@ -1,0 +1,2 @@
+scripts/web-oracle.sh,keep-native,rust-00,Record frozen HTTP answers and run native web cases without Python
+xtask/tests/support/web_answers.rs,keep-native,rust-00,Bind native route comparisons to requests and recorded responses
