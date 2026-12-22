@@ -16,6 +16,7 @@ pub mod field;
 pub mod plant;
 pub mod repo_health;
 pub mod review;
+pub mod stories;
 pub mod synthetic;
 pub mod telemetry;
 pub mod time_saved;

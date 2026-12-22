@@ -18,7 +18,7 @@ tests/unit/test_issue_185_pm.py
 tests/unit/test_issue_238.py
 tests/unit/test_issue_336.py
 tests/unit/test_pm_sent_reconciliation.py
-tests/unit/test_pm_sent_cache.py
+crates/cbcli/tests/pm_projection.rs
 tests/unit/test_pm_send.py
 tests/unit/conftest.py
 tests/e2e/us-59-pm-update.sh

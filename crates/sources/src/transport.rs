@@ -246,7 +246,7 @@ fn system_proxy() -> bool {
         let mut command = Command::new("/usr/sbin/scutil");
         command.arg("--proxy");
         match run(command, None, SCUTIL_LIMIT) {
-            Some((true, text)) => text
+            Ok((true, text)) => text
                 .lines()
                 .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1")),
             _ => true,
@@ -254,9 +254,21 @@ fn system_proxy() -> bool {
     })
 }
 
-/// Run a tool and give it `limit`: (success, stdout). None when it could not
-/// start or did not finish in time; it is then stopped.
-fn run(mut command: Command, input: Option<&str>, limit: Duration) -> Option<(bool, String)> {
+/// Why a tool gave no answer.
+#[derive(Debug, PartialEq, Eq)]
+enum NoAnswer {
+    /// It could not be started.
+    Start,
+    /// It started and did not finish in time; it is then stopped.
+    Unfinished,
+}
+
+/// Run a tool and give it `limit`: (success, stdout).
+fn run(
+    mut command: Command,
+    input: Option<&str>,
+    limit: Duration,
+) -> std::result::Result<(bool, String), NoAnswer> {
     command
         .stdin(if input.is_some() {
             Stdio::piped()
@@ -265,11 +277,16 @@ fn run(mut command: Command, input: Option<&str>, limit: Duration) -> Option<(bo
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = command.spawn().ok()?;
+    let mut child = command.spawn().map_err(|_| NoAnswer::Start)?;
     if let Some(text) = input {
-        child.stdin.take()?.write_all(text.as_bytes()).ok()?;
+        child
+            .stdin
+            .take()
+            .ok_or(NoAnswer::Unfinished)?
+            .write_all(text.as_bytes())
+            .map_err(|_| NoAnswer::Unfinished)?;
     }
-    let mut stdout = child.stdout.take()?;
+    let mut stdout = child.stdout.take().ok_or(NoAnswer::Unfinished)?;
     let (send, receive) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = Vec::new();
@@ -284,14 +301,14 @@ fn run(mut command: Command, input: Option<&str>, limit: Duration) -> Option<(bo
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return None;
+                return Err(NoAnswer::Unfinished);
             }
         }
     };
     let text = receive
         .recv_timeout(end.saturating_duration_since(Instant::now()))
-        .ok()?;
-    Some((
+        .map_err(|_| NoAnswer::Unfinished)?;
+    Ok((
         status.success(),
         String::from_utf8_lossy(&text).into_owned(),
     ))
@@ -432,24 +449,33 @@ fn user() -> Result<String> {
             let mut command = Command::new("/usr/bin/id");
             command.arg("-un");
             match run(command, None, SECRET_TOOL_LIMIT) {
-                Some((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
+                Ok((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
                 _ => None,
             }
         })
         .ok_or_else(|| SourceError::new("SecretError", "cannot name the current user"))
 }
 
-/// A secret tool's answer, empty when it has none. A tool that cannot run or
-/// does not answer in time is another error, not a missing secret.
+/// A secret tool's answer, empty when it has none. A tool that cannot start
+/// (`OSError`) or does not answer in time (`TimeoutError`) is not a missing
+/// secret.
 fn tool(name: &str, args: &[&str]) -> Result<String> {
+    tool_within(name, args, SECRET_TOOL_LIMIT)
+}
+
+fn tool_within(name: &str, args: &[&str], limit: Duration) -> Result<String> {
     let mut command = Command::new(name);
     command.args(args);
-    match run(command, None, SECRET_TOOL_LIMIT) {
-        Some((true, text)) => Ok(text.trim().to_owned()),
-        Some(_) => Ok(String::new()),
-        None => Err(SourceError::new(
+    match run(command, None, limit) {
+        Ok((true, text)) => Ok(text.trim().to_owned()),
+        Ok(_) => Ok(String::new()),
+        Err(NoAnswer::Start) => Err(SourceError::new(
             "OSError",
             format!("{name} could not be run"),
+        )),
+        Err(NoAnswer::Unfinished) => Err(SourceError::new(
+            "TimeoutError",
+            format!("{name} did not answer in time"),
         )),
     }
 }
@@ -517,7 +543,7 @@ fn store_keychain(service: &str, value: &str) -> Result<()> {
     command.arg("-i");
     if !matches!(
         run(command, Some(&format!("{line}\n")), SECRET_TOOL_LIMIT),
-        Some((true, _))
+        Ok((true, _))
     ) {
         return Err(SourceError::new(
             "SecretError",
@@ -888,10 +914,21 @@ mod tests {
     fn a_tool_over_its_time_limit_is_stopped() {
         let mut command = Command::new("sleep");
         command.arg("5");
-        assert_eq!(run(command, None, Duration::from_millis(50)), None);
+        assert_eq!(
+            run(command, None, Duration::from_millis(50)),
+            Err(NoAnswer::Unfinished)
+        );
         assert_eq!(
             run(Command::new("cat"), Some("in"), Duration::from_secs(5)),
-            Some((true, "in".to_owned()))
+            Ok((true, "in".to_owned()))
         );
+    }
+
+    #[test]
+    fn a_slow_secret_tool_is_not_a_tool_that_cannot_start() {
+        let slow = tool_within("sleep", &["5"], Duration::from_millis(50)).unwrap_err();
+        assert_eq!(slow.class, "TimeoutError", "{slow:?}");
+        let none = tool_within("/nonexistent/security", &[], Duration::from_secs(5)).unwrap_err();
+        assert_eq!(none.class, "OSError", "{none:?}");
     }
 }

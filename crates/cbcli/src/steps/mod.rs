@@ -69,37 +69,13 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     pub fn team_defaults_present(&self) -> bool {
-        let team_plugin = self.root.join("plugins.lock.json").is_file()
-            && careerbrew_setup::plugins::installed_with_check(false).map_or(true, |plugins| {
-                plugins
-                    .iter()
-                    .any(|p| p.manifest.get("team_settings").is_some())
-            });
-        team_plugin || self.team_layers().is_none()
+        careerbrew_career::strategy::team_defaults_present(&self.root)
     }
 
-    /// The team layers of the saved settings (`team_settings.layers`). None:
-    /// Python raises on them, or Rust cannot read them or `settings.yaml`. A
-    /// `settings.yaml` that is not a map is the handler's to refuse.
+    /// The team layers of the saved settings
+    /// (`careerbrew_career::strategy::team_layers`).
     pub fn team_layers(&self) -> Option<careerbrew_setup::team_settings::Layers> {
-        use careerbrew_vault::canon::Canon;
-        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-        if vault.root != self.root {
-            return None;
-        }
-        // A missing file reads as null. A file that cannot be read refuses.
-        let settings = vault
-            .store()
-            .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false)
-            .ok()?;
-        let selected = match &settings {
-            Canon::Map(items) => items
-                .iter()
-                .find(|(key, _)| matches!(key, Canon::Str(key) if key == "selected_team"))
-                .map(|(_, value)| value),
-            _ => None,
-        };
-        careerbrew_setup::team_settings::layers(&vault, selected, false).ok()
+        careerbrew_career::strategy::team_layers(&self.root)
     }
 
     /// The terms Python's `say` redacts (`privacy.sensitive_terms()`), for a

@@ -12,14 +12,14 @@
 //!   row with a kind that is not text keeps Python.
 //! - `GET /api/daylog/<YYYY-MM-DD>`: a kept day log, 404 for a day with no
 //!   log, 400 for a day Python's `date.fromisoformat` refuses. Other ISO
-//!   forms (`20261120`, `2026-W47-5`), an escaped path and the full day log
-//!   (`/api/daylog`) keep Python.
+//!   forms (`20261120`, `2026-W47-5`) and an escaped path keep Python.
+//! - `GET /api/daylog` (#1368): see `daylog_get`.
 //!
 //! - `GET /api/inbox` (#1255): `inbox.view()` from `careerbrew_day::inbox`,
 //!   with no installed plugin.
 //!
 //! Still Python: `/api/ping` (the warmer state lives in the Python cache),
-//! `/api/today`, `/api/week`, `/api/daylog` and every inbox decision (it
+//! `/api/today`, `/api/week` and every inbox decision (it
 //! answers with the rebuilt day log).
 use crate::json::{self, J};
 use crate::reads::Answer;
@@ -218,6 +218,24 @@ pub fn overview_get(ctx: &Context) -> Option<J> {
             ]),
         ),
     ]))
+}
+
+// ---------- /api/daylog ----------
+
+/// `daylog_view()`, today's log rebuilt. The planner loader is in the CLI, so
+/// the `careerbrew-native` beside this binary builds it. None (no such binary,
+/// or it refuses) hands the request to Python.
+pub(crate) fn daylog_get(ctx: &Context) -> Option<Vec<u8>> {
+    let native = std::env::current_exe()
+        .ok()?
+        .with_file_name("careerbrew-native");
+    let out = std::process::Command::new(native)
+        .arg("__web-daylog")
+        .env("CAREERBREW_HOME", &ctx.root)
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    out.status.success().then_some(out.stdout)
 }
 
 // ---------- /api/daylog/<day> ----------
