@@ -233,15 +233,22 @@ fn rows(table: &str) -> Result<Rows<'_>, String> {
     Ok(out)
 }
 
-fn check(previous: &str, current: &str) -> Result<Vec<String>, String> {
+enum Baseline {
+    Checkout,
+    History,
+}
+
+fn check(previous: &str, current: &str, baseline: Baseline) -> Result<Vec<String>, String> {
     let old = rows(previous)?;
     let new = rows(current)?;
     let mut notices = Vec::new();
     let mut errors = Vec::new();
     for (&(command, home), &needs) in &new {
         match old.get(&(command, home)) {
-            None => errors.push(format!("missing row for {command} in {home}")),
-            Some(false) if needs => {
+            None if matches!(baseline, Baseline::Checkout) => {
+                errors.push(format!("missing row for {command} in {home}"))
+            }
+            None | Some(false) if needs => {
                 errors.push(format!("new Python dependency: {command} in {home}"))
             }
             Some(true) if !needs => notices.push(format!(
@@ -250,9 +257,11 @@ fn check(previous: &str, current: &str) -> Result<Vec<String>, String> {
             _ => {}
         }
     }
-    for &(command, home) in old.keys() {
-        if !new.contains_key(&(command, home)) {
-            errors.push(format!("unmeasured row for {command} in {home}"));
+    if matches!(baseline, Baseline::Checkout) {
+        for &(command, home) in old.keys() {
+            if !new.contains_key(&(command, home)) {
+                errors.push(format!("unmeasured row for {command} in {home}"));
+            }
         }
     }
     if errors.is_empty() {
@@ -280,10 +289,22 @@ fn check_base(current: &str) {
             check(
                 &git(&["show", &format!("{}:{TABLE}", base.trim())]),
                 current,
+                Baseline::History,
             )
             .unwrap();
         }
     }
+}
+
+fn refresh(path: &std::path::Path, current: &str) -> Result<(), String> {
+    match fs::read_to_string(path) {
+        Ok(previous) => {
+            check(&previous, current, Baseline::History)?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    fs::write(path, current).map_err(|e| e.to_string())
 }
 
 #[test]
@@ -303,13 +324,10 @@ fn census() {
             std::env::var_os("GITHUB_ACTIONS").is_none(),
             "CI must check the committed table"
         );
-        if path.exists() {
-            check(&fs::read_to_string(&path).unwrap(), &current).unwrap();
-        }
-        fs::write(path, current).unwrap();
+        refresh(&path, &current).unwrap();
     } else {
         let expected = fs::read_to_string(path).unwrap();
-        for notice in check(&expected, &current).unwrap() {
+        for notice in check(&expected, &current, Baseline::Checkout).unwrap() {
             println!("{notice}");
         }
     }
@@ -322,7 +340,7 @@ fn improvement_passes_with_a_refresh_notice() {
     let before = format!("{HEADER}init,init,python,exit-64\n");
     let after = format!("{HEADER}init,init,native,handled\n");
     assert_eq!(
-        check(&before, &after).unwrap(),
+        check(&before, &after, Baseline::Checkout).unwrap(),
         ["improved: init in init, run cargo xtask python-need --write"]
     );
 }
@@ -331,15 +349,45 @@ fn improvement_passes_with_a_refresh_notice() {
 fn new_refusal_fails() {
     let before = format!("{HEADER}init,init,native,handled\n");
     let after = format!("{HEADER}init,init,python,python-exec\n");
-    assert!(check(&before, &after).unwrap_err().contains("init"));
+    assert!(check(&before, &after, Baseline::Checkout)
+        .unwrap_err()
+        .contains("init"));
 }
 
 #[test]
 fn missing_coverage_fails_in_both_directions() {
     let table = format!("{HEADER}init,plugin,native,handled\n");
-    assert!(check(&table, HEADER).is_err());
-    assert!(check(HEADER, &table).is_err());
-    assert!(check(&table, &format!("{table}init,plugin,native,handled\n")).is_err());
+    assert!(check(&table, HEADER, Baseline::Checkout).is_err());
+    assert!(check(HEADER, &table, Baseline::Checkout).is_err());
+    assert!(check(
+        &table,
+        &format!("{table}init,plugin,native,handled\n"),
+        Baseline::Checkout
+    )
+    .is_err());
+}
+
+#[test]
+fn history_and_refresh_allow_only_native_additions_and_removals() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("table.csv");
+    let native = format!("{HEADER}init,init,native,handled\n");
+    let python = format!("{HEADER}init,init,python,exit-64\n");
+    for (old, new, allowed) in [
+        (HEADER, native.as_str(), true),
+        (HEADER, python.as_str(), false),
+        (native.as_str(), HEADER, true),
+        (python.as_str(), HEADER, true),
+        (native.as_str(), python.as_str(), false),
+    ] {
+        assert_eq!(check(old, new, Baseline::History).is_ok(), allowed);
+        fs::write(&path, old).unwrap();
+        assert_eq!(refresh(&path, new).is_ok(), allowed);
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            if allowed { new } else { old }
+        );
+    }
 }
 
 #[test]
@@ -357,7 +405,9 @@ fn planted_refusal_fails_even_if_another_disappears() {
     );
     row(&mut planted, "actions", "init", refusal);
     row(&mut planted, "init", "init", "ok");
-    assert!(check(&baseline, &planted).unwrap_err().contains("actions"));
+    assert!(check(&baseline, &planted, Baseline::Checkout)
+        .unwrap_err()
+        .contains("actions"));
 }
 
 #[test]

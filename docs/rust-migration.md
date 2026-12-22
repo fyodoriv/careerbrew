@@ -46,7 +46,9 @@ An improvement passes and prints the command, home and refresh command.
 Run `cargo xtask python-need --write` to record reductions. State the
 number of refusals removed in the PR. The hosted CLI tests reject new
 dependencies, even when another command improves. They require one row
-per command and home in both directions. Exit 2 stays in the native count.
+per command and home in both directions in this checkout. The merge base
+and `--write` allow removed commands and new native commands. Both reject
+a new command that needs Python. Exit 2 stays in the native count.
 The census lists these commands by home so a reviewer can check the
 arguments. See #1236 for the cutover
 targets. Paired timing is no longer a condition for merging a port.
