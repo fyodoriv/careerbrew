@@ -260,7 +260,7 @@ case "$*" in
   'build --release --locked --manifest-path crates/example/Cargo.toml --target fixture-host')
     made="$CARGO_TARGET_DIR/fixture-host/release"
     mkdir -p "$made"
-    printf '#!/bin/sh\\nexit 0\\n' >"$made/careerbrew-native"
+    printf '#!/bin/sh\nexit 0\n' >"$made/careerbrew-native"
     chmod +x "$made/careerbrew-native" ;;
   'metadata --locked --offline --no-deps --format-version 1')
     [ "$#" = 6 ] && [ "$1" = metadata ] && [ "$2" = --locked ] &&
