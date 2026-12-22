@@ -145,7 +145,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/library/", Ported("rust-20")),
     get("/api/teach", Python("rust-21")),
     get("/api/teach/improvements", Ported("rust-21")),
-    get("/api/drill", Python("rust-21")),
+    get("/api/drill", Ported("rust-21")),
     get("/api/goals", Ported("rust-21")),
     get("/api/mistakes", Ported("rust-21")),
     get("/api/exercises", Ported("rust-22")),
@@ -162,7 +162,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/actions/", Ported("rust-26")),
     post("/api/timing", Ported("rust-24")),
     post("/api/config", Ported("rust-02")),
-    post("/api/drill/voice", Python("rust-23")),
+    post("/api/drill/voice", Ported("rust-23")),
     post("/api/teach/complete", Python("rust-21")),
     post("/api/teach/draft", Ported("rust-21")),
     post("/api/teach/feedback", Ported("rust-21")),
@@ -758,6 +758,9 @@ impl State {
         if path == "/api/jobs" || path.starts_with("/api/interviews") {
             return crate::jobs_views::read(&self.ctx, &self.dist, path);
         }
+        if path == "/api/drill" {
+            return crate::drill_views::read(&self.ctx);
+        }
         if let Some(answer) = crate::tutor_views::read(&self.ctx, &self.dist, path) {
             return Some(answer);
         }
@@ -907,7 +910,7 @@ impl State {
     fn native_post(&self, req: &Request, path: &str, body: &[u8]) -> Option<Outcome> {
         let t0 = Instant::now();
         let length = content_length(req).ok()?;
-        if !(0..=POST_MAX_BYTES).contains(&length) || body.len() > length as usize {
+        if !(0..=post_limit(path)).contains(&length) || body.len() > length as usize {
             return None;
         }
         let parsed: serde_json::Value = if body.is_empty() {
@@ -917,6 +920,7 @@ impl State {
         };
         let answer = match path {
             "/api/config" => crate::views::config_post(&self.ctx, &parsed)?,
+            "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed)?,
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p)?,
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed)?,
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)

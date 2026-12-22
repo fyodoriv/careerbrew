@@ -6641,7 +6641,7 @@ stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
 Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
 by the Python handler: `GET /api/teach` (the step timer and the next-step
-seams), `GET /api/drill` (FSRS mastery of every drill item),
+seams),
 `POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
@@ -6650,6 +6650,15 @@ re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
 `web.view` and `web.act` rows. `forward-goals` now holds an interview goal
 with a company, so it still reaches the Python handler.
+
+**Drill routes (#1280):** the native front answers `GET /api/drill` and
+`POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
+engine and voice grader that the CLI uses. A confirmed attempt is recorded
+once: after the first write or speech-to-text run the request never goes to
+Python. Unlike the Python view, every text in an answer passes
+`privacy.redact`, so an answer that holds a private term shows
+`[REDACTED]`; ids stay. Cases: `drill-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
