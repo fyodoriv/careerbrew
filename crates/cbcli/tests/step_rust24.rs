@@ -853,6 +853,135 @@ fn source_edits_preserve_the_file_on_bad_arguments_and_missing_refs() {
     );
 }
 
+#[test]
+fn the_project_watch_list_preserves_pages_links_and_other_sources() {
+    strict(NOW);
+    const URL: &str = "https://github.example.com/pages/sample/site/index.html?view=full#top";
+    let home = prepare_setup(&Setup {
+        id: "repair-pages",
+        cli: &[
+            &["work", "project", "add", "demo"],
+            &["work", "project", "source", "demo", "repo", "pages/sample"],
+            &["work", "project", "source", "demo", "tracker", "PROJ-12"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    let run = |side| {
+        restore(&home);
+        let (undo, removed, yaml) = take_removal(
+            &home,
+            &[
+                "work",
+                "project",
+                "source",
+                "demo",
+                "--remove",
+                "pages/sample",
+            ],
+            &side,
+        );
+        let added = observe_current(
+            &home,
+            &["work", "project", "source", "demo", "repo", URL],
+            &side,
+        );
+        assert_eq!(added.code, Some(0), "{added:?}");
+        let list = observe_current(&home, &["work", "project", "list", "--json"], &side);
+        assert_eq!(list.code, Some(0), "{list:?}");
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&list.stdout).unwrap();
+        assert_eq!(rows.len(), 1);
+        let sources = rows[0]["sources"].as_array().unwrap();
+        assert_eq!(sources.len(), 2);
+        assert_eq!(sources[0]["kind"], "tracker");
+        assert_eq!(sources[0]["ref"], "PROJ-12");
+        assert_eq!(sources[1]["kind"], "url");
+        assert_eq!(sources[1]["ref"], URL);
+        let saved = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        (
+            removed,
+            yaml,
+            added.stdout,
+            list.stdout,
+            list.events,
+            saved.replace(&undo[5], "<token>"),
+        )
+    };
+    let python = run(Side::Python);
+    assert_eq!(run(Side::Native), python);
+    assert_eq!(run(Side::Console), python);
+
+    let empty = prepare_setup(&Setup {
+        id: "pages-absorb",
+        cli: &[&["work", "project", "add", "demo"]],
+        files: &[ZONE, PLAIN],
+    });
+    let link = "https://github.example.com/pages/demo/issues/42/report.html?q=1#section";
+    let args = ["work", "project", "absorb", "demo", link];
+    same(&empty, &args, "an item-shaped Pages link");
+    let added = observe(&empty, &args, &Side::Native);
+    assert_eq!(added.code, Some(0), "{added:?}");
+    let yaml = std::fs::read_to_string(empty.data.join("work/projects.yaml")).unwrap();
+    let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+    let source = &saved["projects"]["demo"]["sources"][0];
+    assert_eq!(source["kind"], "url");
+    assert_eq!(source["ref"], link);
+}
+
+#[test]
+fn only_active_projects_and_permitted_watch_fields_reach_the_pipe() {
+    strict(NOW);
+    const RECORDS: &str = r#"projects:
+  waiting:
+    status: inactive
+    sources: []
+  saved:
+    archived_at: '2026-11-12T09:00:00+00:00'
+    sources: []
+  promise:
+    kind: promise
+    sources: []
+  demo:
+    title: Private title
+    status_reason: Private reason
+    sources:
+    - kind: tracker
+      ref: PROJ-12
+      checked_at: '2026-11-19T07:00:00+00:00'
+      status: Private status
+    updates:
+    - at: '2026-11-18T12:00:00+00:00'
+      kind: change
+      text: Private update
+"#;
+    let home = prepare_setup(&Setup {
+        id: "restricted-watch",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("work/projects.yaml", RECORDS)],
+    });
+    for args in [
+        &["work", "project", "list", "--json"][..],
+        &["work", "project", "list", "--active", "--json"],
+        &["work", "project", "list", "--status", "active", "--json"],
+    ] {
+        let (seen, _) = compare_live(&home, args, true, "restricted watch list");
+        assert_eq!(seen.code, Some(0));
+        assert!(!seen.stdout.contains("Private"));
+        let rows: Vec<serde_json::Value> = serde_json::from_str(&seen.stdout).unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!(row["name"], "demo");
+        assert!(row.get("title").is_none());
+        assert_eq!(row["status_reason"], "");
+        assert!(row["sources"][0].get("status").is_none());
+        assert_eq!(row["sources"][0]["stale"], false);
+        assert_eq!(row["latest_update"]["kind"], "change");
+        assert!(row["latest_update"].get("text").is_none());
+    }
+    let all = ["work", "project", "list", "--all", "--json"];
+    assert_refused_unwritten(&home, &all, "all projects");
+    assert_refused_tty(&home, &["work", "project", "list", "--json"], "owner list");
+}
+
 /// Negative controls: the comparison sees a real difference between two
 /// served results, and a profile Python cannot read makes every command
 /// refuse.

@@ -340,3 +340,19 @@ pub(super) fn no_reader(reference: &str) -> Option<String> {
     }
     Some(String::new())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pages_paths_stay_urls_even_when_they_look_like_issues() {
+        for url in [
+            "https://github.example.com/pages/sample/site/index.html?view=full#top",
+            "https://github.example.com/pages/demo/issues/42/report.html?q=1#section",
+        ] {
+            assert_eq!(github_item(url), Some(None));
+            assert_eq!(detect(url), Some(Ok(("url", url.to_owned()))));
+        }
+    }
+}

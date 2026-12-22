@@ -1717,6 +1717,16 @@ fn dumpable(value: &Canon) -> bool {
     }
 }
 
+/// Preserve insertion order and the ASCII escaping of Python's default encoder.
+pub(super) fn indented_json(value: &Canon) -> Option<String> {
+    if !dumpable(value) {
+        return None;
+    }
+    let mut json = String::new();
+    dump(value, 0, &mut json);
+    Some(json)
+}
+
 /// `json.dumps(value, indent=2)` (ASCII only) for a `dumpable` value.
 fn dump(value: &Canon, level: usize, out: &mut String) {
     let pad = |level: usize| "  ".repeat(level);
@@ -1951,15 +1961,12 @@ fn drill_item(args: &Parsed, repo: &Path, id: &str, item: &Canon) -> Option<Stri
         set(&mut pairs, "criteria", Canon::List(public));
     }
     let item = Canon::Map(pairs);
-    let mut out = String::new();
     if args.flag("json") {
-        if !dumpable(&item) {
-            return None;
-        }
-        dump(&item, 0, &mut out);
+        let mut out = indented_json(&item)?;
         out.push('\n');
         return Some(out);
     }
+    let mut out = String::new();
     let topic = text(&item, "topic")?;
     let round = text(&item, "round")?;
     let prompt = text(&item, "prompt")?;

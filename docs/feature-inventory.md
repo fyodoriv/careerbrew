@@ -156,6 +156,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Work · Rank 5.** Work, `careerbrew work project list`, `careerbrew work priority show`. [Workflow guide](web.md).
 `work project source --remove` prints a command that restores the last source removed from that project.
+On a pipe without a business access grant, `work project list --json` lists active sources without project titles, check messages or update text.
 
 **Setup (2/5)** — Project names, priorities and optional linked sources.
 

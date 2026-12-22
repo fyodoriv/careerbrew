@@ -11,7 +11,8 @@
 //!   `careerbrew_web::work_views`) gives every step's done mark, including
 //!   the work tools, watcher, task, goal and inbox files, and this prints
 //!   it; a shape that view leaves to Python refuses here too;
-//! - `work project list` (text and `--json`) with no project at all;
+//! - `work project list` for an empty home and active JSON rows on a pipe
+//!   without a plugin;
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
 //! - the confirmation lines of `rules-set` and `remove` without `--yes`;
@@ -607,6 +608,91 @@ fn label(text: &str, what: &str, limit: usize) -> Option<Result<String, String>>
     })
 }
 
+/// The Work page uses the full business view. Build the pipe response
+/// from named fields only, so a new page field cannot enter it by default.
+fn public_watch_row(row: &Canon) -> Option<Canon> {
+    let fields = plain_map(row)?;
+    if get(fields, "prep").is_some() {
+        return None;
+    }
+    let mut out = Vec::new();
+    for key in [
+        "name",
+        "group",
+        "parent",
+        "archived",
+        "status",
+        "status_reason",
+        "status_since",
+        "quiet_until",
+        "quiet",
+        "stale_after_days",
+        "stale",
+        "last_checked_at",
+    ] {
+        let mut value = get(fields, key)?.clone();
+        if key == "status_reason" && !matches!(&value, Canon::Str(reason) if reason == "archived") {
+            value = Canon::Str(String::new());
+        }
+        put(&mut out, key, value);
+    }
+    let latest = match get(fields, "latest_update")? {
+        Canon::Null => Canon::Null,
+        update => {
+            let mut saved = plain_map(update)?.clone();
+            if saved.len() != 3
+                || !["at", "kind", "text"]
+                    .iter()
+                    .all(|k| matches!(get(&saved, k), Some(Canon::Str(_))))
+            {
+                return None;
+            }
+            pop(&mut saved, "text");
+            Canon::Map(saved)
+        }
+    };
+    put(&mut out, "latest_update", latest);
+    let Canon::List(sources) = get(fields, "sources")? else {
+        return None;
+    };
+    let mut shown = Vec::new();
+    for source in sources {
+        let fields = plain_map(source)?;
+        let mut saved = Vec::new();
+        for key in ["kind", "ref", "checked_at", "stale", "reference", "reader"] {
+            put(&mut saved, key, get(fields, key)?.clone());
+        }
+        shown.push(Canon::Map(saved));
+    }
+    put(&mut out, "sources", Canon::List(shown));
+    Some(Canon::Map(out))
+}
+
+fn project_watch_json(ctx: &Ctx, records: &Pairs) -> Option<Outcome> {
+    use careerbrew_projects::views::{Projects, Reading};
+    if ctx.terminal() || ctx.plugins_present() {
+        return None;
+    }
+    super::rust16::pin_clock(&ctx.root)?;
+    let reading = Reading {
+        data_root: ctx.root.clone(),
+        home: std::env::var_os("HOME")?.into(),
+        now: careerbrew_teacher::now_local(&ctx.root),
+        agent_reads: Vec::new(),
+        allowed_hosts: None,
+    };
+    let projects = Projects::read(records, &reading)?;
+    let mut active = Vec::new();
+    for row in projects.watched(&reading)? {
+        if matches!(get(plain_map(&row)?, "status")?, Canon::Str(status) if status == "active") {
+            active.push(public_watch_row(&row)?);
+        }
+    }
+    let mut json = super::rust20::indented_json(&Canon::List(active))?;
+    json.push('\n');
+    said(json, 0)
+}
+
 fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if args.flag("active") && args.flag("all") {
         return None;
@@ -623,8 +709,15 @@ fn project_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !(ctx.root.join("work").is_dir() || absent(&ctx.root.join("work"))) {
         return None;
     }
-    if !load_projects(&store, &ctx.root)?.is_empty() {
-        return None;
+    let top = read_map(&store, &ctx.root.join("work/projects.yaml"))?;
+    if let Some(records) = get(&top, "projects").filter(|v| truthy(v)) {
+        if !args.flag("json")
+            || args.flag("all")
+            || args.text("status").is_some_and(|s| s != "active")
+        {
+            return None;
+        }
+        return project_watch_json(ctx, plain_map(records)?);
     }
     make_dirs(&ctx.root, &["work"])?;
     if args.flag("json") {
