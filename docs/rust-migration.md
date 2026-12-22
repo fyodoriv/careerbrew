@@ -88,6 +88,12 @@ Python. They also cover task-backed day plans, next actions and focus with
 terms, checkout update text and JSON, a public card with a personal match,
 and a note with a multiline term.
 
+The watcher status, field metrics, job search, and career-gain forms also
+read installed-plugin terms. Watcher startup and live telemetry queries
+still use their existing routes. Field metrics and job plan keep the
+team-settings check because team defaults can change time baselines or
+weekly drill blocks.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
