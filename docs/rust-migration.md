@@ -9863,3 +9863,56 @@ change. The flag order and confirmation checks pass and one Python file goes.
 **Pivot.** Keep the Python check if any assertion is missing or the native
 test accepts a changed confirmation or misplaced flag.
 **Anchor.** [The confirmation change in #641](https://github.com/fyodoriv/careerbrew/pull/641) (2026).
+
+### Replay individual verification phases (#303)
+
+**Hypothesis.** A pinned Python run can preserve exact output digests,
+file changes, write counts and ordered operations for 68 cases across
+rust-07 through 10, 14 through 18 and 21. The candidate still runs once
+per case with the same home shared across the phases of each step.
+**Measurement.** Run `scripts/component-oracle.sh record-verify` twice,
+then `scripts/component-oracle.sh replay-verify` with UTC and Asia/Tokyo.
+Compare the live and replay receipts for every step.
+**Success.** All 68 cases agree, no Python runs during replay, and each
+planted write fails. A changed source or reordered case invalidates replay.
+**Pivot.** Keep the live reference for any step that differs across hosts,
+loses a check or accepts a planted fault.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For those ten steps, omit `--python` to run the native candidate against
+`xtask/tests/fixtures/oracle/verify.json`. Use `--python /absolute/path/to/python`
+to compare with the current tree or to run a step without records.
+Baseline and measurement runs still need Python for real timings.
+
+To refresh, set the same revision in `phase_oracle.rs` and the
+`record-verify` branch of `scripts/component-oracle.sh`. Run the commands
+above. Review the source and fixture changes with the answers. Each
+step signs its registered source inputs except Rust and Cargo files,
+plus every fixture, the arguments, reference environment and case order.
+The Python reference uses UTC. CI runs the native cases in UTC and
+Asia/Tokyo and checks exactly 68 results per zone. A planted local offset
+changes one answer only in Tokyo. Two further controls change the study
+day and add a file. Replay must reject both.
+Setup paths name the synthetic home directory `<fixture-home>`. A literal
+marker in a file name remains distinct.
+The record stores output digests, file changes from the
+previous case, write counts and ordered operations where traced.
+The recorder checks that replay reconstructs every full tree.
+
+On macOS the setup repair process can change the temporary directory
+timestamp when it unlinks its output file. The comparison still checks
+the directory identity, permissions and contents. On Linux and macOS
+the notification cases use the same fake notifier. Its absolute checkout
+prefix varies, so the comparison recognizes only that exact fixture.
+
+**Write log isolation (#303, #1378).** **Hypothesis.** Tracking the appended
+lines in each log separately will make rust-15 through rust-18 independent
+of directory order while preserving the order of writes in each log.
+**Measurement.** Compare the work-session log with the old record, run
+`scripts/component-oracle.sh record-verify`, then run
+`scripts/component-oracle.sh replay-verify` and the log controls.
+**Success.** Both zones pass 68 cases. No previous case contributes
+writes to a new case. Reject a reordered write or a truncated log.
+**Pivot.** Keep investigating if any output, file, write count or
+unrelated step changes or a planted change passes.
+**Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
