@@ -6157,6 +6157,29 @@ They also check the existing plugin path and the two shell warnings.
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
+**Hypothesis.** The native event lists, work-day counters and model
+routes can detect drift in the documents and the local model reservation.
+
+**Measurement.** Compare the original tile and reservation tests with
+`cargo test --locked -p careerbrew-cli --test repository_contracts`.
+Use static query text and one synthetic event. Send nothing.
+
+**Success.** Check all 18 queries, the complete activity command list,
+the event properties and the one reserved local model. Reject a planted
+unknown event and a second reservation. Retire two Python suites.
+
+**Pivot.** Retain the affected suite on one missing assertion, a changed
+answer or a planted example that passes.
+
+**Anchor.** [Rust 1.83 set equality and subsets](https://doc.rust-lang.org/1.83.0/std/collections/struct.BTreeSet.html#method.is_subset)
+(2024) defines the set comparisons used by these checks.
+
+The reservation check reads the local route through the voice crate
+and compares it with the single uncommented entry in `.agents/local-models`.
+The query checks compare the tiles with the reports crate's command and
+event lists. They also check work-day counters and the proxy event fields
+that survive filtering. The test does not send telemetry.
+
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
   The step ends after `rust-26`.
 - **Boundary:** repository operations, checks and distribution.
