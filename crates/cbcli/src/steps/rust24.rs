@@ -55,9 +55,9 @@
 //! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
 //!   Keychain read), the state file already holds an install id, no
 //!   endpoint override is set, and nothing can be pending (no yes time or
-//!   no event log); `telemetry on` when the answer is already yes with its
-//!   time (no new stamp), no install event would leave, and the settings
-//!   write is plaintext. Neither one ever sends anything.
+//!   no event log). `telemetry on` records new consent at the current UTC
+//!   time and skips complete log lines through the settings event. It
+//!   refuses before writing if an install event would leave.
 //! - wave 9: `indie review --json` when no bet is active (so no `git`
 //!   runs) and the day rows have the shape Python reads; the text form
 //!   writes a run page and goes to Python.
@@ -75,6 +75,7 @@
 //!
 //! The settings helpers (`settings_op` to `written_yaml`) are private copies
 //! of the ones in `rust05.rs`, which keeps them private.
+use super::rust05::{edit_setting, editable_settings, set_plan, SetPlan};
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::{events, Outcome};
@@ -1575,7 +1576,7 @@ fn checklist(ctx: &Ctx) -> Option<Outcome> {
     said(out, 0)
 }
 
-// ---------- time baseline (settings helpers copied from rust05) ----------
+// ---------- time baseline (shared settings writer in rust05) ----------
 
 fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let action = args.text("action")?;
@@ -1587,22 +1588,13 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
     // Python validates before it takes the lock or reads the file.
-    let empty = Canon::Map(Vec::new());
-    match set_plan(&empty, &key, raw)? {
+    let value = match set_plan(&key, raw)? {
         SetPlan::Raised("ValueError", message) => {
             return cli_error(ctx, "time.baseline", "valueerror", &message)
         }
         SetPlan::Raised(..) => return None,
-        SetPlan::Write(..) => {}
-    }
-    let plan = |store: &Store| -> Option<(Canon, String)> {
-        let settings = stored_settings(store)?;
-        match set_plan(&settings, &key, raw)? {
-            SetPlan::Write(value, written) => Some((value, written_yaml(&written)?)),
-            SetPlan::Raised(..) => None,
-        }
+        SetPlan::Write(value) => value,
     };
-    let (value, _) = plan(&store)?;
     let Canon::Int(minutes) = &value else {
         return None;
     };
@@ -1612,184 +1604,10 @@ fn time_baseline(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         format!("baseline {action}: {minutes} min (measured)\n")
     };
-    let lock = ctx.root.join(".settings.yaml.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        let (_, text) = plan(&store)?;
-        store
-            .write_text(&ctx.root.join("settings.yaml"), &text)
-            .ok()
-    })
-    .ok()??;
+    let before = editable_settings(&ctx.root, &store)?;
+    edit_setting(&ctx.root, &store, &before, &key, Some(value))?;
     emit(ctx, "config.set", &[("status", "ok")]);
     said(line, 0)
-}
-
-/// A plain scalar PyYAML writes unquoted and reads back as the same string.
-fn plain(text: &str) -> bool {
-    const WORDS: &[&str] = &["y", "n", "yes", "no", "true", "false", "on", "off", "null"];
-    let mut chars = text.chars();
-    text.len() <= 60
-        && chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        && !WORDS.contains(&text.to_ascii_lowercase().as_str())
-}
-
-fn int_text(value: &Canon) -> Option<String> {
-    let Canon::Int(n) = value else {
-        return None;
-    };
-    let text = n.to_string();
-    let digits = text.strip_prefix('-').unwrap_or(&text);
-    (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some(text)
-}
-
-/// `HH:MM` in ASCII digits, the form the `_hhmm` validator accepts.
-fn hhmm(text: &str) -> bool {
-    let b = text.as_bytes();
-    b.len() == 5
-        && match b[0] {
-            b'0' | b'1' => b[1].is_ascii_digit(),
-            b'2' => (b'0'..=b'3').contains(&b[1]),
-            _ => false,
-        }
-        && b[2] == b':'
-        && (b'0'..=b'5').contains(&b[3])
-        && b[4].is_ascii_digit()
-}
-
-/// The exact spellings PyYAML's YAML 1.1 bool and null resolvers match.
-const RESOLVED_WORDS: &[&str] = &[
-    "yes", "Yes", "YES", "no", "No", "NO", "true", "True", "TRUE", "false", "False", "FALSE", "on",
-    "On", "ON", "off", "Off", "OFF", "null", "Null", "NULL",
-];
-
-fn scalar(value: &Canon) -> Option<String> {
-    match value {
-        Canon::Str(s) if hhmm(s) && s.starts_with(['1', '2']) => Some(format!("'{s}'")),
-        Canon::Str(s) if hhmm(s) => Some(s.clone()),
-        Canon::Str(s) if RESOLVED_WORDS.contains(&s.as_str()) => Some(format!("'{s}'")),
-        Canon::Null => Some("null".into()),
-        Canon::Bool(b) => Some(if *b { "true" } else { "false" }.into()),
-        Canon::Int(_) => int_text(value),
-        Canon::Str(s) if s.is_empty() => Some("''".into()),
-        Canon::Str(s) if plain(s) => Some(s.clone()),
-        _ => None,
-    }
-}
-
-/// `yaml.safe_dump(data, sort_keys=False, allow_unicode=True)` for a map of
-/// identifier keys whose values are null, booleans, integers, empty or
-/// plain strings, or lists of those. Anything else returns None.
-fn settings_yaml(items: &[(&str, &Canon)]) -> Option<String> {
-    if items.is_empty() {
-        return Some("{}\n".into());
-    }
-    let mut out = String::new();
-    for (key, value) in items {
-        let mut chars = key.chars();
-        let key_ok = key.len() <= 40
-            && chars.next().is_some_and(|c| c.is_ascii_lowercase())
-            && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            && plain(key);
-        if !key_ok {
-            return None;
-        }
-        match value {
-            Canon::List(list) if list.is_empty() => out.push_str(&format!("{key}: []\n")),
-            Canon::List(list) => {
-                out.push_str(&format!("{key}:\n"));
-                for item in list {
-                    if matches!(item, Canon::Str(s) if s.is_empty()) {
-                        return None;
-                    }
-                    out.push_str(&format!("- {}\n", scalar(item)?));
-                }
-            }
-            _ => out.push_str(&format!("{key}: {}\n", scalar(value)?)),
-        }
-    }
-    Some(out)
-}
-
-/// One answer of the rust-02 `settings` vector set for `op` over the stored
-/// settings, in the typed `{t, v}` form.
-fn settings_op(op: &str, settings: &Canon, extra: &str) -> Option<Canon> {
-    let mut text = String::from("{\"vectors\": [{\"id\": \"native\", \"op\": ");
-    crate::render::py_string(op, &mut text);
-    text.push_str(", \"input\": {\"settings\": ");
-    text.push_str(&settings.to_json().to_string());
-    text.push_str(extra);
-    text.push_str("}}]}");
-    let fixture = text.parse().ok()?;
-    let answer = careerbrew_purevec::run("settings", &fixture).ok()?;
-    let output = &answer["results"][0]["output"]["ok"];
-    let parsed = crate::registry::parse(&output.to_string()).ok()?;
-    from_answer(&parsed)
-}
-
-fn from_answer(value: &crate::registry::Json) -> Option<Canon> {
-    use crate::registry::Json;
-    if let Some(Json::Str(kind)) = value.get("t") {
-        let text = value.get("v");
-        return Some(match (kind.as_str(), text) {
-            ("null", _) => Canon::Null,
-            ("bool", Some(Json::Bool(b))) => Canon::Bool(*b),
-            ("int", Some(Json::Str(n))) => Canon::Int(n.parse().ok()?),
-            ("str", Some(Json::Str(s))) => Canon::Str(s.clone()),
-            ("list", Some(Json::Array(items))) => {
-                Canon::List(items.iter().map(from_answer).collect::<Option<_>>()?)
-            }
-            ("map", Some(Json::Array(pairs))) => Canon::Map(
-                pairs
-                    .iter()
-                    .map(|pair| match pair.as_array()? {
-                        [k, v] => Some((from_answer(k)?, from_answer(v)?)),
-                        _ => None,
-                    })
-                    .collect::<Option<_>>()?,
-            ),
-            _ => return None,
-        });
-    }
-    match value {
-        Json::Array(items) => Some(Canon::List(
-            items.iter().map(from_answer).collect::<Option<_>>()?,
-        )),
-        Json::Object(pairs) => Some(Canon::Map(
-            pairs
-                .iter()
-                .map(|(k, v)| Some((Canon::Str(k.clone()), from_answer(v)?)))
-                .collect::<Option<_>>()?,
-        )),
-        Json::Str(s) => Some(Canon::Str(s.clone())),
-        Json::Bool(b) => Some(Canon::Bool(*b)),
-        Json::Null => Some(Canon::Null),
-        Json::Number(_) => None,
-    }
-}
-
-fn answer_text<'a>(map: &'a Canon, key: &str) -> Option<&'a str> {
-    match map {
-        Canon::Map(items) => match items
-            .iter()
-            .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
-            .map(|(_, v)| v)?
-        {
-            Canon::Str(s) => Some(s),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn answer_get<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
-    match map {
-        Canon::Map(items) => items
-            .iter()
-            .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
-            .map(|(_, v)| v),
-        _ => None,
-    }
 }
 
 /// The stored settings, when they are a map of distinct string keys.
@@ -1797,51 +1615,6 @@ fn stored_settings(store: &Store) -> Option<Canon> {
     let data = careerbrew_vault::settings::read_settings(store).ok()?;
     plain_map(&data)?;
     Some(data)
-}
-
-/// What `config.set_value` does, from the rust-02 `set` answer.
-enum SetPlan {
-    /// `KeyError` or `ValueError` with its message: no lock, no read.
-    Raised(&'static str, String),
-    /// The parsed value, and the settings map to write.
-    Write(Canon, Canon),
-}
-
-fn set_plan(settings: &Canon, key: &str, raw: &str) -> Option<SetPlan> {
-    let mut extra = String::from(", \"key\": ");
-    crate::render::py_string(key, &mut extra);
-    extra.push_str(", \"raw\": ");
-    crate::render::py_string(raw, &mut extra);
-    let answer = settings_op("set", settings, &extra)?;
-    if let Some(class) = answer_text(&answer, "raised") {
-        let class = match class {
-            "KeyError" => "KeyError",
-            "ValueError" => "ValueError",
-            _ => return None,
-        };
-        return Some(SetPlan::Raised(
-            class,
-            answer_text(&answer, "message")?.to_owned(),
-        ));
-    }
-    let value = answer_get(&answer, "value")?.clone();
-    let written = answer_get(&answer, "written")?.clone();
-    Some(SetPlan::Write(value, written))
-}
-
-/// The settings.yaml text for a written map, in `settings_yaml`'s subset.
-fn written_yaml(written: &Canon) -> Option<String> {
-    let Canon::Map(items) = written else {
-        return None;
-    };
-    let pairs: Vec<(&str, &Canon)> = items
-        .iter()
-        .map(|(k, v)| match k {
-            Canon::Str(k) => Some((k.as_str(), v)),
-            _ => None,
-        })
-        .collect::<Option<_>>()?;
-    settings_yaml(&pairs)
 }
 
 // ---------- metrics time-saved ----------
@@ -4270,21 +4043,61 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     said(out, 0)
 }
 
-/// `telemetry on` when the answer is already yes with its time: the
-/// settings write (`config.set_value`), then the fixed lines and one note.
-/// A new yes stamps the wall clock, and saved install numbers emit an
-/// install event: both go to Python.
+/// Python's _log_end counts complete event lines in bytes.
+fn consent_offset(log: &Path) -> Option<usize> {
+    match std::fs::read(log) {
+        Ok(bytes) => Some(bytes.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(0),
+        Err(_) => None,
+    }
+}
+
+/// The consent clock follows events.utc_now even when the planner is pinned.
+/// Read the latest state again so an unrelated update survives the patch.
+fn accept_consent(store: &Store, path: &Path, log: &Path) -> Option<()> {
+    let stamp = crate::events::stamp(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?
+            .as_secs(),
+    );
+    let offset = consent_offset(log)?;
+    let mut state = json_map(store, path)?;
+    put(&mut state, "telemetry_consent_time", Canon::Str(stamp));
+    put(&mut state, "offset", Canon::Int((offset as u64).into()));
+    store.write_json_if_changed(path, &Canon::Map(state)).ok()?;
+    Some(())
+}
+
+/// Only a missing machine file or a readable personal role can opt in.
+/// Do not resolve the write key or repair consent on an uncertain role.
+fn telemetry_personal(store: &Store, root: &Path) -> Option<()> {
+    let path = root.join("machine.yaml");
+    match std::fs::symlink_metadata(&path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(()),
+        Ok(meta) if meta.is_file() => {}
+        _ => return None,
+    }
+    let raw = store.read_text(&path, None, false).ok()??;
+    let info = careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()?;
+    match get(plain_map(&info)?, "role") {
+        Some(Canon::Str(role)) if role == "personal" => Some(()),
+        _ => None,
+    }
+}
+
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let store = vault.store();
-    let stored = stored_settings(&store)?;
-    let settings = plain_map(&stored)?.clone();
-    if !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes") {
-        return None;
-    }
-    let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    if !get(&state, "telemetry_consent_time").is_some_and(truthy) {
-        return None;
+    telemetry_personal(&store, &ctx.root)?;
+    let settings = editable_settings(&ctx.root, &store)?;
+    let path = ctx.root.join("telemetry.json");
+    let log = ctx.root.join("logs/events.jsonl");
+    let state = json_map(&store, &path)?;
+    let accept = !matches!(get(&settings, "telemetry_consent"), Some(Canon::Str(answer)) if answer == "yes")
+        || !get(&state, "telemetry_consent_time").is_some_and(truthy);
+    if accept {
+        consent_offset(&log)?;
     }
     let off = telemetry_env_off()?;
     let install_left = !get(&state, "install_sent").is_some_and(truthy)
@@ -4305,23 +4118,23 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
             format!("note: nothing is sent yet ({TELEMETRY_NO_KEY}); events are recorded locally until then\n")
         }
     };
-    let plan = |store: &Store| -> Option<String> {
-        let settings = stored_settings(store)?;
-        match set_plan(&settings, "telemetry_consent", "yes")? {
-            SetPlan::Write(_, written) => written_yaml(&written),
-            SetPlan::Raised(..) => None,
-        }
-    };
-    plan(&store)?;
-    let lock = ctx.root.join(".settings.yaml.lock");
-    careerbrew_vault::lock::with_exact_lock(&lock, || -> Option<()> {
-        let text = plan(&store)?;
-        store
-            .write_text(&ctx.root.join("settings.yaml"), &text)
-            .ok()
-    })
-    .ok()??;
+    edit_setting(
+        &ctx.root,
+        &store,
+        &settings,
+        "telemetry_consent",
+        Some(Canon::Str("yes".into())),
+    )?;
+    // The config.set event predates consent, so include it in the offset.
     emit(ctx, "config.set", &[("status", "ok")]);
+    if accept && accept_consent(&store, &path, &log).is_none() {
+        return cli_error(
+            ctx,
+            "telemetry.on",
+            "oserror",
+            "could not record the consent time",
+        );
+    }
     said(
         format!(
             "telemetry on: careerbrew sends {TELEMETRY_WHAT}; never {TELEMETRY_NEVER}\nwhere: {TELEMETRY_WHERE}; see the exact request: careerbrew telemetry send --dry-run\n{note}"
