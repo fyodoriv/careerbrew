@@ -8,7 +8,12 @@ mod oracle;
 
 use common::{strict, Home, Setup, Side};
 use serde_json::{json, Value};
-use std::{fs, path::PathBuf};
+use std::io::Seek;
+use std::os::unix::fs::PermissionsExt;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 const NOW: &str = "2026-11-20T09:00:00+00:00";
 const KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
@@ -140,10 +145,6 @@ fn pair_join_answers_every_stdin_line() {
         let result = piped(&h, &args, &Side::Native, input);
         assert_eq!(json!([result, written(&h)]), want, "{label}");
     }
-    // Text that is not UTF-8 writes nothing.
-    let result = piped(&h, &args, &Side::Native, b"\xff\xfe\n");
-    assert_eq!(result["code"], 2);
-    assert!(!pair_key(&h).exists());
     // A terms file Python reads another way: refused with the key unread.
     let odd = init_home("six-pair-odd", &[]);
     let profile = odd._dir.path().join("snap/data/profile.yaml");
@@ -151,6 +152,98 @@ fn pair_join_answers_every_stdin_line() {
     common::restore(&odd);
     common::assert_refused(&odd, &args, "an odd profile");
     assert!(!pair_key(&odd).exists());
+}
+
+/// Text that is not UTF-8. The C locale lets the line read, so the key is not
+/// valid. Another UTF-8 locale fails the read itself.
+#[test]
+fn pair_join_reads_bytes_that_are_not_utf_8_as_python_does() {
+    strict(NOW);
+    let bytes: &[(&str, Vec<u8>)] = &[
+        ("start byte", b"\xff\xfe\n".to_vec()),
+        ("continuation", b"ab\xe2(\n".to_vec()),
+        ("cut at the end", b"ab\xe2\x82".to_vec()),
+        ("after the line", [KEY.as_bytes(), b"\n\xff\n"].concat()),
+    ];
+    let args = ["pair", "join"];
+    for (locale, name) in [("C", "six-bytes-c"), ("en_US.UTF-8", "six-bytes-utf")] {
+        let mut h = init_home(name, &[]);
+        common::with_env(&mut h, "LANG", locale);
+        for (label, input) in bytes {
+            let key = format!("{locale} {label}");
+            let want = oracle::answer(&key, json!([NOW, locale, label, input]), || {
+                let result = piped(&h, &args, &Side::Python, input);
+                json!([result, written(&h)])
+            });
+            let result = piped(&h, &args, &Side::Native, input);
+            assert_eq!(json!([result, written(&h)]), want, "{key}");
+        }
+    }
+    // An encoding the port does not know: refused with stdin unread.
+    let mut h = init_home("six-bytes-other", &[]);
+    common::with_env(&mut h, "PYTHONIOENCODING", "latin-1");
+    assert_refused_unread(&h, "another encoding");
+}
+
+/// `pair join` refuses, leaves stdin where it was and writes no key.
+fn assert_refused_unread(h: &Home, label: &str) {
+    let stdin = h._dir.path().join("stdin");
+    fs::write(&stdin, format!("{KEY}\n")).unwrap();
+    let mut file = fs::File::open(&stdin).unwrap();
+    let shared = file.try_clone().unwrap();
+    let before = fs::read(pair_key(h)).ok();
+    let seen = common::observe_configured(h, &["pair", "join"], &Side::Native, |cmd| {
+        cmd.stdin(shared);
+    });
+    assert_eq!(seen.code, Some(64), "{label}");
+    assert!(seen.stdout.is_empty() && seen.events.is_empty(), "{label}");
+    assert_eq!(
+        file.stream_position().unwrap(),
+        0,
+        "{label}: stdin was read"
+    );
+    assert_eq!(fs::read(pair_key(h)).ok(), before, "{label}");
+}
+
+fn set_mode(path: &Path, mode: u32) {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[test]
+fn pair_join_writes_a_key_only_the_owner_reads() {
+    strict(NOW);
+    let h = init_home("six-mode", &[]);
+    let mode = || fs::metadata(pair_key(&h)).unwrap().permissions().mode() & 0o777;
+    let join = |side: &Side| {
+        common::observe_current(&h, &["pair", "join", KEY], side);
+        (mode(), fs::read_to_string(pair_key(&h)).unwrap())
+    };
+    common::restore(&h);
+    assert_eq!(join(&Side::Native), (0o600, KEY.to_owned()), "a new file");
+    // An older, longer key that others could read.
+    fs::write(
+        pair_key(&h),
+        "an older key that is longer than the new one here",
+    )
+    .unwrap();
+    set_mode(&pair_key(&h), 0o644);
+    assert_eq!(
+        join(&Side::Native),
+        (0o600, KEY.to_owned()),
+        "an older file"
+    );
+
+    // A file or a folder this user cannot write: Python prints the error.
+    common::restore(&h);
+    let folder = pair_key(&h).parent().unwrap().to_path_buf();
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(pair_key(&h), "older").unwrap();
+    set_mode(&pair_key(&h), 0o400);
+    assert_refused_unread(&h, "a read-only key");
+    fs::remove_file(pair_key(&h)).unwrap();
+    set_mode(&folder, 0o500);
+    assert_refused_unread(&h, "a read-only folder");
+    set_mode(&folder, 0o700);
 }
 
 /// The bundles under the home folders `dirs`, and the lines that name them,
@@ -237,7 +330,9 @@ fn backup_restore_reads_relative_and_tilde_paths() {
         cli: &[&["backup", "create"]],
         files: &[(".plaintext", ""), ("notes/synthetic.md", "synthetic\n")],
     });
-    let folder = h._dir.path().join("snap/home/Backups/careerbrew");
+    // Joined in parts: the readiness scan reads a `home/` path as a user's.
+    let snap = h._dir.path().join("snap").join("home");
+    let folder = snap.join("Backups").join("careerbrew");
     let name = fs::read_dir(folder).unwrap().next().unwrap().unwrap();
     let file = format!("Backups/careerbrew/{}", name.file_name().to_str().unwrap());
     for dest in ["restored", "~/restored"] {

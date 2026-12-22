@@ -1,5 +1,89 @@
 {
   "cases": {
+    "C after the line": {
+      "answer": [
+        {
+          "code": 0,
+          "events": [
+            "command\": \"pair.join\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "paired\n"
+        },
+        "905f28def18eaac05ae6f12b2c3452744afaf626da1343d57b395b544e0519b6"
+      ],
+      "start": "c961f0e52c3735a7a16194633620b2389ee903d094500e946459a28c3159f3d1"
+    },
+    "C continuation": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
+        },
+        null
+      ],
+      "start": "6934814b8d9f649bb6d06976c40fc8cad520110206ce06a8338d6551523912c7"
+    },
+    "C cut at the end": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
+        },
+        null
+      ],
+      "start": "b4e4f885b9ef63b1444bc57e6148f25790e7e27735ba00044355f6b9e2a5e2dd"
+    },
+    "C start byte": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
+        },
+        null
+      ],
+      "start": "1be8782d35ae35b17caf4dc6936d8a3393defc4dc5ab8fb3d021e219b6e3f280"
+    },
     "an_init_home_gets_pythons_answers#0": {
       "args": [
         "import",
@@ -780,6 +864,90 @@
         null
       ],
       "start": "58871ca07d2c0eb1c9fc2a6ee02b509e44cf0e85248408302a93c263d1f491b8"
+    },
+    "en_US.UTF-8 after the line": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 45: invalid start byte\n"
+        },
+        null
+      ],
+      "start": "0e12ee15e7f8fd77121d4221d702de35c6dde73fafa91e10f7ac1d9b4966d2af"
+    },
+    "en_US.UTF-8 continuation": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: 'utf-8' codec can't decode byte 0xe2 in position 2: invalid continuation byte\n"
+        },
+        null
+      ],
+      "start": "b1b02eba3cb1816ed3bdaf122d064c654e7bba35aab6ad0a30621f64049674c0"
+    },
+    "en_US.UTF-8 cut at the end": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: 'utf-8' codec can't decode bytes in position 0-1: unexpected end of data\n"
+        },
+        null
+      ],
+      "start": "b28598ae9dd6409c029c2ef2dde5f88c1332b273f78bb19b904022470b15ee66"
+    },
+    "en_US.UTF-8 start byte": {
+      "answer": [
+        {
+          "code": 2,
+          "events": [
+            "command\": \"pair.join\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "day/calendars.yaml 745",
+            "mail.yaml 721",
+            "profile.yaml 893",
+            "sensitive-terms.txt 233",
+            "settings.yaml 209",
+            "work/sources.yaml 381"
+          ],
+          "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte\n"
+        },
+        null
+      ],
+      "start": "d3bf95d958fcfd55a2aed67c285077b1aefa1e48068f9f4fbd1b95d48453a341"
     },
     "environment": {
       "answer": [
