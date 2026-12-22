@@ -258,8 +258,7 @@ fn work_session_open_refuses_a_known_project() {
 
 const ASK: &str = "work.session.ask";
 
-/// A plain-text data folder: a sealed write differs on every run, so the
-/// handler refuses it (the hosted Linux runner seals homes without this).
+/// Plaintext fixtures let the comparator check the exact serialized bytes.
 const PLAIN: &[(&str, &str)] = &[(".plaintext", "")];
 
 const ASKED_ONCE: &[&[&str]] = &[
@@ -301,6 +300,25 @@ const STALE: &[(&str, &str)] = &[
 #[test]
 fn work_session_ask_saves_a_new_question_like_python() {
     strict(NOW);
+    let sealed = prepare_setup(&Setup {
+        id: "ask-sealed",
+        cli: OPEN,
+        files: &[],
+    });
+    assert_same(
+        &sealed,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "q",
+            "--recheck",
+            "https://example.com/open",
+        ],
+        true,
+        "sealed session question",
+    );
     let home = prepare_setup(&Setup {
         id: "ask-open",
         cli: OPEN,
@@ -675,11 +693,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
         cli: OPEN,
         files: PLAIN,
     });
-    let sealed = prepare_setup(&Setup {
-        id: "ask-refuse-sealed",
-        cli: OPEN,
-        files: &[],
-    });
     let quiet = prepare_setup(&Setup {
         id: "ask-refuse-quiet",
         cli: QUIET,
@@ -721,19 +734,6 @@ fn work_session_ask_refuses_what_it_cannot_copy() {
                 "Sign in again?",
                 "--recheck",
                 "careerbrew:signin",
-            ][..],
-        ),
-        (
-            "sealed folder",
-            &sealed,
-            &[
-                "work",
-                "session",
-                "ask",
-                "sess-1",
-                "q",
-                "--recheck",
-                "https://example.com/open",
             ][..],
         ),
         (

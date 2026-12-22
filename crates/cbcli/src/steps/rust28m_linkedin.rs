@@ -55,7 +55,7 @@ pub(super) fn usual(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     {
         return None;
     }
-    let terms = linkedin::sensitive_terms().ok()?;
+    let terms = linkedin::private_terms().ok()?;
     let repo = crate::steps::unowned::repo_root()?;
     careerbrew_voice::models::set_config_dir(Some(repo.join("config")));
 

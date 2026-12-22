@@ -169,40 +169,16 @@ fn privacy(error: allow::PyError) -> Error {
     Error::new(error.class, error.message)
 }
 
-/// `privacy.sensitive_terms()` without plugins: the term file, then the
-/// profile's identity fields and `sensitive` list, longest first.
-pub fn sensitive_terms() -> Result<Vec<String>> {
-    let root = crate::root()?;
-    let file = root.join("sensitive-terms.txt");
-    let mut terms = if file.exists() {
-        allow::read_terms(&crate::read_text(&file)?.unwrap_or_default())
-    } else {
-        Vec::new()
-    };
-    let profile = crate::read_yaml(&root.join("profile.yaml"), json!({}))?;
-    for key in ["name", "employer", "email"] {
-        if let Some(Value::String(value)) = profile.get(key) {
-            if py::len(value) >= 3 && !allow::TEMPLATE_PLACEHOLDERS.contains(&value.as_str()) {
-                terms.push(value.clone());
-            }
-        }
+/// The private terms the block is scrubbed of, from the shared reader. An
+/// error, and no shorter list, when it cannot read one input.
+pub fn private_terms() -> Result<Vec<String>> {
+    let plugins = careerbrew_setup::plugins::installed()
+        .map_err(|_| Error::value("cannot read the installed plugins"))?;
+    if let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) {
+        return Err(Error::value(reason));
     }
-    for extra in profile
-        .get("sensitive")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
-        if let Value::String(value) = extra {
-            if py::len(value) >= 3 {
-                terms.push(value.clone());
-            }
-        }
-    }
-    let mut seen = BTreeSet::new();
-    terms.retain(|t| seen.insert(t.clone()));
-    terms.sort_by_key(|t| std::cmp::Reverse(py::len(t)));
-    Ok(terms)
+    careerbrew_setup::redaction::sensitive_terms(&crate::root()?, &plugins)
+        .ok_or_else(|| Error::value("cannot read the private terms"))
 }
 
 /// `_clean(title, repos, terms, public_metrics)`.
@@ -334,7 +310,7 @@ pub fn compose(
     since: Option<&str>,
     polish: &mut dyn FnMut(&str) -> Result<String>,
 ) -> Result<Composed> {
-    let terms = sensitive_terms()?;
+    let terms = private_terms()?;
     let public_metrics = true;
     let items = evidence::load()?
         .into_iter()

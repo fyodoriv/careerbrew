@@ -181,10 +181,7 @@ fn example_files(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Option<()> 
 /// `sensitive-terms.txt` text (lines that are empty, comments, or shorter
 /// than three characters).
 fn no_terms_in_list(text: &str) -> bool {
-    text.split('\n').all(|line| {
-        let line = line.trim();
-        line.is_empty() || line.starts_with('#') || line.chars().count() < 3
-    })
+    careerbrew_setup::redaction::term_lines(text, 3).is_empty()
 }
 
 /// True when `privacy.sensitive_terms` takes no term from this

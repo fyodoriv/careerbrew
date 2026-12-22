@@ -311,7 +311,7 @@ fn machine_ready(ctx: &Ctx) -> Option<Outcome> {
     let root_text = shown_root(ctx)?;
     let facts = machine_facts::readiness(ctx)?;
     let plugins = machine_facts::plugins()?;
-    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    let terms = machine_facts::terms_for(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
     // The level row's fix prints the levels as Python's list `repr`.
     let levels = value::strings(facts.get("active_levels"));

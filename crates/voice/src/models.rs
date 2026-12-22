@@ -415,7 +415,7 @@ pub fn complete(
     }
     for r in allowed_routes(sensitivity)? {
         if !r.private_data {
-            let terms = careerbrew_feed::sources::sensitive_terms(&data_root()?)?;
+            let terms = careerbrew_feed::sources::redaction_terms(&data_root()?)?;
             careerbrew_policy::assert_clean(
                 &careerbrew_policy::Rules::python(),
                 prompt,

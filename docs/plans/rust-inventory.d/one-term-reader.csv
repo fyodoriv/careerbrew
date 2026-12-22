@@ -1,0 +1,3 @@
+crates/live/tests/private_terms.rs,keep-native,rust-00,Live feed redaction of every private term
+crates/cbcli/tests/step_one_reader.rs,keep-native,rust-00,The one private term reader and its guard
+crates/cbcli/tests/gone_terms.rs,keep-native,rust-00,No handover when a plugin terms file is gone

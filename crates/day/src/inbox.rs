@@ -4,12 +4,14 @@
 //! Items are `Canon` values, so a stored file keeps its key order. The read
 //! side is `view` and its parts. The write side is `decide` (accept, dismiss,
 //! reopen, answer) and `decide_group`: each builds every new file in memory
-//! first, and `Plan::commit` writes them. So a refusal never follows a write.
+//! first. So a refusal never follows a write. A group is written one member at
+//! a time, as Python saves it.
 //!
 //! `Stop::Refuse` names an input this port cannot read like Python does.
 
 use crate::signals;
 use careerbrew_projects::{priorities, project_priority};
+use careerbrew_vault::atomic::StoreError;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::helpers::digest;
 use careerbrew_vault::store::Store;
@@ -17,6 +19,7 @@ use chrono::{DateTime, Utc};
 use regex::Regex;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 #[allow(dead_code)]
@@ -49,7 +52,7 @@ fn inbox_error<T>(message: String) -> R<T> {
     })
 }
 
-fn store_error(_: careerbrew_vault::atomic::StoreError) -> Stop {
+fn store_error(_: StoreError) -> Stop {
     Stop::Refuse("a stored file this reader cannot open")
 }
 
@@ -1090,7 +1093,18 @@ pub enum Field {
     Int(usize),
 }
 
-/// An event to emit after `Plan::commit`.
+/// The kind of a failed store write.
+fn write_kind(error: StoreError) -> ErrorKind {
+    match error {
+        StoreError::Io(error) => error.kind(),
+        _ => ErrorKind::Other,
+    }
+}
+
+/// A changed record file: its path, new text and event name.
+type Record = (PathBuf, String, &'static str);
+
+/// An event `Plan::commit` emits.
 #[derive(Debug, Clone)]
 pub struct Event {
     pub name: &'static str,
@@ -1313,7 +1327,9 @@ impl<'s> Plan<'s> {
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
         let unusual = Stop::Refuse("a project source that Python rewrites first");
-        if !KINDS.contains(&kind) || !stable_ref(kind, reference) {
+        // A link of one kind given as another: Python rejects it by name.
+        let wrong = wrong_kind(kind, reference);
+        if !KINDS.contains(&kind) || !(wrong.is_some() || stable_ref(kind, reference)) {
             return Err(unusual);
         }
         let every = self.projects()?;
@@ -1335,16 +1351,26 @@ impl<'s> Plan<'s> {
         let at = every
             .iter()
             .position(|(k, _)| matches!(k, Canon::Str(k) if k == name));
-        if let Some(at) = at {
-            if list(&every[at].1, "sources")?.iter().any(same) {
-                if skip_known {
-                    return Ok(());
-                }
-                return Err(Stop::Raise {
-                    class: "ProjectError",
-                    message: format!("{kind} {reference} is already a source of {name}"),
-                });
-            }
+        let known = match at {
+            Some(at) => list(&every[at].1, "sources")?.iter().any(same),
+            None => false,
+        };
+        if known && skip_known {
+            return Ok(());
+        }
+        if let Some(detected) = wrong {
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!(
+                    "source link has kind {detected}, not {kind}; use work project source <name> {detected} <ref>"
+                ),
+            });
+        }
+        if known {
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!("{kind} {reference} is already a source of {name}"),
+            });
         }
         let Some(at) = at else {
             let mut have: Vec<&str> = every
@@ -1608,42 +1634,127 @@ impl<'s> Plan<'s> {
         Ok(())
     }
 
-    /// Writes every changed file, the inbox last. Every new text is built
-    /// before the first write. An error after this starts must not go to
-    /// Python.
-    pub fn commit(&self) -> R<Result<(), ()>> {
+    /// Every changed file's new text, then the inbox's.
+    #[allow(clippy::type_complexity)]
+    fn texts(&self) -> R<(Vec<Record>, String)> {
         let dump = |value: Canon| {
             pyyaml::safe_dump(&value).ok_or(Stop::Refuse("a value this YAML writer cannot write"))
         };
         let mut files = Vec::new();
         if let Some(tasks) = self.tasks.as_ref().filter(|_| self.tasks_changed) {
             let text = dump(map(vec![("tasks", Canon::List(tasks.clone()))]))?;
-            files.push((self.root.join("work/tasks.yaml"), text));
+            files.push((self.root.join("work/tasks.yaml"), text, "work.task"));
         }
         if let Some(every) = self.projects.as_ref().filter(|_| self.projects_changed) {
             let text = dump(map(vec![("projects", Canon::Map(every.clone()))]))?;
-            files.push((self.root.join("work/projects.yaml"), text));
+            files.push((self.root.join("work/projects.yaml"), text, "work.project"));
         }
-        let inbox = inbox_json(&self.items)?;
-        Ok((|| {
-            for (path, text) in &files {
-                self.store.write_text(path, text).map_err(|_| ())?;
-            }
-            if !self.evidence.is_empty() {
-                self.store
-                    .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
-                    .map_err(|_| ())?;
-            }
+        Ok((files, inbox_json(&self.items)?))
+    }
+
+    /// Writes every changed file, the inbox last, and hands each event to
+    /// `emit` as Python orders them: a record's own event before the inbox is
+    /// saved, the decision's after. Every new text is built before the first
+    /// write. An error after this starts must not go to Python.
+    pub fn commit(&mut self, emit: &mut dyn FnMut(&Event)) -> R<Result<(), ErrorKind>> {
+        let (files, inbox) = self.texts()?;
+        Ok(self.write(&files, &inbox, emit))
+    }
+
+    fn write(
+        &mut self,
+        files: &[Record],
+        inbox: &str,
+        emit: &mut dyn FnMut(&Event),
+    ) -> Result<(), ErrorKind> {
+        let (after, mut before): (Vec<_>, Vec<_>) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|event| event.name.starts_with("day.inbox."));
+        let mut saved = |name: &str, emit: &mut dyn FnMut(&Event)| {
+            before.retain(|event| {
+                if event.name == name {
+                    emit(event);
+                }
+                event.name != name
+            });
+        };
+        for (path, text, name) in files {
+            self.store.write_text(path, text).map_err(write_kind)?;
+            saved(name, emit);
+        }
+        if !self.evidence.is_empty() {
             self.store
-                .write_text(&self.root.join("day/inbox.json"), &inbox)
-                .map_err(|_| ())
-        })())
+                .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
+                .map_err(write_kind)?;
+            saved("work.note", emit);
+        }
+        before.iter().for_each(&mut *emit);
+        self.store
+            .write_text(&self.root.join("day/inbox.json"), inbox)
+            .map_err(write_kind)?;
+        after.iter().for_each(emit);
+        self.forget_changes();
+        Ok(())
+    }
+
+    fn forget_changes(&mut self) {
+        self.tasks_changed = false;
+        self.projects_changed = false;
+        self.evidence.clear();
+        self.events.clear();
+    }
+
+    /// Drops every change in memory and reads the inbox again; the locks stay.
+    fn restart(&mut self) -> R<()> {
+        self.forget_changes();
+        self.tasks = None;
+        self.projects = None;
+        self.items = load(self.store, &self.root)?.1;
+        Ok(())
+    }
+
+    /// One member of a group: what failed for it, or `None` when it was
+    /// decided.
+    fn member(&mut self, id: &str, accept: bool) -> R<Option<String>> {
+        let done = if accept {
+            self.accept(id)
+        } else {
+            self.dismiss(id)
+        };
+        match done {
+            Ok(()) => Ok(None),
+            Err(Stop::Raise { message, .. }) => Ok(Some(message)),
+            Err(refusal) => Err(refusal),
+        }
     }
 
     /// The decided item.
     pub fn item(&self, id: &str) -> Option<&Canon> {
         self.items.iter().find(|i| cstr(i, "id") == Some(id))
     }
+}
+
+/// The kind `research.detect` reads in a plain `https` link, when the link
+/// cannot be a source of `kind`: a `/browse/KEY-1` path is a tracker on any
+/// host, else `github.com/owner/name` is a repository.
+fn wrong_kind(kind: &str, reference: &str) -> Option<&'static str> {
+    let link = Regex::new(r"^https://([A-Za-z0-9.-]+)(/[A-Za-z0-9_./-]*)$").ok()?;
+    let found = link.captures(reference)?;
+    let (host, path) = (found.get(1)?.as_str(), found.get(2)?.as_str());
+    if path.starts_with("/pages/") {
+        return None;
+    }
+    let detected = if Regex::new(r"/browse/[A-Z][A-Z0-9]+-[0-9]+")
+        .ok()?
+        .is_match(path)
+    {
+        "tracker"
+    } else if host == "github.com" && path[1..].split('/').filter(|p| !p.is_empty()).count() == 2 {
+        "repo"
+    } else {
+        return None;
+    };
+    (matches!(kind, "tracker" | "repo" | "chat" | "doc") && kind != detected).then_some(detected)
 }
 
 /// True when `projects._source_ref(kind, ref)` surely returns `ref`.
@@ -1697,7 +1808,9 @@ pub struct Group {
     pub left: usize,
 }
 
-/// `inbox.decide_group(group, action, ids=shown)`.
+/// `inbox.decide_group(group, action, ids=shown)`, written: each decided
+/// member is saved, and its events handed to `emit`, before the next.
+#[allow(clippy::too_many_arguments)]
 pub fn decide_group<'s>(
     store: &'s Store<'s>,
     root: &Path,
@@ -1706,7 +1819,8 @@ pub fn decide_group<'s>(
     group: &str,
     accept: bool,
     shown: &[String],
-) -> R<(Plan<'s>, Group)> {
+    emit: &mut dyn FnMut(&Event),
+) -> R<(Group, Result<(), ErrorKind>)> {
     let mut plan = Plan::open(store, root, now)?;
     let mut members = Vec::new();
     let mut kind = String::new();
@@ -1733,16 +1847,22 @@ pub fn decide_group<'s>(
             "none of the {count} suggestions you confirmed is still open in group {group}: look again (careerbrew day inbox)"
         ));
     }
+    // A first pass in memory, so that every refusal comes before any write.
     for id in &members {
-        let done = if accept {
-            plan.accept(id)
-        } else {
-            plan.dismiss(id)
-        };
-        match done {
-            Ok(()) => result.decided += 1,
-            Err(Stop::Raise { message, .. }) => result.failed.push((id.clone(), message)),
-            Err(refusal) => return Err(refusal),
+        plan.member(id, accept)?;
+    }
+    plan.texts()?;
+    plan.restart()?;
+    // Then one member at a time, saved before the next, as Python does.
+    for id in &members {
+        match plan.member(id, accept)? {
+            Some(error) => result.failed.push((id.clone(), error)),
+            None => {
+                result.decided += 1;
+                if let Err(kind) = plan.commit(emit)? {
+                    return Ok((result, Err(kind)));
+                }
+            }
         }
     }
     let stamp = format!("{group}@{now}");
@@ -1776,5 +1896,68 @@ pub fn decide_group<'s>(
             ("story", Field::Text("us-74".into())),
         ],
     });
-    Ok((plan, result))
+    let saved = plan.commit(emit)?;
+    Ok((result, saved))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LINK: &str = "https://example.com/browse/SYN-1";
+
+    #[test]
+    fn a_browse_link_is_a_tracker_on_any_host() {
+        let github = "https://github.com/browse/SYN-1";
+        for reference in [LINK, github] {
+            for kind in ["doc", "chat", "repo"] {
+                assert_eq!(wrong_kind(kind, reference), Some("tracker"), "{kind}");
+            }
+            for kind in ["tracker", "url", "memory"] {
+                assert_eq!(wrong_kind(kind, reference), None, "{kind}");
+            }
+        }
+        let repo = "https://github.com/acme/tool";
+        assert_eq!(wrong_kind("tracker", repo), Some("repo"));
+        assert_eq!(wrong_kind("repo", repo), None);
+        assert_eq!(wrong_kind("doc", "https://github.com/pages/tool"), None);
+    }
+
+    /// The error of answering a project question for a `doc` link that the
+    /// project already keeps.
+    #[test]
+    fn the_wrong_kind_is_named_before_a_known_source() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(
+            root.join("work/projects.yaml"),
+            format!("projects:\n  synth:\n    sources:\n    - kind: doc\n      ref: {LINK}\n      reference: true\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("day/inbox.json"),
+            format!(r#"{{"items": [{{"id": "q", "type": "question", "kind": "project", "status": "open", "data": {{"kind": "doc", "ref": "{LINK}"}}}}]}}"#),
+        )
+        .unwrap();
+        let keys = |_: bool| -> Result<String, StoreError> { panic!("no key is read") };
+        let store = Store::new(root, false, &keys);
+        let stop = decide(
+            &store,
+            root,
+            "2026-11-20T09:00:00+00:00",
+            "q",
+            Action::Answer("synth"),
+        )
+        .map(|_| ())
+        .unwrap_err();
+        let Stop::Raise { message, .. } = stop else {
+            panic!("refused: {stop:?}");
+        };
+        assert_eq!(
+            message,
+            "source link has kind tracker, not doc; use work project source <name> tracker <ref>"
+        );
+    }
 }

@@ -10,6 +10,11 @@
 //! type is still compared. Everything else must match byte for byte. The native side has no Python (`CAREERBREW_NATIVE_PYTHON`
 //! names a missing file).
 mod common;
+// Refresh supplies its own comparison for clock and usage fields.
+#[allow(dead_code)]
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::prepare_setup;
 
 use common::*;
 use std::fs::OpenOptions;
@@ -33,7 +38,11 @@ fn leak(text: String) -> &'static str {
 fn home(setup: Setup, notify: bool) -> Home {
     let mut h = prepare_setup(&setup);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
-    if !notify {
+    if notify {
+        // Select the same notification backend on Linux and macOS.
+        // The inbox pop-up invokes osascript separately on macOS.
+        fake_tools(&mut h, &[("terminal-notifier", "exit 1")]);
+    } else {
         with_env(&mut h, "CAREERBREW_NOTIFY", "off");
     }
     h
@@ -82,7 +91,7 @@ fn mask_json(value: &mut serde_json::Value) {
 /// The data-root files with the refresh's clock files masked.
 fn masked_files(h: &Home) -> Vec<String> {
     let mut files = Vec::new();
-    walk(&h.data, &h.data, &mut files);
+    walk_with(&h.data, &h.data, &mut files, &h.aliases);
     let receipt = "osascript-argv.txt";
     let path = h.home.join(receipt);
     if path.exists() {
@@ -172,7 +181,7 @@ fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
+        stdout: portable(String::from_utf8(output.stdout).unwrap(), &h.aliases),
         files: masked_files(h),
         events,
     }
@@ -181,17 +190,40 @@ fn run(h: &Home, args: &[&str], side: &Side, locked: bool) -> Observed {
 /// Python, native and the console script give the same masked result, and
 /// the native binary serves the run itself.
 fn same(h: &Home, args: &[&str], locked: bool, label: &str) {
-    let want = run(h, args, &Side::Python, locked);
-    assert_eq!(want.code, Some(0), "{label}: {}", want.stdout);
-    assert!(
-        want.events.iter().any(|e| e.contains("day.cycle")),
-        "{label}: no cycle in {:?}",
-        want.events
-    );
+    let mut want = oracle::answer(&format!("refresh/{label}"), || {
+        let expected = run(h, args, &Side::Python, locked);
+        let console = run(h, args, &Side::Console, locked);
+        assert_eq!(
+            console, expected,
+            "{label}: {args:?} via the console script"
+        );
+        serde_json::json!({"args":args,"locked":locked,"python":oracle::result(&expected)})
+    });
+    assert_eq!(want["args"], serde_json::json!(args));
+    assert_eq!(want["locked"], locked);
     let direct = run(h, args, &Side::Native, locked);
-    assert_eq!(direct, want, "{label}: {args:?} natively");
-    let console = run(h, args, &Side::Console, locked);
-    assert_eq!(console, want, "{label}: {args:?} via the console script");
+    assert_eq!(direct.code, Some(0), "{label}: {}", direct.stdout);
+    assert!(
+        direct.events.iter().any(|e| e.contains("day.cycle")),
+        "{label}: no cycle"
+    );
+    if label == "notice" {
+        let files = want["python"]["files"].as_array_mut().unwrap();
+        let receipt =
+            |v: &serde_json::Value| v.as_str().unwrap().starts_with("osascript-argv.txt ");
+        assert!(
+            files.iter().any(receipt),
+            "record the notification on macOS"
+        );
+        if !cfg!(target_os = "macos") {
+            files.retain(|line| !receipt(line));
+        }
+    }
+    assert_eq!(
+        oracle::result(&direct),
+        want["python"],
+        "{label}: {args:?} natively"
+    );
 }
 
 /// The first start in an empty data folder: `init`, every source, the
@@ -249,17 +281,33 @@ fn a_second_start_skips_the_throttled_sources_like_python() {
     }
 }
 
-/// Moves every stored cursor two hours back (past every `MIN_GAP_S`)
-/// through the repo's Python store, so a sealed cursor file stays sealed.
-const AGE_CURSORS: &str = "import datetime\nfrom careerbrew import paths, store\np = paths.data_root() / 'day' / 'cursors.json'\nc = store.read_json(p, {})\nassert len(c) == 6, sorted(c)\nold = (datetime.datetime.now() - datetime.timedelta(hours=2)).isoformat(timespec='seconds')\nfor v in c.values():\n    v['at'] = old\nstore.write_json(p, c)\n";
-
-/// Ages the cursors of a prepared home, then keeps that as its snapshot.
+/// Move all six cursors past their refresh interval without changing
+/// whether the synthetic home is sealed.
 fn age_cursors(h: &Home) {
-    let mut cmd = Command::new(repo().join(".venv/bin/python"));
-    cmd.args(["-c", AGE_CURSORS]);
-    base(&mut cmd, h);
-    let done = cmd.output().unwrap();
-    assert!(done.status.success(), "age cursors: {done:?}");
+    use careerbrew_vault::canon::{insert, Canon};
+    let keys = |create| {
+        careerbrew_vault::synthetic::key_for_data(&h.data, std::path::Path::new(&h.key), create)
+    };
+    let store =
+        careerbrew_vault::store::Store::new(&h.data, !h.data.join(".plaintext").exists(), &keys);
+    let path = h.data.join("day/cursors.json");
+    let mut value = store.read_json(&path, Canon::Null, false).unwrap();
+    let Canon::Map(cursors) = &mut value else {
+        panic!("missing cursors")
+    };
+    assert_eq!(cursors.len(), 6);
+    // Cursors have no offset. Age them in the same zone as the child
+    // processes so a host east of UTC cannot put them in the future.
+    let old = (chrono::Utc::now() - chrono::Duration::hours(2))
+        .format("%Y-%m-%dT%H:%M:%S")
+        .to_string();
+    for (_, cursor) in cursors {
+        let Canon::Map(fields) = cursor else {
+            panic!("invalid cursor")
+        };
+        insert(fields, Canon::Str("at".into()), Canon::Str(old.clone()));
+    }
+    store.write_json(&path, &value).unwrap();
     let _ = std::fs::remove_file(h.data.join("logs/events.jsonl"));
     let live = h.home.parent().unwrap();
     let snap = live.with_file_name("snap");
@@ -286,7 +334,7 @@ fn a_start_after_the_gap_runs_every_source_like_python() {
             false,
         );
         age_cursors(&h);
-        let want = run(&h, ARGS, &Side::Python, false);
+        let want = run(&h, ARGS, &Side::Native, false);
         for source in ["work.feed.pull", "work.collect"] {
             assert!(
                 want.events.iter().any(|e| e.contains(source)),
@@ -316,7 +364,7 @@ fn a_first_start_pops_up_the_inbox_notice_like_python() {
         true,
     );
     fake_tools(&mut h, &[("osascript", FAKE_OSASCRIPT)]);
-    let want = run(&h, ARGS, &Side::Python, false);
+    let want = run(&h, ARGS, &Side::Native, false);
     let popped = want
         .files
         .iter()
@@ -398,7 +446,7 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
         ]
         .into_boxed_slice(),
     );
-    let h = home(
+    let mut h = home(
         Setup {
             id: "rust29f-usual",
             cli,
@@ -406,6 +454,7 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
         },
         false,
     );
+    h.aliases.push((port.to_string(), "<port>"));
     same(&h, &["start"], true, "usual");
     same(&h, &["start", "--no-web"], true, "usual no web");
     same(&h, &["--no-web"], true, "root no web");

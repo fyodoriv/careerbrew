@@ -174,5 +174,27 @@ fn ops_status_matches_python_in_an_initialized_home() {
             ("settings.yaml", "jobs_scan_daily: true\n"),
         ],
     });
-    assert_refused(&daily, &["ops", "status"], "the scan reader is Python's");
+    assert_refused_unwritten(&daily, &["ops", "status"], "the scan reader is Python's");
+    // Python stops on a zone it does not know.
+    let zones: [(&'static str, &'static [(&'static str, &'static str)]); 2] = [
+        (
+            "ops-zone-name",
+            &[
+                (".plaintext", ""),
+                ("settings.yaml", "timezone: Not/AZone\n"),
+            ],
+        ),
+        (
+            "ops-zone-number",
+            &[(".plaintext", ""), ("settings.yaml", "timezone: 5\n")],
+        ),
+    ];
+    for (id, files) in zones {
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, &["ops", "status"], id);
+    }
 }

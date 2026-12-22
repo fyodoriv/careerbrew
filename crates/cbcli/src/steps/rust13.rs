@@ -918,12 +918,14 @@ fn team_feed(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         || !dirs_ok(root, &["work", "feed"])
         || !absent(&root.join("work/feed/events.jsonl"))
         || !absent(&root.join("work/projects.yaml"))
-        || super::rust18::read_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
+        || super::rust18::peek_map_yaml(&root.join("settings.yaml")).is_none_or(|settings| {
             settings.contains_key("project_priority") || settings.contains_key("selected_team")
         })
     {
         return None;
     }
+    // Python stops on a time zone it does not know.
+    super::rust18::zone_name(ctx)?;
     make_dirs(root, &["work", "feed"])?;
     done(format!(
         "no kept teammate events in the last {days} day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"

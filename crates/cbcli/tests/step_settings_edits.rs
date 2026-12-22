@@ -82,6 +82,22 @@ fn initial_settings_match_python() {
 }
 
 #[test]
+fn nested_settings_keep_pyyaml_bytes() {
+    strict(NOW);
+    let long = "k".repeat(150);
+    let text = format!("outer:\n  inner:\n    signed: -23\n    count: 0\n    values: [7, 42, '42']\n  {long}: 1234567890123\n");
+    let args = ["config", "set", "serve_port", "8800"];
+    let mut reference = None;
+    for (sealed, terms) in [(false, false), (false, true), (true, false), (true, true)] {
+        let h = home(sealed, terms, &text);
+        let (got, _) = oracle::compare_live(&h, &args, true, "nested settings");
+        assert_eq!(got.code, Some(0));
+        let saved = bytes(&h, "settings.yaml");
+        assert_eq!(reference.get_or_insert_with(|| saved.clone()), &saved);
+    }
+}
+
+#[test]
 fn ambiguous_inputs_refuse_before_the_lock() {
     strict(NOW);
     for raw in [
@@ -115,8 +131,8 @@ fn corporate_or_unreadable_machine_refuses_before_consent() {
         common::with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "");
         fs::write(h._dir.path().join("snap/data/machine.yaml"), machine).unwrap();
         let got = common::observe(&h, &["telemetry", "on"], &Side::Native);
-        assert_eq!(got.code, Some(64), "{machine:?}");
-        assert!(got.stdout.is_empty() && got.events.is_empty());
+        assert_eq!(got.code, Some(2), "{machine:?}");
+        assert!(got.stdout.contains("PostHog") && got.events.is_empty());
         assert_eq!(bytes(&h, "settings.yaml"), SETTINGS.as_bytes());
         assert!(!h.data.join(".settings.yaml.lock").exists());
         assert!(!h.data.join("telemetry.json").exists());
@@ -125,9 +141,14 @@ fn corporate_or_unreadable_machine_refuses_before_consent() {
 
 // The clock alone varies. Check its UTC seconds against the invocation
 // interval before comparing every other state field with the frozen run.
-fn consent(h: &Home, side: Side) -> Value {
+fn consent(h: &Home, side: Side, unset: bool) -> Value {
     let start = chrono::Utc::now().timestamp();
-    let mut got = common::observe(h, &["telemetry", "on"], &side);
+    common::restore(h);
+    let mut got = common::observe_configured(h, &["telemetry", "on"], &side, |cmd| {
+        if unset {
+            cmd.env_remove("DO_NOT_TRACK");
+        }
+    });
     let end = chrono::Utc::now().timestamp();
     assert_eq!(got.code, Some(0));
     let mut state: Value = serde_json::from_slice(&bytes(h, "telemetry.json")).unwrap();
@@ -165,13 +186,23 @@ fn new_consent_uses_wall_time_and_preserves_state() {
             r#"{"keep":true,"telemetry_consent_time":"2002-01-01T00:00:00Z"}"#,
         ),
         ("partial", SETTINGS, r#"{"keep":true}"#),
+        ("key", SETTINGS, r#"{"keep":true}"#),
+        ("no-key", SETTINGS, r#"{"keep":true}"#),
+        ("unset", SETTINGS, r#"{"keep":true}"#),
     ] {
         for (sealed, terms) in [(false, false), (false, true), (true, false), (true, true)] {
             let mut h = home(sealed, terms, original);
             let root = h._dir.path().join("snap/data");
             fs::write(root.join("telemetry.json"), state).unwrap();
-            // The harness also sets DO_NOT_TRACK. Never load a tracking key.
-            common::with_env(&mut h, "CAREERBREW_POSTHOG_KEY", "");
+            // Only the consent command runs. Disable event collection and
+            // provide no queued install or events for the key cases.
+            let key = if id == "key" { "phc_synthetic0key" } else { "" };
+            common::with_env(&mut h, "CAREERBREW_POSTHOG_KEY", key);
+            if matches!(id, "key" | "no-key" | "unset") {
+                common::with_env(&mut h, "CAREERBREW_EVENTS", "off");
+                common::with_env(&mut h, "DO_NOT_TRACK", "0");
+            }
+            let unset = id == "unset";
             if id == "partial" {
                 common::with_env(&mut h, "CAREERBREW_EVENTS", "off");
                 fs::create_dir_all(root.join("logs")).unwrap();
@@ -179,14 +210,14 @@ fn new_consent_uses_wall_time_and_preserves_state() {
             }
             let key = format!("consent-{id}-{sealed}-{terms}");
             let want = if oracle::recording() {
-                let python = consent(&h, Side::Python);
-                assert_eq!(consent(&h, Side::Console), python);
+                let python = consent(&h, Side::Python, unset);
+                assert_eq!(consent(&h, Side::Console, unset), python);
                 oracle::record(&key, python.clone());
                 python
             } else {
                 oracle::read()["cases"][&key].clone()
             };
-            let actual = consent(&h, Side::Native);
+            let actual = consent(&h, Side::Native, unset);
             assert_eq!(actual, want, "{key}");
             assert_eq!(actual["state"]["keep"], true);
             if id == "partial" {

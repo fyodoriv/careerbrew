@@ -2,8 +2,13 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+use oracle::prepare_setup;
+
 use common::{
-    assert_parity_after_init, assert_same, observe, observe_current, prepare_setup, restore,
+    assert_parity_after_init_with, assert_refused_unwritten, observe, observe_current, restore,
     strict, Home, Observed, Setup, Side,
 };
 use std::io::Write;
@@ -25,10 +30,7 @@ const NOT_A_PAGE: (&str, &str) = ("out/reports/notes.json", "{\"run\": \"x\"}\n"
 
 fn refuses(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert!(
-        !assert_same(&home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    assert_same(&home, args, false, label);
 }
 
 #[test]
@@ -174,12 +176,12 @@ fn report_list_matches_python() {
         cli: &[],
         files: &[REVIEW],
     });
-    assert!(!assert_same(
+    assert_same(
         &home,
         &["report", "list", "--to", "1"],
         false,
-        "report.list abbreviation"
-    ));
+        "report.list abbreviation",
+    );
 }
 
 const NOTES: &[(&str, &str)] = &[
@@ -266,9 +268,12 @@ fn data_decrypt_preserves_appended_terms() {
         result
     };
 
-    let python = decrypt(Side::Python);
-    assert_eq!(decrypt(Side::Native), python);
-    assert_eq!(decrypt(Side::Console), python);
+    let expected = oracle::answer("appended-terms", || {
+        let python = decrypt(Side::Python);
+        assert_eq!(decrypt(Side::Console), python);
+        oracle::result(&python)
+    });
+    assert_eq!(oracle::result(&decrypt(Side::Native)), expected);
 }
 
 #[test]
@@ -425,16 +430,14 @@ fn data_show_matches_python() {
         &["data", "show", "jobs/../notes.txt"],
         "data.show dot dot",
     );
-    let (shown, _) = common::compare_live(
-        &prepare_setup(&Setup {
-            id: "show-terms",
-            cli: &[],
-            files: &[("notes.txt", "zebrafruit here\n"), TERMS],
-        }),
-        &["data", "show", "notes.txt"],
-        true,
-        "data.show redaction input",
-    );
+    let protected = prepare_setup(&Setup {
+        id: "show-terms",
+        cli: &[],
+        files: &[("notes.txt", "zebrafruit here\n"), TERMS],
+    });
+    let args = &["data", "show", "notes.txt"];
+    assert_same(&protected, args, true, "data.show redaction input");
+    let shown = observe(&protected, args, &Side::Native);
     assert!(shown.stdout.contains("[REDACTED] here"));
 }
 
@@ -453,7 +456,7 @@ fn the_comparison_detects_a_planted_difference() {
         files: &[REVIEW, CHECKUP],
     });
     let native = observe(&one, &["report", "latest"], &Side::Native);
-    let python = observe(&two, &["report", "latest"], &Side::Python);
+    let python = oracle::control(&two, &["report", "latest"]);
     assert_ne!(native, python);
     assert!(native.stdout.contains("review: ok at"));
     assert!(python.stdout.contains("checkup: blocked at"));
@@ -494,6 +497,28 @@ fn synthetic_repo(dir: &Path, events: &str) {
 /// One run with `CAREERBREW_REPO_DIR` set, plus every file in `extra`
 /// (a folder outside the data root, reset with the home) and its content.
 fn observe_repo(home: &Home, repo: &Path, args: &[&str], native: bool) -> Observed {
+    let probe = || {
+        let mut value = repo_run(home, repo, args, native);
+        let replace = |s: &str| {
+            s.replace(home._dir.path().to_str().unwrap(), "<root>")
+                .replace(repo.to_str().unwrap(), "<repo>")
+        };
+        value.stdout = replace(&value.stdout);
+        for file in &mut value.files {
+            *file = replace(file);
+        }
+        value
+    };
+    if native {
+        return probe();
+    }
+    let saved = oracle::answer(&format!("public/{}", oracle::next_case()), || {
+        oracle::result(&probe())
+    });
+    oracle::observed(saved)
+}
+
+fn repo_run(home: &Home, repo: &Path, args: &[&str], native: bool) -> Observed {
     common::restore(home);
     let mut cmd = if native {
         let mut cmd = Command::new(common::BIN);
@@ -627,8 +652,9 @@ fn report_public_matches_python() {
             "--out",
             public_dir(&protected).to_str().unwrap(),
         ],
-        "redacted JSON and write notices",
+        "sensitive profile blocks the export before writing",
     );
+    assert!(!public_dir(&protected).exists());
     let inside = home.data.join("exports");
     public_same(
         &home,
@@ -668,7 +694,7 @@ fn report_public_matches_python() {
 const PLAIN: (&str, &str) = (".plaintext", "");
 const PROFILE: (&str, &str) = (
     "profile.yaml",
-    "# synthetic profile\nname: \"Old Name\"\nemployer: Example Shop  # current\nrole: engineer\nskills:\n- rust\n- python\n",
+    "# synthetic profile\nname: \"Old Name\"\nemployer: field before  # current\nrole: engineer\nskills:\n- rust\n- python\n",
 );
 const PROFILE_NULL: (&str, &str) = ("profile.yaml", "name:\nrole: engineer\n");
 const PROFILE_ANCHOR: (&str, &str) = ("profile.yaml", "name: &a Old\nrole: *a\n");
@@ -683,7 +709,7 @@ fn data_set_matches_python() {
         "set",
         "profile.yaml",
         "--employer",
-        "Sample Works",
+        "field after",
         "--name",
         "Pat Example",
     ];
@@ -875,6 +901,12 @@ fn review_refuses_what_it_cannot_prove() {
         &["review"],
         "review pages setting that is not a flag",
     );
+    let setting = prepare_setup(&Setup {
+        id: "review-setting-files",
+        cli: &[],
+        files: &[PLAIN, ("settings.yaml", "run_pages: 1\n")],
+    });
+    assert_refused_unwritten(&setting, &["review"], "review pages setting");
     refuses(
         &Setup {
             id: "review-goals",
@@ -912,7 +944,7 @@ fn review_comparison_detects_outcome_data() {
         ],
     });
     let native = observe(&fresh, &["review"], &Side::Native);
-    let python = observe(&data, &["review"], &Side::Python);
+    let python = oracle::control(&data, &["review"]);
     assert_ne!(native, python);
     assert!(native
         .stdout
@@ -934,5 +966,11 @@ fn review_matches_python_in_an_initialized_home() {
     });
     assert!(assert_same(&home, &["review"], true, "review after init"));
     let all: &[&[&str]] = &[&["review"]];
-    assert_parity_after_init(["review-terms", "review-sealed"], all, &[]);
+    assert_parity_after_init_with(
+        prepare_setup,
+        assert_same,
+        ["review-terms", "review-sealed"],
+        all,
+        all,
+    );
 }

@@ -9,6 +9,12 @@
 //! stdout, exit code, data-root files and event rows. All cases live in one
 //! test: `strict` sets the clock for the whole test binary.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+mod seed;
+use oracle::assert_same;
+use seed::prepare_setup;
 
 use common::*;
 
@@ -301,12 +307,11 @@ fn a_home_used_day_after_day_is_served() {
 const BEFORE: &str = "2026-12-02T10:00:00";
 const TODAY: &str = "2026-12-03T10:00:00";
 
-/// Runs one Python CLI command on the setup home at `now`; returns stdout.
+/// Runs one CLI command on the setup home at `now`; returns stdout.
 /// `owner` makes `work task` add the task directly, as a terminal run does.
 fn setup_run(home: &Home, now: &str, owner: bool, args: &[&str]) -> String {
-    let mut cmd = python(home, args);
-    cmd.env("CAREERBREW_NATIVE", "off")
-        .env("CAREERBREW_NOW", now);
+    let mut cmd = oracle::setup_command(home, args);
+    cmd.env("CAREERBREW_NOW", now);
     if owner {
         cmd.env("CAREERBREW_TEST_OWNER", "1");
     }
@@ -356,112 +361,114 @@ fn cli_home(id: &'static str, today: bool, dismiss: bool) -> Home {
         cli: &[],
         files: &[],
     });
-    let run = |owner: bool, args: &[&str]| setup_run(&home, BEFORE, owner, args);
-    run(false, &["config", "set", "work_end", "17:00"]);
-    run(
-        true,
-        &[
-            "work",
-            "task",
-            "Ship the synthetic billing export",
-            "--impact",
-            "5",
-            "--hours",
-            "2",
-            "--competencies",
-            "delivery",
-            "--due",
-            "2026-12-08",
-        ],
-    );
-    run(
-        true,
-        &[
-            "work",
-            "task",
-            "Migrate the synthetic queue",
-            "--impact",
-            "4",
-            "--urgency",
-            "4",
-            "--hours",
-            "3",
-        ],
-    );
-    agent_task(
-        &home,
-        &[
-            "Write a design doc for the synthetic cache",
-            "--impact",
-            "4",
-            "--urgency",
-            "2",
-            "--hours",
-            "1.5",
-            "--why",
-            "the synthetic cache misses",
-        ],
-        Some("accept"),
-    );
-    agent_task(
-        &home,
-        &[
-            "Review the synthetic teammate's change",
-            "--hours",
-            "0.5",
-            "--why",
-            "a synthetic review request",
-        ],
-        Some("accept"),
-    );
-    agent_task(
-        &home,
-        &["Small synthetic fix", "--why", "a synthetic lint warning"],
-        None,
-    );
-    agent_task(
-        &home,
-        &[
-            "Tidy the synthetic notes",
-            "--hours",
-            "1",
-            "--why",
-            "a synthetic mess",
-        ],
-        Some("accept"),
-    );
-    run(
-        true,
-        &["work", "task", "Finished synthetic chore", "--hours", "1"],
-    );
-    // t006 is the agent's tidy task and t007 the chore: one ratio each.
-    run(false, &["work", "done", "t006", "1.5"]);
-    run(false, &["work", "done", "t007", "2"]);
-    if dismiss {
+    seed::seed(&home, serde_json::json!([id, today, dismiss]), || {
+        let run = |owner: bool, args: &[&str]| setup_run(&home, BEFORE, owner, args);
+        run(false, &["config", "set", "work_end", "17:00"]);
+        run(
+            true,
+            &[
+                "work",
+                "task",
+                "Ship the synthetic billing export",
+                "--impact",
+                "5",
+                "--hours",
+                "2",
+                "--competencies",
+                "delivery",
+                "--due",
+                "2026-12-08",
+            ],
+        );
+        run(
+            true,
+            &[
+                "work",
+                "task",
+                "Migrate the synthetic queue",
+                "--impact",
+                "4",
+                "--urgency",
+                "4",
+                "--hours",
+                "3",
+            ],
+        );
         agent_task(
             &home,
-            &["Odd synthetic idea", "--why", "a synthetic hunch"],
-            Some("dismiss"),
+            &[
+                "Write a design doc for the synthetic cache",
+                "--impact",
+                "4",
+                "--urgency",
+                "2",
+                "--hours",
+                "1.5",
+                "--why",
+                "the synthetic cache misses",
+            ],
+            Some("accept"),
         );
-    }
-    run(false, &["work", "focus"]);
-    run(false, &["day", "next"]);
-    // The watcher first: with no day log yet it rebuilds the inbox (a goal
-    // proposal, competency questions) and writes the log.
-    run(false, &["day", "watch", "once"]);
-    run(false, &["day", "pm-grade"]);
-    if today {
-        setup_run(&home, "2026-12-03T09:00:00", false, &["day", "next"]);
-        setup_run(&home, "2026-12-03T09:00:00", false, &["work", "focus"]);
-    }
-    // The web app's and the notifier's state, which these commands never
-    // read.
-    for (rel, text) in [
-        ("day/web.json", "{\"pid\": 1, \"port\": 8799}"),
-        ("day/notifications.json", "{\"items\": []}"),
-    ] {
-        std::fs::write(home.data.join(rel), text).unwrap();
-    }
+        agent_task(
+            &home,
+            &[
+                "Review the synthetic teammate's change",
+                "--hours",
+                "0.5",
+                "--why",
+                "a synthetic review request",
+            ],
+            Some("accept"),
+        );
+        agent_task(
+            &home,
+            &["Small synthetic fix", "--why", "a synthetic lint warning"],
+            None,
+        );
+        agent_task(
+            &home,
+            &[
+                "Tidy the synthetic notes",
+                "--hours",
+                "1",
+                "--why",
+                "a synthetic mess",
+            ],
+            Some("accept"),
+        );
+        run(
+            true,
+            &["work", "task", "Finished synthetic chore", "--hours", "1"],
+        );
+        // t006 is the agent's tidy task and t007 the chore: one ratio each.
+        run(false, &["work", "done", "t006", "1.5"]);
+        run(false, &["work", "done", "t007", "2"]);
+        if dismiss {
+            agent_task(
+                &home,
+                &["Odd synthetic idea", "--why", "a synthetic hunch"],
+                Some("dismiss"),
+            );
+        }
+        run(false, &["work", "focus"]);
+        run(false, &["day", "next"]);
+        // The watcher first: with no day log yet it rebuilds the inbox (a goal
+        // proposal, competency questions) and writes the log.
+        run(false, &["day", "watch", "once"]);
+        run(false, &["day", "pm-grade"]);
+        if today {
+            setup_run(&home, "2026-12-03T09:00:00", false, &["day", "next"]);
+            setup_run(&home, "2026-12-03T09:00:00", false, &["work", "focus"]);
+        }
+        // The web app's and the notifier's state, which these commands never
+        // read.
+        for (rel, text) in [
+            ("day/web.json", "{\"pid\": 1, \"port\": 8799}"),
+            ("day/notifications.json", "{\"items\": []}"),
+        ] {
+            std::fs::write(home.data.join(rel), text).unwrap();
+        }
+    });
     snapshot(&home);
     home
 }
@@ -514,17 +521,27 @@ fn collect(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>)
 /// Homes the CLI itself built, compared on the next day: the native
 /// binary must serve every form, alone too, and write the same decrypted
 /// files as Python.
+fn compare_opened(home: &Home, id: &str, args: &[&str]) {
+    let key = format!("opened/{id}/{args:?}");
+    let contents = |native| {
+        let files = opened(home, args, native);
+        let lines: Vec<_> = files
+            .iter()
+            .map(|(rel, text)| file_line(rel, text.as_bytes()))
+            .collect();
+        serde_json::json!(lines)
+    };
+    let expected = oracle::answer(&key, || contents(false));
+    assert_eq!(contents(true), expected, "{id}: {args:?} decrypted files");
+}
+
 fn a_home_built_by_the_cli_is_served() {
     for (id, today) in [("rust28l-cli-home", false), ("rust28l-cli-today", true)] {
         strict(TODAY);
         let home = cli_home(id, today, false);
         for args in FORMS {
             assert!(assert_same(&home, args, true, id));
-            assert_eq!(
-                opened(&home, args, true),
-                opened(&home, args, false),
-                "{id}: {args:?} decrypted files"
-            );
+            compare_opened(&home, id, args);
         }
         let mut alone = cli_home("rust28l-cli-no-python", today, false);
         with_env(&mut alone, "CAREERBREW_NATIVE_PYTHON", "/nonexistent");
@@ -539,10 +556,6 @@ fn a_home_built_by_the_cli_is_served() {
     let home = cli_home("rust28l-cli-dismissed", false, true);
     for args in FORMS {
         assert!(assert_same(&home, args, true, "rust28l-cli-dismissed"));
-        assert_eq!(
-            opened(&home, args, true),
-            opened(&home, args, false),
-            "rust28l-cli-dismissed: {args:?} decrypted files"
-        );
+        compare_opened(&home, "rust28l-cli-dismissed", args);
     }
 }

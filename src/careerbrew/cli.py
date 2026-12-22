@@ -3121,8 +3121,17 @@ def cmd_telemetry(a: argparse.Namespace) -> int:
     """Anonymous usage counts to PostHog EU (US-89): status, on, off, send [--dry-run [--json]], users, record-install."""
     from . import telemetry
 
+    if a.sub in ("on", "status", "send") and telemetry._destination_block(telemetry.endpoint()) == telemetry.POLICY_ERROR:
+        # say() reads the broken plugin again. Print only a fixed diagnostic.
+        if a.sub == "send" and a.dry_run:
+            print(json.dumps({"would_send": False, "why": telemetry.POLICY_ERROR}))
+        else:
+            print(telemetry.POLICY_ERROR)
+        return 2 if a.sub == "on" else 0
     if a.sub == "on":
-        telemetry.set_consent("yes")
+        if why := telemetry.set_consent("yes"):
+            say(f"error: {why}")
+            return 2
         say(f"telemetry on: careerbrew sends {telemetry.WHAT}; never {telemetry.NEVER}")
         say(f"where: {telemetry.WHERE}; see the exact request: careerbrew telemetry send --dry-run")
         if why := telemetry.blocked():
@@ -5876,6 +5885,8 @@ def main(argv: list[str] | None = None) -> int:
         if name not in REPO_CHECKS:
             machine.guard(args.cmd)
         rc = args.fn(args)
+        if name == "telemetry.on" and rc == 2:
+            return rc  # A refused opt-in must not append an event.
     except (machine.RoleError, sync.SyncError, privacy.PrivacyError, plugins.PluginError, promo.LadderError, KeyError, ValueError, PermissionError, FileNotFoundError, RuntimeError) as exc:
         events.emit("cli.error", command=name, error=type(exc).__name__.lower(), via=ran_via())  # events keep lowercase ids only
         say(f"error: {exc}")

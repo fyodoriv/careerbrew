@@ -5,7 +5,8 @@
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
-during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
+This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
 compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
@@ -3370,6 +3371,22 @@ No route calls these parts yet.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, PM report (#1073, 2026-12-22)
+
+`crates/day/src/pm_report.rs` holds the PM lines, the owner notes and `pm_report`.
+The caller passes the day dict, the settings, the ranked projects and the workday test.
+It writes the shown draft, as Python does.
+`build` and `_signals` stay in Python, and no route calls these parts yet.
+
+- **Hypothesis**: the report can live in the library and give Python's output for a given day dict.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test pm_report` on hosted Linux.
+- **Success**: 1 of 1 test passes, with 0 differences in 7 recorded cases.
+  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  Where Python raises, Rust returns an error.
+  Rust also hands back two labels renamed alike when their notes differ.
+- **Pivot**: 1 or more differences keeps the report in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
@@ -6161,7 +6178,18 @@ recorder also checked 28 successful settings cases and 16 opt-ins across
 plain and encrypted homes with and without terms. The test pins the planner
 to 2001, checks consent against UTC wall time and compares every other
 state field, including the byte offset through the last complete event.
-Tracking stays disabled. A prior complete yes keeps its timestamp.
+A prior complete yes keeps its timestamp. The added consent cases use
+a synthetic key, an empty key or no DO_NOT_TRACK variable. They disable
+event collection and have no pending install. All 12 match Python, as do
+the four edits with nested settings, integers and a long key.
+
+Additional settings and consent comparisons
+
+- **Hypothesis**: Editing one key preserves nested settings, integers and long keys in PyYAML's output. The consent answer matches Python when tracking switches or key availability change.
+- **Measurement**: Use `scripts/step-oracle.sh record step_settings_edits` with four home variants, one compound settings edit and three consent environments. Compare the saved settings and consent state with the recorded Python answers.
+- **Success**: All 16 new comparisons match, with 0 network requests.
+- **Pivot**: Stop on 1 unexpected request. Investigate each byte difference before shipping.
+- **Anchor**: PyYAML 6.0.3 (2025), [SafeDumper emitter source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/emitter.py).
 
 All seven initialized-home probes now run natively. The same seven
 improve in a terminal. With a plugin only `config set` and `telemetry off`
@@ -6445,6 +6473,21 @@ the first free minutes (`planner.load_gates`), and a project's own ratio
 sets its tasks' estimates. A project with a source is refused (exit 64),
 because `day next` also reports stale sources. The day log and PM commands
 still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
+
+A `projects.yaml` that a person edited reads as Python reads it: a false
+`archived_at` is not an archive, the start text of `event_on` is used only on
+the event day, and a task that two projects link belongs to the first one in
+the file. A field of another type is refused. A start such as `09:00:00`, which
+Python cannot place on its day, makes `work focus` hand over.
+
+Study blocks (#1256): the same three commands read `goals.yaml`. The blocks of
+`goals::study_blocks` follow the prep gates, take the same free minutes, and
+`day next` says "Study now" while a kept block is still open. An interview goal
+that names a company is refused, because its loop lookup is not connected.
+Test: `crates/cbcli/tests/step_rust28c_study.rs`.
+
+Known difference: a goal `date` with no quotes in `goals.yaml` gives a plan in
+Rust and an error in Python.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
@@ -7285,7 +7328,10 @@ files. Each reads the keys that Python reads and ignores the rest. They still
 exit 64, before any write, for a staff target level or a saved team (the two
 drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
 feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
-team feed`).
+team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
+that is not a known zone name, and the two drills for a plugin with team
+settings or a `settings.yaml` that is not a map. The source check never makes a
+new encryption key.
 
 **What still needs Python, even for native commands:**
 
@@ -7494,6 +7540,72 @@ step has a registered Rust candidate yet, so no real record exists.
   earlier work came in with the initial public release.
 - `docs/proof/` holds no Rust migration result. Its only Rust content is the
   crate licence list.
+
+## Replaying terminal and file controls (#1236 package 1)
+
+**Hypothesis.** A native pseudoterminal paired with saved Python
+observations lets six suites run without an interpreter. The terminal
+and pipe cases must keep their different disclosure checks.
+
+**Measurement.** Record twice, compare the JSON bytes and run the
+tests with no Python on PATH or local virtual environment.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust13 step_rust17 step_rust28absorb step_rust28b2 step_rust28ework step_unowned
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 129 original tests pass. Six fewer step files start
+Python. Zero unstable records and zero runtime refusal changes.
+
+**Pivot.** Keep live comparison for any lost disclosure control, changed
+answer, unstable fixture, real service call or missing terminal check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Refresh the Python reference after #1218
+
+**Hypothesis.** Moving the pin to `f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0`
+restores the hidden-output check for `data show`. The previous Python
+revision predates the new path. **Measurement.** Regenerate every
+recorded suite twice and compare all JSON bytes. **Success.** One
+matching hidden-output case, zero regressions in the 21 earlier suites
+and zero unstable bytes. **Pivot.** Investigate any new mismatch before
+shipping the revised pin. **Anchor.** The Python store change in #1218
+(2026) defines this case.
+
+### Refuse public exports before writing (#303)
+
+**Hypothesis.** Passing the CLI's profile terms to the report validator
+will stop an export before it records success or writes a row. The
+validator currently reads only the separate terms file.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_unowned`
+then `heavy-run scripts/step-oracle.sh replay`. Compare status, events,
+stdout and output files in `report_public_matches_python`.
+
+**Success.** The profile case exits 1 with zero files and zero success
+events. All five ordinary export controls keep matching Python. **Pivot.**
+Stop the port for any accepted unsafe report or any changed clean result.
+
+**Anchor.** The [Python export validator](../src/careerbrew/repo_health.py#L230-L244) (2026).
+
+### Replaying a terminal
+
+The test process opens a pseudoterminal and attaches the native command
+to it. The pinned recorder captures the reference output, exit status,
+files and events for the same arguments. The reference and native
+commands each use their own checkout for workflow and knowledge files.
+Give the recorder its own Cargo target directory when you run it in a
+second worktree. The CLI compares its build path with the checkout
+reported by the launcher.
+
+Use `<root>` for paths under a synthetic home and `<repo>` for the
+checkout. Leave the rest of each path intact. A sheet to import can
+live beside the home snapshot, so restoring the snapshot never deletes
+the sheet.
+
 
 ## Release and leak-check replay (#1236 package 1)
 
@@ -8375,6 +8487,19 @@ The table records the original assignments. The lists below track retirements.
 
 - Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
+#### Session questions in encrypted homes (#1277)
+
+- **Hypothesis**: Checking the session, project and carried days before taking the project lock will let Rust save a new question with the existing vault writer.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_ask` and refresh `cargo xtask python-need --write`. Compare the saved bytes after decryption with the plaintext case. Run the full `step_rust15` suite on hosted Linux.
+- **Success**: 4 of 4 new questions match Python across both storage modes with and without terms. No plaintext day record in a sealed home and 0 writes across 8 missing or wrong key cases.
+- **Pivot**: Keep the guard if 1 protected record reaches disk as plaintext or 1 unreadable record causes a change.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+All four link rechecks saved the same day bytes after decryption. A
+missing or incorrect key on the session, project, current day or oldest
+carried day left the folder unchanged in all eight cases. The fresh-home
+probe has no open session, so it does not exercise this save.
+
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
 - `src/careerbrew/workday/` (7): `cron_check.py`, `end.py`, `gate.py`, `plan.py`, `start.py`, `timing.py`, `watch.py`
@@ -8404,6 +8529,30 @@ on train D in each home.
 - `tests/fixtures/pm-promise-outcomes/` (2): `histories.json`, `skipped-workday.json`
 - CLI handlers it ports out of `cli.py` (14): `cmd_day_decide`, `cmd_day_group`, `cmd_day_handoff`, `cmd_day_inbox`, `cmd_day_log`, `cmd_day_next`, `cmd_day_pm_sent`, `cmd_day_results`, `cmd_day_run`, `cmd_day_suggest`, `cmd_day_suggestions`, `cmd_day_watch`, `cmd_work_promise`, `cmd_work_task`
 - Assertions it ports (22 test files, the files themselves are listed under `rust-27`): `us-110-pm-promise-outcomes.sh`, `us-24-day-next.sh`, `us-62-notifications.sh`, `us-70-task-links.sh`, `us-82-active-now.sh`, `us-85-handoff.sh`, `test_import_memory_questions.py`, `test_issue_145.py`, `test_issue_210.py`, `test_issue_226.py`, `test_issue_239.py`, `test_issue_264.py`, `test_issue_334.py`, `test_issue_372.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_71.py`, `test_issues_43_46.py`, `test_pm_sent_coverage.py`, `test_watch_probe.py`
+
+#### Learning from a shown update in an encrypted home (#1277)
+
+- **Hypothesis**: The existing sent-day transaction can save a shown update in an encrypted home once it verifies the key for the old state, including the history and receipt files.
+- **Measurement**: Use `scripts/step-oracle.sh record step_sealed_update` on four home variants. Inspect the stored message and edit history after decryption. Test unreadable existing records. Refresh `cargo xtask python-need --write` and run the full `step_rust17` suite on hosted Linux.
+- **Success**: 4 of 4 valid updates match Python, with 0 unsealed records and 0 changes on key failure.
+- **Pivot**: Stop on 1 record changed by an unreadable input or 1 protected file written as plaintext.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+When a draft was shown, `day pm-sent` checks the existing records before
+taking the sent-day lock. It checks the transaction inputs again under the
+lock. The four recorded updates matched Python. The key check includes
+both feed logs because clearing a manual update can make learning read
+the feed. The test compares all paths and bytes
+in the data folder, including locks. The empty-home probe has no shown
+draft, so it cannot measure this write.
+
+Feed key checks before saving a PM update
+
+- **Hypothesis**: Checking both feed logs before a save prevents an unreadable feed from leaving a changed message or a lock.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_update`. Set `pm_slack` without a receipt. Compare the entire synthetic data folder before and after each missing or wrong key case.
+- **Success**: All 24 key failures return 64, with 0 new paths and 0 changed or removed records. The 4 successful recordings still match.
+- **Pivot**: Stop if 1 refusal changes any name or byte.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 #### rust-18: Port evidence, promotion, standup and work profiles (7 files)
 
@@ -8453,6 +8602,20 @@ on train D in each home.
 - `tests/fixtures/voice/` (2): `behavioral-answer.txt`, `behavioral-answer.wav`
 - CLI handlers it ports out of `cli.py` (1): `cmd_drill_speak`
 - Assertions it ports (8 test files, the files themselves are listed under `rust-27`): `us-57-voice-practice.sh`, `test_agent_skill_declaration.py`, `test_issue_371.py`, `test_issue_385.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_judge_completion.py`, `test_llm_evals.py`
+
+#### Project edits and signal resets in encrypted homes (#1277)
+
+- **Hypothesis**: The locked project writer and signal reset handlers already use Store. Checking the old records before writing will let encrypted homes use the same commands. Explanation templates belong in the existing plaintext output folder.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_projects`, `cargo xtask python-need --write` and the full `step_rust24` file on hosted Linux. Check the bytes of all seven outputs and try absent and incorrect keys.
+- **Success**: 28 successful comparisons across four home variants. Expect 0 plaintext records in protected folders and 0 changes on key failure.
+- **Pivot**: Keep the guard on any operation with 1 unverified destination. Stop on 1 unsafe write.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+In encrypted homes the project lock now covers `next`, `reference`,
+`memory` and `set` through the same vault writer. Both signal reset
+files stay sealed. The explanation outline remains in the plaintext
+output folder. The recorder compared 28 successful commands with Python.
+All 14 missing or incorrect key cases stopped before writing.
 
 #### rust-24: Port reports, metrics, checkups and remaining domain helpers (16 files)
 
@@ -8514,6 +8677,59 @@ on train D in each home.
 - `./` (3): `.python-version`, `pyproject.toml`, `uv.lock`
 - `src/careerbrew/` (1): `py.typed`
 
+## Replaying train f inbox failures (#303, #1236)
+
+**Hypothesis.** Saving both attempts at a group decision preserves the
+partial writes and retry behavior when Python is absent.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_sealed_update step_sealed_projects step_rust13`.
+Compare the sealed case maps with the train and run
+`heavy-run scripts/step-oracle.sh replay` before environment setup.
+
+**Success.** Zero changed sealed answers and zero lost exit, file or
+event checks on either attempt. All three suites pass without Python.
+
+**Pivot.** Investigate any changed sealed answer or mismatched observation
+before using the refreshed records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Replaying checkup, work, drafts and learning (#1236 package 1)
+
+**Hypothesis.** A fixed Git index and recorded negative controls let
+five more suites replay without Python. For sealed day files the comparison
+must still cover their contents after decryption.
+
+**Measurement.** Run the recorder twice from the same pinned tree.
+Compare the JSON bytes. Replay from a clean checkout and count live suites.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust28a_checkup step_rust29a step_rust28l step_rust10 step_rust12
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 50 existing tests pass, five fewer suites start Python,
+zero differences between recordings and zero runtime refusal changes.
+
+**Pivot.** Retain live comparison for any unstable record, lost control
+or need for Python during replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Setup for a command that still refuses runs once under the pinned
+recorder. The test stores its synthetic files and inputs separately
+from the expected CLI output. Replay rejects changed inputs. It restores
+sealed files with a fresh home key and keeps the eight deliberately
+different inputs as independent controls.
+
+The study project uses a fixed synthetic source. A product README change
+therefore cannot affect the expected learning results. The day fixture
+pins setup timestamps and resource samples before either CLI sees the
+home. It checks the contents of the decrypted files after each run.
+The plugin checks replace only the generated plugin name in paths and
+keep the policy and tamper tests.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -8558,6 +8774,27 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+### One reader for private terms (#1290)
+
+- **Hypothesis**: with one reader, Rust and Python find the same private terms in every place that sends text out.
+- **Measurement**: `rg -c "fn sensitive_terms\(" crates --glob '!**/tests/**'` and the cases in `crates/cbcli/tests/step_one_reader.rs` on hosted Linux.
+- **Success**: 1 reader (before: 5) and all 5 case groups match Python.
+- **Pivot**: 2 or more callers cannot use the shared reader without a new crate dependency cycle.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`careerbrew_setup::redaction::sensitive_terms` is the only reader.
+When it cannot read an input it gives no list, and the caller stops before any output.
+
+One case is stricter than Python.
+A plugin manifest can name a terms file that is gone, and Python reads that as no terms.
+Rust stops, names the plugin, and does not hand the command to Python.
+`careerbrew plugin` commands are still handed over, because they repair the plugin.
+
+The test replays the answers of `privacy.sensitive_terms()` and `privacy.redact` for the same made-up home.
+Record them again with `heavy-run scripts/step-oracle.sh record step_one_reader`.
+The test also fails when a source outside the reader names one of its inputs and gives no reason.
+Python does not treat a Cyrillic look-alike letter as the Latin one, so Rust does not either.
 
 ## Recorded plugin, connector and proof tests (#1236 package 1)
 
@@ -8613,6 +8850,11 @@ Before, the six commands were native only for decisions that change nothing but 
 Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
 Both answer with the whole day log, which has no Rust code yet.
 
+A group is saved one item at a time, as Python saves it: the item's records, their event rows, `inbox.json`, then the decision's event row.
+The inbox lock is held for the whole group, and a first pass in memory finds every refusal before the first write.
+When a write fails, the items before it stay decided, Python does not run the command again, and the exit code is Python's.
+A repository or `/browse/KEY` link given as another kind fails natively with Python's error.
+
 Rust refuses before its first write, and Python then runs the command:
 
 - accepting a `feed-task` or a `feed-rule` item;
@@ -8667,3 +8909,62 @@ or stepping a promise. They refuse when a plugin grants business reading.
 `research page`, `mail scan`, the live feed, `notify check` and `act`, the day
 plan and the inbox still refuse any plugin lock. `backup restore` refuses a
 destination inside the data folder.
+
+## The focus build in the day library (#1256)
+
+`crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
+The day log's advice now comes from this build, not from a fixed ladder line.
+It returns ids and titles only.
+The `why` texts, `tomorrow`, `stale` and the ladder line of `/api/focus` stay in Python.
+`work focus` refuses, before the first write, when a ladder horizon has no item.
+An unassessable ladder also refuses.
+
+- **Hypothesis**: one focus build gives `work focus` and the day log the same horizons as Python, with the same files and event rows.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_focus`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
+- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Recorded startup and pairing suites (#1236 package 1)
+
+**Hypothesis.** Recording the startup flag matrix and the masked refresh
+observations lets the startup, day and pairing tests run without the
+Python console. The pairing fixture argument must stay out of the records.
+
+**Measurement.** Run the commands below in a clean checkout. Regenerate
+twice and compare the JSON. Verify the saved pairing arguments use a marker.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust29h step_rust29o step_rust28h step_rust08 step_rust29f
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 36 existing tests pass without Python. Five fewer
+suites start Python. Zero differences between repeated recordings. Zero
+pairing keys in recorded inputs or results.
+
+**Pivot.** Keep live comparison on any lost refusal, changed output,
+unstable byte, exposed key or need for a Python process in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The startup suite records the flag matrix, including rollback. The day
+suites put synthetic shell tools first and run the sign-in probes with
+no Python on PATH. During recording the console launches the native
+binary with its own build root. This lets each side validate the source
+of a workflow description before the comparison replaces checkout paths.
+The test also checks the description text.
+
+Day setup records synthetic update and question files. The replay checks
+the command arguments before restoring them. It never saves the home key.
+A sealed day record must still be sealed. The comparison opens it with
+the test store and checks its contents after replacing temporary paths.
+
+The refresh suite ages the six offset-free cursors in UTC so that the
+child sees the same interval in every time zone. It keeps the loopback
+server, watcher lock and existing
+clock and usage masks. Record the notification case on macOS so the record
+includes the arguments to the simulated pop-up. Linux replay expects no
+pop-up. Pairing records contain argument markers. The native tests still
+check the written key and file mode.

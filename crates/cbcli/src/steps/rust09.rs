@@ -1081,7 +1081,7 @@ mod no_sources {
             ("work/sources.yaml", "sources"),
             ("work/connectors.yaml", "connectors"),
         ] {
-            let map = super::super::rust18::read_map_yaml(&ctx.root.join(file))?;
+            let map = super::super::rust18::peek_map_yaml(&ctx.root.join(file))?;
             if !map
                 .get(key)
                 .is_none_or(|rows| rows.as_array().is_some_and(Vec::is_empty))
