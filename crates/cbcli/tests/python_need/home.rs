@@ -205,6 +205,21 @@ fn terminal() -> (File, File) {
     pair
 }
 
+/// Stops a web app a command left running, so the next one finds the port free.
+fn stop_web(h: &Home) {
+    let keys = |create| key_for_data(&h.data, Path::new(&h.key), create);
+    let store = Store::new(&h.data, true, &keys);
+    let path = h.data.join("day/web.json");
+    let Ok(Some(text)) = store.read_text(&path, None, false) else {
+        return;
+    };
+    let state: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    if let Some(pid) = state["pid"].as_i64().filter(|pid| *pid > 1) {
+        // SAFETY: the pid is the server this census just started.
+        unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    }
+}
+
 pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str {
     let bin = Path::new(&h.path);
     let marker = bin.join("attempt");
@@ -233,13 +248,19 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
     cmd.stdout(Stdio::null());
     // A suspended worker must not spend the whole child budget during
     // one queue pause. Wait for the same process in bounded intervals.
-    let status = (0..30).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
+    // `serve` runs until it is stopped: still up after this long, it serves.
+    let limit = if name == "serve" { 5 } else { 30 };
+    let status = (0..limit).find_map(|_| child.wait_timeout(Duration::from_secs(1)).unwrap());
     if status.is_none() {
         let _ = child.kill();
         child.wait().unwrap();
     }
     if let Some(thread) = drain {
         thread.join().unwrap();
+    }
+    stop_web(h);
+    if status.is_none() && name == "serve" && !marker.exists() {
+        return "ok";
     }
     let status = status.unwrap_or_else(|| panic!("timeout running {name} in {kind}"));
     if marker.exists() {

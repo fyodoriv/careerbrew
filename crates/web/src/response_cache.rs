@@ -63,6 +63,8 @@ impl View {
 #[derive(Default)]
 pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
+    /// The data version the warmer last built; `None` before it ran.
+    warmed: Mutex<Option<String>>,
     asks_rebuild: Mutex<()>,
     projects_rebuild: Mutex<()>,
     work_rebuild: Mutex<()>,
@@ -116,7 +118,20 @@ impl ResponseCache {
         *last = Some(version.clone());
         let ttl = Duration::from_secs(token::cache_seconds(ctx));
         if !ttl.is_zero() {
-            let _ = self.response(ctx, View::Asks, View::ASKS, version, ttl);
+            let _ = self.response(ctx, View::Asks, View::ASKS, version.clone(), ttl);
+        }
+        if let Ok(mut warmed) = self.warmed.lock() {
+            *warmed = Some(version);
+        }
+    }
+
+    /// `ResponseCache.warm_state`: `off` with no warmer, `busy` while new
+    /// data waits for it, `done` when it built the current version.
+    pub(crate) fn warm_state(&self, ctx: &Context) -> &'static str {
+        match self.warmed.lock().ok().and_then(|w| w.clone()) {
+            None => "off",
+            Some(built) if built == version::cache_version(&ctx.root) => "done",
+            Some(_) => "busy",
         }
     }
 

@@ -365,20 +365,11 @@ fn open_and_notify_open_refuse_before_their_first_write() {
             before
         );
     }
-    // No checkout Python: no server could start, so no token is written.
-    let mut h = prepare_setup(&Setup {
-        id: "refuse-no-python",
+    let h = prepare_setup(&Setup {
+        id: "refuse-page",
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    let missing = h._dir.path().join("missing-python");
-    with_env(
-        &mut h,
-        "CAREERBREW_NATIVE_PYTHON",
-        missing.to_str().unwrap(),
-    );
-    assert_refused(&h, &["open"], "open with no python");
-    assert!(!h.data.join("day/web-token.json").exists());
     // A run page, and a notification id that is marked read first.
     assert_refused(&h, &["open", "--report", "latest"], "open --report");
     assert_refused(&h, &["notify", "open", "n1"], "notify.open id");
@@ -389,7 +380,7 @@ fn serve_launches_native_only_when_opted_in_with_a_built_front() {
     const OPT_IN: &[(&str, &str)] = &[("settings.yaml", "web_server: native\n")];
     let cases = [
         (OPT_IN, true, true),
-        (&[], true, false),
+        (&[("settings.yaml", "web_server: python\n")], true, false),
         (OPT_IN, false, false),
     ];
     for (settings, front_exists, expected_native) in cases {
@@ -589,7 +580,7 @@ fn serve_hands_over_in_place_and_keeps_the_pid() {
     let h = prepare_setup(&Setup {
         id: "rust28a-serve",
         cli: &[],
-        files: &[ZONE, PLAIN],
+        files: &[("settings.yaml", "web_server: python\n"), PLAIN],
     });
     let fake = h.home.join("fake-python");
     std::fs::write(&fake, "#!/bin/sh\necho \"$$ $*\"\n").unwrap();
@@ -615,6 +606,56 @@ fn serve_hands_over_in_place_and_keeps_the_pid() {
         let text = String::from_utf8(out.stdout).unwrap();
         assert_eq!(text.trim(), format!("{pid} {want}"), "{args:?}");
     }
+}
+
+/// One GET with the token: the status line and the body.
+fn get(port: u16, token: &str, path: &str) -> (String, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Careerbrew-Token: {token}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.lines().next().unwrap().to_owned(), body.to_owned())
+}
+
+/// With no interpreter at all, `open` starts this binary as the web app. The
+/// app answers its ping; a view that only Python builds answers 502.
+#[test]
+fn open_starts_the_rust_server_with_no_python() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
+    let files: &'static [(&'static str, &'static str)] =
+        Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
+    let mut h = prepare_setup(&Setup {
+        id: "rust28a-no-python",
+        cli: &[],
+        files,
+    });
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    let browser = fake_browser(&h.home);
+    let _server = Server(h.data.clone());
+    let out = run(&h, &browser, &["open"], true);
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let saved: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(h.data.join("day/web-token.json")).unwrap())
+            .unwrap();
+    let token = saved["token"].as_str().unwrap();
+    assert!(!out.stdout.contains(token));
+    assert!(!tracked_pid(&h.data).is_empty());
+    let (status, body) = get(port, token, "/api/ping");
+    assert!(status.contains("200"), "{status}");
+    assert!(body.contains("\"ok\": true"), "{body}");
+    let (status, _) = get(port, token, "/api/today");
+    assert!(status.contains("502"), "{status}");
+    // A second open reuses the server.
+    let pid = tracked_pid(&h.data);
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
 }
 
 /// The pid `day/web.json` tracks, or empty.
@@ -683,23 +724,6 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         if oracle::recording() {
             stop_tracked(&h.data, port_n);
         }
-        // No interpreter: refused before any write, `day/web.json` untouched.
-        let before = std::fs::read(h.data.join("day/web.json")).unwrap();
-        let mut cmd = Command::new(BIN);
-        cmd.args(&args);
-        base(&mut cmd, &h);
-        let out = cmd
-            .env("BROWSER", &browser.0)
-            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent/python")
-            .output()
-            .unwrap();
-        assert_eq!(out.status.code(), Some(64), "{label}: no python");
-        assert!(out.stdout.is_empty(), "{label}: no python");
-        assert_eq!(
-            std::fs::read(h.data.join("day/web.json")).unwrap(),
-            before,
-            "{label}: no python wrote"
-        );
         let links_before = lines(&browser.1).len();
         let mut cmd = Command::new(BIN);
         cmd.args(&args);

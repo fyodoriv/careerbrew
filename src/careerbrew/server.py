@@ -1599,7 +1599,7 @@ def listening_pids(port: int) -> list[int]:
     return sorted({int(x) for x in out.split() if x.isdigit()})
 
 
-_SERVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew|web-component)\s+serve(?:\s|$)")  # web-component: the rust-25 native front
+_SERVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew(?:-native)?|web-component)\s+serve(?:\s|$)")  # every careerbrew web server
 
 
 def is_careerbrew_server(pid: int) -> bool:

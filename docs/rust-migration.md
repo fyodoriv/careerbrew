@@ -10653,3 +10653,24 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## The web server without Python (#1278)
+
+`careerbrew-native` is now the web server for `serve`, `open`, `notify open`
+and the web part of `start`. A home with no saved `web_server` uses it.
+
+- Rust answers `GET /api/ping`.
+- The Python handler starts on the first request that Rust does not answer.
+  With no interpreter that request answers 502.
+- Python still serves when `web_server: python` is saved, when team defaults
+  exist, or when the port is taken (Python prints that error).
+- `start` still needs Python: the watcher loop is Python, and a terminal run
+  stays in Python.
+
+- **Hypothesis**: `open`, `notify open` and `serve` need no Python in any home.
+- **Measurement**: `cargo xtask python-need` on the hosted runner.
+- **Success**: `open`, `notify.open` and `serve` are native in init, tty and
+  plugin (9 rows).
+- **Pivot**: one request that the Python server answers and this server does not
+  after 2 fix rounds: go back to `python` as the unsaved value.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

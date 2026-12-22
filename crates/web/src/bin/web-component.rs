@@ -1,57 +1,12 @@
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::{cases, server};
-use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
-use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::Ordering;
+use std::process::ExitCode;
 use std::sync::Arc;
-
-extern "C" fn stop(_signal: libc::c_int) {
-    // SAFETY: _exit is async-signal-safe. It also closes the handler's pipe.
-    unsafe {
-        libc::_exit(0);
-    }
-}
 
 fn usage() -> ExitCode {
     eprintln!("usage: web-component --all | serve [--port N] [--python <python>] [--dist <dir>]");
     ExitCode::from(2)
-}
-
-/// Start `careerbrew serve` on a private free port and record its port.
-fn start_backend(python: PathBuf, state: Arc<server::State>) {
-    let child = Command::new(python)
-        .args(["-m", "careerbrew", "serve", "--port", "0"])
-        // The front owns the sole writer for this child-instance pipe.
-        // It never writes. The OS closes it even if the front receives SIGKILL.
-        .env("CAREERBREW_WEB_PARENT_PIPE", "1")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
-        .spawn();
-    let Ok(mut child) = child else {
-        eprintln!("web-component: the Python handler did not start; forwarded views answer 502");
-        return;
-    };
-    let Some(stdout) = child.stdout.take() else {
-        return;
-    };
-    let marker = "careerbrew web app: http://127.0.0.1:";
-    for line in BufReader::new(stdout).lines() {
-        let Ok(line) = line else { break };
-        if let Some(rest) = line.find(marker).map(|i| &line[i + marker.len()..]) {
-            let digits = rest
-                .chars()
-                .take_while(char::is_ascii_digit)
-                .collect::<String>();
-            if let Ok(port) = digits.parse::<u16>() {
-                state.backend.store(port, Ordering::SeqCst);
-            }
-        }
-    }
-    let _ = child.wait();
-    state.backend.store(0, Ordering::SeqCst);
-    eprintln!("web-component: the Python handler stopped; forwarded views answer 502");
 }
 
 fn serve(args: &[String]) -> ExitCode {
@@ -92,18 +47,12 @@ fn serve(args: &[String]) -> ExitCode {
         .ok()
         .filter(|t| !t.is_empty());
     let state = Arc::new(server::State::new(ctx, port, pinned, dist));
-    // SAFETY: installs a handler that only calls async-signal-safe functions.
-    unsafe {
-        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-            libc::signal(
-                signal,
-                stop as extern "C" fn(libc::c_int) as libc::sighandler_t,
-            );
-        }
-    }
+    server::exit_on_signals();
     if let Some(python) = python {
+        state.handler_on_demand(python);
+        // This front starts it at once; early requests wait for it.
         let state = Arc::clone(&state);
-        std::thread::spawn(move || start_backend(python, state));
+        std::thread::spawn(move || state.backend_port());
     }
     state.start_asks_warmer();
     println!(

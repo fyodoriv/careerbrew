@@ -108,8 +108,7 @@ use Owner::{Native, Ported, Python};
 pub const ROUTES: &[Route] = &[
     get("/api/changes", Native),
     get("/api/tab-key", Native),
-    // Python reports warm state while it still owns the other warm views.
-    get("/api/ping", Python("rust-25")),
+    get("/api/ping", Native),
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
@@ -218,7 +217,10 @@ pub struct State {
     pub dist: PathBuf,
     response_cache: crate::response_cache::ResponseCache,
     /// The Python handler's private port; 0 while none answers.
-    pub backend: AtomicU16,
+    pub backend: Arc<AtomicU16>,
+    /// The interpreter that starts the handler on the first forwarded
+    /// request; `None` when the caller starts it itself or has none.
+    on_demand: Mutex<Option<PathBuf>>,
     /// `telemetry._views_seen`: the (view, local day) pairs that already
     /// wrote `web.view`. Server-instance scope: it lives and dies with this
     /// `State`, like the Python handler's module set in its own process.
@@ -432,9 +434,44 @@ impl State {
             tab_key: new_tab_key(),
             dist,
             response_cache: Default::default(),
-            backend: AtomicU16::new(0),
+            backend: Arc::new(AtomicU16::new(0)),
+            on_demand: Mutex::new(None),
             views_seen: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Start the Python handler only when a request needs it.
+    pub fn handler_on_demand(&self, python: PathBuf) {
+        if let Ok(mut slot) = self.on_demand.lock() {
+            *slot = Some(python);
+        }
+    }
+
+    /// The handler's port, after starting it when it is not up. Requests
+    /// wait on one start; a handler that stopped is started again. 0 when
+    /// none answers.
+    pub fn backend_port(&self) -> u16 {
+        let port = self.backend.load(Ordering::SeqCst);
+        if port != 0 {
+            return port;
+        }
+        let Ok(python) = self.on_demand.lock() else {
+            return 0;
+        };
+        let port = self.backend.load(Ordering::SeqCst);
+        let Some(python) = python.as_ref().filter(|_| port == 0) else {
+            return port;
+        };
+        let running = start_backend(python, &self.ctx.root, Arc::clone(&self.backend));
+        let deadline = Instant::now() + BACKEND_WAIT;
+        while Instant::now() < deadline {
+            let port = self.backend.load(Ordering::SeqCst);
+            if port != 0 || running.as_ref().is_none_or(|t| t.is_finished()) {
+                return port;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        0
     }
 
     /// `telemetry.note_view`: `web.view` for a view this server answered,
@@ -561,7 +598,7 @@ impl State {
     }
 
     /// `web_token()`: the stable token, made when missing or expired, under `day/web.lock`.
-    fn web_token(&self) -> String {
+    pub fn web_token(&self) -> String {
         let root = self.root();
         let _ = std::fs::create_dir_all(root.join("day"));
         let lock = std::fs::OpenOptions::new()
@@ -733,6 +770,11 @@ impl State {
 
     fn native_get(&self, path: &str) -> Option<J> {
         match path {
+            // Python's answer: the server is up and takes this token.
+            "/api/ping" => Some(json::obj(vec![
+                ("ok", J::Bool(true)),
+                ("warm", json::s(self.response_cache.warm_state(&self.ctx))),
+            ])),
             "/api/config" => crate::views::config_get(&self.ctx),
             "/api/agents" => crate::views::agents_get(&self.ctx),
             "/api/feed/health" => crate::views::feed_health_get(&self.ctx),
@@ -1139,7 +1181,7 @@ fn serve_one(state: &State, stream: TcpStream) {
             let _ = write_answer(&mut stream, &response, req.http09);
         }
         Outcome::Forward(_step) => {
-            let port = state.backend.load(Ordering::SeqCst);
+            let port = state.backend_port();
             let answer = if port == 0 {
                 Err(std::io::Error::other("no backend"))
             } else {
@@ -1233,6 +1275,75 @@ pub fn bind(port: u16) -> std::io::Result<TcpListener> {
     }
 }
 
+/// How long one request waits for an on-demand handler (`server.START_WAIT_SECONDS`).
+const BACKEND_WAIT: Duration = Duration::from_secs(20);
+
+/// Start `careerbrew serve` on a private free port and record its port. The
+/// thread ends when the handler does; `None` when it did not start.
+fn start_backend(
+    python: &Path,
+    root: &Path,
+    backend: Arc<AtomicU16>,
+) -> Option<std::thread::JoinHandle<()>> {
+    let child = std::process::Command::new(python)
+        .args(["-m", "careerbrew", "serve", "--port", "0"])
+        // The front owns the sole writer for this child-instance pipe.
+        // It never writes. The OS closes it even if the front receives SIGKILL.
+        .env("CAREERBREW_WEB_PARENT_PIPE", "1")
+        .env("CAREERBREW_HOME", root)
+        // The handler must not route back into the native server.
+        .env("CAREERBREW_NATIVE", "off")
+        .env_remove("CAREERBREW_NATIVE_HANDOFF")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::inherit())
+        .spawn();
+    let Ok(mut child) = child else {
+        eprintln!("careerbrew web: the Python handler did not start; forwarded views answer 502");
+        return None;
+    };
+    let stdout = child.stdout.take()?;
+    Some(std::thread::spawn(move || {
+        use std::io::BufRead;
+        let marker = "careerbrew web app: http://127.0.0.1:";
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if let Some(rest) = line.find(marker).map(|i| &line[i + marker.len()..]) {
+                let digits = rest
+                    .chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>();
+                if let Ok(port) = digits.parse::<u16>() {
+                    backend.store(port, Ordering::SeqCst);
+                }
+            }
+        }
+        let _ = child.wait();
+        backend.store(0, Ordering::SeqCst);
+        eprintln!("careerbrew web: the Python handler stopped; forwarded views answer 502");
+    }))
+}
+
+extern "C" fn stop(_signal: libc::c_int) {
+    // SAFETY: _exit is async-signal-safe. It also closes the handler's pipe.
+    unsafe {
+        libc::_exit(0);
+    }
+}
+
+/// Stop with exit 0 on Ctrl-C, a hangup or a termination request.
+pub fn exit_on_signals() {
+    // SAFETY: installs a handler that only calls async-signal-safe functions.
+    unsafe {
+        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+            libc::signal(
+                signal,
+                stop as extern "C" fn(libc::c_int) as libc::sighandler_t,
+            );
+        }
+    }
+}
+
 /// Accept forever, one thread per connection (like `ThreadingHTTPServer`).
 pub fn run(listener: TcpListener, state: Arc<State>) {
     for stream in listener.incoming() {
@@ -1249,6 +1360,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
+        assert_eq!(owner("GET", "/api/ping"), Some(Native));
         assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
