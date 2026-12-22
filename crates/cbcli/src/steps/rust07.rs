@@ -1157,6 +1157,7 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if matches!(kind(&strategy)?, Kind::Dir) {
         return None;
     }
+    store.prepare_write_key().ok()?;
     std::fs::create_dir_all(&plugins).ok()?;
     let _ = std::fs::remove_dir_all(&folder);
     let lock = Canon::Map(vec![(
@@ -1216,12 +1217,19 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let source = args.text("source")?;
     // Python reads an empty source as the current folder.
-    if source.is_empty()
-        || source.contains(':')
-        || source.starts_with(['-', '~'])
-        || !absent(Path::new(source))?
-    {
+    if source.is_empty() || source.contains(':') || source.starts_with(['-', '~']) {
         return None;
+    }
+    // `git clone foo` also takes `foo.git` or `foo.bundle`.
+    let stem = source.trim_end_matches('/');
+    for path in [
+        source.to_owned(),
+        format!("{stem}.git"),
+        format!("{stem}.bundle"),
+    ] {
+        if !absent(Path::new(&path))? {
+            return None;
+        }
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let installed = checked_plugins(ctx, &vault)?;

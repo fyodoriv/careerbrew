@@ -1,0 +1,5 @@
+crates/career/src/career_ops.rs,keep-native,rust-00,career-ops report and tracker readers shared by the CLI and the web server
+crates/career/src/clock.rs,keep-native,rust-00,calendar.now and its zone for the CLI and the web server
+crates/career/src/stored.rs,keep-native,rust-00,stored values as Python reads them and the JSON it prints from them
+crates/career/src/strategy.rs,keep-native,rust-00,season strategy and job picks shared by the CLI and the web server
+crates/cbcli/tests/step_web_choose.rs,keep-native,rust-00,recorded parity for POST /api/jobs/choose and unchoose on the native web front

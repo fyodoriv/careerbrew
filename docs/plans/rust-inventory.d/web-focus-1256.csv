@@ -1,0 +1,2 @@
+crates/cbcli/tests/step_web_focus.rs,keep-native,rust-00,Compare the native focus blocks with the recorded Python answers
+crates/web/src/focus_views.rs,keep-native,rust-00,Answer the planner-free focus blocks through the career and projects libraries
