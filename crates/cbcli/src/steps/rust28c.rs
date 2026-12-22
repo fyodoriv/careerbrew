@@ -110,6 +110,9 @@ const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if matches!(name, "day.pm-grade" | "day.send") && plugin_folder_missing(ctx) {
+        return None;
+    }
     if !hidden_view(ctx)? {
         return None;
     }
@@ -504,10 +507,16 @@ fn hidden_view(ctx: &Ctx) -> Option<bool> {
     Some(!policy.get("agent_may_read_business")?.as_bool()? && !ctx.team_defaults_present())
 }
 
+/// A lock with no `plugins/` folder. Reading the plugins would create it
+/// and set the data root to 0700, so hand over before any read.
+pub(super) fn plugin_folder_missing(ctx: &Ctx) -> bool {
+    ctx.plugins_present() && !ctx.root.join("plugins").is_dir()
+}
+
 /// None when a plugin replaces the `generic-swe` ladder: Python then ranks
 /// and grades with the plugin's.
 fn own_ladder(ctx: &Ctx) -> Option<()> {
-    if !ctx.root.join(super::PLUGIN_LOCK).is_file() {
+    if !ctx.plugins_present() {
         return Some(());
     }
     let ladders = careerbrew_career::promo::ladders().ok()?;

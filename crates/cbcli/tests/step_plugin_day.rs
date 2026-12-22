@@ -181,11 +181,9 @@ fn plugin_files_without_a_lock_stay_pythons() {
 
 #[test]
 fn a_lock_without_its_plugin_folder_stays_pythons() {
-    // Reading the plugins makes the empty folder, as Python does.
+    // Rust hands over before the plugin reader would create the folder.
     let h = written_home(&[LOCK, SETTINGS]);
-    for args in READS {
-        common::assert_refused(&h, args, "lock without a plugin folder");
-    }
+    all_refuse(&h, READS, "lock without a plugin folder");
 }
 
 /// Python's manifest check stops on an absolute pattern, before any glob.
@@ -194,6 +192,39 @@ fn an_absolute_skills_pattern_stays_pythons() {
     let manifest = format!("{HEAD}provides:\n  skills: /tmp/*\n");
     let h = written_home(&[LOCK, SETTINGS, (MANIFEST, &manifest)]);
     all_refuse(&h, READS, "absolute skills pattern");
+}
+
+/// The team's work days set the date of the PM lock that `day history` makes.
+#[test]
+fn a_teams_work_days_stay_pythons_history() {
+    let manifest = team_manifest("work_days: [5, 6]");
+    let h = written_home(&[LOCK, SETTINGS, TEAMS, (MANIFEST, &manifest)]);
+    refuses(&h, &["day", "history"], "team work days");
+}
+
+#[test]
+fn a_lock_entry_without_an_origin_stays_pythons_history() {
+    let lock = (
+        "plugins.lock.json",
+        r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#,
+    );
+    let h = written_home(&[lock, SETTINGS, (MANIFEST, HEAD)]);
+    refuses(&h, &["day", "history"], "lock without origin");
+}
+
+#[test]
+fn an_escaped_outlook_source_stays_pythons() {
+    let manifest = format!("{HEAD}provides:\n  evidence_sources: s.yaml\n");
+    let source = "connectors:\n- {kind: \"\\x6futlook\", name: a, token: env:DEMO}\n";
+    let h = written_home(&[
+        LOCK,
+        SETTINGS,
+        (MANIFEST, &manifest),
+        ("plugins/demo/s.yaml", source),
+    ]);
+    for args in SERVED {
+        common::assert_refused(&h, args, "escaped outlook");
+    }
 }
 
 #[test]
@@ -243,9 +274,9 @@ fn team_home(default: &str, personal: &str, tasks: bool) -> Home {
     if tasks {
         files.push(TASKS);
     }
-    let h = written_home(&files);
+    let mut h = written_home(&files);
     if default.starts_with("work_days") {
-        strict(SATURDAY);
+        common::with_env(&mut h, "CAREERBREW_NOW", SATURDAY);
     }
     h
 }

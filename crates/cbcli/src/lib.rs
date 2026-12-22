@@ -254,6 +254,13 @@ fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
     if outcome.code != UNSUPPORTED || args.first().is_some_and(|a| a == "plugin") {
         return outcome;
     }
+    // With no `plugins/` folder, reading the plugins would create it before
+    // the hand-over, and no plugin could be read anyway.
+    if careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|context| !context.root.join("plugins").is_dir())
+    {
+        return outcome;
+    }
     let Some(plugins) = careerbrew_setup::redaction::installed() else {
         return outcome;
     };

@@ -10672,7 +10672,10 @@ A plugin goes to Python where Python would read something the binary does not:
 
 `day send --yes` still goes to Python.
 
-A plugin that Python cannot read goes to Python too: a broken lock or manifest, a bad team default or a bad selected team.
+A plugin that Python cannot read goes to Python too: a broken lock or manifest, or a bad team default.
+An unknown `selected_team` goes to Python as well, although Python answers it.
+A lock with no `plugins/` folder goes to Python before Rust creates anything.
+`day history` also goes to Python for a team's `work_days` or a lock entry with no `origin`.
 
 Rust does not merge team work hours with the user's own settings.
 It sends every home with a team work-hour default to Python, also when a personal setting sits beside the team one.

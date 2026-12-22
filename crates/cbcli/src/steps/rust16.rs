@@ -80,6 +80,11 @@ pub const STEP: super::Step = super::Step {
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
+    if matches!(name, "day.history" | "day.next" | "day.plan")
+        && super::rust28c::plugin_folder_missing(ctx)
+    {
+        return None;
+    }
     if ctx.plugins_grant_business() {
         return None;
     }
@@ -92,6 +97,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
+    }
+    // Python dates the PM lock by the team's work days.
+    if name == "day.history"
+        && ctx.plugins_present()
+        && ctx.team_layers()?.contains_key("work_days")
+    {
+        return None;
     }
     // Competency answers use workflow_settings before editing the task.
     // The native inbox reads only the saved ladder. Check before its lock.
@@ -1269,10 +1281,15 @@ fn history_plugins(ctx: &Ctx) -> Option<bool> {
     careerbrew_setup::redaction::installed()?
         .iter()
         .all(|plugin| {
+            // Python reads `origin` to name the plugin's steps.
             plugin
-                .manifest
-                .get("work_steps")
-                .is_none_or(serde_json::Value::is_null)
+                .entry
+                .get("origin")
+                .is_some_and(serde_json::Value::is_string)
+                && plugin
+                    .manifest
+                    .get("work_steps")
+                    .is_none_or(serde_json::Value::is_null)
         })
         .then_some(true)
 }
@@ -1284,12 +1301,8 @@ fn planner_plugins(ctx: &Ctx) -> Option<bool> {
     if !ctx.plugins_present() {
         return Some(false);
     }
-    let plugins = careerbrew_setup::redaction::installed()?;
-    for (_, path) in careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")? {
-        if std::fs::read_to_string(path).ok()?.contains("outlook") {
-            return None;
-        }
-    }
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    careerbrew_day::loader::no_plugin_outlook(&context.store())?;
     careerbrew_career::promo::ladders().ok()?;
     Some(true)
 }
