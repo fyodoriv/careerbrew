@@ -1,5 +1,27 @@
 # Rust migration plan
 
+## Recorded step comparisons (#1236 package 1, #303)
+
+**Hypothesis.** Replaying Python observations lets the Rust 21 step tests
+check teaching, goals and drills in a checkout without Python. Preserve the
+served and refused cases, file checks, event rows and live console comparison
+during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
+compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
+environment setup in a clean checkout. Count step test files that can start
+Python in their default run, including calls through the common harness.
+
+**Success.** All 13 existing tests pass without a virtual environment or
+Python on PATH. One planted wrong observation fails comparison. Two recordings
+are byte-identical. Step files starting Python fall from 53 to 52. Runtime
+refusals and the tracked Python file count stay unchanged.
+
+**Pivot.** Keep the live comparison for any suite with one mismatch, unstable
+record, lost assertion or Python dependency in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
