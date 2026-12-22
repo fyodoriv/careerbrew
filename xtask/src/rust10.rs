@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::Command;
 
 const ORACLE: &str = "tests/oracles/rust10.py";
-const CASE_IDS: &[&str] = &[
+pub(crate) const CASE_IDS: &[&str] = &[
     "session-lifecycle",
     "claims-and-drafts",
     "agent-activity",
@@ -31,15 +31,7 @@ struct TraceEntry {
 type Trace = BTreeMap<String, TraceEntry>;
 type Writes = BTreeMap<String, String>;
 
-struct Phase {
-    id: &'static str,
-    ran: bool,
-    stdout: String,
-    writes: Writes,
-    counts: BTreeMap<String, u64>,
-    leaked: bool,
-    error_class: String,
-}
+use crate::phase_oracle::Phase;
 
 fn normalize_value(value: &mut Value, root: &Path) {
     match value {
@@ -213,7 +205,7 @@ fn writes_sha256(writes: &Writes) -> String {
     capture_actions::digest(json!(writes).to_string().as_bytes())
 }
 
-fn component_side(
+pub(crate) fn component_side(
     root: &Path,
     program: &Path,
     native: bool,
@@ -221,7 +213,7 @@ fn component_side(
 ) -> Result<Vec<Phase>, String> {
     let scratch = tempfile::tempdir().map_err(|_| "cannot create rust-10 home")?;
     let owned = scratch.path().join("owned");
-    let mut environment = capture_actions::owned_environment(root, &owned)?;
+    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-10")?;
     if native {
         environment.remove("PYTHONPATH");
         environment.insert(
@@ -253,11 +245,12 @@ fn component_side(
             .iter()
             .any(|marker| stdout.contains(marker) || stderr.contains(marker));
         phases.push(Phase {
-            id,
+            id: (*id).into(),
             ran: exit == Some(0),
-            stdout,
+            stdout_sha256: capture_actions::digest(stdout.as_bytes()),
             writes: semantic(&after),
             counts,
+            operations: Vec::new(),
             leaked,
             error_class: stderr
                 .trim()
@@ -282,11 +275,12 @@ fn component_side(
             .iter()
             .any(|marker| stdout.contains(marker) || stderr.contains(marker));
         phases.push(Phase {
-            id: "duplicate-write-control",
+            id: "duplicate-write-control".into(),
             ran: exit == Some(0),
-            stdout,
+            stdout_sha256: capture_actions::digest(stdout.as_bytes()),
             writes: semantic(&after),
             counts,
+            operations: Vec::new(),
             leaked,
             error_class: stderr
                 .trim()
@@ -300,18 +294,18 @@ fn component_side(
 
 fn component_cases(
     root: &Path,
-    python: &Path,
+    python: Option<&Path>,
     candidate: &Path,
     plant: Option<&str>,
     cases: &mut Vec<Value>,
     violations: &mut verify::Violations,
 ) -> Result<(), String> {
-    let oracle = component_side(root, python, false, None)?;
+    let oracle = crate::phase_oracle::reference(root, "rust-10", CASE_IDS, python, component_side)?;
     if oracle.iter().any(|phase| !phase.ran || phase.leaked) {
         let failed = oracle
             .iter()
             .filter(|phase| !phase.ran || phase.leaked)
-            .map(|phase| phase.id)
+            .map(|phase| phase.id.as_str())
             .collect::<Vec<_>>();
         return Err(format!(
             "the rust-10 Python oracle failed or leaked at {failed:?}; verify refused"
@@ -319,7 +313,7 @@ fn component_cases(
     }
     let answer = component_side(root, candidate, true, plant)?;
     for (expected, actual) in oracle.iter().zip(&answer) {
-        let matched = actual.ran && actual.stdout.as_bytes() == expected.stdout.as_bytes();
+        let matched = actual.ran && actual.stdout_sha256 == expected.stdout_sha256;
         let (extra, missing, changed) = diff(&expected.writes, &actual.writes);
         let duplicates = actual
             .counts
@@ -349,9 +343,9 @@ fn component_cases(
         violations.privacy += u64::from(actual.leaked);
         cases.push(json!({
             "case": format!("component:{}", expected.id), "kind": "rust-10-component-phase", "passed": passed,
-            "exit_matches": actual.ran, "semantic_match": actual.stdout.as_bytes() == expected.stdout.as_bytes(),
+            "exit_matches": actual.ran, "semantic_match": actual.stdout_sha256 == expected.stdout_sha256,
             "comparison": "typed-results+semantic-write-map+phase-write-counts", "normalization": ["owned-path", "sealed-record", "session-and-project-identity", "generated-key"],
-            "oracle_sha256": capture_actions::digest(expected.stdout.as_bytes()), "candidate_sha256": capture_actions::digest(actual.stdout.as_bytes()),
+            "oracle_sha256": expected.stdout_sha256, "candidate_sha256": actual.stdout_sha256,
             "writes_match": extra + missing + changed == 0, "oracle_writes": expected.writes.len(), "candidate_writes": actual.writes.len(),
             "extra_writes": extra, "missing_writes": missing, "changed_writes": changed,
             "extra_write_paths": extra_paths, "missing_write_paths": missing_paths,
@@ -378,7 +372,7 @@ fn component_cases(
             "case": "component:duplicate-write-control", "kind": "rust-10-component-phase", "passed": passed,
             "exit_matches": actual.ran, "error_class": actual.error_class, "semantic_match": true,
             "comparison": "expected-path+observed-phase-transition", "normalization": ["owned-path", "sealed-record", "session-and-project-identity", "generated-key"],
-            "oracle_sha256": capture_actions::digest(expected.stdout.as_bytes()), "candidate_sha256": capture_actions::digest(actual.stdout.as_bytes()),
+            "oracle_sha256": expected.stdout_sha256, "candidate_sha256": actual.stdout_sha256,
             "writes_match": extra + missing + changed == 0, "oracle_writes": expected.writes.len(), "candidate_writes": actual.writes.len(),
             "extra_writes": extra, "missing_writes": missing, "changed_writes": changed,
             "extra_write_paths": candidate_paths(&actual.writes, &expected.writes),
@@ -403,12 +397,12 @@ fn sources_sha256(root: &Path, step: &baseline::Step) -> Result<String, String> 
 
 pub fn record(
     root: &Path,
-    python: &Path,
+    python: Option<&Path>,
     candidate_override: Option<&Path>,
     plant: Option<&str>,
 ) -> Result<Value, String> {
     let step = baseline::step("rust-10")?;
-    if !python.is_absolute() {
+    if python.is_some_and(|path| !path.is_absolute()) {
         return Err("--python must be an absolute path".into());
     }
     let candidate = candidate_override

@@ -23,6 +23,7 @@ mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod phase_oracle;
 mod push_context;
 mod repository_checks;
 mod resources;

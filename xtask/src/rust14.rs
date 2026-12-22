@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::Command;
 
 const ORACLE: &str = "tests/oracles/rust14.py";
-const CASE_IDS: &[&str] = &[
+pub(crate) const CASE_IDS: &[&str] = &[
     "source-roster",
     "live-cycle",
     "acquisition-health",
@@ -43,15 +43,7 @@ struct TraceEntry {
 type Trace = BTreeMap<String, TraceEntry>;
 type Writes = BTreeMap<String, String>;
 
-struct Phase {
-    id: &'static str,
-    ran: bool,
-    stdout: String,
-    writes: Writes,
-    counts: BTreeMap<String, u64>,
-    operations: Vec<String>,
-    leaked: bool,
-}
+use crate::phase_oracle::Phase;
 
 fn normalized_text(value: &str, root: &Path) -> String {
     let canonical = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
@@ -128,7 +120,7 @@ fn normalize_event_times(value: &mut Value) {
     }
 }
 
-fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
+fn observed_files(root: &Path, folder: &Path, notifier: &Path) -> Result<Trace, String> {
     use std::os::unix::fs::MetadataExt;
     let mut found = BTreeMap::new();
     if !folder.exists() {
@@ -207,10 +199,14 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
             format!("file:{mode:o}:{content}")
         } else if metadata.file_type().is_symlink() {
             let target = std::fs::read_link(&path).map_err(|_| "cannot read rust-14 link")?;
-            format!(
-                "symlink:{}",
-                capture_actions::digest(target.as_os_str().as_bytes())
-            )
+            if target == notifier {
+                "symlink:<repo>/tests/fixtures/notifier/fake-notifier.sh".to_owned()
+            } else {
+                format!(
+                    "symlink:{}",
+                    capture_actions::digest(target.as_os_str().as_bytes())
+                )
+            }
         } else {
             return Err("unsupported rust-14 entry".into());
         };
@@ -224,7 +220,7 @@ fn observed_files(root: &Path, folder: &Path) -> Result<Trace, String> {
             },
         );
         if metadata.is_dir() {
-            found.extend(observed_files(root, &path)?);
+            found.extend(observed_files(root, &path, notifier)?);
         }
     }
     Ok(found)
@@ -277,7 +273,7 @@ fn writes_sha256(writes: &Writes) -> String {
     capture_actions::digest(json!(writes).to_string().as_bytes())
 }
 
-fn component_side(
+pub(crate) fn component_side(
     root: &Path,
     program: &Path,
     native: bool,
@@ -285,16 +281,8 @@ fn component_side(
 ) -> Result<Vec<Phase>, String> {
     let scratch = tempfile::tempdir().map_err(|_| "cannot create rust-14 home")?;
     let owned = scratch.path().join("owned");
-    let mut environment = capture_actions::owned_environment(root, &owned)?;
+    let mut environment = crate::phase_oracle::environment(root, &owned, "rust-14")?;
     let write_trace = owned.join("write-operations.log");
-    environment.insert(
-        "CAREERBREW_RUST14_WRITE_TRACE".into(),
-        write_trace.to_string_lossy().into_owned(),
-    );
-    environment.insert(
-        "CAREERBREW_RUST13_WRITE_TRACE".into(),
-        write_trace.to_string_lossy().into_owned(),
-    );
     if native {
         environment.remove("PYTHONPATH");
         environment.insert(
@@ -309,8 +297,14 @@ fn component_side(
             environment.insert("CAREERBREW_RUST14_PLANT_WRITE".into(), plant.into());
         }
     }
+    // Both engines link to the same tracked fixture, even when Python
+    // runs in a separate checkout. Its contents are part of the signature.
+    let notifier = root
+        .join("tests/fixtures/notifier/fake-notifier.sh")
+        .canonicalize()
+        .map_err(|_| "missing fake notifier")?;
     let mut phases = Vec::new();
-    let mut state = observed_files(&owned, &owned)?;
+    let mut state = observed_files(&owned, &owned, &notifier)?;
     for id in CASE_IDS {
         let operations_before = std::fs::read_to_string(&write_trace)
             .unwrap_or_default()
@@ -323,7 +317,7 @@ fn component_side(
         }
         command.current_dir(root).env_clear().envs(&environment);
         let (_, exit, stdout, stderr) = capture_actions::execute(command)?;
-        let after = observed_files(&owned, &owned)?;
+        let after = observed_files(&owned, &owned, &notifier)?;
         let counts = write_counts(&state, &after);
         let stdout = normalized_text(&stdout, &owned);
         let operation_text = std::fs::read_to_string(&write_trace).unwrap_or_default();
@@ -340,11 +334,12 @@ fn component_side(
             .iter()
             .any(|marker| stdout.contains(marker) || stderr.contains(marker));
         phases.push(Phase {
-            id,
+            id: (*id).into(),
             ran: exit == Some(0),
-            stdout,
+            stdout_sha256: capture_actions::digest(stdout.as_bytes()),
             writes: semantic(&after),
             counts,
+            error_class: String::new(),
             operations,
             leaked,
         });
@@ -355,18 +350,18 @@ fn component_side(
 
 fn component_cases(
     root: &Path,
-    python: &Path,
+    python: Option<&Path>,
     candidate: &Path,
     plant: Option<&str>,
     cases: &mut Vec<Value>,
     violations: &mut verify::Violations,
 ) -> Result<(), String> {
-    let oracle = component_side(root, python, false, None)?;
+    let oracle = crate::phase_oracle::reference(root, "rust-14", CASE_IDS, python, component_side)?;
     if oracle.iter().any(|phase| !phase.ran || phase.leaked) {
         let failed = oracle
             .iter()
             .filter(|phase| !phase.ran || phase.leaked)
-            .map(|phase| phase.id)
+            .map(|phase| phase.id.as_str())
             .collect::<Vec<_>>();
         return Err(format!(
             "the rust-14 Python oracle failed or leaked at {failed:?}; verify refused"
@@ -374,7 +369,7 @@ fn component_cases(
     }
     let answer = component_side(root, candidate, true, plant)?;
     for (expected, actual) in oracle.iter().zip(&answer) {
-        let matched = actual.ran && actual.stdout.as_bytes() == expected.stdout.as_bytes();
+        let matched = actual.ran && actual.stdout_sha256 == expected.stdout_sha256;
         let (extra, missing, changed) = diff(&expected.writes, &actual.writes);
         let duplicates = actual
             .counts
@@ -426,9 +421,9 @@ fn component_cases(
         violations.privacy += u64::from(actual.leaked);
         cases.push(json!({
             "case": format!("component:{}", expected.id), "kind": "rust-14-component-phase", "passed": passed,
-            "exit_matches": actual.ran, "semantic_match": actual.stdout.as_bytes() == expected.stdout.as_bytes(),
+            "exit_matches": actual.ran, "semantic_match": actual.stdout_sha256 == expected.stdout_sha256,
             "comparison": "typed-results+semantic-write-map+phase-write-counts+write-operations", "normalization": ["owned-path", "sealed-record", "generated-key", "event-timestamp"],
-            "oracle_sha256": capture_actions::digest(expected.stdout.as_bytes()), "candidate_sha256": capture_actions::digest(actual.stdout.as_bytes()),
+            "oracle_sha256": expected.stdout_sha256, "candidate_sha256": actual.stdout_sha256,
             "writes_match": extra + missing + changed == 0, "oracle_writes": expected.writes.len(), "candidate_writes": actual.writes.len(),
             "write_operations_match": actual.operations == expected.operations, "oracle_write_operations": expected.operations.len(), "candidate_write_operations": actual.operations.len(),
             "extra_writes": extra, "missing_writes": missing, "changed_writes": changed,
@@ -452,12 +447,12 @@ fn sources_sha256(root: &Path, step: &baseline::Step) -> Result<String, String> 
 
 pub fn record(
     root: &Path,
-    python: &Path,
+    python: Option<&Path>,
     candidate_override: Option<&Path>,
     plant: Option<&str>,
 ) -> Result<Value, String> {
     let step = baseline::step("rust-14")?;
-    if !python.is_absolute() {
+    if python.is_some_and(|path| !path.is_absolute()) {
         return Err("--python must be an absolute path".into());
     }
     let candidate = candidate_override
