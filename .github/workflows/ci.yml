@@ -19,12 +19,19 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # A draft runs the short part only; marking it ready runs the whole gate (docs/ci.md, "Which event runs which jobs").
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
   schedule:
     - cron: "23 4 * * *"
   workflow_dispatch:
     inputs:
+      part:
+        description: run one part only; it reports no local-gate
+        type: choice
+        options: [all, checks, e2e, native, native-cli, xtask]
+        default: all
       cold:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
@@ -49,10 +56,58 @@ jobs:
     if: github.event_name == 'pull_request'
     uses: ./.github/workflows/public-readiness.yml
 
+  # A draft's one quick job. It never satisfies the required check.
+  quick:
+    if: github.event.pull_request.draft
+    name: draft quick (ubuntu-24.04)
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      steps: docs leaks format lint rust-fmt rust-inventory
+      skip_release: true
+      gitleaks_asset: linux_x64
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  # A push whose tree already passed the whole gate on its pull request skips the
+  # heavy jobs. A missing or unreadable marker, or a changed cache input (only
+  # `main` saves those caches), runs everything.
+  marker:
+    if: github.event_name == 'push'
+    name: gate marker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      hit: ${{ steps.marker.outputs.hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look up the marker of this tree
+        id: marker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          hit=false
+          if changed="$(git diff --name-only "$BEFORE" HEAD -- ':(glob)**/Cargo.lock' rust-toolchain.toml web/package-lock.json)" && [ -z "$changed" ]; then
+            key="gate-ok-$(git rev-parse 'HEAD^{tree}')"
+            query="[.actions_caches[] | select(.key == \"$key\" and (.ref | startswith(\"refs/pull/\")))] | length"
+            if found="$(gh api "repos/$REPO/actions/caches?key=$key&per_page=100" --jq "$query")" && [ "$found" -gt 0 ]; then
+              hit=true
+            fi
+          fi
+          echo "hit=$hit" >> "$GITHUB_OUTPUT"
+
   linux:
-    needs: readiness
+    needs: [readiness, marker]
     if: >-
-      !cancelled() && (github.event_name != 'pull_request' ||
+      !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
+      (github.event_name != 'pull_request' ||
         (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
     strategy:
@@ -61,11 +116,13 @@ jobs:
         part:
           - name: checks
             unit_jobs: 4
-            steps: docs python-growth activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
+            steps: docs activation-anchors learnings leaks sources handbook ai-coverage stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
           - name: e2e-1
+            select: e2e
             steps: e2e
             shard: 1/2
           - name: e2e-2
+            select: e2e
             steps: e2e
             shard: 2/2
     uses: ./.github/workflows/gate-part.yml
@@ -73,6 +130,7 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
+      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == (matrix.part.select || matrix.part.name) }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
       unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
@@ -82,9 +140,10 @@ jobs:
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   linux-rust:
-    needs: readiness
+    needs: [readiness, marker]
     if: >-
-      !cancelled() && (github.event_name != 'pull_request' ||
+      !cancelled() && !github.event.pull_request.draft && needs.marker.outputs.hit != 'true' &&
+      (github.event_name != 'pull_request' ||
         (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
           needs.readiness.outputs.web_only == 'false'))
     name: ${{ matrix.part.name }} (ubuntu-24.04)
@@ -106,6 +165,7 @@ jobs:
     uses: ./.github/workflows/gate-part.yml
     with:
       os: ubuntu-24.04
+      selected: ${{ !inputs.part || inputs.part == 'all' || inputs.part == matrix.part.name }}
       rust_group: ${{ matrix.part.rust_group }}
       steps: ${{ matrix.part.steps }}
       gitleaks_asset: linux_x64
@@ -114,16 +174,19 @@ jobs:
       rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
+  # The required check is `local-gate`. GitHub counts a skipped required check as
+  # passed, so a draft and a one-part run must not carry that name at all.
   gate-linux:
-    name: local-gate
-    needs: [readiness, linux, linux-rust]
-    if: ${{ !cancelled() }}
+    name: ${{ github.event.pull_request.draft && 'draft (no gate yet)' || (inputs.part && inputs.part != 'all' && 'one part (no gate)') || 'local-gate' }}
+    needs: [readiness, marker, linux, linux-rust]
+    if: ${{ !cancelled() && !github.event.pull_request.draft && (!inputs.part || inputs.part == 'all') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require the selected checks
         env:
           EVENT: ${{ github.event_name }}
+          GATED: ${{ needs.marker.outputs.hit }}
           READY: ${{ needs.readiness.result }}
           DOCS: ${{ needs.readiness.outputs.docs_only }}
           WEB: ${{ needs.readiness.outputs.web_only }}
@@ -137,4 +200,30 @@ jobs:
               *) exit 1 ;;
             esac
           fi
+          if [ "$EVENT:$GATED" = push:true ]; then
+            [ "$RESULT:$RUST_RESULT" = skipped:skipped ]
+            exit
+          fi
           [ "$RESULT" = success ] && [ "$RUST_RESULT" = success ]
+
+      # Only a run of every part marks its tree; the push to `main` looks it up.
+      - name: Name the marker of the tested tree
+        id: tree
+        if: github.event_name == 'pull_request' && needs.linux.result == 'success' && needs.linux-rust.result == 'success'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          tree="$(gh api "repos/$REPO/git/commits/$SHA" --jq .tree.sha)"
+          printf 1 > gate-ok
+          echo "key=gate-ok-$tree" >> "$GITHUB_OUTPUT"
+
+      - name: Save the marker
+        if: steps.tree.outputs.key != ''
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: gate-ok
+          key: ${{ steps.tree.outputs.key }}

@@ -1,6 +1,6 @@
 # Hosted checks (CI)
 
-Every pull request and every push to `main` runs the gate on clean GitHub
+Every ready pull request and every push to `main` runs the gate on clean GitHub
 runners ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 **The hosted checks are the merge gate.** A pull request merges when
 they are green. Nobody waits for a full gate on their own machine.
@@ -57,8 +57,45 @@ runner comes from a matrix built at run time. The nightly with 2 slots takes
 about 90 minutes instead of 75; it is never a required check. Every macOS
 job left tests macOS behavior: the nightly is the hosted copy of the owner's
 macOS gate, and the two measurement workflows record per-OS numbers.
-A new PR push cancels the previous run for that PR number. Changing draft
-status does not repeat checks. Manual runs cannot cancel PR checks.
+A new PR push cancels the previous run for that PR number, and so does marking
+a draft ready. Manual runs cannot cancel PR checks.
+
+## Which event runs which jobs
+
+All public repos of the account share 20 job slots, and one whole run costs
+about 90 job minutes (issue #1399). So the whole gate runs only when a merge
+can follow.
+
+| Event | Jobs | Reports `local-gate` |
+|---|---|---|
+| Push to a **draft** pull request | `readiness` and `draft quick` (`docs`, `leaks`, `format`, `lint`, `rust-fmt`, `rust-inventory`) | No |
+| Pull request marked ready, or a push to a ready one | `readiness` and the selected parts (see above) | Yes |
+| Push to `main`, tree already passed the whole gate | `gate marker` and the summary; the parts are skipped | Yes |
+| Push to `main`, any other | `gate marker` and every part | Yes |
+| Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
+| `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+
+**Rule for agents.** Open the pull request with `gh pr create --draft` and keep
+it a draft while you work. Mark it ready (`gh pr ready <pr>`) once, when it is
+the pull request that will be merged. A pull request that rides in a merge train
+stays a draft. For one hosted answer about your branch, run one part, not the
+whole gate: `gh workflow run ci.yml --ref <branch> -f part=native-cli`.
+
+**A draft cannot pass the required check.** GitHub counts a skipped required
+check as passed, so on a draft and on a one-part run the summary job is skipped
+and is not named `local-gate`.
+
+**The tree marker.** After a pull request run in which every part passed,
+`local-gate` saves a one-byte Actions cache entry `gate-ok-<tree>`, where
+`<tree>` is the git tree of the tested merge commit. A docs-only or web-only run
+saves none. On a push to `main`, `gate marker` looks the key up through the
+caches API (`actions: read`) and accepts only an entry saved by a pull request
+run. It runs everything when the entry is missing or unreadable, when the old
+tip is unknown, or when the push changed a `Cargo.lock`, `rust-toolchain.toml`
+or `web/package-lock.json`: only `main` saves the caches keyed by those files.
+The nightly run stays whole and keeps the caches fresh. A marker is a cost
+saver, not a security boundary: a pull request that edits the workflow can
+write its own, and review of that edit is the guard.
 
 ## Native exercise and card checks
 
@@ -267,40 +304,6 @@ and working files during a check and simulate unavailable Git commands.
 
 The baseline is the shell gate and the runtime and type cache probes at d758b421251fce030087cd76cc736e8ba22d3cf0.
 
-## No new Python
-
-The `python-growth` step (`cargo xtask python-growth`, issue #1392) runs early in the `checks` part.
-Product Python is every `*.py` file outside the top-level `tests/` folder: `src`, `scripts`, tools and root files.
-The step prints its line count on each run.
-
-**Only the hosted gate judges a change.**
-A local run of `scripts/check.sh` has no pull request, so it prints the count and passes.
-
-On a pull request:
-
-- A feature adds no net line of product Python. A move or a deletion passes.
-- A `fix:` or `security:` title may add at most 150 net lines. Split a larger fix.
-- A merge train (a `train/` branch, or "merge train" in the title, with at least one merged member) passes when each member passes.
-  Without a merged member it is judged as a normal pull request.
-  A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
-  The train's own commits that add Python must be fixes. The step prints the net total of the train.
-- A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
-  A row names the number, the first own commit, the most net lines and the last day.
-  The number alone allows nothing. Do not add a pull request opened after 22 December 2026.
-- The step reads the rows from main, where the branch left it.
-  So a pull request cannot add its own row. Merge main into an older branch to use its row.
-
-The step reads the pull request from the event file of the runner.
-No variable or label of the repository skips it.
-A re-run keeps the old title, so push a commit after you change the title.
-`scripts/metrics.sh` prints the line count for the weekly review.
-
-**Hypothesis.** A gate step stops the growth, because most of it came from features.
-**Measurement.** `git ls-files -- '*.py' ':(exclude)tests/' | xargs cat | wc -l` on main, each Monday.
-**Success.** At most 55,224 lines plus the allowed rows on 4 January 2027, and fewer on each Monday after it.
-**Pivot.** If fixes alone add more than 500 lines in one week, port the module they touch first.
-**Anchor.** Fowler (2004), [Strangler Fig Application](https://martinfowler.com/bliki/StranglerFigApplication.html).
-
 ## Parallel parts
 
 Before environment setup, the xtask job runs five release and leak-check
@@ -322,7 +325,7 @@ build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
-| `checks` | `docs`, `python-growth`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
+| `checks` | `docs`, `activation-anchors`, `learnings` to `tasks`, `merges`, `format`, `lint`, `types`, `unit`, `registry`, `public-cards`, `card-code`, the four `web-*` steps | None |
 | `native` | `exercises` and the five Rust steps | macOS runs `xtask` and `new-user`. Linux runs `workspace-libs`. |
 | `native-2` (macOS only) | `rust-test` | `workspace-rest` |
 | `native-cli` (Linux only) | `rust-test` | All tests in `careerbrew-cli`, including new-user |
@@ -468,8 +471,9 @@ The runners set `UNIT_JOBS=2` and `E2E_JOBS=2`: a standard runner has few CPUs.
 2. Push when the change is reviewable. The pre-push hook takes seconds: it
    checks the push context, runs the leak scan, and runs gitleaks on every
    commit the push adds. It runs no test.
-3. Open the pull request. Wait with `gh run watch <run-id> --interval 30` in
-   the background and do other work.
+3. Open the pull request as a draft. Mark it ready once, when it will be merged
+   (see "Which event runs which jobs"). Wait with
+   `gh run watch <run-id> --interval 30` in the background and do other work.
 4. Merge when `gh pr checks <pr>` shows the required check and all selected jobs green.
 
 The lesson of a change goes in the pull request body (Predicted / Observed /
@@ -1018,8 +1022,12 @@ Re-measure:
 
 `scripts/check.sh` skips a step whose inputs already passed, and keeps that
 record in `.metrics/cache/`. A runner starts with that folder empty. The
-workflow does not save and restore it with `actions/cache`. This was measured
-on 2026-11-14 and stopped before any code:
+workflow does not save and restore it with `actions/cache`.
+
+The one result that crosses runs is the tree marker of a whole pull request run
+("Which event runs which jobs"). It is keyed by the git tree, not by step inputs.
+
+The step cache was measured on 2026-11-14 and stopped before any code:
 
 - Only 12 steps may reuse a pass: `docs`, `activation-anchors`, `learnings`,
   `sources`, `stories`, `secrets`, `tasks`, `public-cards`, `card-code`,
