@@ -9930,3 +9930,8 @@ invalidate the token. Preserve both original notes on reset and keep
 unsupported lines separate. Remove three Python files.
 **Pivot.** Keep any suite if a day, edit, note or cache transition differs.
 **Anchor.** [Rust 1.83 File modification times](https://doc.rust-lang.org/1.83.0/std/fs/struct.File.html#method.set_modified) (2024).
+
+`crates/cbcli/tests/pm_projection.rs` saves and resets a draft through
+the native web action. The report uses two synthetic tasks with their
+own evidence. The #373 source manifest includes the test so a later
+edit invalidates older proof.
