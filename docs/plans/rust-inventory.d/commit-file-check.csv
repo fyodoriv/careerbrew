@@ -1,1 +1,2 @@
-scripts/check-commit-files.py,port,rust-27,Commit-time check for ignored Rust sources and missing inventory rows
+scripts/check-commit-files.sh,port,rust-27,Commit-time check for ignored Rust sources and missing inventory rows
+xtask/tests/commit_files.rs,keep-native,rust-00,Synthetic checks of the commit-time file check

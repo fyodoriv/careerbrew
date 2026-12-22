@@ -213,7 +213,7 @@ fn verify(index: &str, inventory: &str) -> Result<usize, &'static str> {
     Ok(assigned)
 }
 
-/// The paths left without a row that need one. `scripts/check-commit-files.py`
+/// The paths left without a row that need one. `scripts/check-commit-files.sh`
 /// reads the same constants at commit time.
 fn unassigned<'a>(rest: &BTreeMap<&'a str, &str>) -> Vec<&'a str> {
     rest.iter()

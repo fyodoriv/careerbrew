@@ -278,7 +278,7 @@ exec {git} "$@"
                 "",
                 0,
             ),
-            ("repo/scripts/check-commit-files.py", "commit-files", "", 0),
+            ("repo/scripts/check-commit-files.sh", "commit-files", "", 0),
             (
                 "bin/gitleaks",
                 "secrets",

@@ -455,7 +455,7 @@ directory, ignore its contents, then allow each intended source file.
 
 ## New files at commit time
 
-The commit hook also runs `scripts/check-commit-files.py`. It stops two
+The commit hook also runs `scripts/check-commit-files.sh`. It stops two
 mistakes that the hosted checks would report about 40 minutes later:
 
 - A `.rs` file or `Cargo.toml` under `crates/` or `xtask/` that Git

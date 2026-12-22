@@ -12,7 +12,7 @@ pre-commit:
     xtask-sources:
       run: scripts/check-xtask-sources.py
     commit-files:
-      run: scripts/check-commit-files.py
+      run: scripts/check-commit-files.sh
 pre-push:
   scripts:
     "privacy.sh":
