@@ -1101,6 +1101,9 @@ fn write_kind(error: StoreError) -> ErrorKind {
     }
 }
 
+/// A changed record file: its path, new text and event name.
+type Record = (PathBuf, String, &'static str);
+
 /// An event `Plan::commit` emits.
 #[derive(Debug, Clone)]
 pub struct Event {
@@ -1324,9 +1327,9 @@ impl<'s> Plan<'s> {
     fn add_source(&mut self, name: &str, kind: &str, reference: &str, skip_known: bool) -> R<()> {
         const KINDS: [&str; 6] = ["doc", "tracker", "repo", "chat", "memory", "url"];
         let unusual = Stop::Refuse("a project source that Python rewrites first");
-        // A repository link given as another kind: Python rejects it by name.
-        let wrong_kind = matches!(kind, "tracker" | "chat" | "doc") && repo_link(reference);
-        if !KINDS.contains(&kind) || !(wrong_kind || stable_ref(kind, reference)) {
+        // A link of one kind given as another: Python rejects it by name.
+        let wrong = wrong_kind(kind, reference);
+        if !KINDS.contains(&kind) || !(wrong.is_some() || stable_ref(kind, reference)) {
             return Err(unusual);
         }
         let every = self.projects()?;
@@ -1348,23 +1351,25 @@ impl<'s> Plan<'s> {
         let at = every
             .iter()
             .position(|(k, _)| matches!(k, Canon::Str(k) if k == name));
-        if let Some(at) = at {
-            if list(&every[at].1, "sources")?.iter().any(same) {
-                if skip_known {
-                    return Ok(());
-                }
-                return Err(Stop::Raise {
-                    class: "ProjectError",
-                    message: format!("{kind} {reference} is already a source of {name}"),
-                });
-            }
+        let known = match at {
+            Some(at) => list(&every[at].1, "sources")?.iter().any(same),
+            None => false,
+        };
+        if known && skip_known {
+            return Ok(());
         }
-        if wrong_kind {
+        if let Some(detected) = wrong {
             return Err(Stop::Raise {
                 class: "ProjectError",
                 message: format!(
-                    "source link has kind repo, not {kind}; use work project source <name> repo <ref>"
+                    "source link has kind {detected}, not {kind}; use work project source <name> {detected} <ref>"
                 ),
+            });
+        }
+        if known {
+            return Err(Stop::Raise {
+                class: "ProjectError",
+                message: format!("{kind} {reference} is already a source of {name}"),
             });
         }
         let Some(at) = at else {
@@ -1631,18 +1636,18 @@ impl<'s> Plan<'s> {
 
     /// Every changed file's new text, then the inbox's.
     #[allow(clippy::type_complexity)]
-    fn texts(&self) -> R<(Vec<(PathBuf, String)>, String)> {
+    fn texts(&self) -> R<(Vec<Record>, String)> {
         let dump = |value: Canon| {
             pyyaml::safe_dump(&value).ok_or(Stop::Refuse("a value this YAML writer cannot write"))
         };
         let mut files = Vec::new();
         if let Some(tasks) = self.tasks.as_ref().filter(|_| self.tasks_changed) {
             let text = dump(map(vec![("tasks", Canon::List(tasks.clone()))]))?;
-            files.push((self.root.join("work/tasks.yaml"), text));
+            files.push((self.root.join("work/tasks.yaml"), text, "work.task"));
         }
         if let Some(every) = self.projects.as_ref().filter(|_| self.projects_changed) {
             let text = dump(map(vec![("projects", Canon::Map(every.clone()))]))?;
-            files.push((self.root.join("work/projects.yaml"), text));
+            files.push((self.root.join("work/projects.yaml"), text, "work.project"));
         }
         Ok((files, inbox_json(&self.items)?))
     }
@@ -1658,21 +1663,31 @@ impl<'s> Plan<'s> {
 
     fn write(
         &mut self,
-        files: &[(PathBuf, String)],
+        files: &[Record],
         inbox: &str,
         emit: &mut dyn FnMut(&Event),
     ) -> Result<(), ErrorKind> {
-        for (path, text) in files {
+        let (after, mut before): (Vec<_>, Vec<_>) = std::mem::take(&mut self.events)
+            .into_iter()
+            .partition(|event| event.name.starts_with("day.inbox."));
+        let mut saved = |name: &str, emit: &mut dyn FnMut(&Event)| {
+            before.retain(|event| {
+                if event.name == name {
+                    emit(event);
+                }
+                event.name != name
+            });
+        };
+        for (path, text, name) in files {
             self.store.write_text(path, text).map_err(write_kind)?;
+            saved(name, emit);
         }
         if !self.evidence.is_empty() {
             self.store
                 .append_jsonl(&self.root.join("work/evidence.jsonl"), &self.evidence)
                 .map_err(write_kind)?;
+            saved("work.note", emit);
         }
-        let (after, before): (Vec<_>, Vec<_>) = std::mem::take(&mut self.events)
-            .into_iter()
-            .partition(|event| event.name.starts_with("day.inbox."));
         before.iter().for_each(&mut *emit);
         self.store
             .write_text(&self.root.join("day/inbox.json"), inbox)
@@ -1719,12 +1734,27 @@ impl<'s> Plan<'s> {
     }
 }
 
-/// A plain `https://github.com/owner/name` link, which `research.detect` reads
-/// as a repository.
-fn repo_link(reference: &str) -> bool {
-    Regex::new(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-        .is_ok_and(|re| re.is_match(reference))
-        && !reference.starts_with("https://github.com/pages/")
+/// The kind `research.detect` reads in a plain `https` link, when the link
+/// cannot be a source of `kind`: a `/browse/KEY-1` path is a tracker on any
+/// host, else `github.com/owner/name` is a repository.
+fn wrong_kind(kind: &str, reference: &str) -> Option<&'static str> {
+    let link = Regex::new(r"^https://([A-Za-z0-9.-]+)(/[A-Za-z0-9_./-]*)$").ok()?;
+    let found = link.captures(reference)?;
+    let (host, path) = (found.get(1)?.as_str(), found.get(2)?.as_str());
+    if path.starts_with("/pages/") {
+        return None;
+    }
+    let detected = if Regex::new(r"/browse/[A-Z][A-Z0-9]+-[0-9]+")
+        .ok()?
+        .is_match(path)
+    {
+        "tracker"
+    } else if host == "github.com" && path[1..].split('/').filter(|p| !p.is_empty()).count() == 2 {
+        "repo"
+    } else {
+        return None;
+    };
+    (matches!(kind, "tracker" | "repo" | "chat" | "doc") && kind != detected).then_some(detected)
 }
 
 /// True when `projects._source_ref(kind, ref)` surely returns `ref`.
@@ -1868,4 +1898,66 @@ pub fn decide_group<'s>(
     });
     let saved = plan.commit(emit)?;
     Ok((result, saved))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const LINK: &str = "https://example.com/browse/SYN-1";
+
+    #[test]
+    fn a_browse_link_is_a_tracker_on_any_host() {
+        let github = "https://github.com/browse/SYN-1";
+        for reference in [LINK, github] {
+            for kind in ["doc", "chat", "repo"] {
+                assert_eq!(wrong_kind(kind, reference), Some("tracker"), "{kind}");
+            }
+            for kind in ["tracker", "url", "memory"] {
+                assert_eq!(wrong_kind(kind, reference), None, "{kind}");
+            }
+        }
+        let repo = "https://github.com/acme/tool";
+        assert_eq!(wrong_kind("tracker", repo), Some("repo"));
+        assert_eq!(wrong_kind("repo", repo), None);
+        assert_eq!(wrong_kind("doc", "https://github.com/pages/tool"), None);
+    }
+
+    /// The error of answering a project question for a `doc` link that the
+    /// project already keeps.
+    #[test]
+    fn the_wrong_kind_is_named_before_a_known_source() {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path();
+        std::fs::create_dir_all(root.join("work")).unwrap();
+        std::fs::create_dir_all(root.join("day")).unwrap();
+        std::fs::write(
+            root.join("work/projects.yaml"),
+            format!("projects:\n  synth:\n    sources:\n    - kind: doc\n      ref: {LINK}\n      reference: true\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("day/inbox.json"),
+            format!(r#"{{"items": [{{"id": "q", "type": "question", "kind": "project", "status": "open", "data": {{"kind": "doc", "ref": "{LINK}"}}}}]}}"#),
+        )
+        .unwrap();
+        let keys = |_: bool| -> Result<String, StoreError> { panic!("no key is read") };
+        let store = Store::new(root, false, &keys);
+        let stop = decide(
+            &store,
+            root,
+            "2026-11-20T09:00:00+00:00",
+            "q",
+            Action::Answer("synth"),
+        )
+        .map(|_| ())
+        .unwrap_err();
+        let Stop::Raise { message, .. } = stop else {
+            panic!("refused: {stop:?}");
+        };
+        assert_eq!(
+            message,
+            "source link has kind tracker, not doc; use work project source <name> tracker <ref>"
+        );
+    }
 }
