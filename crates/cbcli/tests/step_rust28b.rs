@@ -113,6 +113,19 @@ fn day_start_update_only_runs_natively() {
     ];
     for (id, files, mode, uv) in [
         ("rust28b-update-behind", &[ZONE, PLAIN][..], "behind", "0"),
+        (
+            "rust28b-update-profile",
+            &[
+                ZONE,
+                PLAIN,
+                (
+                    "profile.yaml",
+                    "sensitive: [updated, dependencies, commands/work.md]\n",
+                ),
+            ][..],
+            "behind",
+            "0",
+        ),
         ("rust28b-update-sealed", &[ZONE][..], "behind", "0"),
         ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
         ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
@@ -142,6 +155,13 @@ fn day_start_update_only_runs_natively() {
         let h = start_home(id, files, mode, uv, false);
         for args in forms {
             assert_same(&h, args, true, id);
+        }
+        if id == "rust28b-update-profile" {
+            let text = observe(&h, forms[1], &Side::Native);
+            assert!(text.stdout.contains("[REDACTED]"));
+            assert!(!text.stdout.contains("commands/work.md"));
+            let json = observe(&h, forms[0], &Side::Native);
+            assert!(json.stdout.contains("commands/work.md"));
         }
     }
     // A primary agent folder: agentbrew missing, then present.
@@ -399,7 +419,19 @@ fn day_start_fix_without_a_change_runs_natively() {
         &["day", "start", "--fix", "--yes", "--json"],
     ];
     for (id, body) in cases {
-        let mut h = home(id, &[ZONE, PLAIN]);
+        let files: &'static [(&str, &str)] = if id == "rust28b-fix-plain" {
+            &[
+                ZONE,
+                PLAIN,
+                (
+                    "profile.yaml",
+                    "sensitive: [GitHub, repair, verification]\n",
+                ),
+            ]
+        } else {
+            &[ZONE, PLAIN]
+        };
+        let mut h = home(id, files);
         let config = h._dir.path().join("claude-config.json");
         if let Some(body) = body {
             std::fs::write(&config, body).unwrap();
@@ -717,4 +749,20 @@ fn day_start_plain_refuses_other_homes() {
         false,
     );
     assert_refused(&h, &args, "pm promise");
+}
+
+#[test]
+fn connector_repair_error_is_served_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "rust28b-fix-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    for args in [
+        &["day", "start", "--fix"][..],
+        &["day", "start", "--fix", "--json"],
+    ] {
+        assert_same(&h, args, true, "connector repair error with a plugin");
+    }
 }

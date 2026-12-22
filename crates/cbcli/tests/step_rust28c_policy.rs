@@ -282,3 +282,44 @@ fn plugin_new_creates_the_plugin_like_python() {
         ],
     ));
 }
+
+#[test]
+fn connector_guide_and_plugin_error_with_terms() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "rust28c-policy-profile",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            (
+                "profile.yaml",
+                "sensitive: [token, jira, unknown tools, nope]\n",
+            ),
+        ],
+    });
+    with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token");
+    let dir = h.home.join("plugins-new").display().to_string();
+    for args in [
+        &["connect", "jira"][..],
+        &["connect", "slack"],
+        &[
+            "connect",
+            "slack",
+            "--ref",
+            "env:SYNTHETIC_TOKEN",
+            "--no-verify",
+        ],
+        &[
+            "plugin",
+            "new",
+            "Example Co",
+            "--dir",
+            &dir,
+            "--connect",
+            "nope",
+            "--no-prompt",
+        ],
+    ] {
+        assert_same(&h, args, true, "redacted connector guide or plugin error");
+    }
+}

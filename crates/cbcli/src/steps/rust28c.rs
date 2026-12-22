@@ -107,22 +107,23 @@ This company: delivery
   why: run in your terminal or open the Dashboard view
 ";
 
-const WHY: &str = "  why: run in your terminal or open the Dashboard view\n";
+const WHY: &str = "  why: run in your terminal or open the Dashboard view";
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some() {
+    if ctx.terminal()
+        || ctx.plugins_present()
+        || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
+    {
         return None;
     }
     if name == "day.send" && args.flag("yes") {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let started = std::time::Instant::now();
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = store_ctx.store();
-    if ctx.team_defaults_present() {
-        return None;
-    }
     let cfg = settings(&store, &ctx.root, true)?;
     let via = match args.text("via") {
         None => cfg.via,
@@ -132,7 +133,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let day_plan = DayPlan::new(local_now(&ctx.root)?, cfg.inputs.end_min);
     let day = day_plan.day;
-    let home = home(&ctx.root, day, true, true, &|_| false)?;
+    let home = home(&ctx.root, day, true, true, &output_terms_file)?;
     let planner = planner(
         ctx,
         &store,
@@ -142,7 +143,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         name != "work.focus",
     )?;
     if name == "work.focus" {
-        return focus_tasks(ctx, &store, &day_plan, &home, &planner);
+        return focus_tasks(ctx, &store, &day_plan, &home, &planner, &terms);
     }
     let parts = focus_parts(&ctx.root, &planner, &day_plan, &home.plan)?;
     let log = day_log(&planner, &day_plan, &parts, &home.questions);
@@ -171,7 +172,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
                 out
             };
-            Some(done(stdout, 0, true))
+            let out = done(stdout, 0, true);
+            if args.flag("json") {
+                return Some(out);
+            }
+            super::said(out, &terms, super::Said::Lines)
         }
         "day.send" => {
             // `a.text if a.text else pm["body"]`: the free text, or the draft.
@@ -249,7 +254,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                     ("via", F::S(ctx.env.caps.via)),
                 ],
             );
-            Some(done(stdout, code, false))
+            super::said(done(stdout, code, false), &terms, super::Said::Lines)
         }
         _ => None,
     }
@@ -815,11 +820,15 @@ fn plan_time(root: &Path, wall: i64) -> Option<String> {
     ))
 }
 
+/// The planner does not read these files. The command reads them for redaction.
+fn output_terms_file(rel: &str) -> bool {
+    matches!(rel, "profile.yaml" | "sensitive-terms.txt")
+}
+
 /// A standalone plan uses the remaining time in today's work hours.
 pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     if ctx.terminal()
-        || ctx.team_defaults_present()
-        || ctx.redact_inputs_present()
+        || ctx.plugins_present()
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
     {
         return None;
@@ -839,10 +848,16 @@ pub(super) fn task_plan(ctx: &Ctx) -> Option<(String, Canon, usize)> {
     }
     let cfg = settings(&store, root, true)?;
     let today = DayPlan::new(local_now(root)?, cfg.inputs.end_min);
-    let home = home(root, today.day, true, true, &|rel| rel == ".plaintext")?;
+    let home = home(root, today.day, true, true, &|rel| {
+        rel == ".plaintext" || output_terms_file(rel)
+    })?;
     let planner = planner(ctx, &store, &today, &home, cfg.inputs, false)?;
     let day = today.day.0;
     let built = planner.build(day, today.now);
+    // The caller redacts line by line. Legacy task IDs can span lines.
+    if planner.tasks.iter().any(|task| task.id.contains('\n')) && !ctx.say_terms()?.is_empty() {
+        return None;
+    }
     let plan = planner.plan_canon(day, &built, &|wall| plan_time(root, wall))?;
     Some((today.day.to_string(), plan, built.schedule.len()))
 }
@@ -853,8 +868,7 @@ fn today_focus(
     plain: bool,
 ) -> Option<(DayPlan, Home, plan::Planner, Focus)> {
     if ctx.terminal()
-        || ctx.team_defaults_present()
-        || ctx.redact_inputs_present()
+        || ctx.plugins_present()
         || std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_some()
     {
         return None;
@@ -872,7 +886,9 @@ fn today_focus(
         None => local_now(&ctx.root)?,
     };
     let today = DayPlan::new(wall, cfg.inputs.end_min);
-    let home = home(&ctx.root, today.day, true, true, &|rel| rel == ".plaintext")?;
+    let home = home(&ctx.root, today.day, true, true, &|rel| {
+        rel == ".plaintext" || output_terms_file(rel)
+    })?;
     let planner = planner(ctx, store, &today, &home, cfg.inputs, plain)?;
     let parts = focus_parts(&ctx.root, &planner, &today, &home.plan)?;
     Some((today, home, planner, parts))
@@ -911,6 +927,10 @@ pub(super) fn task_next(ctx: &Ctx) -> Option<Outcome> {
             }
         }
     };
+    // The caller redacts line by line. Python passes each message as a whole.
+    if (id.contains('\n') || reason.contains('\n')) && !ctx.say_terms()?.is_empty() {
+        return None;
+    }
     let mut line = format!("next: Work on {id} now ({window} min free).\n");
     if !reason.is_empty() {
         line.push_str(&format!("why: {reason}\n"));
@@ -1058,24 +1078,28 @@ fn focus_tasks(
     day_plan: &DayPlan,
     home: &Home,
     planner: &plan::Planner,
+    terms: &[String],
 ) -> Option<Outcome> {
     let parts = focus_parts(&ctx.root, planner, day_plan, &home.plan)?;
 
     let id = |ri: usize| planner.tasks[planner.ranked[ri].task].id.clone();
-    let mut out = format!(
-        "Right now: {}\n{WHY}",
+    let say = |text: &str| super::say_text(text, terms);
+    let mut out = say(&format!(
+        "Right now: {}",
         parts
             .now_task
             .map(plan::NextTask::index)
             .map_or_else(|| "see the web app".to_string(), id)
-    );
+    ));
+    out.push_str(&say(WHY));
     let mut horizons = 4;
     let mut line = |label: &str, first: Option<usize>, empty: &str| match first {
         Some(ri) => {
             horizons += 1;
-            out.push_str(&format!("{label}: {}\n{WHY}", id(ri)));
+            out.push_str(&say(&format!("{label}: {}", id(ri))));
+            out.push_str(&say(WHY));
         }
-        None => out.push_str(&format!("{label}: nothing yet. {empty}\n")),
+        None => out.push_str(&say(&format!("{label}: nothing yet. {empty}"))),
     };
     line(
         "Today",
@@ -1092,7 +1116,7 @@ fn focus_tasks(
         parts.month_first,
         "No task is due within 31 days or bigger than a day.",
     );
-    out.push_str(LADDER_TEXT);
+    out.push_str(&crate::say_lines(LADDER_TEXT, terms));
 
     focus_writes(ctx, store, day_plan, &parts)?;
     emit(

@@ -41,6 +41,62 @@ week with no drop in the Python count for two weeks, stop and ask the owner.
 **Anchor.** Issue #547 (baseline 7.62 Rust-path commits per week); revamp plan
 M11; issue #887.
 
+## Native output redaction for work and job commands (#1239)
+
+The work, ladder, exercise, card publish, change check, day start, planner,
+connector, field metrics, session page, job search and career gain ports
+accept a readable `profile.yaml` or `sensitive-terms.txt`. Each command
+loads the terms before it writes. Rust redacts each complete Python
+`say` message separately. It preserves plain `print` output, including
+JSON, the session artifact URL, and the final numbers from
+`jobs metric` and `career gains`.
+
+A plugin lock or unreadable terms still hand over to Python. A refusal
+while reading terms creates no key file. Some data-dependent cases also
+hand over before any command write.
+
+- `cards publish` hands over when a public card matches a personal term
+  or when a non-text name or employer needs Python's string conversion.
+  Python builds the full card verdict, including the ordered term IDs.
+- `plugin new` hands over when it would create a plugin in a home that
+  already has terms. The native scaffold renderer knows the new plugin's
+  terms only. Its argument errors can still use the existing terms.
+- With terms set, the task-backed `day next` and `day plan` hand over
+  for a multiline legacy task ID or a multiline saved reason in `day next`.
+  The caller redacts one output line at a time. Python redacts each whole
+  message, even when it spans lines.
+
+The existing parity harness compares synthetic homes with and without
+terms against forced Python. It checks stdout, status, files and event
+rows. The supported command forms and their routing keys stay the same.
+
+## Native commands with an installed plugin (#1249)
+
+The first part removes four lock-only refusals. Exercise commands and the
+no-change connector repair read the plugin's terms through the native terms
+reader. Ladder listings and assessments use the native plugin ladder reader.
+Work plan, standup and log check the native business-reading policy before a
+form that could show business text. Those forms hand over when policy grants
+access and Rust serves only the hidden view. Commands that read team settings
+hand over when a plugin declares team settings. The task planner still owns
+the inputs to a new day log.
+
+Session artifact links need only terms. Rendering a session page can also
+use team settings, so that form keeps the team-settings check. The synthetic
+cases compare installed-plugin output, status, files and event rows with
+Python. They also cover task-backed day plans, next actions and focus with
+terms, checkout update text and JSON, a public card with a personal match,
+and a note with a multiline term.
+
+The watcher status, field metrics, job search, and career-gain forms also
+read installed-plugin terms. Watcher startup and live telemetry queries
+still use their existing routes. Field metrics and job plan keep the
+team-settings check because team defaults can change time baselines or
+weekly drill blocks.
+
+The session page applies the same terms to its plaintext JSON summary.
+It collapses whitespace, redacts, then limits summary fields to 300 characters.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
@@ -6133,9 +6189,9 @@ link and both promise cases in `crates/memory/tests/component.rs`. The
 with `research.read`, which has no Rust port yet, so
 `tests/unit/test_issue_309.py` stays.
 
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
-**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
+**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
 **rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 

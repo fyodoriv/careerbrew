@@ -4,7 +4,7 @@
 //!
 //! `exercises list` reads the exercise catalog (plain YAML in the repo, or
 //! `CAREERBREW_EXERCISES`), the owner's attempts and the synced solved list.
-//! It refuses (Python then runs it) on a redaction input, a corporate machine
+//! It refuses on unreadable redaction terms, a corporate machine
 //! role, a catalog entry Python could list or format differently (a hidden
 //! or non-file `*.yaml`, an order that is not a whole number, a text field
 //! that is not text), and an attempt row Python would crash on.
@@ -51,23 +51,22 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
+    let terms = ctx.say_terms()?;
     if name == "exercises.check" {
-        return check(args, ctx);
+        return check(args, ctx, &terms);
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     if vault.root != ctx.root {
         return None;
     }
     personal(&vault)?;
-    match name {
-        "exercises.list" => list(&vault),
+    let out = match name {
+        "exercises.list" => return list(&vault, &terms),
         "exercises.sync" => sync(args, &vault),
         "exercises.submit" => submit(args, ctx),
         _ => None,
-    }
+    }?;
+    super::said(out, &terms, super::Said::One)
 }
 
 fn get<'a>(value: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -260,7 +259,7 @@ fn status(vault: &careerbrew_vault::transfer::Context) -> Option<BTreeMap<String
     Some(out)
 }
 
-fn list(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+fn list(vault: &careerbrew_vault::transfer::Context, terms: &[String]) -> Option<Outcome> {
     let status = status(vault)?;
     let mut out = String::new();
     for exercise in load()? {
@@ -270,10 +269,11 @@ fn list(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
             Some(s) if s.attempts > 0 => format!("{} tries", s.attempts),
             _ => String::new(),
         };
-        out.push_str(&format!(
-            "{:>3}  {:<24} {:<6} {:<36} {mark}\n",
+        let row = format!(
+            "{:>3}  {:<24} {:<6} {:<36} {mark}",
             exercise.order, exercise.pattern, exercise.difficulty, exercise.id
-        ));
+        );
+        out.push_str(&super::say_text(&row, terms));
     }
     Some(Outcome {
         stdout: out,
@@ -482,13 +482,14 @@ fn done(lines: &[String], code: i32) -> Option<Outcome> {
 }
 
 /// `cmd_exercises_check`, for the cases no reference solution runs in.
-fn check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn check(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let mut problems = Vec::new();
     let n = match args.text("file") {
         Some(file) if !file.is_empty() => {
             let (read, text) = read_file(file)?;
             if let Read::Missing(message) = read {
-                return cli_error(ctx, "exercises.check", "filenotfounderror", &message);
+                let out = cli_error(ctx, "exercises.check", "filenotfounderror", &message)?;
+                return super::said(out, terms, super::Said::One);
             }
             let data = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
             let rows = match data {
@@ -535,7 +536,12 @@ fn check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let code = i32::from(!problems.is_empty());
     let summary = format!("exercises: {n} checked, {} problem(s)", problems.len());
     problems.push(summary);
-    done(&problems, code)
+    let mut out = done(&[], code)?;
+    out.stdout = problems
+        .iter()
+        .map(|problem| super::say_text(problem, terms))
+        .collect();
+    Some(out)
 }
 
 /// A stamp `YYYY-MM-DDTHH:MM:SS` with an optional `+HH:MM`/`-HH:MM`
