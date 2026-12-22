@@ -488,7 +488,7 @@ impl Planner {
             }
         };
         let mut ranked = Vec::new();
-        // (score without the growth bonus, due soon), for `growth::capped`.
+        // (score with the goal off, due soon), for `growth::capped`.
         let mut soon = Vec::new();
         for (i, t) in tasks.iter().enumerate() {
             if !t.open {
@@ -518,20 +518,29 @@ impl Planner {
                 .as_ref()
                 .filter(|push| push.area(&t.title, &t.competencies).is_some())
                 .map_or(0.0, |push| push.bonus);
-            let best = dims
-                .iter()
-                .map(|c| gp.get(c).copied().unwrap_or(0.0))
-                .fold(None, |acc: Option<f64>, v| {
-                    Some(acc.map_or(v, |a| a.max(v)))
-                })
-                .unwrap_or(0.0);
-            let bonus = 3.0 * best / top;
+            let ladder = |dims: &[String]| {
+                let best = dims
+                    .iter()
+                    .map(|c| gp.get(c).copied().unwrap_or(0.0))
+                    .fold(None, |acc: Option<f64>, v| {
+                        Some(acc.map_or(v, |a| a.max(v)))
+                    })
+                    .unwrap_or(0.0);
+                3.0 * best / top
+            };
+            let bonus = ladder(&dims);
+            // The goal drops `ai-*` tags; the goal-off score keeps them.
+            let own = if t.competencies.is_empty() {
+                bonus
+            } else {
+                ladder(&t.competencies)
+            };
             let size = t.est.max(0.25);
             let s = (t.impact_n + urgency + bonus + grown) / size.sqrt();
-            let base = (t.impact_n + urgency + bonus) / size.sqrt();
+            let reference = (t.impact_n + urgency + own) / size.sqrt();
             let due = t.due.as_ref().and_then(|due| due_days(due, day));
             soon.push((
-                careerbrew_projects::python_round(base, 2),
+                careerbrew_projects::python_round(reference, 2),
                 due.is_some_and(|d| d <= 2),
             ));
             ranked.push(Ranked {

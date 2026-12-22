@@ -132,7 +132,7 @@ fn the_keys_the_agent_docs_name_are_in_the_report() {
 
 const DUE: (&str, &str) = (
     "work/tasks.yaml",
-    "tasks:\n- {id: t001, title: Fix the login redirect, status: open, impact: 5, estimate_h: 1.2, due: '2026-11-21'}\n- {id: t002, title: Add vector search to the docs, status: open, estimate_h: 1.0}\n",
+    "tasks:\n- {id: t001, title: Fix the login redirect, status: open, impact: 3, estimate_h: 1.2, due: '2026-11-21'}\n- {id: t002, title: Add vector search to the docs, status: open, estimate_h: 1.0}\n",
 );
 const LOW_CEILING: (&str, &str) = ("settings.yaml", "growth_share_max: 0\n");
 const TORONTO: (&str, &str) = ("settings.yaml", "timezone: America/Toronto\n");
@@ -156,13 +156,80 @@ fn a_task_due_soon_stays_first_and_one_order_is_printed() {
     assert_eq!(got["order"][0]["id"], "t001", "{got}");
     assert_eq!(got["order"][1]["id"], "t002", "{got}");
     // Python's `day run` passes the order its own planner uses.
-    let given = observe_configured(&home, &["work", "growth", "--json"], &Side::Native, |cmd| {
-        cmd.env("CAREERBREW_GROWTH_RANKED", "t002,t001");
-    });
+    let given = |list: &str| {
+        observe_configured(&home, &["work", "growth", "--json"], &Side::Native, |cmd| {
+            cmd.env("CAREERBREW_GROWTH_RANKED", list);
+        })
+        .stdout
+    };
     has(
-        &given.stdout,
+        &given("[\"t002\", \"t001\"]"),
         &["\"order\": [{\"id\": \"t002\"}, {\"id\": \"t001\"}]"],
     );
+    // Only ids of the list given; an empty list says no task is open.
+    has(&given("[\"t002\"]"), &["\"order\": [{\"id\": \"t002\"}]"]);
+    has(&given("[]"), &["\"order\": []"]);
+}
+
+const PRIVATE_GOAL: (&str, &str) = (
+    "goals.yaml",
+    "queue:\n- {id: g1, kind: grow, title: Zebrafinch pipeline, topics: [ai engineering, zebrafinch topic], set_at: '2026-10-01T09:00:00+00:00'}\n",
+);
+
+#[test]
+fn the_goals_own_words_are_hidden_as_task_titles_are() {
+    let home = home("growth-words", &[CORPORATE, PRIVATE_GOAL, TASKS]);
+    let report = json(&home);
+    assert!(report.contains("\"set_at\""), "{report}");
+    let screen = served(&home, &["work", "growth"]).stdout;
+    for seen in [report, screen] {
+        assert!(!seen.to_lowercase().contains("zebrafinch"), "{seen}");
+    }
+}
+
+#[test]
+fn a_refused_word_is_in_the_refusal_only() {
+    let home = home("growth-refused", &[CORPORATE]);
+    let got = observe_configured(&home, &["day", "run", "--json"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_WORK_ARGS", "interview");
+    });
+    let mut answer: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    assert_ne!(answer["mode"]["refused"], "", "{answer}");
+    assert_eq!(answer["mode"]["argument"], "", "{answer}");
+    answer["mode"]["refused"] = serde_json::Value::Null;
+    assert!(!answer.to_string().contains("interview"), "{answer}");
+}
+
+const ENDED: (&str, &str) = (
+    "day/work-2026-11-20.json",
+    "{\"day\": \"2026-11-20\", \"end\": {\"at\": \"2026-11-20T08:30:00+00:00\", \"by\": \"owner\"}}",
+);
+
+/// Python runs a repeated `day end --json` and saves the counts: the native
+/// program must not have saved them first.
+#[test]
+fn a_command_handed_to_python_saves_nothing_first() {
+    let home = home("growth-end", &[CORPORATE, GOAL, TASKS, ENDED]);
+    let got = observe_current(&home, &["day", "end", "--json"], &Side::Native);
+    assert_eq!(
+        got.code,
+        Some(careerbrew_cli::UNSUPPORTED),
+        "{}",
+        got.stdout
+    );
+    assert!(!got.files.iter().any(|f| f.starts_with("growth/")));
+    assert!(!got.events.iter().any(|e| e.contains("growth.day")));
+}
+
+#[test]
+fn a_goal_leaves_the_other_forms_of_day_start_native() {
+    let home = home("growth-start", &[CORPORATE, GOAL]);
+    let got = observe_current(
+        &home,
+        &["day", "start", "--fix", "--update-only"],
+        &Side::Native,
+    );
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
 }
 
 #[test]
@@ -206,4 +273,41 @@ fn an_area_offers_its_next_move_when_the_first_one_waits() {
     )
     .unwrap();
     assert_eq!(work.matches("      - move: ").count(), 4);
+}
+
+#[test]
+fn a_waiting_first_move_offers_the_second_one() {
+    let home = home("growth-second", &[CORPORATE, GOAL]);
+    let work = std::fs::read_to_string(
+        common::repo().join("knowledge/curricula/ai-engineering/work.yaml"),
+    )
+    .unwrap();
+    let second =
+        "Put one gateway in front of our model calls, with a cost limit and a backup model";
+    let third =
+        "Run one agent on the cloud AI service we already pay for, with logs and a way back";
+    // Every other move waits in the inbox, so only production can offer one.
+    let mut tasks = "tasks:\n".to_owned();
+    for (i, line) in work
+        .lines()
+        .filter_map(|line| {
+            line.trim_start()
+                .trim_start_matches("- ")
+                .strip_prefix("move: ")
+        })
+        .filter(|line| ![second, third].contains(&line.trim_matches('"')))
+        .enumerate()
+    {
+        tasks.push_str(&format!(
+            "- {{id: t{i:03}, title: {line}, status: proposed, source: agent}}\n"
+        ));
+    }
+    observe(&home, &["work", "growth", "--json"], &Side::Native);
+    std::fs::create_dir_all(home.data.join("work")).unwrap();
+    std::fs::write(home.data.join("work/tasks.yaml"), tasks).unwrap();
+    let got = observe_current(&home, &["work", "growth", "--json"], &Side::Native);
+    let report: serde_json::Value = serde_json::from_str(&got.stdout).unwrap();
+    let moves = report["moves"].as_array().unwrap();
+    assert_eq!(moves.len(), 1, "{report}");
+    assert_eq!(moves[0]["move"], second, "{report}");
 }

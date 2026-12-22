@@ -105,9 +105,9 @@ pub fn ladder_tags(tags: impl IntoIterator<Item = String>, pushing: bool) -> Vec
         .collect()
 }
 
-/// A task due in 2 days or less stays above an AI task it ranked above without
-/// the bonus, whatever their sizes. `rows`: (id, score without the bonus, score
-/// with it, due soon). Returns the scores in the same order.
+/// A task due in 2 days or less stays above an AI task it ranked above with the
+/// goal off, whatever their sizes. `rows`: (id, goal-off score, score with the
+/// goal, due soon). Returns the scores in the same order.
 pub fn capped(rows: &[(&str, f64, f64, bool)]) -> Vec<f64> {
     let mut order = (0..rows.len()).collect::<Vec<_>>();
     order.sort_by(|&a, &b| {
@@ -119,11 +119,14 @@ pub fn capped(rows: &[(&str, f64, f64, bool)]) -> Vec<f64> {
     let mut out = rows.iter().map(|row| row.2).collect::<Vec<_>>();
     let mut ceiling = f64::INFINITY;
     for i in order {
-        let (_, base, score, due) = rows[i];
-        if score > base && ceiling.is_finite() {
-            out[i] = score.min(python_round(ceiling - 0.01, 2)).max(base);
+        let (_, reference, score, due) = rows[i];
+        if score > reference && ceiling.is_finite() {
+            out[i] = score.min(python_round(ceiling - 0.01, 2)).max(reference);
         }
+        // A due task never drops below its goal-off score, even when the goal
+        // takes its `ai-*` tag.
         if due {
+            out[i] = out[i].max(reference);
             ceiling = ceiling.min(out[i]);
         }
     }
@@ -205,11 +208,22 @@ pub fn area_of(task: &Value, work: &Value) -> Option<String> {
         }
     }
     let title = words(&text(field(task, "title")));
+    // Some: the rule names this phrase, and whether the title holds one of its words.
+    let held = |rule: &str, phrase: &str| {
+        let listed = field(work, rule).and_then(|rules| field(rules, phrase))?;
+        Some(
+            list(Some(listed))
+                .iter()
+                .any(|w| title.contains(&words(&text(Some(w))))),
+        )
+    };
     let (mut best, mut size) = (None, 0);
     for area in &areas {
         for phrase in list(field(area, "words")) {
             let phrase = text(Some(&phrase));
-            if phrase.chars().count() > size && title.contains(&words(&phrase)) {
+            let blocked = held("only_with", &phrase) == Some(false)
+                || held("never_with", &phrase) == Some(true);
+            if phrase.chars().count() > size && !blocked && title.contains(&words(&phrase)) {
                 best = Some(text(field(area, "id")));
                 size = phrase.chars().count();
             }
@@ -414,7 +428,8 @@ pub fn report(
     let mut queue = tasks
         .iter()
         .zip(&areas_of)
-        .filter(|(t, _)| priorities::is_open(t))
+        // Only ids of the order given: a task added since it was made waits.
+        .filter(|(t, _)| priorities::is_open(t) && place(t) < order.len())
         .collect::<Vec<_>>();
     queue.sort_by_key(|(t, _)| place(t));
     let task_row = |t: &Value, area: Option<&String>| {
@@ -449,21 +464,21 @@ pub fn report(
         crate::python_g(amount),
         done_share.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
     );
-    let topics = list(field(&goal, "topics"))
-        .iter()
-        .map(|t| s(text(Some(t))))
-        .collect();
     let minutes = field(&goal, "minutes_per_day").and_then(Value::as_i64);
+    // The goal's title and topics are the owner's words: shown as task titles are.
+    let mut about = Vec::new();
+    if show {
+        let topics = list(field(&goal, "topics"))
+            .iter()
+            .map(|t| s(text(Some(t))))
+            .collect();
+        about.push(("title", s(text(field(&goal, "title")))));
+        about.push(("topics", Canon::List(topics)));
+    }
+    about.push(("minutes_per_day", optional(minutes)));
+    about.push(("set_at", s(since)));
     Ok(Some(map(vec![
-        (
-            "goal",
-            map(vec![
-                ("title", s(text(field(&goal, "title")))),
-                ("topics", Canon::List(topics)),
-                ("minutes_per_day", optional(minutes)),
-                ("set_at", s(since)),
-            ]),
-        ),
+        ("goal", map(about)),
         (
             "share",
             map(vec![
@@ -765,7 +780,10 @@ pub fn screen(r: &Canon) -> String {
         _ => shown(get(numbers, why)),
     };
     let mut lines = vec![
-        format!("Growing into AI engineering: {}", shown(get(goal, "title"))),
+        get(goal, "title").map_or_else(
+            || "Growing into AI engineering".to_owned(),
+            |title| format!("Growing into AI engineering: {}", shown(Some(title))),
+        ),
         format!(
             "AI share of finished work (28 days): {}; target {}%; open tasks: {}",
             pct("now", "now_why"),
@@ -835,7 +853,22 @@ pub fn screen(r: &Canon) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::capped;
+    use super::{area_of, capped};
+    use serde_json::json;
+
+    #[test]
+    fn a_word_can_need_or_refuse_a_neighbour() {
+        let work = json!({
+            "only_with": {"bedrock": ["aws"]},
+            "never_with": {"gpt": ["gpt partition"]},
+            "areas": [{"id": "model-calls", "words": ["gpt", "bedrock"]}],
+        });
+        let area = |title: &str| area_of(&json!({"title": title}), &work);
+        assert_eq!(area("Fix GPT partition detection"), None);
+        assert_eq!(area("Renew the Bedrock server"), None);
+        assert_eq!(area("Call AWS Bedrock").as_deref(), Some("model-calls"));
+        assert_eq!(area("Run GPT on drafts").as_deref(), Some("model-calls"));
+    }
 
     #[test]
     fn a_task_due_soon_stays_above_a_boosted_one() {
@@ -848,5 +881,8 @@ mod tests {
         // A tie keeps the order the ids gave.
         let rows = [("t001", 6.0, 6.0, true), ("t002", 6.0, 8.5, false)];
         assert_eq!(capped(&rows), [6.0, 6.0]);
+        // The goal took its `ai-*` tag, so its score fell: it keeps the goal-off one.
+        let rows = [("t001", 7.5, 7.19, true), ("t002", 6.0, 8.5, false)];
+        assert_eq!(capped(&rows), [7.5, 7.49]);
     }
 }

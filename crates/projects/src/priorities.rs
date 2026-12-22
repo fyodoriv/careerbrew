@@ -207,7 +207,8 @@ pub fn rank_with(
     let entries = project_priority::entries(root)?;
     let linked = projects::task_projects(root)?;
     let mut out = Vec::new();
-    let mut bases = Vec::new();
+    // Each score with the goal off, for `growth::capped`.
+    let mut references = Vec::new();
     for task in load(root)? {
         if !is_open(&task) {
             continue;
@@ -242,15 +243,20 @@ pub fn rank_with(
                 )
             })
             .unwrap_or(0.0);
-        let tags = crate::growth::ladder_tags(
-            field(&task, "competencies")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|tag| text(Some(tag))),
-            push.is_some(),
-        );
-        let promo_bonus = promo(&text(field(&task, "title")), &tags);
+        let own = field(&task, "competencies")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|tag| text(Some(tag)))
+            .collect::<Vec<_>>();
+        let tags = crate::growth::ladder_tags(own.iter().cloned(), push.is_some());
+        let title = text(field(&task, "title"));
+        let promo_bonus = promo(&title, &tags);
+        let goal_off_bonus = if tags == own {
+            promo_bonus
+        } else {
+            promo(&title, &own)
+        };
         let area = push.as_ref().and_then(|p| p.area_of(&task));
         let growth_bonus = match (&push, &area) {
             (Some(push), Some(_)) => push.bonus,
@@ -274,8 +280,8 @@ pub fn rank_with(
             "projects": entries.len(),
             "project_bonus": project_bonus,
         });
-        bases.push(crate::python_round(
-            (impact + urgency + promo_bonus + project_bonus) / size.sqrt(),
+        references.push(crate::python_round(
+            (impact + urgency + goal_off_bonus + project_bonus) / size.sqrt(),
             2,
         ));
         if let Some(area) = area {
@@ -284,7 +290,7 @@ pub fn rank_with(
         }
         out.push(row);
     }
-    cap(&mut out, &bases);
+    cap(&mut out, &references);
     out.sort_by(|a, b| {
         b["score"]
             .as_f64()
@@ -296,7 +302,7 @@ pub fn rank_with(
 }
 
 /// `growth::capped` over ranked rows; a lowered bonus is shown as lowered.
-fn cap(rows: &mut [Value], bases: &[f64]) {
+fn cap(rows: &mut [Value], references: &[f64]) {
     let ids = rows
         .iter()
         .map(|row| text(field(row, "id")))
@@ -307,13 +313,14 @@ fn cap(rows: &mut [Value], bases: &[f64]) {
         .enumerate()
         .map(|(i, row)| {
             let due = row["parts"]["due_days"].as_i64().is_some_and(|d| d <= 2);
-            (ids[i].as_str(), bases[i], score(row), due)
+            (ids[i].as_str(), references[i], score(row), due)
         })
         .collect::<Vec<_>>();
     for (i, new) in crate::growth::capped(&seen).into_iter().enumerate() {
         if new != score(&rows[i]) {
             let size = rows[i]["parts"]["size_h"].as_f64().unwrap_or(1.0);
-            let bonus = crate::python_round((new - bases[i]) * size.sqrt(), 2);
+            let had = rows[i]["parts"]["growth_bonus"].as_f64().unwrap_or(0.0);
+            let bonus = crate::python_round(had + (new - score(&rows[i])) * size.sqrt(), 2);
             rows[i]["score"] = json!(new);
             rows[i]["parts"]["growth_bonus"] = json!(bonus);
         }
