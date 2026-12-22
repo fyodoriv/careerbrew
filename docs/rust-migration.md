@@ -9107,3 +9107,12 @@ Review the changed records and replay before committing them.
 summary and keeps 20 pages of each run. The table of two Python rows
 above now holds `day end` only. Earlier pages in `out/reports/` no longer
 send `day` commands to Python: none of them reads a page.
+
+## Day history, inbox, PM grade and PM send in an initialized home (#1277)
+
+The native CLI serves `day history`, `day inbox`, `day pm-grade` and `day send` without `--yes` in a home as `careerbrew init` leaves it.
+It accepts the empty source lists and the default settings that `init` writes.
+A list with an entry, a plugin lock or an unknown setting goes to Python before any write.
+Each command reads only some of these files, so a change it never reads does not stop it.
+`day send --yes` stays in Python because it posts to Slack.
+A day file with questions also sends `day pm-grade` and `day send` to Python.
