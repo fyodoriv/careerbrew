@@ -154,7 +154,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
     post("/api/pm/send", Python("rust-17")),
-    post_prefix("/api/watch/", Python("rust-17")),
+    post_prefix("/api/watch/", Ported("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
     post_prefix("/api/promises/", Ported("rust-09")),
     post("/api/tasks", Ported("rust-09")),
@@ -926,6 +926,9 @@ impl State {
             "/api/drill/voice" => crate::drill_views::voice(&self.ctx, &parsed),
             p if crate::work_rest::posts(p) => crate::work_rest::post(&self.ctx, p),
             p if p.starts_with("/api/actions/") => crate::actions_run::post(p, &parsed),
+            p if p.starts_with("/api/watch/") && parsed.is_object() => {
+                crate::watch_acts::post(&self.ctx, p)
+            }
             _ => crate::tutor_views::act(&self.ctx, &self.dist, path, &parsed)
                 .or_else(|| crate::acts::post(&self.ctx, path, &parsed)),
         })?;

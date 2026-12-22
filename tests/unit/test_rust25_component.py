@@ -1087,8 +1087,8 @@ def _teach_setup(env: dict[str, str], case_id: str) -> None:
     run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
 
 
-def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None) -> str:
-    """A native server with no Python to forward to: the raw body (or status) of the teach view, or of a `complete` with `body`."""
+def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, sent: str | None = None, path: str = "/api/teach/complete") -> str:
+    """A native server with no Python to forward to: the raw body (or status) of the teach view, or of a POST of `sent` to `path`."""
     oracle = _oracle_module()
     token = "synthetic-teach-token"
     port = oracle._free_port()
@@ -1099,7 +1099,7 @@ def _teach_native(candidate: Path, env: dict[str, str], status: bool = False, se
             assert b"(native)" in proc.stdout.readline()
             case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             if sent is not None:
-                case = {**case, "method": "POST", "path": "/api/teach/complete", "body": sent}
+                case = {**case, "method": "POST", "path": path, "body": sent}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             proc.terminate()
@@ -1263,6 +1263,83 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
     before = _done_files(env)
     assert _teach_native(candidate, env, status=True, sent=json.dumps(body)) != "200"
     assert _done_files(env) == before
+
+
+# A stand-in for the day watcher: it holds the watcher's lock and names each signal it gets.
+_WATCHER = """
+import fcntl, signal, sys, time
+lock = open(sys.argv[1], "a+")
+fcntl.flock(lock, fcntl.LOCK_EX)
+def got(number, frame):
+    print(signal.Signals(number).name, flush=True)
+    if number == signal.SIGTERM:
+        sys.exit(0)
+for number in (signal.SIGUSR1, signal.SIGUSR2, signal.SIGTERM):
+    signal.signal(number, got)
+print("ready", flush=True)
+while True:
+    time.sleep(1)
+"""
+
+
+def _watch_state(env: dict[str, str], state: dict[str, object] | None = None) -> str:
+    """Write `day/watch.json`, or return the stored text."""
+    code = "import json, sys; from careerbrew import paths, store\npath = paths.data_root() / 'day' / 'watch.json'\nif len(sys.argv) > 1: store.write_json(path, json.loads(sys.argv[1]))\nelse: print(store.read_text(path))"
+    return run([sys.executable, "-B", "-c", code, *([] if state is None else [json.dumps(state)])], env)
+
+
+@pytest.mark.parametrize(
+    ("action", "running", "signals"),
+    [
+        ("on", True, ["SIGUSR1"]),
+        ("off", True, ["SIGTERM"]),
+        ("off", False, []),
+        ("pause", True, ["SIGUSR1"]),
+        ("pause", False, []),
+        ("resume", True, ["SIGUSR1"]),
+        ("reload", True, ["SIGUSR2"]),
+        ("reload", False, []),
+    ],
+)
+def test_a_watch_control_answers_writes_and_signals_as_python_does(candidate: Path, tmp_path: Path, action: str, running: bool, signals: list[str]) -> None:
+    """#1280: one control in two equal homes, one by Python and one by Rust."""
+    answer = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.post(sys.argv[1], {})).decode())"
+    seen = []
+    for side in ("python", "rust"):
+        env = synthetic_env(tmp_path / side)
+        day = Path(env["CAREERBREW_HOME"]) / "day"
+        day.mkdir(parents=True, exist_ok=True)
+        watcher = subprocess.Popen([sys.executable, "-B", "-c", _WATCHER, str(day / "watch.lock")], stdout=subprocess.PIPE, text=True) if running else None  # noqa: S603
+        try:
+            if watcher:
+                assert watcher.stdout and watcher.stdout.readline() == "ready\n"
+            state: dict[str, object] = {"state": "paused", "reloads": 3, "cpu_history": [5], "last_cycle": {"rss_mb": 41.5, "added": 0}, "version": 2}
+            _watch_state(env, state | ({"pid": watcher.pid} if watcher else {}))
+            path = f"/api/watch/{action}"
+            body = run([sys.executable, "-B", "-c", answer, path], env) if side == "python" else _teach_native(candidate, env, sent="{}", path=path)
+            stored = _watch_state(env)
+        finally:
+            got = []
+            if watcher:
+                if action != "off":
+                    time.sleep(0.5)  # the signal is on its way
+                    watcher.kill()
+                got = watcher.communicate(timeout=10)[0].split()
+        if watcher:
+            stored = stored.replace(f'"pid": {watcher.pid}', '"pid": 0')
+        seen.append((body, re.sub(r'"paused_at": "[^"]*"', '"paused_at": "<now>"', stored), got))
+    assert seen[1] == seen[0]
+    assert seen[1][2] == signals
+
+
+def test_starting_a_stopped_watcher_goes_to_python_unwritten(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `on` starts a Python process, so with no watcher Rust forwards (here it fails: there is no Python)."""
+    env = synthetic_env(tmp_path)
+    (Path(env["CAREERBREW_HOME"]) / "day").mkdir(parents=True, exist_ok=True)
+    _watch_state(env, {"state": "off", "version": 2})
+    before = _watch_state(env)
+    assert _teach_native(candidate, env, status=True, sent="{}", path="/api/watch/on") == "502"
+    assert _watch_state(env) == before
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
