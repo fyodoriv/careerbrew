@@ -129,6 +129,18 @@ pub fn prepare_setup(setup: &Setup) -> Home {
                     fs::write(path, saved.as_str().unwrap().replace("<port>", port)).unwrap();
                     fs::write(home.data.join(".settings.yaml.lock"), "").unwrap();
                 }
+            } else if *args == ["config", "set", "web_server", "native"]
+                && scenario
+                    .cli
+                    .iter()
+                    .any(|cmd| cmd.starts_with(&["config", "set", "serve_port"]))
+            {
+                // The port fixture already saved the final settings after both commands.
+                let settings = fs::read_to_string(home.data.join("settings.yaml")).unwrap();
+                assert!(
+                    settings.lines().any(|line| line == "web_server: native"),
+                    "stale web server setup, record again"
+                );
             } else if !recording() {
                 if *args == ["data", "encrypt"] {
                     let keys = |create| {
@@ -203,7 +215,7 @@ pub fn result(observed: &Observed) -> Value {
     json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
 
-fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
+pub fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
     let served = native.code != Some(64);
     let was_served = case["served"].as_bool().expect("recorded dispatch");
     assert!(!was_served || served, "{label}: native coverage regressed");
@@ -356,4 +368,33 @@ fn recorded_service_cannot_be_refused() {
     };
     let case = json!({"served":true,"python":{"code":0,"stdout":"ready","files":[],"events":[]}});
     compare(&case, &refusal, false, "lost native answer");
+}
+
+/// Job cases can print identifying labels or raw compensation figures.
+/// Compare exact output bytes by digest. Never save those literals in JSON.
+#[allow(dead_code)]
+pub fn job_output(mut output: Observed) -> Observed {
+    if !output.stdout.is_empty() {
+        output.stdout = format!("sha256:{}", careerbrew_day::sha256_hex(&output.stdout));
+    }
+    output
+}
+
+#[allow(dead_code)]
+pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
+    let key = next_case();
+    let inputs = careerbrew_day::sha256_hex(&json!(portable_args(home, args)).to_string());
+    let case = answer(&key, || {
+        let (want, served) = common::compare_live(home, args, must_serve, label);
+        json!({"inputs":inputs,"served":served,"python":result(&job_output(want))})
+    });
+    assert_eq!(case["inputs"], inputs, "{key}: stale job arguments");
+    if !recording() {
+        compare(
+            &case,
+            &job_output(common::observe(home, args, &Side::Native)),
+            must_serve,
+            label,
+        );
+    }
 }

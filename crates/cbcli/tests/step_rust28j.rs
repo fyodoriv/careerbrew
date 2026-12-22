@@ -9,12 +9,17 @@
 //! the watcher loop or the server needs the checkout's Python for that
 //! child, as `open` does (`step_rust28a.rs`).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/server.rs"]
+mod server;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -74,6 +79,7 @@ fn home(id: &'static str, port: u16, files: Vec<(&'static str, &'static str)>) -
     let cli: &'static [&'static [&'static str]] = Box::leak(vec![INIT, set].into_boxed_slice());
     let files: &'static [(&'static str, &'static str)] = Box::leak(files.into_boxed_slice());
     let mut h = prepare_setup(&Setup { id, cli, files });
+    h.aliases.push((port.to_string(), "<port>"));
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }
@@ -102,37 +108,9 @@ fn observe_locked(home: &Home, args: &[&str], side: &Side) -> Observed {
         .open(day.join("watch.lock"))
         .unwrap();
     lock.lock().unwrap();
-    let output = match side {
-        Side::Python => python(home, args)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap(),
-        Side::Console => python(home, args)
-            .env("CAREERBREW_NATIVE_BIN", BIN)
-            .output()
-            .unwrap(),
-        Side::Native => {
-            let mut cmd = Command::new(BIN);
-            cmd.args(args);
-            base(&mut cmd, home);
-            cmd.output().unwrap()
-        }
-    };
+    let observed = observe_current(home, args, side);
     lock.unlock().unwrap();
-    let mut files = Vec::new();
-    walk(&home.data, &home.data, &mut files);
-    files.sort();
-    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
-        .unwrap_or_default()
-        .lines()
-        .map(normalize)
-        .collect();
-    Observed {
-        code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
-        files,
-        events,
-    }
+    observed
 }
 
 /// A second start: the tracked web app answers, so both sides reuse it and
@@ -158,10 +136,15 @@ fn home_with_native_web(port: u16, files: Vec<(&'static str, &'static str)>) -> 
         vec![INIT, set_port, &["config", "set", "web_server", "native"]].into_boxed_slice(),
     );
     let mut h = prepare_setup(&Setup {
-        id: "rust25-native-web-start",
+        id: if files.len() == 1 {
+            "rust25-native-web-missing"
+        } else {
+            "rust25-native-web-start"
+        },
         cli,
         files: Box::leak(files.into_boxed_slice()),
     });
+    h.aliases.push((port.to_string(), "<port>"));
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     with_env(&mut h, "CAREERBREW_WEB_BIN", "/nonexistent/web-component");
     h
@@ -202,12 +185,15 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
         &["--no-refresh"][..],
         &["--no-web", "--no-refresh"][..],
     ] {
-        let want = observe_locked(&h, args, &Side::Python);
-        assert_eq!(want.code, Some(0), "{args:?}: {}", want.stdout);
+        let saved = oracle::answer(&oracle::next_case(), || {
+            let want = observe_locked(&h, args, &Side::Python);
+            assert_eq!(want.code, Some(0));
+            assert_eq!(observe_locked(&h, args, &Side::Console), want);
+            serde_json::json!([args, oracle::result(&want)])
+        });
+        assert_eq!(saved[0], serde_json::json!(args));
         let direct = observe_locked(&h, args, &Side::Native);
-        assert_eq!(direct, want, "{args:?} natively");
-        let console = observe_locked(&h, args, &Side::Console);
-        assert_eq!(console, want, "{args:?} via the console script");
+        assert_eq!(oracle::result(&direct), saved[1]);
     }
 }
 
@@ -247,9 +233,15 @@ fn start_refuses_what_it_cannot_serve_alone() {
 /// Stops what one start left running: the watcher (`day watch off`) and the
 /// tracked web app, and waits until the port is free.
 fn stop_all(h: &Home, port: u16) {
-    let _ = python(h, &["day", "watch", "off"])
-        .env("CAREERBREW_NATIVE", "off")
-        .output();
+    if oracle::recording() {
+        let _ = python(h, &["day", "watch", "off"])
+            .env("CAREERBREW_NATIVE", "off")
+            .output();
+    } else if let Ok(pid) = watcher_pid(&h.data).parse::<u32>() {
+        if pid > 1 {
+            let _ = Command::new("/bin/kill").arg(pid.to_string()).output();
+        }
+    }
     let text = std::fs::read_to_string(h.data.join("day/web.json")).unwrap_or_default();
     let pid: String = text
         .split("\"pid\":")
@@ -280,30 +272,11 @@ impl Drop for Stop<'_> {
     }
 }
 
-/// A stand-in for the checkout's Python on the native side. It runs only
-/// the two children a start launches (`-m careerbrew.day.watch` and
-/// `-m careerbrew serve`) with the real interpreter, and exits 97 for
-/// anything else. So a start that hands over to Python fails the test.
-fn children_only(h: &Home) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = h._dir.path().join("children-only");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("python");
-    let real = repo().join(".venv/bin/python");
-    std::fs::write(
-        &path,
-        format!(
-            "#!/bin/sh\ncase \"$1 $2 $3\" in\n  \"-m careerbrew.day.watch\"*|\"-m careerbrew serve\") exec '{}' \"$@\" ;;\nesac\necho \"not a start child: $*\" >&2\nexit 97\n",
-            real.display()
-        ),
-    )
-    .unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path.display().to_string()
+/// The launcher rejects every command except the two expected children.
+fn children_only(h: &Home) -> PathBuf {
+    server::launcher(h)
 }
 
-/// `text` with the value of each `"name": ...` line replaced, for a value
-/// that differs on every run (a pid, a random token).
 fn hide(text: &str, names: &[&str]) -> String {
     let mut out = String::new();
     for line in text.lines() {
@@ -330,9 +303,10 @@ fn hide(text: &str, names: &[&str]) -> String {
 /// day log and plan (size and content digest), the web token and
 /// `day/web.json` with the token and the pid hidden, and `day/watch.json`'s
 /// state and pid (the watcher loop adds its own fields at its own pace).
-fn start_files(data: &Path) -> Vec<String> {
+fn start_files(h: &Home) -> Vec<String> {
+    let data = &h.data;
     let mut files = Vec::new();
-    walk(data, data, &mut files);
+    walk_with(data, data, &mut files, &h.aliases);
     files.sort();
     let mut out: Vec<String> = files
         .into_iter()
@@ -402,7 +376,7 @@ fn first_start(h: &Home, side: &Side) -> StartRun {
         String::from_utf8(out.stdout).unwrap(),
         summary,
         events,
-        start_files(&h.data),
+        start_files(h),
     )
 }
 
@@ -429,10 +403,20 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     strict(NOW);
     let port = free_port();
     let h = home("rust28j-first", port, vec![PLAIN]);
-    let want = {
+    let saved = oracle::answer("first-start", || {
         let _stop = Stop(&h, port);
-        first_start(&h, &Side::Python)
-    };
+        let text = serde_json::to_string(&first_start(&h, &Side::Python)).unwrap();
+        serde_json::json!(portable(text, &h.aliases))
+    });
+    let want: StartRun = serde_json::from_str(
+        &saved
+            .as_str()
+            .unwrap()
+            .replace("<home>", h.home.to_str().unwrap())
+            .replace("<root>", h._dir.path().to_str().unwrap())
+            .replace("<port>", &port.to_string()),
+    )
+    .unwrap();
     assert_eq!(want.0, Some(0), "python: {}", want.1);
     let _stop = Stop(&h, port);
     let got = first_start(&h, &Side::Native);
@@ -458,14 +442,17 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
-    let site = h._dir.path().join("site");
-    std::fs::create_dir_all(&site).unwrap();
-    std::fs::write(
+    if oracle::recording() {
+        let site = h._dir.path().join("site");
+        std::fs::create_dir_all(&site).unwrap();
+        std::fs::write(
         site.join("sitecustomize.py"),
         "import os\nimport sys\n\nif sys.orig_argv[1:4] == [\"-m\", \"careerbrew\", \"serve\"]:\n    os._exit(3)\n",
     )
     .unwrap();
-    with_env(&mut h, "PYTHONPATH", &site.display().to_string());
+        with_env(&mut h, "PYTHONPATH", &site.display().to_string());
+    }
+    with_env(&mut h, "STEP_FAIL_WEB", "yes");
     let args = ["start", "--no-watch", "--no-refresh"];
     let run = |side: &Side| {
         restore(&h);
@@ -484,7 +471,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
                 .unwrap(),
         };
         let mut files = Vec::new();
-        walk(&h.data, &h.data, &mut files);
+        walk_with(&h.data, &h.data, &mut files, &h.aliases);
         files.sort();
         // The token is random on each run: only its name is compared.
         let files: Vec<String> = files
@@ -509,7 +496,21 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
             events,
         )
     };
-    let want = run(&Side::Python);
+    let saved = oracle::answer("dead-server", || {
+        serde_json::json!(portable(
+            serde_json::to_string(&run(&Side::Python)).unwrap(),
+            &h.aliases
+        ))
+    });
+    let want: (Option<i32>, String, Vec<String>, Vec<String>) = serde_json::from_str(
+        &saved
+            .as_str()
+            .unwrap()
+            .replace("<home>", h.home.to_str().unwrap())
+            .replace("<root>", h._dir.path().to_str().unwrap())
+            .replace("<port>", &port.to_string()),
+    )
+    .unwrap();
     assert_eq!(want.0, Some(2), "python: {}", want.1);
     assert!(
         want.1

@@ -7569,6 +7569,45 @@ live beside the home snapshot, so restoring the snapshot never deletes
 the sheet.
 
 
+## Replaying registry, CLI and server contracts (#1236 package 1)
+
+**Hypothesis.** Pinned records and isolated native fixtures let eight
+more suites run without Python. The registry, subprocess and HTTP
+checks should still detect changes in command behavior.
+
+**Measurement.** In a clean checkout, generate the records twice.
+Compare the bytes. Run replay with a restricted PATH and no virtual
+environment. Count test files that still use the live harness.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_registry step_rust05 step_rust19 step_rust19ops step_rust20 step_rust28a step_rust28e3 step_rust28j
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 91 original tests pass. Eight fewer suites require
+Python. No unstable records or lost refusal or disclosure checks.
+
+**Pivot.** Keep a suite live if any contract loses coverage, if a
+record differs across runs or if a test reaches a real service.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Choosing the comparison for a step
+
+- Use the common comparison for exact CLI output, files and event rows.
+  A newly served command must still match the pinned answer.
+- Job cases compare the SHA-256 digest of the output bytes and
+  arguments to keep identifying labels and amounts out of the records.
+  File changes, events and status remain separate assertions.
+- A registry probe can point to the committed catalog or registry by
+  digest. The hosted registry check still runs the generator against
+  the current code.
+- For startup tests, the test process provides a loopback health
+  endpoint and a child that holds the watch lock. The launcher rejects
+  unrelated commands. Each child has a bounded lifetime.
+
+
 ## Release and leak-check replay (#1236 package 1)
 
 **Hypothesis.** Five release and privacy suites can check native

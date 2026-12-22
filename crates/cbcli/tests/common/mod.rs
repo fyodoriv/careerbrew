@@ -399,6 +399,10 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
             cmd.output().unwrap()
         }
     };
+    observation(home, output)
+}
+
+pub fn observation(home: &Home, output: std::process::Output) -> Observed {
     let mut files = Vec::new();
     walk_with(&home.data, &home.data, &mut files, &home.aliases);
     // A sealed day record embeds the checkout path. Compare its normalized

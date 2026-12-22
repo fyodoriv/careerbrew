@@ -5,6 +5,12 @@
 //! fails. A start with a stored token is served natively too; a first run
 //! (no token) refuses (exit 64).
 mod common;
+#[path = "common/oracle.rs"]
+#[allow(dead_code)]
+mod oracle;
+#[path = "common/server.rs"]
+mod server;
+use oracle::prepare_setup;
 
 use common::*;
 use std::path::{Path, PathBuf};
@@ -108,8 +114,56 @@ fn run(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str], native: bool) -
     }
 }
 
+// Save the link structure, never a token or an ephemeral port.
+fn reference(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str]) -> Run {
+    let text = std::fs::read_to_string(home.data.join("day/web-token.json")).unwrap();
+    let token: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let token = token["token"].as_str().unwrap();
+    assert!(!token.is_empty());
+    let settings = std::fs::read_to_string(home.data.join("settings.yaml")).unwrap();
+    let port = settings
+        .lines()
+        .find_map(|s| s.strip_prefix("serve_port: "))
+        .unwrap();
+    let saved = oracle::answer(&oracle::next_case(), || {
+        let out = run(home, browser, args, false);
+        assert!(out.links.iter().all(|link| link.contains(token)));
+        let text = serde_json::to_string(&(out.code, out.stdout, out.links, out.events))
+            .unwrap()
+            .replace(token, "<token>")
+            .replace(port, "<port>");
+        serde_json::json!([args, text])
+    });
+    assert_eq!(saved[0], serde_json::json!(args));
+    let (code, stdout, links, events) = serde_json::from_str(
+        &saved[1]
+            .as_str()
+            .unwrap()
+            .replace("<token>", token)
+            .replace("<port>", port),
+    )
+    .unwrap();
+    Run {
+        code,
+        stdout,
+        links,
+        events,
+    }
+}
+
+fn first_run(h: &Home, browser: &(PathBuf, PathBuf)) -> Run {
+    if oracle::recording() {
+        return run(h, browser, &["open"], false);
+    }
+    let token = h._dir.path().file_name().unwrap().to_str().unwrap();
+    std::fs::create_dir_all(h.data.join("day")).unwrap();
+    let state = serde_json::json!({"token":token,"created":"2026-11-20T09:00:00+00:00"});
+    std::fs::write(h.data.join("day/web-token.json"), state.to_string()).unwrap();
+    run(h, browser, &["open"], true)
+}
+
 fn same(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str], label: &str) {
-    let want = run(home, browser, args, false);
+    let want = reference(home, browser, args);
     let got = run(home, browser, args, true);
     assert_ne!(got.code, Some(64), "{label}: refused natively");
     assert_eq!(want.code, got.code, "{label}: exit code");
@@ -125,15 +179,18 @@ fn open_and_notify_open_reuse_the_running_web_app() {
     let setting = Box::leak(format!("serve_port: {port}\ntimezone: Etc/UTC\n").into_boxed_str());
     let files: &'static [(&'static str, &'static str)] =
         Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id: "rust28a-open",
         cli: &[],
         files,
     });
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let browser = fake_browser(&h.home);
     let _server = Server(h.data.clone());
-    // Python starts the server once and records it; every later run reuses it.
-    let first = run(&h, &browser, &["open"], false);
+    // Reuse the tracked server for all subsequent calls.
+    let first = first_run(&h, &browser);
     assert_eq!(first.code, Some(0), "start: {}", first.stdout);
     same(&h, &browser, &["open"], "open");
     same(
@@ -176,53 +233,12 @@ fn open_starts_and_reuses_the_selected_native_front() {
     let dist = checkout.join("web/dist");
     std::fs::create_dir_all(&dist).unwrap();
     std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
-    let fixture = h.home.join("front.py");
-    std::fs::write(
-        &fixture,
-        r#"import os
-import sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
-
-class Handler(BaseHTTPRequestHandler):
-    def do_GET(self):
-        if self.path != "/api/ping" or self.headers.get("X-Careerbrew-Token") != "synthetic-open-token-0123456789":
-            self.send_error(401)
-            return
-        self.send_response(200)
-        self.end_headers()
-        self.wfile.write(b'{"ok":true}')
-
-port = int(sys.argv[sys.argv.index("--port") + 1])
-server = HTTPServer(("127.0.0.1", port), Handler)
-with Path(os.environ["CAREERBREW_FRONT_MARKER"]).open("a") as log:
-    log.write("started\n")
-server.serve_forever()
-"#,
-    )
-    .unwrap();
-    fake_tools(
-        &mut h,
-        &[(
-            "web-stub",
-            r#"exec "$CAREERBREW_NATIVE_PYTHON" "$CAREERBREW_FRONT_FIXTURE" "$@""#,
-        )],
-    );
-    let binary = h._dir.path().join("fake-bin/web-stub");
+    let binary = server::launcher(&h);
     let marker = h.home.join("front.log");
     with_env(&mut h, "CAREERBREW_WEB_BIN", binary.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
-    with_env(
-        &mut h,
-        "CAREERBREW_NATIVE_PYTHON",
-        repo().join(".venv/bin/python").to_str().unwrap(),
-    );
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", binary.to_str().unwrap());
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
-    with_env(
-        &mut h,
-        "CAREERBREW_FRONT_FIXTURE",
-        fixture.to_str().unwrap(),
-    );
     with_env(&mut h, "CAREERBREW_FRONT_MARKER", marker.to_str().unwrap());
 
     let browser = fake_browser(&h.home);
@@ -309,17 +325,44 @@ fn serve_launches_native_only_when_opted_in_with_a_built_front() {
         } else {
             "python:-m\npython:careerbrew\npython:serve\npython:--port\npython:8799\n".to_owned()
         };
-        assert_eq!(result.stdout, expected);
+        assert_eq!(result.stdout, portable(expected, &home.aliases));
     }
 }
 
 #[test]
 fn start_and_checkup_hand_over_to_python_with_the_same_output() {
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id: "rust28a-handoff",
         cli: &[],
         files: &[ZONE, PLAIN],
     });
+    synthetic_index(&mut h);
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    // Mark a real handoff during recording. During replay validate its
+    // arguments and environment without starting the interpreter.
+    use std::os::unix::fs::PermissionsExt;
+    let child = h._dir.path().join("handoff");
+    std::fs::write(
+        &child,
+        r#"#!/bin/sh
+[ "$CAREERBREW_NATIVE" = off ] || exit 97
+printf '%s\n' "$@" > "$STEP_MARKER"
+[ -n "$STEP_EXEC" ] || exit 63
+exec "$STEP_EXEC" "$@"
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&child, std::fs::Permissions::from_mode(0o755)).unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
+    let marker = h._dir.path().join("handoff.args");
+    with_env(&mut h, "STEP_MARKER", marker.to_str().unwrap());
+    if oracle::recording() {
+        with_env(
+            &mut h,
+            "STEP_EXEC",
+            repo().join(".venv/bin/python").to_str().unwrap(),
+        );
+    }
     // A run page's name holds the wall-clock second, so each side's stamp
     // is masked before comparing.
     same_unstamped(
@@ -331,12 +374,39 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
 }
 
 fn same_unstamped(h: &Home, args: &[&str], label: &str) {
-    let want = stamp_free(observe(h, args, &Side::Python));
+    let marker = h._dir.path().join("handoff.args");
+    if marker.exists() {
+        std::fs::remove_file(&marker).unwrap();
+    }
     let direct = stamp_free(observe(h, args, &Side::Native));
+    let handed = marker.is_file();
+    if handed {
+        let actual = std::fs::read_to_string(&marker).unwrap();
+        let expected = ["-m", "careerbrew"]
+            .into_iter()
+            .chain(args.iter().copied())
+            .collect::<Vec<_>>();
+        assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
+    }
+    let saved = oracle::answer(label, || {
+        let python = stamp_free(observe(h, args, &Side::Python));
+        assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
+        assert_eq!(direct, python);
+        serde_json::json!({"handoff":handed,"args":args,"python":oracle::result(&python)})
+    });
+    assert_eq!(saved["args"], serde_json::json!(args));
     assert_ne!(direct.code, Some(64), "{label}: refused natively");
-    assert_eq!(direct, want, "{label}: natively");
-    let console = stamp_free(observe(h, args, &Side::Console));
-    assert_eq!(console, want, "{label}: via the console script");
+    if handed && !oracle::recording() {
+        assert_eq!(saved["handoff"], true, "{label}: lost native coverage");
+        assert_eq!(direct.code, Some(63));
+        assert!(direct.stdout.is_empty() && direct.events.is_empty());
+    } else {
+        assert_eq!(
+            oracle::result(&direct),
+            saved["python"],
+            "{label}: natively"
+        );
+    }
 }
 
 /// Replaces each `-YYYYMMDD-HHMMSS` run page stamp with `-STAMP`.
@@ -463,8 +533,7 @@ fn stop_tracked(data: &Path, port: u16) {
 
 /// The usual run: a stored token and a stale `day/web.json` (the server
 /// ended). Both sides start a new server, track it, and open the same link.
-/// The server itself is Python by design (`web_server` python), so only the
-/// native start gets the checkout interpreter for its child; the command's
+/// A test child serves the health endpoint. The command's
 /// own handling runs natively, and a missing interpreter refuses before any
 /// write.
 #[test]
@@ -473,25 +542,30 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
     let setting = Box::leak(format!("serve_port: {port_n}\ntimezone: Etc/UTC\n").into_boxed_str());
     let files: &'static [(&'static str, &'static str)] =
         Box::leak(vec![("settings.yaml", &*setting), PLAIN].into_boxed_slice());
-    let h = prepare_setup(&Setup {
+    let mut h = prepare_setup(&Setup {
         id: "rust28a-start",
         cli: &[],
         files,
     });
+    with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    let child = server::launcher(&h);
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
     let browser = fake_browser(&h.home);
     let _server = Server(h.data.clone());
-    // Python writes the token and starts the first server.
-    let first = run(&h, &browser, &["open"], false);
+    // Start once to establish a token and a tracked server.
+    let first = first_run(&h, &browser);
     assert_eq!(first.code, Some(0), "first: {}", first.stdout);
-    let checkout_python = repo().join(".venv/bin/python");
+
     for (args, label) in [
         (vec!["open"], "open"),
         (vec!["open", "--view", "week"], "open --view"),
         (vec!["notify", "open"], "notify.open"),
     ] {
         stop_tracked(&h.data, port_n);
-        let want = run(&h, &browser, &args, false);
-        stop_tracked(&h.data, port_n);
+        let want = reference(&h, &browser, &args);
+        if oracle::recording() {
+            stop_tracked(&h.data, port_n);
+        }
         // No interpreter: refused before any write, `day/web.json` untouched.
         let before = std::fs::read(h.data.join("day/web.json")).unwrap();
         let mut cmd = Command::new(BIN);
@@ -513,11 +587,7 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         let mut cmd = Command::new(BIN);
         cmd.args(&args);
         base(&mut cmd, &h);
-        let out = cmd
-            .env("BROWSER", &browser.0)
-            .env("CAREERBREW_NATIVE_PYTHON", &checkout_python)
-            .output()
-            .unwrap();
+        let out = cmd.env("BROWSER", &browser.0).output().unwrap();
         let links = lines(&browser.1)[links_before..].to_vec();
         assert_eq!(out.status.code(), want.code, "{label}: exit code");
         assert_eq!(

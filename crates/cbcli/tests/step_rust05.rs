@@ -4,6 +4,12 @@
 //! "approvals.guidance", "approvals.show" and "approvals.decide", plus the
 //! cases the native binary must refuse and a negative control.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use seed::prepare_setup;
 
 use common::*;
 use std::process::Command;
@@ -103,32 +109,37 @@ fn assert_same_env(
     must_serve: bool,
     label: &str,
 ) -> bool {
-    let want = observe_env(home, args, &Side::Python, extra);
     let direct = observe_env(home, args, &Side::Native, extra);
-    let served = direct.code != Some(64);
-    if must_serve {
-        assert!(served, "{label}: {args:?} refused natively");
-    }
-    if served {
-        assert_eq!(direct, want, "{label}: {args:?} natively");
-    } else {
-        assert!(
-            direct.stdout.is_empty() && direct.events.is_empty(),
-            "{label}: {args:?}"
-        );
-    }
-    let mut console = observe_env(home, args, &Side::Console, extra);
-    if !served {
-        if let Some(at) = console
-            .events
-            .iter()
-            .position(|row| row.contains("cli.native_unsupported"))
-        {
-            console.events.remove(at);
+    let key = oracle::next_case();
+    let inputs = serde_json::json!([args, extra, label]);
+    let case = oracle::answer(&key, || {
+        let want = observe_env(home, args, &Side::Python, extra);
+        let served = direct.code != Some(64);
+        let mut console = observe_env(home, args, &Side::Console, extra);
+        if !served {
+            if let Some(at) = console
+                .events
+                .iter()
+                .position(|row| row.contains("cli.native_unsupported"))
+            {
+                console.events.remove(at);
+            }
         }
-    }
-    assert_eq!(console, want, "{label}: {args:?} via the console script");
-    served
+        assert_eq!(console, want, "{label}: {args:?} via the console script");
+        serde_json::json!({"inputs":inputs,"served":served,"python":oracle::result(&want)})
+    });
+    assert_eq!(case["inputs"], inputs);
+    oracle::compare(&case, &direct, must_serve, label)
+}
+
+fn control_env(home: &Home, args: &[&str], extra: &[(&str, &str)]) -> Observed {
+    let inputs = serde_json::json!([args, extra]);
+    let case = oracle::answer(&oracle::next_case(), || {
+        let want = observe_env(home, args, &Side::Python, extra);
+        serde_json::json!({"inputs":inputs,"control":oracle::result(&want)})
+    });
+    assert_eq!(case["inputs"], inputs);
+    oracle::observed(case["control"].clone())
 }
 
 fn refused(home: &Home, args: &[&str], extra: &[(&str, &str)]) -> bool {
@@ -275,7 +286,7 @@ fn approvals_decide_refuses_before_any_write() {
         (&plain, &["approvals", "decide", "aaaa0001", "maybe"]),
     ];
     for (home, args) in cases {
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
+        let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, OWNER);
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
@@ -352,7 +363,7 @@ fn config_unset_refuses_writes_it_cannot_match() {
         );
     }
     let args = ["config", "unset", "ladder"];
-    let before = observe_env(&listed, &["approvals", "list"], &Side::Python, &[]).files;
+    let before = oracle::control(&listed, &["approvals", "list"]).files;
     let direct = observe_env(&listed, &args, &Side::Native, &[]);
     assert_eq!(direct.code, Some(64));
     assert_eq!(direct.files, before);
@@ -733,7 +744,7 @@ fn config_set_refuses_before_any_write() {
         (&plain, &["config", "set", "work_start"]),
     ];
     for (home, args) in cases {
-        let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
+        let before = oracle::control(home, &["approvals", "list"]).files;
         let direct = observe_env(home, args, &Side::Native, &[]);
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
@@ -943,11 +954,7 @@ fn the_config_comparison_detects_a_planted_difference() {
         &["config", "set", "serve_port", "8800"],
         &Side::Native,
     );
-    let b = observe(
-        &plain,
-        &["config", "set", "serve_port", "8801"],
-        &Side::Python,
-    );
+    let b = oracle::control(&plain, &["config", "set", "serve_port", "8801"]);
     assert_ne!(a.files, b.files);
     assert_ne!(a.stdout, b.stdout);
     let error = observe(&plain, &["config", "set", "serve_port", "1"], &Side::Native);
@@ -962,7 +969,7 @@ fn the_config_comparison_detects_a_planted_difference() {
         cli: &[],
         files: files(vec![PLAIN, ("settings.yaml", MIXED)]),
     });
-    let other = observe(&mixed, &["config", "show"], &Side::Python);
+    let other = oracle::control(&mixed, &["config", "show"]);
     assert_ne!(shown.stdout, other.stdout);
 }
 
@@ -983,16 +990,15 @@ fn the_comparison_detects_a_planted_difference() {
         &Side::Native,
         OWNER,
     );
-    let rejected = observe_env(
+    let rejected = control_env(
         &plain,
         &["approvals", "decide", "aaaa0001", "rejected"],
-        &Side::Python,
         OWNER,
     );
     assert_ne!(approved.files, rejected.files);
     assert_ne!(approved.events, rejected.events);
     let shown = observe(&plain, &["approvals", "show", "aaaa0002"], &Side::Native);
-    let other = observe(&plain, &["approvals", "show", "aaaa0003"], &Side::Python);
+    let other = oracle::control(&plain, &["approvals", "show", "aaaa0003"]);
     assert_ne!(shown, other);
     assert_eq!((shown.code, other.code), (Some(0), Some(1)));
 }
