@@ -39,11 +39,11 @@ use super::rust18::{ok, py_now_utc, read_map_yaml};
 use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
-pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::search::{
-    civil, compute, dumps, float_repr, fmt_g, pct, py_day, settings, switch_blank, today, Io, J,
-    Parsed2, Settings, CAP_HOURS_WEEK,
+    civil, compute, dumps, float_repr, fmt_g, pct, py_day, settings, switch_blank, today, Io,
+    Parsed2, Settings, CAP_HOURS_WEEK, J,
 };
+pub(super) use careerbrew_career::stored::py_round;
 use careerbrew_career::when;
 
 /// The route keys this module serves. Each one must be routed `native` in
