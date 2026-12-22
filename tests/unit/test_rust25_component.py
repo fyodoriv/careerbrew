@@ -172,8 +172,16 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
     assert extra == {}
     monkeypatch.setattr(config, "get", lambda key: "native" if key == "web_server" else config.DEFAULTS[key][0])
     monkeypatch.delenv("CAREERBREW_WEB_BIN", raising=False)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(tmp_path / "no-cli"))
     with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
         server.serve_command(8999)
+    cli = tmp_path / "careerbrew-native"
+    cli.write_text("#!/bin/sh\nexit 0\n")
+    cli.chmod(0o755)
+    monkeypatch.setenv("CAREERBREW_NATIVE_BIN", str(cli))
+    command, extra = server.serve_command(8999)
+    assert command == [str(cli), "serve", "--port", "8999"]
+    assert extra["CAREERBREW_NATIVE_HANDOFF"] == "1" and extra["CAREERBREW_NATIVE_PYTHON"] == sys.executable
     monkeypatch.setenv("CAREERBREW_WEB_BIN", str(tmp_path / "missing"))
     with pytest.raises(RuntimeError, match="CAREERBREW_WEB_BIN"):
         server.serve_command(8999)
@@ -186,6 +194,28 @@ def test_the_default_server_stays_python_and_native_is_opt_in(monkeypatch: pytes
     assert command[:4] == [str(fake), "serve", "--port", "8999"]
     assert command[command.index("--python") + 1] == sys.executable
     assert extra == {"CAREERBREW_HOME": str(tmp_path / "data")}
+
+
+@pytest.mark.parametrize(
+    ("setting", "running", "other"),
+    [
+        ("python", "/v/bin/python -m careerbrew serve --port 8765", False),
+        ("python", "/repo/target/release/careerbrew-native serve --port 8765", True),
+        ("native", "/repo/target/release/careerbrew-native serve --port 8765", False),
+        ("native", "/repo/target/release/web-component serve --port 8765", False),
+        ("native", "/v/bin/python -m careerbrew serve --port 8765", True),
+        ("native", "/usr/bin/some-other-program", False),
+    ],
+)
+def test_a_start_replaces_the_server_the_setting_no_longer_names(monkeypatch: pytest.MonkeyPatch, setting: str, running: str, other: bool) -> None:
+    from careerbrew import config, config_io, server, team_settings
+
+    monkeypatch.setattr(config, "get", lambda key: setting)
+    monkeypatch.setattr(config_io, "read_settings", dict)
+    monkeypatch.setattr(team_settings, "layers", lambda team: {})
+    monkeypatch.setattr(server, "dist_exists", lambda: True)
+    monkeypatch.setattr(server.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=running + "\n"))
+    assert server._other_server(4242) is other
 
 
 def test_a_tracked_restart_recognizes_the_native_server_and_nothing_else() -> None:

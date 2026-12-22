@@ -188,9 +188,14 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
     if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
         return None;
     }
+    // The server `web_server` no longer names is Python's to replace (#1499).
+    let saved = token::settings(&vault)?;
+    let native = rust_server(&saved)?
+        && !ctx.team_defaults_present()
+        && checkout_root()?.join("web/dist/index.html").is_file();
     let reused = stored
         .as_ref()
-        .filter(|tok| sport != 0 && ping(sport, tok, 2));
+        .filter(|tok| sport != 0 && !other_server(spid, native) && ping(sport, tok, 2));
     let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
@@ -221,6 +226,33 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         url = format!("{base}#/{}&{frag}", view.trim_matches('/'));
     }
     Some((port, url))
+}
+
+/// `server._other_server`: whether `pid` is a careerbrew web server of the
+/// other kind than `native`. Any other process, or no answer, is not.
+fn other_server(pid: i64, native: bool) -> bool {
+    if pid <= 0 {
+        return false;
+    }
+    // macOS has no `/proc`; a minimal Linux has no `ps`.
+    let line = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        Err(_) => Command::new("/bin/ps")
+            .args(["-o", "command=", "-p", &pid.to_string()])
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default(),
+    };
+    let words: Vec<&str> = line.split_whitespace().collect();
+    words.windows(2).any(|pair| {
+        let name = pair[0].rsplit('/').next().unwrap_or_default();
+        pair[1] == "serve"
+            && match name {
+                "careerbrew" => native,
+                "careerbrew-native" | "web-component" => !native,
+                _ => false,
+            }
+    })
 }
 
 /// `server._write_token(token_urlsafe(32), "first")`; never printed.

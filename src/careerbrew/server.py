@@ -1646,6 +1646,22 @@ def stop_untracked(port: int, only: set[int] | None = None) -> int:
 # How long a start waits for a new server to answer. A cold start took 1.5 to 2.4 s alone at load 84 and passed
 # the old 5 s wait in a parallel test run at load 125 (2026-10-25); a server that cannot bind its port exits at once.
 START_WAIT_SECONDS = 20
+_NATIVE_CMD = re.compile(r"(?:^|[\s/])(?:careerbrew-native|web-component)\s+serve(?:\s|$)")  # the Rust server, both builds
+
+
+def _other_server(pid: int) -> bool:
+    """True when the tracked server is not the one `web_server` names now (#1499), so a start replaces it."""
+    from . import config_io, team_settings
+
+    try:
+        cmd = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True, timeout=10, check=False).stdout.strip()  # noqa: S607
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if not _SERVE_CMD.search(cmd):
+        return False
+    # With team defaults or no built web app the Rust server hands over to Python: not a reason to restart.
+    native = config.get("web_server") == "native" and dist_exists() and not team_settings.layers(config_io.read_settings().get("selected_team"))
+    return bool(_NATIVE_CMD.search(cmd)) != native
 
 
 def native_binary() -> Path | None:
@@ -1670,8 +1686,15 @@ def serve_command(port: int) -> tuple[list[str], dict[str, str]]:
     if config.get("web_server") != "native":
         return [sys.executable, "-m", "careerbrew", "serve", "--port", str(port)], {}
     binary = native_binary()
+    if binary is None:  # no separate front build: the CLI binary is the server itself
+        from .console import NATIVE_BIN
+
+        cli = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or NATIVE_BIN)
+        if cli.is_file() and os.access(cli, os.X_OK):
+            env = {"CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_PYTHON": sys.executable, "CAREERBREW_NATIVE_HANDOFF": "1"}
+            return [str(cli), "serve", "--port", str(port)], env
     if binary is None or not (binary.is_file() and os.access(binary, os.X_OK)):
-        raise RuntimeError("web_server is native, but CAREERBREW_WEB_BIN does not name a built native web server (fix: docs/web.md, Native front; or careerbrew config set web_server python)")
+        raise RuntimeError("web_server is native, but no native web server is built (fix: cargo build --release -p careerbrew-cli, or set CAREERBREW_WEB_BIN; or careerbrew config set web_server python)")
     return [str(binary), "serve", "--port", str(port), "--python", sys.executable, "--dist", str(DIST)], {"CAREERBREW_HOME": str(paths.data_root())}
 
 
@@ -1691,7 +1714,7 @@ def start_background(port: int) -> str:
         if st.get("port"):
             sport = int(st["port"])
             # A busy machine can make the tracked server slow: when its pid still listens, wait longer before replacing it (open tabs keep their token).
-            if _ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10)):
+            if not _other_server(int(st.get("pid") or 0)) and (_ping(sport, token) or (st.get("pid") and int(st["pid"]) in listening_pids(sport) and _ping(sport, token, timeout=10))):
                 return f"http://127.0.0.1:{sport}/#token={token}"
         if st.get("pid") and st.get("port") and int(st["port"]) != port:  # the port setting changed: stop the old one too
             stop_untracked(int(st["port"]), only={int(st["pid"])})

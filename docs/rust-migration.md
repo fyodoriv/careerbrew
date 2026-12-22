@@ -10667,10 +10667,12 @@ Python. Issue #1499 covers the switch of the default and its gate.
   or when the port is taken (Python prints that error).
 - `start` still needs Python: the watcher loop is Python.
 
-Gap until #1499: only the native CLI serves in-process. With
-`web_server: native` and no `CAREERBREW_WEB_BIN`, the Python CLI's foreground
-`serve` still runs the Python server, and its background start (`open`,
-`start`) fails with an error that names `CAREERBREW_WEB_BIN`.
+Every background start picks the server the setting names (#1499). With
+`web_server: native` and no `CAREERBREW_WEB_BIN`, Python's `start_background`
+starts `careerbrew-native serve` too. A tracked server of the other kind is
+replaced, except where the Rust server hands over to Python (team defaults, no
+built web app). Without a built binary, or with `CAREERBREW_NATIVE=off`, the
+Python CLI's foreground `serve` still runs the Python server.
 
 - **Hypothesis**: a home with `web_server: native` runs `serve`, `open` and
   `notify open` with no Python.

@@ -766,6 +766,32 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     assert_eq!(tracked_pid(&h.data), pid);
 }
 
+/// `web_server python` over a running Rust server: the native CLI leaves it to
+/// Python, which replaces it, and reuses it again once the setting is back.
+#[test]
+fn open_does_not_reuse_the_server_the_setting_no_longer_names() {
+    let port = free_port();
+    let setting = Box::leak(format!("serve_port: {port}\nweb_server: native\n").into_boxed_str());
+    let h = rust_home(
+        "rust28a-switch",
+        vec![("settings.yaml", &*setting), PLAIN, NATIVE_TOKEN],
+    );
+    let browser = fake_browser(&h.home);
+    let _server = Server(h.data.clone());
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    let pid = tracked_pid(&h.data);
+    let settings = h.data.join("settings.yaml");
+    std::fs::write(
+        &settings,
+        format!("serve_port: {port}\nweb_server: python\n"),
+    )
+    .unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(64));
+    std::fs::write(&settings, &*setting).unwrap();
+    assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
+    assert_eq!(tracked_pid(&h.data), pid);
+}
+
 /// A port another program holds is Python's to explain; nothing is written.
 #[test]
 fn open_refuses_a_busy_port_for_the_rust_server() {
