@@ -810,13 +810,19 @@ fn unsupported_first_grades_forward_without_changing_files() {
                         )
                         .unwrap();
                     }
-                    Case::EmptyRubric => {
+                    Case::EmptyRubric | Case::OtherVoiceRepo => {
                         let knowledge = h.home.join("knowledge");
                         fs::create_dir_all(knowledge.join("rubrics")).unwrap();
                         fs::write(knowledge.join("topics.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
                         fs::write(
                             knowledge.join("rubrics/coding.yaml"),
-                            "id: coding\ncriteria: []\n",
+                            if matches!(case, Case::EmptyRubric) {
+                                "id: coding\ncriteria: []\n"
+                            } else {
+                                // The voice checkout can grade the same ID under
+                                // "practice" instead of the CLI's "data structures".
+                                include_str!("../../../knowledge/rubrics/coding.yaml")
+                            },
                         )
                         .unwrap();
                     }
@@ -824,7 +830,6 @@ fn unsupported_first_grades_forward_without_changing_files() {
                         fs::create_dir(&tutor).unwrap();
                         fs::write(tutor.join("gap-items.yaml"), "items:\n- {id: arrays-two-pointers-1, topic: practice, rubric: coding}\n").unwrap();
                     }
-                    Case::OtherVoiceRepo => {}
                     Case::BadAttempt(row) => {
                         fs::create_dir(&tutor).unwrap();
                         fs::write(tutor.join("attempts.jsonl"), row).unwrap();
