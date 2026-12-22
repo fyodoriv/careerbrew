@@ -5337,6 +5337,14 @@ still uses Python for help when the width is unset or differs from 80.
 - **Pivot**: Retain fallback on any mismatch, write or unsupported width.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+The #1226 follow-up checks the generator against one short flag and two
+sets of aliases. Each must fail before the registry can omit an option.
+The hosted CLI and registry tests must match all 21 parser errors, including
+attached values, a repeated flag and a missing required group with
+`--yes`. One piped run must match with `COLUMNS` unset. Revisit the
+mapping on the first mismatch. The reference is the
+[Python argparse group contract (2026)](https://docs.python.org/3/library/argparse.html#mutual-exclusion).
+
 The generator records exclusive option groups separately from public
 action rows. Rust checks the flags in input order after parsing the values.
 Repeating one option is valid. Two different options in the same group
@@ -6053,6 +6061,27 @@ The three modules follow the same rules as the parts above.
 
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
+
+#### Profile-aware CLI output (#1250)
+
+**Hypothesis.** Reading terms before a write and matching each Python
+print call lets native handlers run with a profile and keeps stored data
+intact. **Measurement.** Compare the step tests with and without terms.
+Run `git grep -n 'redact_inputs_present()' -- crates/cbcli/src/steps`
+and `cargo xtask python-need` after the parallel ports reach main.
+**Success.** All six remaining guarded files in this lane lose the
+profile-only check. After all four ports, zero such calls remain and the
+initialized-home total falls from 183 to 110 or less. **Pivot.** Above
+130, classify the remaining guards before choosing more ports.
+**Anchor.** McKeeman, [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The proof, peer, operations, report, data and workday handlers read
+redaction terms before the first write. Text follows the Python call
+boundaries. A JSON document sent to `say` is one text. Direct `print`
+output stays unchanged. A peer transfer checks the complete lesson,
+including its metric and verdict, before export or import. Review and
+indie reports redact each summary field before truncating it. An
+unreadable term source still returns the command to Python.
 
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 

@@ -890,6 +890,12 @@ for path, leaf in actions._leaves(parser):
         cases = [base + a + b for a,b in itertools.permutations(options,2)]
         if group.required:
             cases.append(base)
+        if tuple(path) == ("day", "wrap"):
+            cases.append(base + ["--at=16:30", "--hold"])
+        elif tuple(path) == ("work", "project", "list"):
+            cases.extend([base + ["--all", "--active", "--all"], base + ["--status=all", "--active"]])
+        elif tuple(path) == ("work", "project", "rules-set"):
+            cases.append(base + ["--yes"])
         for words in cases:
             with contextlib.redirect_stderr(io.StringIO()) as err:
                 try:
@@ -911,11 +917,15 @@ for path, leaf in actions._leaves(parser):
         assert_eq!(got.status.code(), Some(code), "{argv:?}");
         assert_eq!(text(&got.stderr), err, "{argv:?}");
         assert!(got.stdout.is_empty(), "{argv:?}");
+        if cases == 0 {
+            let piped = native.env_remove("COLUMNS").output().unwrap();
+            assert_eq!(piped, got, "{argv:?}");
+        }
         let other = native.env("COLUMNS", "120").output().unwrap();
         assert_eq!(other.status.code(), Some(64), "{argv:?}");
         assert!(other.stdout.is_empty());
         cases += 1;
     }
-    assert!(cases >= 17);
+    assert!(cases >= 21);
     assert!(files(home.path()).is_empty());
 }
