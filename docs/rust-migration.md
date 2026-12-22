@@ -4759,7 +4759,7 @@ and `cargo test --locked -p careerbrew-xtask --test repo_monitor checkup`
 against temporary repositories and a separate state directory.
 **Success.** Match the first run and a blocked rerun after two commits,
 the printed count, the page label, the UTC timestamps, all three results
-and separate plugin state. Reject both invalid requests. Retire the
+and separate plugin state. Reject both invalid writes. Retire the
 history module and its Python test file.
 **Pivot.** Keep the Python entry point on one changed valid history row,
 one state write outside the test folder or a missing page label.
@@ -4772,6 +4772,9 @@ to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
 after `--` to save its next result. These commands replace
 `python -m careerbrew.checkup_runs`. They share the original JSON files.
 The page renderer and telemetry summary still use Python.
+An invalid name in `last` reports no earlier checkup and exits 0 without
+opening a file. An invalid name in `record` still fails. Saved checkout
+names use the same ASCII escapes as the original Python writer.
 
 **Review prediction for #1428.** Treating an invalid lookup as a missing
 record and escaping non-ASCII JSON will restore the original behavior.

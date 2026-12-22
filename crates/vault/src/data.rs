@@ -84,8 +84,16 @@ fn digest_text(text: &str) -> Value {
 
 /// Python json.dumps with ASCII escapes and compact separators.
 pub fn ascii_json(value: &Value) -> String {
-    let text = value.to_string();
-    let mut out = String::new();
+    escape_non_ascii(&value.to_string())
+}
+
+/// Python json.dumps with ASCII escapes and two-space indentation.
+pub fn pretty_ascii_json(value: &Value) -> String {
+    escape_non_ascii(&format!("{value:#}"))
+}
+
+fn escape_non_ascii(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
         if ch == '\x7f' || !ch.is_ascii() {
             let mut units = [0u16; 2];

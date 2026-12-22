@@ -68,15 +68,18 @@ fn record(name: &str, result: &str, repos: &[String]) -> Result<(), String> {
     fs::create_dir_all(folder).map_err(|_| "cannot create checkup folder")?;
     let mut file =
         tempfile::NamedTempFile::new_in(folder).map_err(|_| "cannot start checkup record")?;
-    writeln!(file, "{row:#}").map_err(|_| "cannot write checkup record")?;
+    let text = careerbrew_vault::data::pretty_ascii_json(&row);
+    writeln!(file, "{text}").map_err(|_| "cannot write checkup record")?;
     file.persist(path)
         .map_err(|_| "cannot save checkup record")?;
     Ok(())
 }
 
 fn last(name: &str, repos: &[String]) -> Result<(), String> {
-    let row = fs::read(history(name)?)
+    // Python treats an invalid lookup like a missing record. Writes still fail.
+    let row = history(name)
         .ok()
+        .and_then(|path| fs::read(path).ok())
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
     let Some(row) = row.filter(|row| row.as_object().is_some_and(|o| !o.is_empty())) else {
         println!("no earlier {name} checkup on this machine");

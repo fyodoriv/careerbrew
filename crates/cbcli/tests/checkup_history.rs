@@ -151,3 +151,54 @@ fn a_plugin_has_its_own_record_and_bad_requests_write_nothing() {
     assert!(invoke(&["last", "demo-plugin"]).contains("(degraded)"));
     assert!(!root.join("home/.local/state").exists());
 }
+
+#[test]
+fn invalid_lookups_report_no_history_without_touching_state() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["../x", "Bad_Name"] {
+        let out = isolated(dir.path(), BIN)
+            .args(["last", name])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(0), "{name}");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!("no earlier {name} checkup on this machine\n")
+        );
+        assert!(out.stderr.is_empty());
+        assert!(!dir.path().join("state").exists());
+    }
+}
+
+#[test]
+fn unicode_checkout_names_keep_the_python_json_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    // Pin the spelling Git returns. Some filesystems decompose the accent.
+    stub(
+        root,
+        "git",
+        r#"case "$*" in
+        *--short*) echo abc1234 ;;
+        *--show-toplevel*) echo '/synthetic/café-🧪' ;;
+        *) exit 1 ;;
+    esac"#,
+    );
+    let out = isolated(root, BIN)
+        .args(["record", "demo", "green", "."])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let file = root.join("state/checkups/demo.json");
+    assert_eq!(
+        fs::read_to_string(file).unwrap(),
+        r#"{
+  "commits": {
+    "caf\u00e9-\ud83e\uddea": "abc1234"
+  },
+  "finished_at": "2026-10-19T09:00:00+00:00",
+  "result": "green"
+}
+"#
+    );
+}
