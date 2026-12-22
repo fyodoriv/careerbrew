@@ -1744,24 +1744,31 @@ fn question_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return fail(MISSING_RECHECK.to_owned());
     }
     let day = careerbrew_workday::today();
-    plan_locks(root, &plan)?;
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let base = day_number(&day.to_string())?;
-    for n in 0..=CARRY_DAYS {
-        let d = day_text(base - n)?;
-        let rel = format!("day/work-{d}.json");
-        if root.join(&rel).exists() {
-            let file = read_json(root, &rel)?;
-            if let Some(Canon::List(saved)) = get(&file, "questions") {
-                if saved
-                    .iter()
-                    .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
-                {
-                    return None;
+    // Every saved day is readable and holds no ask like this one. Checked
+    // before the locks exist, so a refusal writes nothing.
+    let distinct = || {
+        for n in 0..=CARRY_DAYS {
+            let d = day_text(base - n)?;
+            let rel = format!("day/work-{d}.json");
+            if root.join(&rel).exists() {
+                let file = read_json(root, &rel)?;
+                if let Some(Canon::List(saved)) = get(&file, "questions") {
+                    if saved
+                        .iter()
+                        .any(|q| !clearly_distinct(q, &one_line(raw), recheck))
+                    {
+                        return None;
+                    }
                 }
             }
         }
-    }
+        Some(())
+    };
+    distinct()?;
+    plan_locks(root, &plan)?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
+    distinct()?;
     let q = careerbrew_workday::questions::add(
         root,
         &step,
