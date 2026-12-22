@@ -38,6 +38,31 @@ const NAIVE_CASES: &[&str] = &[
 
 type Rows = BTreeMap<String, String>;
 
+// An answer can hold the scratch path, and the length of that path differs
+// per host. Count the body as if the path were the text "<root>".
+fn portable_length(line: &str, portable: String, roots: [&str; 2]) -> String {
+    let row: Value = serde_json::from_str(line).unwrap();
+    let body = row["body"].to_string();
+    let short = roots
+        .iter()
+        .fold(body.clone(), |text, root| text.replace(root, "<root>"));
+    let extra = body.len() - short.len();
+    if extra == 0 {
+        return portable;
+    }
+    let headers = row["headers"].as_array().unwrap();
+    let length = headers
+        .iter()
+        .find(|header| header[0] == "content-length")
+        .unwrap()[1]
+        .as_str()
+        .unwrap();
+    let field = |value: &str| format!(r#"["content-length","{value}"]"#);
+    assert_eq!(portable.matches(&field(length)).count(), 1);
+    let fixed = length.parse::<usize>().unwrap() - extra;
+    portable.replace(&field(length), &field(&fixed.to_string()))
+}
+
 // The change token hashes inodes and mtimes. During recording compare
 // it byte for byte on a shared seed. A fresh replay has a new token.
 fn capture(rows: &Rows, scratch: &Path) -> Rows {
@@ -49,6 +74,7 @@ fn capture(rows: &Rows, scratch: &Path) -> Rows {
         let mut portable = line
             .replace(real.to_str().unwrap(), "<root>")
             .replace(base, "<root>");
+        portable = portable_length(line, portable, [real.to_str().unwrap(), base]);
         if matches!(
             id.as_str(),
             "changes-ok" | "changes-localhost-host" | "changes-bad-days-setting"
