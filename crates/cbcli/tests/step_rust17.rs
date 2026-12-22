@@ -3,6 +3,16 @@
 //!
 //! Read cases include sealed homes. Confirmation cases use a pseudo-terminal.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use seed::prepare_setup;
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
+use terminal::observe_tty;
 
 use common::*;
 
@@ -148,10 +158,7 @@ const REDACTION: Setup = Setup {
 };
 
 fn refuses(home: &Home, args: &[&str], label: &str) {
-    assert!(
-        !assert_same(home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    assert_same(home, args, false, label);
 }
 
 #[test]
@@ -227,19 +234,11 @@ fn the_rust17_comparison_detects_a_planted_difference() {
         &["work", "promise", "list"],
         &Side::Native,
     );
-    let some = observe(
-        &prepare_setup(&PROMISES),
-        &["work", "promise", "list"],
-        &Side::Python,
-    );
+    let some = oracle::control(&prepare_setup(&PROMISES), &["work", "promise", "list"]);
     assert_ne!(empty, some);
     assert_eq!(empty.stdout, "promises: none open\n");
     let none = observe(&prepare_setup(&EMPTY), &["day", "results"], &Side::Native);
-    let rows = observe(
-        &prepare_setup(&DAY_ROWS),
-        &["day", "results"],
-        &Side::Python,
-    );
+    let rows = oracle::control(&prepare_setup(&DAY_ROWS), &["day", "results"]);
     assert_ne!(none.stdout, rows.stdout);
 }
 
@@ -373,9 +372,16 @@ fn shown_draft_learns_once_and_emits_only_counts() {
         assert_eq!(log.matches("work.promise").count(), 1);
         (observed, rows, output.stdout)
     };
-    let expected = run(&Side::Python);
-    assert_eq!(run(&Side::Native), expected);
-    assert_eq!(run(&Side::Console), expected);
+    let probe = |side| {
+        let (result, rows, output) = run(side);
+        serde_json::json!([oracle::result(&result), rows, output])
+    };
+    let expected = oracle::answer(&format!("shown-draft/{}", oracle::next_case()), || {
+        let answer = probe(&Side::Python);
+        assert_eq!(probe(&Side::Console), answer);
+        answer
+    });
+    assert_eq!(probe(&Side::Native), expected);
 }
 
 #[test]
@@ -929,8 +935,12 @@ fn corrected_decision_options_are_bound_to_the_current_receipt() {
         for choice in rows["outcomes"][0]["resolutions"].as_array().unwrap() {
             let id = choice["id"].as_str().unwrap();
             let confirm = ["work", "promise", "accept", id, "--yes"];
-            let run = |side| {
-                let mut result = observe_tty(&home, &confirm, side);
+            let run = |side: &Side| {
+                let mut result = if matches!(side, Side::Native) {
+                    common::native_terminal(&home, &confirm)
+                } else {
+                    common::observe_tty(&home, &confirm, side)
+                };
                 assert_eq!(result.code, Some(0), "{result:?}");
                 // The two YAML writers use different key orders. Compare
                 // every key and value, including the full decision history.
@@ -947,9 +957,16 @@ fn corrected_decision_options_are_bound_to_the_current_receipt() {
                     .retain(|f| !f.starts_with("work/projects.yaml "));
                 (result, saved)
             };
-            let expected = run(&Side::Python);
-            assert_eq!(run(&Side::Native), expected);
-            assert_eq!(run(&Side::Console), expected);
+            let probe = |side| {
+                let (result, rows) = run(side);
+                serde_json::json!([oracle::result(&result), rows])
+            };
+            let expected = oracle::answer(&format!("resolution/{}", oracle::next_case()), || {
+                let answer = probe(&Side::Python);
+                assert_eq!(probe(&Side::Console), answer);
+                answer
+            });
+            assert_eq!(probe(&Side::Native), expected);
             assert_same(&home, &confirm, true, "a pipe cannot resolve a correction");
         }
     }
@@ -994,11 +1011,7 @@ fn confirmed_outcomes_match_python_only_on_a_terminal() {
             BINDING,
         ],
     });
-    let observed = observe(
-        &home,
-        &["work", "promise", "outcomes", "--json"],
-        &Side::Python,
-    );
+    let observed = oracle::control(&home, &["work", "promise", "outcomes", "--json"]);
     let rows: serde_json::Value = serde_json::from_str(&observed.stdout).unwrap();
     let rows = rows["outcomes"].as_array().unwrap();
     assert_eq!(rows.len(), 2);
@@ -1038,10 +1051,9 @@ fn the_wave8_comparison_detects_a_planted_difference() {
         &["work", "promise", "outcomes", "--json"],
         &Side::Native,
     );
-    let some = observe(
+    let some = oracle::control(
         &prepare_setup(&DECISION_HOME),
         &["work", "promise", "outcomes", "--json"],
-        &Side::Python,
     );
     assert_eq!(none.stdout, "{\"outcomes\": []}\n");
     assert_ne!(none.stdout, some.stdout);
@@ -1050,10 +1062,9 @@ fn the_wave8_comparison_detects_a_planted_difference() {
         &["work", "promise", "stats", "--days", "30"],
         &Side::Native,
     );
-    let many = observe(
+    let many = oracle::control(
         &prepare_setup(&DECISION_HOME),
         &["work", "promise", "stats", "--days", "30"],
-        &Side::Python,
     );
     assert_ne!(few.stdout, many.stdout);
 }
@@ -1075,13 +1086,17 @@ fn learn_extend(home: &Home, files: &[(&str, &str)], steps: &[Vec<String>]) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    for args in steps {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let done = python(home, &args)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap();
-        assert!(done.status.success(), "setup {args:?}: {done:?}");
+    if !steps.is_empty() {
+        let steps_json = serde_json::to_string(steps)
+            .unwrap()
+            .replace(home.home.to_str().unwrap(), "<home>");
+        seed::seed(home, serde_json::json!([files, steps_json]), || {
+            for (i, args) in steps.iter().enumerate() {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                let done = seed::fixture_command(home, &args, i).output().unwrap();
+                assert!(done.status.success(), "setup {args:?}: {done:?}");
+            }
+        });
     }
     let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
     let live = home.home.parent().unwrap().to_path_buf();
@@ -1092,6 +1107,38 @@ fn learn_extend(home: &Home, files: &[(&str, &str)], steps: &[Vec<String>]) {
 
 fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_owned()).collect()
+}
+
+// A checkout name and a commit that stay fixed across pinned archives.
+fn sample_repo(home: &Home) -> std::path::PathBuf {
+    let path = home._dir.path().join("sample");
+    std::fs::create_dir(&path).unwrap();
+    for args in [
+        &["init", "--template=", "-q", "-b", "main"][..],
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit",
+            "--allow-empty",
+            "-qm",
+            "chore: create the sample repository",
+        ],
+    ] {
+        let mut git = std::process::Command::new("git");
+        base(&mut git, home);
+        assert!(git
+            .current_dir(&path)
+            .args(args)
+            .env("GIT_AUTHOR_DATE", "2026-11-20T09:00:00Z")
+            .env("GIT_COMMITTER_DATE", "2026-11-20T09:00:00Z")
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    path
 }
 
 fn home_path(home: &Home, name: &str) -> String {
@@ -1245,12 +1292,14 @@ fn learn_start_matches_python() {
     learn_extend(
         &home,
         &[
+            ("README.md", "# Synthetic queue\n"),
             ("in/notes.txt", "Synthetic notes.\nSecond line.\n"),
             ("in/page", "Synthetic page.\n"),
             ("in/gone.md", "Synthetic, to be consumed.\n"),
         ],
         &[],
     );
+    let readme = format!("readme:{}", home_path(&home, "README.md"));
     let notes = home_path(&home, "in/notes.txt");
     let page = home_path(&home, "in/page");
     let gone = home_path(&home, "in/gone.md");
@@ -1265,7 +1314,7 @@ fn learn_start_matches_python() {
         ),
         (
             "learn.start same",
-            vec!["learn", "start", "alpha", "--file", "readme:README.md"],
+            vec!["learn", "start", "alpha", "--file", &readme],
         ),
         (
             "learn.start changed",
@@ -1274,7 +1323,7 @@ fn learn_start_matches_python() {
         ("learn.start no sources", vec!["learn", "start", "alpha"]),
         (
             "learn.start new",
-            vec!["learn", "start", "Beta Two", "--file", "readme:README.md"],
+            vec!["learn", "start", "Beta Two", "--file", &readme],
         ),
         (
             "learn.start consume",
@@ -1299,7 +1348,7 @@ fn learn_start_matches_python() {
     );
     refuses(&sealed, LEARN_START, "learn.start sealed write");
     // A repo source asks git for its commit.
-    let repo = repo();
+    let repo = sample_repo(&home);
     let repo = repo.to_str().unwrap();
     refuses(
         &home,
@@ -1431,7 +1480,7 @@ fn learn_replay_errors_match_python() {
         assert_same(&home, args, true, label);
     }
     // Any `--repo`, a staged repo, or a task that is there runs git or tests.
-    let repo = repo();
+    let repo = sample_repo(&home);
     let repo = repo.to_str().unwrap();
     refuses(
         &home,
@@ -1470,7 +1519,7 @@ fn a_different_learn_home_gives_a_different_observation() {
         files: PLAIN,
     });
     let args = ["learn", "start", "alpha"];
-    let want = observe(&empty, &args, &Side::Python);
+    let want = oracle::control(&empty, &args);
     let got = observe(&staged, &args, &Side::Native);
     assert_eq!(got.code, Some(0));
     assert_ne!(got.stdout, want.stdout);
@@ -1497,6 +1546,8 @@ const SAY_HOME: Setup = Setup {
 fn lines_are_redacted_as_say_does() {
     strict(NOW);
     let home = prepare_setup(&SAY_HOME);
+    learn_extend(&home, &[("README.md", "# Synthetic queue\n")], &[]);
+    let readme = format!("readme:{}", home_path(&home, "README.md"));
     let native = |args: &[&str]| observe(&home, args, &Side::Native).stdout;
     let cases: [(&[&str], &str); 7] = [
         (
@@ -1523,7 +1574,7 @@ fn lines_are_redacted_as_say_does() {
         ),
         // Two `say` texts after the write: each one is redacted inside.
         (
-            LEARN_START,
+            &["learn", "start", "alpha", "--file", &readme],
             "[REDACTED]: 1 source(s) [REDACTED]; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note [REDACTED] <section>/<note>.md --set FILE), then careerbrew learn concepts [REDACTED] FILE\n",
         ),
     ];

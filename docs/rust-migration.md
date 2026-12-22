@@ -5,7 +5,8 @@
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
-during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+during recording. The reference is `24882562f5869316f4f30ad25e53d16d3e62e933`.
+This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
 compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
@@ -7285,7 +7286,7 @@ revision predates the new path. **Measurement.** Regenerate every
 recorded suite twice and compare all JSON bytes. **Success.** One
 matching hidden-output case, zero regressions in the 21 earlier suites
 and zero unstable bytes. **Pivot.** Investigate any new mismatch before
-shipping the revised pin. **Anchor.** The [Python store change](https://github.com/fyodoriv/careerbrew/pull/1218)
+shipping the revised pin. **Anchor.** The Python store change in #1218
 (2026) defines this case.
 
 ### Refuse public exports before writing (#303)
@@ -7302,7 +7303,7 @@ stdout and output files in `report_public_matches_python`.
 events. All five ordinary export controls keep matching Python. **Pivot.**
 Stop the port for any accepted unsafe report or any changed clean result.
 
-**Anchor.** The [Python export validator](https://github.com/fyodoriv/careerbrew/blob/f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0/src/careerbrew/repo_health.py#L230-L244) (2026).
+**Anchor.** The [Python export validator](../src/careerbrew/repo_health.py#L230-L244) (2026).
 
 ### Replaying a terminal
 

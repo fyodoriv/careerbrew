@@ -1,0 +1,60 @@
+id: check-citations
+order: 221
+pattern: search and retrieval
+difficulty: medium
+title: Check that an answer cites real sources
+lesson: |
+  Apps that answer from documents ask the model to cite them, as [1] or [2].
+  A model can cite a number that does not exist, or state a fact with no citation.
+  Simple code catches both before a user sees the answer.
+  It cannot tell whether the source supports the claim, so evals must check that.
+  The trap: trusting any bracket number without checking it against the sources you sent.
+statement: |
+  Write `check_citations(answer, sources)`. `sources` is the list of source texts, numbered from 1.
+  A citation is `[n]`, where `n` is digits.
+
+  Return `{"cited": [...], "unknown": [...], "uncited": [...]}`.
+
+  - `cited`: the numbers from 1 to `len(sources)` that the answer cites, sorted, each once.
+  - `unknown`: cited numbers outside that range, sorted, each once.
+  - `uncited`: the sentences with no citation of a real source, in order. Split the stripped answer into sentences with the pattern `(?<=[.!?])\s+` and drop empty ones.
+
+  Citations come before the sentence's final punctuation, as in `Cats sleep a lot [1].`
+function: check_citations
+signature: 'def check_citations(answer: str, sources: list[str]) -> dict:'
+starter: |
+  def check_citations(answer: str, sources: list[str]) -> dict:
+      pass
+tests:
+- {args: ['Cats sleep [1]. Dogs run [2].', [s1, s2]], expected: {cited: [1, 2], unknown: [], uncited: []}}
+- {args: ['', [s1]], expected: {cited: [], unknown: [], uncited: []}, note: empty answer}
+- {args: ['Cats sleep. Dogs run [1][1]!', [s1]], expected: {cited: [1], unknown: [], uncited: [Cats sleep.]}}
+- {args: ['It is true [3]. Also [0].', [a, b]], expected: {cited: [], unknown: [0, 3], uncited: ['It is
+        true [3].', 'Also [0].']}, note: made-up source numbers}
+- {args: ['One [2] and [9].  Is it so? Yes [1].', [a, b]], expected: {cited: [1, 2], unknown: [9], uncited: [
+      'Is it so?']}}
+- {args: [No source at all., []], expected: {cited: [], unknown: [], uncited: [No source at all.]}, note: nothing
+    was retrieved}
+hints:
+- re.findall(r'\[(\d+)\]', text) returns the numbers as strings.
+- A number is real when 1 <= n <= len(sources).
+- Check each sentence on its own for at least one real number.
+solution: |
+  import re
+
+
+  def check_citations(answer: str, sources: list[str]) -> dict:
+      def numbers(text: str) -> set:
+          return {int(n) for n in re.findall(r"\[(\d+)\]", text)}
+
+      real = set(range(1, len(sources) + 1))
+      used = numbers(answer)
+      sentences = [s for s in re.split(r"(?<=[.!?])\s+", answer.strip()) if s]
+      return {
+          "cited": sorted(used & real),
+          "unknown": sorted(used - real),
+          "uncited": [s for s in sentences if not numbers(s) & real],
+      }
+guides:
+- title: 'Claude cookbook: contextual embeddings'
+  url: https://github.com/anthropics/claude-cookbooks/tree/main/capabilities/contextual-embeddings

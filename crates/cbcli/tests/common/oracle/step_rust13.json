@@ -1,0 +1,4263 @@
+{
+  "cases": {
+    "a_different_home_gives_a_different_observation#1": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 145"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      }
+    },
+    "a_different_roster_gives_a_different_removal#1": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Sam Lee"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 9 37dedf2b8b27884c"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+      }
+    },
+    "a_not_json_line_gives_a_different_add_error#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/words.jsonl"
+      ],
+      "control": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      }
+    },
+    "a_second_task_gets_another_id#1": {
+      "args": [
+        "work",
+        "task",
+        "Next",
+        "--why",
+        "x"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 834 8eb2e9255e3bfe76",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 418 a4389567befbcc27"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      }
+    },
+    "another_level_gives_another_ladder_error#0": {
+      "args": [
+        "work",
+        "promo",
+        "--level",
+        "sorcerer"
+      ],
+      "control": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: level sorcerer not in ['mid', 'senior', 'staff']\n"
+      }
+    },
+    "day_inbox_matches_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#1": {
+      "args": [
+        "day",
+        "inbox",
+        "--group",
+        "grp-0000000000"
+      ],
+      "label": "day.inbox group",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox again",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox decided",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 643 beb82fa5d7299206",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "nothing to decide or answer\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#6": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1269 c6cc8f9c1fdaa3ee",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#7": {
+      "args": [
+        "day",
+        "inbox",
+        "--group",
+        "grp-x"
+      ],
+      "label": "day.inbox kept group",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1269 c6cc8f9c1fdaa3ee",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "no open group grp-x (see: careerbrew day inbox)\n"
+      },
+      "served": true
+    },
+    "day_inbox_matches_python#8": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "day.inbox staff",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 20 9998f1be33313d53"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 873",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1023 b81b298991304768",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 43 befa9044c6586388"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\nquestion competency-06b97753  competency  (answer)\n"
+      },
+      "served": false
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-goals",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "goals.yaml 10 37ca7b3edd088e78"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-config",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 25 90c6de29e3d626b5"
+        ],
+        "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": false
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-level",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 17 dc8d94e65b936b47",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 21 0aeebe7b1a31e0ce"
+        ],
+        "stdout": "nothing to decide or answer\n"
+      },
+      "served": false
+    },
+    "day_inbox_refuses_what_it_cannot_repeat#5": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "inbox-grouped",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 564 bf7a4a2236d85757",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "group    grp-1                goal  (1 alike: day accept-all or dismiss-all grp-1 --yes --count 1)\n"
+      },
+      "served": false
+    },
+    "feed_add_errors_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/empty.jsonl"
+      ],
+      "label": "work.feed.add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
+    "feed_add_errors_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/blank.jsonl"
+      ],
+      "label": "work.feed.add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
+    "feed_add_errors_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/words.jsonl"
+      ],
+      "label": "work.feed.add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: line 3: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
+    "feed_add_errors_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/first.jsonl"
+      ],
+      "label": "work.feed.add",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
+    "feed_add_errors_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/empty.jsonl",
+        "--source",
+        ""
+      ],
+      "label": "work.feed.add empty source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no events in the input (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/event.jsonl"
+      ],
+      "label": "work.feed.add event",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 1;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 427 15dc7edb844a8fa8",
+          "work/feed/feed-cycle.json 228 9d2a3e7b3103fd27",
+          "work/feed/originals.jsonl 144 6c8575145ecea009"
+        ],
+        "stdout": "added 1 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/raw.json"
+      ],
+      "label": "work.feed.add raw reply",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.feed.ingest\";new\": 0;pruned\": 0;source_kind\": \"user\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 212 9763059de7d73c65"
+        ],
+        "stdout": "added 0 event(s), updated 0; originals kept encrypted, apart from the analysis (see: careerbrew work feed show)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#10": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "work.feed.cycle live sources",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/live-sources.yaml 12 fd2d907f303b13ff"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#11": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "work.feed.cycle redact",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#2": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/number.jsonl"
+      ],
+      "label": "work.feed.add number start",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#3": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/number.jsonl",
+        "--source",
+        "chat"
+      ],
+      "label": "work.feed.add source",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/feed-cycle.json 40 72bcaa6069c95369"
+        ],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#4": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/in/number.jsonl",
+        "--plugin",
+        "acme"
+      ],
+      "label": "work.feed.add plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: plugin acme is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#5": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "/nonexistent/x.jsonl"
+      ],
+      "label": "work.feed.add missing",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/nonexistent/x.jsonl'\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#6": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        "chat"
+      ],
+      "label": "work.feed.cycle require",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 1;required\": 1;status\": \"gap\";stored\": 0;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 261 b0db4816d979b354",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 0 of 1 required source(s); coverage 0 of 1\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#8": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "<home>/in/session.jsonl"
+      ],
+      "label": "work.feed.transcript file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365"
+        ],
+        "stdout": "error: unsupported transcript format (use Claude/native JSONL, or careerbrew work feed add)\n"
+      },
+      "served": false
+    },
+    "feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#9": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "work.feed.cycle tools",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.feed.cycle\";not_stored\": 2;required\": 2;status\": \"gap\";stored\": 0;story\": \"us-61\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/direct-cycle.json 332 e7f83bcf9198fe72",
+          "work/live/.cycle.lock 0 cbf29ce484222325",
+          "work/live/state.json 123 082395b264275a1a"
+        ],
+        "stdout": "cycle: stored 0 of 2 required source(s); coverage 0 of 2\nnot stored  chat: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\nnot stored  tickets: required acquisition coverage is missing or invalid (fix: pull it again, then careerbrew work feed add or transcript)\n"
+      },
+      "served": false
+    },
+    "feed_commands_refuse_what_they_cannot_repeat#0": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "work.feed.rules own rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed-rules.yaml 62 4f628835345a27dd"
+        ],
+        "stdout": "yours     alerts           when source=slack -> triage=noise\nbuilt-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": false
+    },
+    "feed_commands_refuse_what_they_cannot_repeat#1": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "work.feed.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/events.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": false
+    },
+    "feed_commands_refuse_what_they_cannot_repeat#2": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "work.feed.links",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/events.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "no kept event has links\n"
+      },
+      "served": false
+    },
+    "feed_commands_refuse_what_they_cannot_repeat#3": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "work.feed.rules profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.feed\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "feed_commands_refuse_what_they_cannot_repeat#4": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "work.feed.open plugin lock",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"work.feed\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "feed_cycle_errors_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "work.feed.cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true
+    },
+    "feed_cycle_errors_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--json"
+      ],
+      "label": "work.feed.cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true
+    },
+    "feed_cycle_errors_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        " , ,"
+      ],
+      "label": "work.feed.cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true
+    },
+    "feed_cycle_errors_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "cycle",
+        "--require",
+        ""
+      ],
+      "label": "work.feed.cycle",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "done"
+      ],
+      "label": "work.feed.mark no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "not-ask"
+      ],
+      "label": "work.feed.mark no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#10": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "done"
+      ],
+      "label": "work.feed.mark events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": false
+    },
+    "feed_mark_and_research_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "ask"
+      ],
+      "label": "work.feed.mark no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "personal"
+      ],
+      "label": "work.feed.mark no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "work"
+      ],
+      "label": "work.feed.mark no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/list.json"
+      ],
+      "label": "work.feed.research no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-1 (see: careerbrew work feed links)\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#6": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/object.json"
+      ],
+      "label": "work.feed.research no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6"
+        ],
+        "stdout": "error: research is a JSON list: one {url, summary} or {url, opened: false, reason} per link\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#7": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/empty.json"
+      ],
+      "label": "work.feed.research no events",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6"
+        ],
+        "stdout": "error: research is a JSON list: one {url, summary} or {url, opened: false, reason} per link\n"
+      },
+      "served": true
+    },
+    "feed_mark_and_research_match_python#8": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/text.json"
+      ],
+      "label": "work.feed.research refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6"
+        ],
+        "stdout": "not JSON: research is a list of {url, summary} or {url, opened: false, reason}, one per link\n"
+      },
+      "served": false
+    },
+    "feed_mark_and_research_match_python#9": {
+      "args": [
+        "work",
+        "feed",
+        "research",
+        "ev-1",
+        "<root>/live/data/in/missing.json"
+      ],
+      "label": "work.feed.research refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "in/empty.json 3 dcd1cd1a2138b85d",
+          "in/list.json 57 7edd10819c77e7ee",
+          "in/object.json 33 74b25f0a6dece222",
+          "in/text.json 9 123e822e8e5b0ae6"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '<root>/live/data/in/missing.json'\n"
+      },
+      "served": false
+    },
+    "feed_rules_show_links_and_open_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "work.feed.rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": true
+    },
+    "feed_rules_show_links_and_open_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "work.feed.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": true
+    },
+    "feed_rules_show_links_and_open_match_python#2": {
+      "args": [
+        "work",
+        "feed",
+        "show",
+        "--top",
+        "3"
+      ],
+      "label": "work.feed.show",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": true
+    },
+    "feed_rules_show_links_and_open_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "work.feed.links",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no kept event has links\n"
+      },
+      "served": true
+    },
+    "feed_rules_show_links_and_open_match_python#4": {
+      "args": [
+        "work",
+        "feed",
+        "links",
+        "--pending"
+      ],
+      "label": "work.feed.links",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no kept event with links to research\n"
+      },
+      "served": true
+    },
+    "feed_rules_show_links_and_open_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "work.feed.open",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "feed_transcript_errors_match_python#0": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "/nonexistent/session.jsonl"
+      ],
+      "label": "work.feed.transcript no tool map",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "served": true
+    },
+    "feed_transcript_errors_match_python#1": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "x.jsonl",
+        "--since",
+        "30m"
+      ],
+      "label": "work.feed.transcript no tool map",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "served": true
+    },
+    "feed_transcript_errors_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "/nonexistent/session.jsonl"
+      ],
+      "label": "work.feed.transcript",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 65 0a77bb17a8364365"
+        ],
+        "stdout": "error: the transcript file does not exist (fix: pass the session's .jsonl file)\n"
+      },
+      "served": true
+    },
+    "latest_check_for_the_same_pull_request_wins#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "only latest green counts",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 0;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1577 d02452fa53231119",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 348 1bcac18d8979a254",
+          "work/tasks.yaml 438 da6076d8d6cfc4d7"
+        ],
+        "stdout": "proposal agent-task-91bd8eea  agent-task t001  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#0": {
+      "args": [
+        "work",
+        "feed",
+        "show"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "no [REDACTED] yet: [REDACTED] connect slack | pagerduty | outlook, then [REDACTED] work [REDACTED] pull (plugins: [REDACTED] work [REDACTED] add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#1": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-1"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#10": {
+      "args": [
+        "work",
+        "task",
+        "Write the doc",
+        "--why",
+        "the team asked"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 460 df6c1956867976a5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 224 8536b02f567d63b1"
+        ],
+        "stdout": "[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#11": {
+      "args": [
+        "work",
+        "task",
+        "A link",
+        "--why",
+        "x",
+        "--link",
+        "plain-note"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 407 2de186b67e2e7dd5",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 235 01bd95a9c51fe4df"
+        ],
+        "stdout": "warning: --link 'plain-note' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\n[REDACTED] t001 (added by agent): it waits in the [REDACTED] until the owner accepts it ([REDACTED] agent-task-91bd8eea; owner: [REDACTED] day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#12": {
+      "args": [
+        "work",
+        "task",
+        "Mine",
+        "--source",
+        "user"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your [REDACTED]\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#13": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "say-terms rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "[REDACTED]  own-action       when actor=me -> triage=mine\n[REDACTED]  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\n[REDACTED]  bot              when actor=bot -> triage=noise\n[REDACTED]  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\n[REDACTED]  important-mail   when kind=mail, importance=high -> triage=act\n[REDACTED]  flagged-mail     when kind=mail, status=flagged -> triage=act\n[REDACTED]  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\n[REDACTED]  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\n[REDACTED]  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): [REDACTED] data edit work/[REDACTED]-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: [REDACTED] work [REDACTED] retriage\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#14": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "say-kept",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1269 c6cc8f9c1fdaa3ee",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done ([REDACTED] day reopen <id> brings one back)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#16": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "say-roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 36 592f9900740483d5",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 233"
+        ],
+        "stdout": "3 [REDACTED](s)\n- ([REDACTED]): chat\n- ([REDACTED]): email, [REDACTED]\n- ([REDACTED]): name only\nnames hidden: stdout is not a [REDACTED] and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#17": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "say-roster json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 36 592f9900740483d5",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 233"
+        ],
+        "stdout": "[\n  {\n    \"name\": true,\n    \"chat\": true,\n    \"email\": false,\n    \"[REDACTED]\": false\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": true,\n    \"[REDACTED]\": true\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": false,\n    \"[REDACTED]\": false\n  }\n]\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#2": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "no [REDACTED]s yet: [REDACTED] work [REDACTED] add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#3": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Pat Doe"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 22 9c66711989a17ef9"
+        ],
+        "stdout": "on your [REDACTED]: a [REDACTED] (a name only); [REDACTED] [REDACTED] retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#4": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Nobody"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06",
+          "work/.team.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: that name is not on your [REDACTED] (0 [REDACTED](s); see: [REDACTED] work [REDACTED] list)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#5": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "no kept [REDACTED] [REDACTED] in the last 7 day(s) (add [REDACTED]s: [REDACTED] work [REDACTED] add \"<name>\" --chat <id>)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#6": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-1",
+        "done"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no [REDACTED] event ev-1 (see: [REDACTED] work [REDACTED] show --show)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#7": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or [REDACTED] config set [REDACTED]_tool_sources)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#8": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "[REDACTED] goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "lines_are_redacted_as_say_does#9": {
+      "args": [
+        "day",
+        "inbox",
+        "--group",
+        "grp-0000000000"
+      ],
+      "label": "say-terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 589 e753bbb17a9bffc1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 79 ae5e4ca934efae06"
+        ],
+        "stdout": "no open group grp-0000000000 (see: [REDACTED] day [REDACTED])\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#0": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "work.feed.pending",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+        ],
+        "stdout": "2 pending event(s)\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#2": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{\"summary\":\"  done \",\"project\":\" demo \",\"needs_user\":false}"
+      ],
+      "label": "no rewrite",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 82 ebace9cc78420355"
+        ],
+        "stdout": "analysis stored\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#3": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{\"summary\":\"  done \",\"project\":\" demo \",\"needs_user\":false}"
+      ],
+      "label": "work.feed.analyze",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 279 7e47df6e7e5151d0"
+        ],
+        "stdout": "analysis stored\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#4": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "c",
+        "--json",
+        "{\"summary\":\"  done \",\"project\":\" demo \",\"needs_user\":false}"
+      ],
+      "label": "work.feed.analyze",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 257 8421982668062e94"
+        ],
+        "stdout": "analysis stored\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#5": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "missing",
+        "--json",
+        "{\"summary\":\"  done \",\"project\":\" demo \",\"needs_user\":false}"
+      ],
+      "label": "work.feed.analyze",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+        ],
+        "stdout": "error: unknown feed event\n"
+      },
+      "served": true
+    },
+    "route302_feed_review#6": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{}"
+      ],
+      "label": "invalid",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+        ],
+        "stdout": "error: analysis requires exactly summary, project and needs_user\n"
+      },
+      "served": false
+    },
+    "route302_feed_review#7": {
+      "args": [
+        "work",
+        "feed",
+        "analyze",
+        "a",
+        "--json",
+        "{\"summary\":\"ok\",\"project\":\"\",\"needs_user\":1}"
+      ],
+      "label": "invalid",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+        ],
+        "stdout": "error: project must be text of at most 120 characters and needs_user must be a boolean\n"
+      },
+      "served": false
+    },
+    "setup/a_different_home_gives_a_different_observation#0": {
+      "files": {
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/a_different_roster_gives_a_different_removal#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": false,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/a_second_task_gets_another_id#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "task",
+            "First synthetic task",
+            "--why",
+            "seeded"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/day_inbox_matches_python#2": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "inbox"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/day_inbox_matches_python#4": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"decided_at\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"dismissed\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "day",
+            "inbox"
+          ],
+          [
+            "day",
+            "dismiss",
+            "goal-c0a5abd6"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat#7": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        ".settings.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "config",
+            "set",
+            "feed_tool_sources",
+            "mcp__chat__*=chat, mcp__tickets__*=tickets"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/feed_transcript_errors_match_python#2": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        ".settings.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "feed_tool_sources:\n- mcp__chat__*=chat\n- mcp__tickets__*=tickets\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "config",
+            "set",
+            "feed_tool_sources",
+            "mcp__chat__*=chat, mcp__tickets__*=tickets"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/latest_check_for_the_same_pull_request_wins#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Fix CI sample/demo#4\",\n        \"why\": \"flaky\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Fix CI sample/demo#4 (added by agent: flaky)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: flaky\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Fix CI sample/demo#5\",\n        \"why\": \"broken\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Fix CI sample/demo#5 (added by agent: broken)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: broken\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/events.jsonl": {
+          "sealed": false,
+          "text": "{\"id\":\"a\",\"at\":\"2026-11-21T10:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"green\"}\n{\"id\":\"b\",\"at\":\"2026-11-21T11:00:00+00:00\",\"title\":\"sample/demo#4\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"failed\"}\n{\"id\":\"c\",\"at\":\"2026-11-21T12:00:00+00:00\",\"title\":\"sample/demo#5\",\"source\":\"github\",\"kind\":\"ci\",\"status\":\"success\"}\n"
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: Fix CI sample/demo#4\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: flaky\n  links: []\n- id: t002\n  title: Fix CI sample/demo#5\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: broken\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "task",
+            "Fix CI sample/demo#4",
+            "--why",
+            "flaky"
+          ],
+          [
+            "work",
+            "task",
+            "Fix CI sample/demo#5",
+            "--why",
+            "broken"
+          ]
+        ],
+        "start": "80ca4f483addf6031823b7749edca73494117ff8882cc868b7a1fd052d3cd8ff"
+      }
+    },
+    "setup/lines_are_redacted_as_say_does#15": {
+      "files": {
+        "sensitive-terms.txt": {
+          "sealed": false,
+          "text": "teammate\nlogin\nname hidden\nterminal\n"
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Alex Kim",
+            "--email",
+            "alex@example.com",
+            "--login",
+            "alexk"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Pat Doe"
+          ]
+        ],
+        "start": "5d882e4d1df859e36bed1f07ae33c615507244e24e2e42c7fb53d393805c790d"
+      }
+    },
+    "setup/task_proposals_survive_refresh_and_only_strong_evidence_expires_them#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "task",
+            "Review sample/demo#7",
+            "--why",
+            "requested"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/task_proposals_survive_refresh_and_only_strong_evidence_expires_them#2": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Land sample/demo#7\",\n        \"why\": \"ready\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Land sample/demo#7 (added by agent: ready)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: ready\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t002\",\n        \"title\": \"Review sample/demo#7\",\n        \"why\": \"requested\"\n      },\n      \"id\": \"agent-task-89a0d86d\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t002: Review sample/demo#7 (added by agent: requested)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: requested\"\n    },\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t003\",\n        \"title\": \"Merge another change\",\n        \"why\": \"like sample/demo#7\"\n      },\n      \"id\": \"agent-task-b1ae4c40\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t003: Merge another change (added by agent: like sample/demo#7)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: like sample/demo#7\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/evidence.jsonl": {
+          "sealed": false,
+          "text": "{\"kind\":\"pr\",\"id\":\"pr:sample/demo#7\",\"at\":\"2026-11-19T09:00:00+00:00\",\"title\":\"Synthetic change\",\"tags\":[],\"state\":\"merged\"}\n"
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: Land sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: ready\n  links: []\n- id: t002\n  title: Review sample/demo#7\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: requested\n  links: []\n- id: t003\n  title: Merge another change\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: like sample/demo#7\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "task",
+            "Land sample/demo#7",
+            "--why",
+            "ready"
+          ],
+          [
+            "work",
+            "task",
+            "Review sample/demo#7",
+            "--why",
+            "requested"
+          ],
+          [
+            "work",
+            "task",
+            "Merge another change",
+            "--why",
+            "like sample/demo#7"
+          ]
+        ],
+        "start": "e16ad31bbfe914958182ca328067375ad509f07e23ccdf166404e7ca1632b3ad"
+      }
+    },
+    "setup/team_add_matches_python#14": {
+      "files": {
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/team_add_matches_python#3": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": false,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Pat Doe"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/team_feed_and_feed_retriage_match_python#4": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": false,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Pat Doe\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Pat Doe"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/team_list_matches_python#2": {
+      "files": {
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Alex Kim",
+            "--email",
+            "alex@example.com",
+            "--login",
+            "alexk"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Pat Doe"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/team_list_refuses_what_it_cannot_repeat#0": {
+      "files": {
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/team_list_refuses_what_it_cannot_repeat#2": {
+      "files": {
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\"plugins\": {}}\n"
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "c5eb1c33c76f3b05b181631ec4b72cde9f76491d3cc3e7e6e088233ad1aba6fd"
+      }
+    },
+    "setup/team_remove_matches_python#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": false,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n- name: Alex Kim\n  email: alex@example.com\n  login: alexk\n- name: Pat Doe\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Alex Kim",
+            "--email",
+            "alex@example.com",
+            "--login",
+            "alexk"
+          ],
+          [
+            "work",
+            "team",
+            "add",
+            "Pat Doe"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/team_remove_matches_python#5": {
+      "files": {
+        "work/.team.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/feed/.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/team.yaml": {
+          "sealed": true,
+          "text": "team:\n- name: Sam Lee\n  chat: U0SAM\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "team",
+            "add",
+            "Sam Lee",
+            "--chat",
+            "U0SAM"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/work_task_matches_python#7": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"First synthetic task\",\n        \"why\": \"seeded\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: First synthetic task (added by agent: seeded)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: seeded\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: First synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 2.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: seeded\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "task",
+            "First synthetic task",
+            "--why",
+            "seeded"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "refresh proposed task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 1029 a3e21f1b454be31d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 226 cdc7507f99250df5"
+        ],
+        "stdout": "proposal agent-task-91bd8eea  agent-task t001  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "task_proposals_survive_refresh_and_only_strong_evidence_expires_them#3": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "merged and maybe done",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 3;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 1;maybe\": 2;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 2325 bf583092e0b930b1",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 125 2b3dca504c193c24",
+          "work/tasks.yaml 667 e1fe0e08f56dac86"
+        ],
+        "stdout": "proposal agent-task-89a0d86d  agent-task t002  (accept or dismiss)\nproposal agent-task-b1ae4c40  agent-task t003  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\ndone elsewhere: 1 suggestion(s) hidden because their source shows them done (careerbrew day reopen <id> brings one back)\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#0": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee",
+        "--chat",
+        "U0SAM",
+        "--email",
+        "Sam@Example.com",
+        "--login",
+        "@samlee"
+      ],
+      "label": "work.team.add new",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 77 462673f4f7d25665"
+        ],
+        "stdout": "on your team: a teammate (chat, email, login); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#1": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "  Bo   Rae "
+      ],
+      "label": "work.team.add new",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 21 80664e0872ef6ba3"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#10": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--chat",
+        "bad"
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: --chat is a Slack user id such as U0SAM (Slack: the person's profile, More, Copy member ID)\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#11": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--chat",
+        "UAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: --chat is at most 120 characters\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#12": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--email",
+        "Nope.Example"
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: --email 'nope.example' is not an email address\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#13": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--chat",
+        "bad"
+      ],
+      "label": "work.team.add sealed error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: --chat is a Slack user id such as U0SAM (Slack: the person's profile, More, Copy member ID)\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#15": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee",
+        "--chat",
+        "U0SAM"
+      ],
+      "label": "work.team.add sealed no change",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 145"
+        ],
+        "stdout": "on your team: a teammate (chat); no change\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#2": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Pat",
+        "--chat",
+        "W0PAT9"
+      ],
+      "label": "work.team.add new",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 33 173705d682874fe4"
+        ],
+        "stdout": "on your team: a teammate (chat); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#4": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "sam lee",
+        "--chat",
+        "U0SAM"
+      ],
+      "label": "work.team.add roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 52 436ee88bf66c1736"
+        ],
+        "stdout": "on your team: a teammate (chat); no change\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#5": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "SAM LEE",
+        "--login",
+        "samlee"
+      ],
+      "label": "work.team.add roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"set\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 68 154be87d67f5fcfc"
+        ],
+        "stdout": "on your team: a teammate (chat, login); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#6": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Alex Kim",
+        "--email",
+        "alex@example.com"
+      ],
+      "label": "work.team.add roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 3;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 95 6a262cfeebc9d016"
+        ],
+        "stdout": "on your team: a teammate (email); feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#7": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        ""
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a teammate needs a name (fix: careerbrew work team add \"Sam Lee\" --chat U0SAM)\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#8": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "   "
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a teammate needs a name (fix: careerbrew work team add \"Sam Lee\" --chat U0SAM)\n"
+      },
+      "served": true
+    },
+    "team_add_matches_python#9": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN"
+      ],
+      "label": "work.team.add error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a name is at most 80 characters\n"
+      },
+      "served": true
+    },
+    "team_add_refuses_what_it_cannot_repeat#0": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work.team.add sealed write",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 125"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": false
+    },
+    "team_add_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Sam Lee"
+      ],
+      "label": "work.team.add feed events",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 1;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 0 cbf29ce484222325",
+          "work/team.yaml 22 32db6edcbdd431f1"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": false
+    },
+    "team_add_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "X",
+        "--email",
+        "o'x"
+      ],
+      "label": "work.team.add quoted email",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: --email \"o'x\" is not an email address\n"
+      },
+      "served": false
+    },
+    "team_add_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Pat"
+      ],
+      "label": "work.team.add number field",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"add\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 49 aeb6469ffad57c72"
+        ],
+        "stdout": "on your team: a teammate (a name only); feed events retriaged: 0 changed\n"
+      },
+      "served": false
+    },
+    "team_feed_and_feed_retriage_match_python#0": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "work.team.feed empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true
+    },
+    "team_feed_and_feed_retriage_match_python#1": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "3"
+      ],
+      "label": "work.team.feed empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no kept teammate events in the last 3 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true
+    },
+    "team_feed_and_feed_retriage_match_python#2": {
+      "args": [
+        "work",
+        "team",
+        "feed",
+        "--days",
+        "0",
+        "--top",
+        "2"
+      ],
+      "label": "work.team.feed empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no kept teammate events in the last 0 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true
+    },
+    "team_feed_and_feed_retriage_match_python#3": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "work.feed.retriage empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_feed_and_feed_retriage_match_python#5": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "work.feed.retriage roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 52 436ee88bf66c1736"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_feed_and_feed_retriage_match_python#6": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "work.team.feed settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 26 ab27324cffbebe39"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": false
+    },
+    "team_feed_and_feed_retriage_match_python#7": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "work.team.feed events",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/events.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": false
+    },
+    "team_feed_and_feed_retriage_match_python#8": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "work.feed.retriage events",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/feed/events.jsonl 0 cbf29ce484222325"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": false
+    },
+    "team_feed_and_feed_retriage_match_python#9": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "work.feed.retriage rules",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/feed-rules.yaml 62 4f628835345a27dd",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": false
+    },
+    "team_list_matches_python#0": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work.team.list empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
+      },
+      "served": true
+    },
+    "team_list_matches_python#1": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "work.team.list empty json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "[]\n"
+      },
+      "served": true
+    },
+    "team_list_matches_python#3": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work.team.list roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 233"
+        ],
+        "stdout": "3 teammate(s)\n- (name hidden): chat\n- (name hidden): email, login\n- (name hidden): name only\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "team_list_matches_python#4": {
+      "args": [
+        "work",
+        "team",
+        "list",
+        "--json"
+      ],
+      "label": "work.team.list roster json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 233"
+        ],
+        "stdout": "[\n  {\n    \"name\": true,\n    \"chat\": true,\n    \"email\": false,\n    \"login\": false\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": true,\n    \"login\": true\n  },\n  {\n    \"name\": true,\n    \"chat\": false,\n    \"email\": false,\n    \"login\": false\n  }\n]\n"
+      },
+      "served": true
+    },
+    "team_list_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work.team.list number field",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/team.yaml 38 d326f721078822b7"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": false
+    },
+    "team_list_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work.team.list plugin lock",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "plugins.lock.json 16 594e1469eb977647",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 145"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": false
+    },
+    "team_list_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "work.team.list one",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 145"
+        ],
+        "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#1": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "sam   LEE"
+      ],
+      "label": "work.team.remove roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 80 c1392e7b7406763b"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#2": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Pat Doe"
+      ],
+      "label": "work.team.remove roster",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 2;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 94 624bf283cf638db1"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#3": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Nobody"
+      ],
+      "label": "work.team.remove roster",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 110 aad29a93417e8e78"
+        ],
+        "stdout": "error: that name is not on your team (3 teammate(s); see: careerbrew work team list)\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#4": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Sam"
+      ],
+      "label": "work.team.remove empty",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#6": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Nobody"
+      ],
+      "label": "work.team.remove sealed error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 145"
+        ],
+        "stdout": "error: that name is not on your team (1 teammate(s); see: careerbrew work team list)\n"
+      },
+      "served": true
+    },
+    "team_remove_matches_python#7": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "Sam Lee"
+      ],
+      "label": "work.team.remove sealed write",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 105"
+        ],
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
+      },
+      "served": false
+    },
+    "terminal/route302_feed_review#1": {
+      "inputs": [
+        [
+          "work",
+          "feed",
+          "pending"
+        ],
+        "work.feed.pending"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "work/feed/events.jsonl 177 bb2c7843a0ea0004"
+        ],
+        "stdout": "[{\"id\": \"a\", \"at\": \"09\", \"source\": \"test\", \"title\": \"alpha\"}, {\"id\": \"b\", \"at\": \"09\", \"source\": \"test\", \"title\": \"beta\"}]\n"
+      }
+    },
+    "work_promo_ladder_errors_match_python#0": {
+      "args": [
+        "work",
+        "promo",
+        "--ladder",
+        "no-such-ladder"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: unknown ladder no-such-ladder; have ['generic-swe']\n"
+      },
+      "served": true
+    },
+    "work_promo_ladder_errors_match_python#1": {
+      "args": [
+        "work",
+        "promo",
+        "--level",
+        "wizard"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: level wizard not in ['mid', 'senior', 'staff']\n"
+      },
+      "served": true
+    },
+    "work_promo_ladder_errors_match_python#2": {
+      "args": [
+        "work",
+        "promo",
+        "--ladder",
+        "generic-swe",
+        "--level",
+        "wizard",
+        "--show"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: level wizard not in ['mid', 'senior', 'staff']\n"
+      },
+      "served": true
+    },
+    "work_promo_ladder_errors_match_python#3": {
+      "args": [
+        "work",
+        "promo",
+        "--ladder",
+        "",
+        "--level",
+        "principal-wizard"
+      ],
+      "label": "work.promo",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: level principal-wizard not in ['mid', 'senior', 'staff']\n"
+      },
+      "served": true
+    },
+    "work_promo_ladder_errors_match_python#4": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo setting",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 26 60c3cc91717a6cab"
+        ],
+        "stdout": "error: unknown ladder synthetic-missing; have ['generic-swe']\n"
+      },
+      "served": true
+    },
+    "work_promo_refuses_what_it_cannot_repeat#0": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo doc",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "coverage\": 0.0;event\": \"work.promo\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.promo\";event\": \"cli.run\";saves\": \"promo_doc\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 122 90f697fba74433d2",
+          "out/promo-generic-swe-senior.html 4659 781af91f58e8c6cf",
+          "out/promo-generic-swe-senior.md 2317 8dce0d23b94876ef"
+        ],
+        "stdout": "overall coverage 0% for senior on generic-swe\ndoc: <root>/live/data/out/promo-generic-swe-senior.md\nchart: <root>/live/data/out/promo-generic-swe-senior.html\n"
+      },
+      "served": false
+    },
+    "work_promo_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "work",
+        "promo"
+      ],
+      "label": "work.promo odd",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promo\";error\": \"laddererror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 10 735fc1d0fbc82b90"
+        ],
+        "stdout": "error: unknown ladder 5; have ['generic-swe']\n"
+      },
+      "served": false
+    },
+    "work_task_keeps_sparse_ids_unique#0": {
+      "args": [
+        "work",
+        "task",
+        "Next",
+        "--why",
+        "review"
+      ],
+      "label": "work.task sparse IDs",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 420 09cd9c21c08dc41a",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 231 8c4e2b228f8a22ed"
+        ],
+        "stdout": "proposed t1001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-e5e60205; owner: careerbrew day accept agent-task-e5e60205)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#0": {
+      "args": [
+        "work",
+        "task",
+        "Ship the parser",
+        "--why",
+        "  a synthetic reason  "
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 476 bd3053a2093b3fed",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 230 08ca8dfc8250e97f"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#1": {
+      "args": [
+        "work",
+        "task",
+        "Ship  the  linker",
+        "--source",
+        "agent",
+        "--why",
+        "see spec",
+        "--impact",
+        "4",
+        "--urgency",
+        "2",
+        "--hours",
+        "1.5",
+        "--competencies",
+        "design,,impact",
+        "--due",
+        "2026-12-01",
+        "--link",
+        "https://example.test/a?b=c",
+        "--link",
+        "notes.txt",
+        "--link",
+        "spec=https://example.test/b"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 3;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 2;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 446 e157c7ae5b7da927",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 384 faf9eeb0c4b566fb"
+        ],
+        "stdout": "warning: --link 'notes.txt' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#10": {
+      "args": [
+        "work",
+        "task",
+        "Again",
+        "--why",
+        "z"
+      ],
+      "label": "work.task offer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"decided\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 148 86a407704e0f7c5c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 203 0e643c91c765596d"
+        ],
+        "stdout": "proposed t001 (added by agent): inbox agent-task-91bd8eea was already decided\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#11": {
+      "args": [
+        "work",
+        "task",
+        "Mine",
+        "--source",
+        "user"
+      ],
+      "label": "work.task user",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#2": {
+      "args": [
+        "work",
+        "task",
+        "No why",
+        "--why",
+        "   "
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: an agent-added task needs --why (what made you add it)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#3": {
+      "args": [
+        "work",
+        "task",
+        "No why",
+        "--link",
+        "plain-note"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "warning: --link 'plain-note' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nerror: an agent-added task needs --why (what made you add it)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#4": {
+      "args": [
+        "work",
+        "task",
+        "Mine",
+        "--source",
+        "user"
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 3,
+        "events": [
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "only you add tasks directly: agents pass --source agent --why \"...\" and the task waits in your inbox\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#5": {
+      "args": [
+        "work",
+        "task",
+        "Empty due",
+        "--why",
+        "x",
+        "--due",
+        ""
+      ],
+      "label": "work.task",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 413 3ad008d4ed37d80d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 205 1753e94e44f9ed8f"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#6": {
+      "args": [
+        "work",
+        "task",
+        "Many links",
+        "--why",
+        "x",
+        "--link",
+        "https://example.test/0",
+        "--link",
+        "https://example.test/1",
+        "--link",
+        "https://example.test/2",
+        "--link",
+        "https://example.test/3",
+        "--link",
+        "https://example.test/4",
+        "--link",
+        "https://example.test/5",
+        "--link",
+        "https://example.test/6",
+        "--link",
+        "https://example.test/7",
+        "--link",
+        "https://example.test/8"
+      ],
+      "label": "work.task many links",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 8;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 8;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 415 c7816a04438269fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 573 90eb5a43c5709423"
+        ],
+        "stdout": "warning: a task keeps 8 links; the last 1 were left out\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#8": {
+      "args": [
+        "work",
+        "task",
+        "Second",
+        "--why",
+        "y"
+      ],
+      "label": "work.task second",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 838 5072b41f3c2610dd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 420 30467c967800b0a5"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      },
+      "served": true
+    },
+    "work_task_matches_python#9": {
+      "args": [
+        "work",
+        "task",
+        "Again",
+        "--why",
+        "z"
+      ],
+      "label": "work.task offer",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"updated\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 405 d522456b28e77c66",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 203 0e643c91c765596d"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true
+    },
+    "work_task_refuses_what_it_cannot_repeat#0": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work.task sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 617",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 361"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x",
+        "--due",
+        "20261201"
+      ],
+      "label": "work.task refused",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 30e3d7fa450945c7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 205 d2183e1ab6352dd8"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x",
+        "--due",
+        "tomorrow"
+      ],
+      "label": "work.task refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: due must be a date like 2026-10-21, not 'tomorrow'\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x",
+        "--link",
+        "javascript:alert"
+      ],
+      "label": "work.task refused",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 1;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 30e3d7fa450945c7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 236 9b06a4a90dbe1be6"
+        ],
+        "stdout": "warning: --link 'javascript:alert' is not a full http(s):// URL, so the web app shows it as text, not a link (fix: pass the whole address, like https://..., or LABEL=https://...)\nproposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x",
+        "--hours",
+        "500"
+      ],
+      "label": "work.task refused",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.task\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: hours must be a number from 0.05 to 200, not 500.0\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#5": {
+      "args": [
+        "work",
+        "task",
+        "Café",
+        "--why",
+        "x"
+      ],
+      "label": "work.task refused",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 413 337d9a1adcaf4c3d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 203 73a72235616d87e9"
+        ],
+        "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#6": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work.task profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 30e3d7fa450945c7",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "profile.yaml 12 1df1fd05083475ff",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 199 cf2e75dfcad33adb"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "work_task_refuses_what_it_cannot_repeat#7": {
+      "args": [
+        "work",
+        "task",
+        "T",
+        "--why",
+        "x"
+      ],
+      "label": "work.task hand",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 397 baa413e893c2ac92",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 221 6455b13c38c5705f"
+        ],
+        "stdout": "proposed t002 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-89a0d86d; owner: careerbrew day accept agent-task-89a0d86d)\n"
+      },
+      "served": false
+    }
+  },
+  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+}

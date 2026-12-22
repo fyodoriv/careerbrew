@@ -1,0 +1,54 @@
+id: order-tool-calls
+order: 233
+pattern: agents and tools
+difficulty: medium
+title: Run tool calls in the right order, together when possible
+lesson: |
+  Some tool calls need the result of another, and some do not.
+  Group the independent ones into a batch and run each batch in parallel, which makes an agent much faster.
+  This is the same idea as a build order, called a topological sort.
+  The trap: a circle of dependencies or a missing call must not loop forever.
+statement: |
+  Write `plan_batches(calls)`. Each call is `{"id", "needs": [ids]}`.
+
+  Return `{"batches": [[ids]], "blocked": [ids]}`.
+
+  - A call can run when every id in its `needs` ran in an **earlier** batch.
+  - Each batch holds all calls that can run at that point, in input order.
+  - Stop when nothing more can run. The calls that never ran (a circle, a missing id, or a need on such a call) are `blocked`, in input order.
+function: plan_batches
+signature: 'def plan_batches(calls: list[dict]) -> dict:'
+starter: |
+  def plan_batches(calls: list[dict]) -> dict:
+      pass
+tests:
+- {args: [[{id: a, needs: []}, {id: b, needs: []}, {id: c, needs: [a, b]}]], expected: {batches: [[a,
+        b], [c]], blocked: []}}
+- {args: [[]], expected: {batches: [], blocked: []}, note: no calls}
+- {args: [[{id: a, needs: [b]}, {id: b, needs: [a]}, {id: c, needs: []}]], expected: {batches: [[c]],
+    blocked: [a, b]}, note: a circle}
+- {args: [[{id: a, needs: [ghost]}, {id: b, needs: [a]}]], expected: {batches: [], blocked: [a, b]}, note: a
+    missing call blocks the chain}
+- {args: [[{id: c, needs: [b]}, {id: b, needs: [a]}, {id: a, needs: []}]], expected: {batches: [[a], [
+        b], [c]], blocked: []}, note: listed backwards}
+- {args: [[{id: a, needs: [a]}]], expected: {batches: [], blocked: [a]}, note: needs itself}
+hints:
+- Keep a set of finished ids.
+- Each round, pick the waiting calls whose needs are all in the set, then add them after the round.
+- Stop when a round picks nothing.
+solution: |
+  def plan_batches(calls: list[dict]) -> dict:
+      done: set = set()
+      waiting = list(calls)
+      batches = []
+      while waiting:
+          ready = [c for c in waiting if set(c["needs"]) <= done]
+          if not ready:
+              break
+          batches.append([c["id"] for c in ready])
+          done.update(batches[-1])
+          waiting = [c for c in waiting if c["id"] not in done]
+      return {"batches": batches, "blocked": [c["id"] for c in waiting]}
+guides:
+- title: 'Microsoft AI Agents: planning'
+  url: https://github.com/microsoft/ai-agents-for-beginners/tree/main/07-planning-design

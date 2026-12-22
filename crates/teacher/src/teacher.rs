@@ -367,6 +367,9 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
                     .ok_or_else(|| err("StopIteration", ""))?;
                 data["example"] = mini(&first);
             }
+            if let Some(guides) = field(ex, "guides").filter(|g| truthy(Some(g))) {
+                data["guides"] = guides.clone();
+            }
             return Ok(step(
                 "lesson",
                 format!("Lesson: {pattern}"),

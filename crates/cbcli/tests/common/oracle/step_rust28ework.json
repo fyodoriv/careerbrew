@@ -1,0 +1,2152 @@
+{
+  "cases": {
+    "import/work_project_import_a_data_root_file_natively#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "sheet.csv 28 1dfecf7e310ae3ef",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: root-one\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  root-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: \"x\\ry\""
+    ],
+    "import/work_project_import_a_data_root_file_natively#5": [
+      {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "sheet.csv 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: root-one\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  checkout-analytics:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics\n  root-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: \"x\\ry\""
+    ],
+    "import/work_project_import_adds_json_and_quoted_records_natively#0": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 1 tracker source(s) added\n  added: json-one, json-two\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  json-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-3\n      checked_at: null\n      status: ''\n    tasks: []\n    title: From JSON\n    links:\n    - json-two\n  json-two:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: G"
+    ],
+    "import/work_project_import_adds_json_and_quoted_records_natively#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: quoted-one, plain\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  quoted-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Title, with comma\n  plain:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: say \"hi\""
+    ],
+    "import/work_project_import_adds_records_natively#0": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: checkout-analytics, search\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  checkout-analytics:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics"
+    ],
+    "import/work_project_import_adds_records_natively#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: checkout-analytics, search\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  checkout-analytics:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics"
+    ],
+    "import/work_project_import_and_absorb_redact_in_an_initialized_home#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: [REDACTED]-api, plain-one\n  ignored columns: [REDACTED] notes (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  zephyrine-api:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: Zephyrine API\n  plain-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: Plain"
+    ],
+    "import/work_project_import_and_absorb_redact_in_an_initialized_home#11": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 54 79c3c10e9144f07d",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: init-one\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  init-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: Init"
+    ],
+    "import/work_project_import_and_absorb_redact_in_an_initialized_home#3": [
+      {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 ([REDACTED]-sync): parent [REDACTED]-missing is not a project (fix: add [REDACTED]-missing first, or leave parent empty)\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []"
+    ],
+    "import/work_project_import_non_ascii_natively#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 3 tracker source(s) added\n  added: caf-n-code, se-or-project\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  caf-n-code:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-7\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Привет мир — запуск\n    group: Équipe Ω\n  se-or-project:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-8\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-9\n      checked_at: null\n      status: ''\n    tasks: []\n    title: naïve résumé\n    links:\n    - caf-n-code"
+    ],
+    "import/work_project_import_non_ascii_natively#3": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: rger-plan, 2026\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  rger-plan:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: X-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: '7'\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Ödland\n    group: 'True'\n  '2026':\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    links:\n    - rger-plan"
+    ],
+    "import/work_project_import_non_ascii_natively#5": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: unicode-header\n  ignored columns: описание (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  unicode-header:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []"
+    ],
+    "import/work_project_import_non_ascii_natively#7": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 1;count\": 1;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: float-one\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  float-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: '1.5'"
+    ],
+    "import/work_project_import_python_values_natively#1": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: float-one, big\n  ignored columns: extra, ünïcode (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  float-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: '2.0'\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: T-1\n      checked_at: null\n      status: ''\n    tasks: []\n    title: '1.5'\n    group: '{''b'': [1, None, True], ''a'': \"it''s\"}'\n  big:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: '123456789012345678901234567890'\n    group: '-0.0'\n    parent: float-one\n    links:\n    - float-one"
+    ],
+    "import/work_project_import_python_values_natively#3": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: esc-one, esc-two\n  ignored columns: վեր, ⴀⴁ (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  esc-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: \"bell\\a and\\x7F and\\uFEFFx\"\n    group: 'a      b       c'\n  esc-two:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: T\n    group: Ḁg\n    parent: esc-one"
+    ],
+    "import/work_project_import_python_values_natively#5": [
+      {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 (cr-one): title is one line of at most 200 characters\n"
+      },
+      "projects:\n  alpha:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n  beta:\n    incarnation_id: <id>\n    created_at: '2026-11-01T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []"
+    ],
+    "import/work_project_import_stamps_created_at_in_utc#0": [
+      {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 27 7643d9835502f4d5",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: checkout-analytics, search\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "projects:\n  checkout-analytics:\n    incarnation_id: <id>\n    created_at: '2026-11-30T14:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: <id>\n    created_at: '2026-11-30T14:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics"
+    ],
+    "setup/work_linkedin_with_terms_and_a_sealed_folder#1": {
+      "files": {
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.evidence.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/evidence.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-30T09:00:00+00:00\", \"id\": \"note:4ed20a1f400cd9cea32b18bd\", \"impact\": \"\", \"kind\": \"note\", \"origin\": \"user\", \"tags\": [], \"title\": \"Shipped the synthetic search index\"}\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "note",
+            "Shipped the synthetic search index"
+          ]
+        ],
+        "start": "3dddda99a6d848b2e33d0f7218757542d02f0e161ddfc58e5cfada3b9cd21eb1"
+      }
+    },
+    "setup/work_project_import_a_data_root_file_natively#2": {
+      "files": {
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": true,
+          "text": "projects:\n  checkout-analytics:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: 00000000000040008000000000000002\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "import",
+            "tests/fixtures/rust28e/import-new.csv"
+          ]
+        ],
+        "start": "3dddda99a6d848b2e33d0f7218757542d02f0e161ddfc58e5cfada3b9cd21eb1"
+      }
+    },
+    "setup/work_project_import_adds_records_to_a_sealed_folder#0": {
+      "files": {
+        ".settings.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": true,
+          "text": "timezone: Etc/UTC\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "config",
+            "set",
+            "timezone",
+            "Etc/UTC"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "terminal/work_linkedin_gate_ties_and_role#3": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--show"
+        ],
+        "terminal shows newest"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 223 2aebf0f207e2112c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 210/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: ZorblaxGateway\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nFocused on impact.\n\n• Shipped the hotel rollout.\n• Shipped the ZorblaxGateway golf rollout.\n• Shipped the foxtrot rollout.\n• Shipped the echo rollout.\n• Shipped the delta rollout.\n• Shipped the charlie rollout.\n"
+      }
+    },
+    "terminal/work_linkedin_gate_ties_and_role#4": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--role",
+          "Lead Engineer, Platform",
+          "--show"
+        ],
+        "Lead Engineer, Platform"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 248 c3d817891e5a2fc0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 235/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: ZorblaxGateway\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nLead Engineer, Platform. Focused on impact.\n\n• Shipped the hotel rollout.\n• Shipped the ZorblaxGateway golf rollout.\n• Shipped the foxtrot rollout.\n• Shipped the echo rollout.\n• Shipped the delta rollout.\n• Shipped the charlie rollout.\n"
+      }
+    },
+    "terminal/work_linkedin_gate_ties_and_role#5": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--role",
+          "Support Engineer",
+          "--show"
+        ],
+        "Support Engineer"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 241 8f055d86c9e550d6",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 228/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: ZorblaxGateway\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nSupport Engineer. Focused on impact.\n\n• Shipped the hotel rollout.\n• Shipped the ZorblaxGateway golf rollout.\n• Shipped the foxtrot rollout.\n• Shipped the echo rollout.\n• Shipped the delta rollout.\n• Shipped the charlie rollout.\n"
+      }
+    },
+    "terminal/work_linkedin_gate_ties_and_role#6": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--role",
+          "Design Lead, Payments",
+          "--show"
+        ],
+        "Design Lead, Payments"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 246 2718714ae2823d91",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 233/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: ZorblaxGateway\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nDesign Lead, Payments. Focused on impact.\n\n• Shipped the hotel rollout.\n• Shipped the ZorblaxGateway golf rollout.\n• Shipped the foxtrot rollout.\n• Shipped the echo rollout.\n• Shipped the delta rollout.\n• Shipped the charlie rollout.\n"
+      }
+    },
+    "terminal/work_linkedin_with_a_model_that_answers#1": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--show"
+        ],
+        "model answers on a terminal"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"local\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 333 de81ab6b36e1aac1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 320/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: BillingCore\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nBuilt synthetic billing tools for an online shop.\n\n• Led the billing migration: cut cost by $40k a year.\n• Improved search latency 40% for the Zephyrine pipeline.\n• Automated the release in 3 days.\n• Designed the event schema for BillingCore.\n• Added the order export to an internal service.\n• Fixed flaky checkout test.\n"
+      }
+    },
+    "tty/work_linkedin_gate_ties_and_role#2": {
+      "inputs": [
+        [
+          "work",
+          "linkedin",
+          "--show"
+        ],
+        false
+      ],
+      "result": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 223 2aebf0f207e2112c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 210/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting, these may be internal names: ZorblaxGateway\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n\nFocused on impact.\n\n• Shipped the hotel rollout.\n• Shipped the ZorblaxGateway golf rollout.\n• Shipped the foxtrot rollout.\n• Shipped the echo rollout.\n• Shipped the delta rollout.\n• Shipped the charlie rollout.\n"
+      }
+    },
+    "work_linkedin_gate_ties_and_role#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 223 2aebf0f207e2112c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 210/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      }
+    },
+    "work_linkedin_gate_ties_and_role#1": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "pipe hides text",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 223 2aebf0f207e2112c",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 873 caa208573ce3c977"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 210/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_never_needs_python#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "no python",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 321 a5c143d1cba6abaa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 308/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_never_needs_python#1": {
+      "args": [
+        "work",
+        "linkedin"
+      ],
+      "label": "no python, model",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 321 a5c143d1cba6abaa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 308/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#0": {
+      "args": [
+        "work",
+        "linkedin"
+      ],
+      "label": "work.linkedin empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 0;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 33d68085a93619f4",
+          "out/linkedin.md 23 28f8f654e288bc39",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LinkedIn block: 0 bullet(s), 22/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#1": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "empty, show",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 0;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 33d68085a93619f4",
+          "out/linkedin.md 23 28f8f654e288bc39",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LinkedIn block: 0 bullet(s), 22/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#2": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "evidence, show",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 321 a5c143d1cba6abaa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 308/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#3": {
+      "args": [
+        "work",
+        "linkedin",
+        "--role",
+        "Senior engineer",
+        "--max",
+        "2",
+        "--show"
+      ],
+      "label": "role and max",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 2;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 42668a85b0ad7196",
+          "out/linkedin.md 172 e9d721786e226b6a",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 2 bullet(s), 167/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#4": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "2026-10-03",
+        "--max",
+        "0"
+      ],
+      "label": "since and max 0",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 29141185a285e7fb",
+          "out/linkedin.md 97 73fc48ce4cfac84d",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 1 bullet(s), 94/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#5": {
+      "args": [
+        "work",
+        "linkedin",
+        "--role",
+        "Engineer at Proj-1 PROJ-77"
+      ],
+      "label": "blocked",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 331 697805a11cb5c7eb",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 318/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\n"
+      },
+      "served": true
+    },
+    "work_linkedin_usual_runs#6": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "model route",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.unavailable\";route\": \"local\";v\": \"0.1.0\";",
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 321 a5c143d1cba6abaa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 308/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_with_a_model_that_answers#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "model answers",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"llm.call\";route\": \"local\";v\": \"0.1.0\";",
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"local\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 333 de81ab6b36e1aac1",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 320/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nreview before posting: 1 suspect word(s) may be internal names (run in your own terminal or the web app to see them)\n  add any that are internal to <root>/live/data/sensitive-terms.txt and rerun\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_with_terms_and_a_sealed_folder#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 6;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 21c52e859ec45742",
+          "out/linkedin.md 335 d98ab3e2008a0989",
+          "profile.yaml 65 81dead46d48f4d89",
+          "sensitive-terms.txt 31 a653266da31fa54d",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/evidence.jsonl 1201 3c26f93024590c74"
+        ],
+        "stdout": "LinkedIn block: 6 bullet(s), 322/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_linkedin_with_terms_and_a_sealed_folder#2": {
+      "args": [
+        "work",
+        "linkedin",
+        "--show"
+      ],
+      "label": "sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 1;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          "metrics.jsonl 189",
+          "out/linkedin.md 62 feaebd1cd3bb8cdc",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 337"
+        ],
+        "stdout": "LinkedIn block: 1 bullet(s), 59/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\nblock hidden: stdout is not a terminal and no plugin policy allows agents to read business data (run it in your own terminal or open it in the web app)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_a_link_with_no_project#0": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "https://example.com/x"
+      ],
+      "label": "work.project.absorb link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches https://example.com/x (fix: name it: careerbrew work project absorb <project> https://example.com/x)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#0": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        " t1234 "
+      ],
+      "label": "work.project.absorb rest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches t1234 (fix: name it: careerbrew work project absorb <project> t1234)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "PROJ-12\t"
+      ],
+      "label": "work.project.absorb rest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches PROJ-12 (fix: name it: careerbrew work project absorb <project> PROJ-12)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#2": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "what is this"
+      ],
+      "label": "work.project.absorb rest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot tell what 'what is this' is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#3": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "it's odd"
+      ],
+      "label": "work.project.absorb rest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot tell what \"it's odd\" is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#4": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "no-slash"
+      ],
+      "label": "work.project.absorb rest",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: cannot tell what 'no-slash' is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_strips_and_prints_read_errors#5": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        " a \"quoted\" one"
+      ],
+      "label": "work.project.absorb named read error",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: cannot tell what 'a \"quoted\" one' is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_with_no_project#0": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "t1234"
+      ],
+      "label": "work.project.absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches t1234 (fix: name it: careerbrew work project absorb <project> t1234)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_with_no_project#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "PROJ-12"
+      ],
+      "label": "work.project.absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches PROJ-12 (fix: name it: careerbrew work project absorb <project> PROJ-12)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_with_no_project#2": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "#C0ABC12"
+      ],
+      "label": "work.project.absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches C0ABC12 (fix: name it: careerbrew work project absorb <project> C0ABC12)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_with_no_project#3": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "#team-chat"
+      ],
+      "label": "work.project.absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches #team-chat (fix: name it: careerbrew work project absorb <project> #team-chat)\n"
+      },
+      "served": true
+    },
+    "work_project_import_a_data_root_file_natively#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/live/data/sheet.csv",
+        "--dry-run"
+      ],
+      "label": "data root sheet",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "sheet.csv 28 1dfecf7e310ae3ef",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: root-one\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_a_data_root_file_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/live/data/work/projects.yaml"
+      ],
+      "label": "sealed data root file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 977"
+        ],
+        "stdout": "error: the sheet has no name column (fix: make the first row a header: name, title, group, parent, links, trackers)\n"
+      },
+      "served": true
+    },
+    "work_project_import_a_data_root_file_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/live/data/sheet.csv",
+        "--dry-run"
+      ],
+      "label": "sealed data root sheet",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "sheet.csv 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 977"
+        ],
+        "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: root-one\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_adds_records_to_a_sealed_folder#1": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-new.csv"
+      ],
+      "label": "work.project.import sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 2;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 0;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 977"
+        ],
+        "stdout": "2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: checkout-analytics, search\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/redact.csv",
+        "--dry-run"
+      ],
+      "label": "redact.csv",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: [REDACTED]-api, plain-one\n  ignored columns: [REDACTED] notes (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#10": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/init.csv",
+        "--dry-run"
+      ],
+      "label": "init profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 54 79c3c10e9144f07d",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: init-one\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#12": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "PROJ-3"
+      ],
+      "label": "work.project.absorb init profile",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 54 79c3c10e9144f07d",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no project matches PROJ-3 (fix: name it: careerbrew work project absorb <project> PROJ-3)\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/redact-bad.csv",
+        "--dry-run"
+      ],
+      "label": "redact-bad.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 ([REDACTED]-sync): parent [REDACTED]-missing is not a project (fix: add [REDACTED]-missing first, or leave parent empty)\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#4": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "no-zephyrine-sheet.csv"
+      ],
+      "label": "work.project.import missing file with a term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: no file no-[REDACTED]-sheet.csv (fix: give a .csv or .json file, or a Google Sheets link)\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#5": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "ZEPHYRINE-12"
+      ],
+      "label": "work.project.absorb with terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: no project matches [REDACTED]-12 (fix: name it: careerbrew work project absorb <project> [REDACTED]-12)\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#6": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "t1234"
+      ],
+      "label": "work.project.absorb with terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: no project matches t1234 (fix: name it: careerbrew work project absorb <project> t1234)\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#7": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "#billingcore"
+      ],
+      "label": "work.project.absorb with terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: no project matches #[REDACTED] (fix: name it: careerbrew work project absorb <project> #[REDACTED])\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#8": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "zephyrine thing"
+      ],
+      "label": "work.project.absorb with terms",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: cannot tell what '[REDACTED] thing' is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_import_and_absorb_redact_in_an_initialized_home#9": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "ZEPHYRINE-7"
+      ],
+      "label": "work.project.absorb named with terms",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 122 687834643261a61c",
+          "sensitive-terms.txt 33 a32273e5a7b53b01",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 532 579a3c2be8497144"
+        ],
+        "stdout": "absorbed tracker [REDACTED]-7 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_import_errors_before_any_write#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "https://example.com/a.csv"
+      ],
+      "label": "work.project.import other site",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file\n"
+      },
+      "served": true
+    },
+    "work_project_import_errors_before_any_write#1": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "ftp://example.com/a.csv",
+        "--dry-run"
+      ],
+      "label": "work.project.import other scheme",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: import reads a .csv or .json file, or a Google Sheets link (https://docs.google.com/spreadsheets/d/<id>/...); for another site, download the sheet as CSV and import the file\n"
+      },
+      "served": true
+    },
+    "work_project_import_errors_before_any_write#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "no-such-sheet.csv"
+      ],
+      "label": "work.project.import missing file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no file no-such-sheet.csv (fix: give a .csv or .json file, or a Google Sheets link)\n"
+      },
+      "served": true
+    },
+    "work_project_import_errors_before_any_write#3": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/no-name.csv"
+      ],
+      "label": "work.project.import no name column",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: the sheet has no name column (fix: make the first row a header: name, title, group, parent, links, trackers)\n"
+      },
+      "served": true
+    },
+    "work_project_import_non_ascii_natively#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-unicode.csv",
+        "--dry-run"
+      ],
+      "label": "import-unicode.csv",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 3 tracker source(s) added\n  added: caf-n-code, se-or-project\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_non_ascii_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-unicode.json",
+        "--dry-run"
+      ],
+      "label": "import-unicode.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: rger-plan, 2026\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_non_ascii_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-unicode-header.csv",
+        "--dry-run"
+      ],
+      "label": "import-unicode-header.csv",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: unicode-header\n  ignored columns: описание (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_non_ascii_natively#6": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-float.json",
+        "--dry-run"
+      ],
+      "label": "import-float.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: float-one\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-duplicate.csv"
+      ],
+      "label": "import-duplicate.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 3: alpha is also row 2 (fix: keep one row per project)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#1": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-duplicate.csv",
+        "--dry-run"
+      ],
+      "label": "import-duplicate.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 3: alpha is also row 2 (fix: keep one row per project)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#10": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-quoted.csv",
+        "--dry-run"
+      ],
+      "label": "import-quoted.csv",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: quoted-one, plain\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#11": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-quoted.csv",
+        "--dry-run"
+      ],
+      "label": "import-quoted.csv",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: quoted-one, plain\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#12": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-list.json",
+        "--dry-run"
+      ],
+      "label": "import-list.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 1 tracker source(s) added\n  added: json-one, json-two\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#13": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-list.json",
+        "--dry-run"
+      ],
+      "label": "import-list.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 1 tracker source(s) added\n  added: json-one, json-two\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-bad-link.csv"
+      ],
+      "label": "import-bad-link.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 (alpha): link missing is not a project (fix: add missing first, or drop the link)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-bad-link.csv",
+        "--dry-run"
+      ],
+      "label": "import-bad-link.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 (alpha): link missing is not a project (fix: add missing first, or drop the link)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-problems.csv"
+      ],
+      "label": "import-problems.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 5 problem(s), nothing imported:\n  row 3: no name (fix: fill the name column, or delete the row)\n  row 4: alpha is also row 2 (fix: keep one row per project)\n  row 5 (beta): parent gamma is not a project (fix: add gamma first, or leave parent empty)\n  row 5 (beta): a project cannot link to itself\n  row 7 (c1): parents loop: c1 -> c2 -> c1 (fix: clear one of these parents)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#5": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-problems.csv",
+        "--dry-run"
+      ],
+      "label": "import-problems.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 5 problem(s), nothing imported:\n  row 3: no name (fix: fill the name column, or delete the row)\n  row 4: alpha is also row 2 (fix: keep one row per project)\n  row 5 (beta): parent gamma is not a project (fix: add gamma first, or leave parent empty)\n  row 5 (beta): a project cannot link to itself\n  row 7 (c1): parents loop: c1 -> c2 -> c1 (fix: clear one of these parents)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#6": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-problems.json"
+      ],
+      "label": "import-problems.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 2 problem(s), nothing imported:\n  item 2: no name (fix: fill the name column, or delete the row)\n  item 3 (b): parent zzz is not a project (fix: add zzz first, or leave parent empty)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#7": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-problems.json",
+        "--dry-run"
+      ],
+      "label": "import-problems.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 2 problem(s), nothing imported:\n  item 2: no name (fix: fill the name column, or delete the row)\n  item 3 (b): parent zzz is not a project (fix: add zzz first, or leave parent empty)\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#8": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-shape.json"
+      ],
+      "label": "import-shape.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: a JSON import is a list of objects, or {\"projects\": [...]}\n"
+      },
+      "served": true
+    },
+    "work_project_import_problems_quoted_csv_and_json_natively#9": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-shape.json",
+        "--dry-run"
+      ],
+      "label": "import-shape.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: a JSON import is a list of objects, or {\"projects\": [...]}\n"
+      },
+      "served": true
+    },
+    "work_project_import_python_values_natively#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/objects.json",
+        "--dry-run"
+      ],
+      "label": "objects.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: float-one, big\n  ignored columns: extra, ünïcode (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_python_values_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/escapes.txt",
+        "--dry-run"
+      ],
+      "label": "escapes.txt",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: esc-one, esc-two\n  ignored columns: վեր, ⴀⴁ (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_python_values_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "<root>/crlf.csv",
+        "--dry-run"
+      ],
+      "label": "crlf.csv",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "error: 1 problem(s), nothing imported:\n  row 2 (cr-one): title is one line of at most 200 characters\n"
+      },
+      "served": true
+    },
+    "work_project_import_updates_and_dry_runs_natively#0": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-update.csv"
+      ],
+      "label": "work.project.import update",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"import\";added\": 0;count\": 2;event\": \"work.project\";status\": \"ok\";updated\": 1;v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 461 cbdaa1d990a637ca"
+        ],
+        "stdout": "2 row(s): 0 added, 1 updated, 1 unchanged, 1 tracker source(s) added\n  updated: alpha\nsee them: careerbrew work project list, or the Work view\n"
+      },
+      "served": true
+    },
+    "work_project_import_updates_and_dry_runs_natively#1": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-update.csv",
+        "--dry-run"
+      ],
+      "label": "work.project.import update",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 0 added, 1 updated, 1 unchanged, 1 tracker source(s) added\n  updated: alpha\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_updates_and_dry_runs_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/import-new.csv",
+        "--dry-run"
+      ],
+      "label": "work.project.import update",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 2 row(s): 2 added, 0 updated, 0 unchanged, 2 tracker source(s) added\n  added: checkout-analytics, search\n  ignored columns: owner (import reads name, title, group, parent, links, trackers)\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    },
+    "work_project_import_updates_and_dry_runs_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "import",
+        "tests/fixtures/rust28e/with-name.csv",
+        "--dry-run"
+      ],
+      "label": "work.project.import update",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 363 2b051c752c2cff63"
+        ],
+        "stdout": "dry run: 1 row(s): 0 added, 1 updated, 0 unchanged, 0 tracker source(s) added\n  updated: alpha\nnothing written: run it again without --dry-run to save\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+}

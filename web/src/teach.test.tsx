@@ -119,6 +119,13 @@ describe("Teach me keeps typed text across the cached-to-fresh swap", () => {
   });
   const others = { "/api/goals": goals([goal("Practice")]), "/api/teach/improvements": { improvements: [] } };
 
+  it("shows a lesson's guides as Read more links", async () => {
+    const teach = lesson("2026-10-19T09:00:00+00:00");
+    teach.step.guides = [{ title: "Hashing guide", url: "https://example.com/hashing" }];
+    await showCachedThenHoldFresh(() => <TeachView />, "/api/teach", teach, teach, "Lesson: hashing", others);
+    expect(screen.getByRole("link", { name: "Read more: Hashing guide" })).toHaveAttribute("href", "https://example.com/hashing");
+  });
+
   it("keeps an explanation typed into the cached lesson step", async () => {
     const s = await showCachedThenHoldFresh(() => <TeachView />, "/api/teach", lesson("2026-10-19T09:00:00+00:00"), lesson("2026-10-19T09:00:07+00:00"), "Lesson: hashing", others);
     fireEvent.change(screen.getByLabelText("Explain it back"), { target: { value: "To check membership in O(1)." } });

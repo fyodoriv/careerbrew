@@ -1,0 +1,1914 @@
+{
+  "cases": {
+    "setup/work_project_absorb_beside_a_link_and_with_a_plugin#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://example.com/synthetic\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "url",
+            "https://example.com/synthetic"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_project_absorb_beside_a_link_and_with_a_plugin#2": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\"plugins\": {}}\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ]
+        ],
+        "start": "b9371714088669f7a3f767762630cc1eb57b6dd29e538965ad922e3dc42e1493"
+      }
+    },
+    "setup/work_project_absorb_beside_a_link_and_with_a_plugin#5": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "plugins.lock.json": {
+          "sealed": false,
+          "text": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}"
+        },
+        "plugins/acme/careerbrew-plugin.yaml": {
+          "sealed": false,
+          "text": "# Synthetic corporate plugin used by tests. A real one lives in a private repo (careerbrew-<org>).\nname: acme\nversion: 1.0.0\nrequires: \">=0.1.0\"\ndescription: Acme Corp (synthetic) ladder, job sources, rubric items, and data policy.\nprovides:\n  ladders: ladders/*.yaml\n  job_sources: job-sources.yaml\n  knowledge: knowledge/*.yaml\n  evidence_sources: evidence.yaml\n  rules: rules.md\nsensitive_terms: sensitive-terms.txt\ndetect:\n  env: [ACME_SSO_TOKEN]\npolicy:\n  allowed_routes: [local]\n  require_encrypted_backup: true\n  agent_may_read_business: false\n"
+        },
+        "plugins/acme/evidence.yaml": {
+          "sealed": false,
+          "text": "sources:\n  - {kind: command, run: \"careerbrew-fixture-tickets\"}\n"
+        },
+        "plugins/acme/job-sources.yaml": {
+          "sealed": false,
+          "text": "sources: []\n"
+        },
+        "plugins/acme/knowledge/acme-items.yaml": {
+          "sealed": false,
+          "text": "items:\n  - {id: acme-values-1, topic: behavioral, round: behavioral, rubric: behavioral, teach: Map your story to the company values., prompt: Tell me about a time you raised the bar on quality.}\n"
+        },
+        "plugins/acme/ladders/acme-eng.yaml": {
+          "sealed": false,
+          "text": "id: acme-eng\nname: Acme engineering ladder (synthetic)\nwindow_months: 12\nlevels: [e4, e5]\ncompetencies:\n  - {id: delivery, name: Delivery, weight: 3, effort: 1, signals: {tags: [delivery], keywords: [feat]}, expect: {e4: 3, e5: 6}, how_to_close: Ship more scoped features.}\n  - {id: design, name: Design, weight: 3, effort: 2, signals: {tags: [design], keywords: [rfc]}, expect: {e4: 1, e5: 3}, how_to_close: Write RFCs for cross-team changes.}\n  - {id: leadership, name: Leadership, weight: 2, effort: 2, signals: {tags: [leadership], keywords: [mentor]}, expect: {e4: 0, e5: 2}, how_to_close: Mentor an engineer with a written goal.}\n"
+        },
+        "plugins/acme/rules.md": {
+          "sealed": false,
+          "text": "- Use the internal ladder for promotion docs.\n"
+        },
+        "plugins/acme/sensitive-terms.txt": {
+          "sealed": false,
+          "text": "PROJECTZEBRA\nAcmeSecretCustomer\n"
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 000000000000400080000000000003e9\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-acme"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_project_absorb_links_files_and_repos_natively#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: url\n      ref: https://teams.microsoft.com/l/saved\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  beta:\n    incarnation_id: 000000000000400080000000000003e9\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: repo\n      ref: example/beta\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "beta"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "beta",
+            "repo",
+            "example/beta"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "url",
+            "https://teams.microsoft.com/l/saved"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_project_absorb_on_a_terminal_through_the_console_script#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-30T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Synthetic task\",\n        \"why\": \"synthetic\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Synthetic task (added by agent: synthetic)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: ABC-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: QQ-2\n      checked_at: null\n      status: ''\n    - kind: chat\n      ref: '#team'\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: REF-1\n      checked_at: null\n      status: ''\n      reference: true\n    tasks: []\n    proposed: []\n  beta:\n    incarnation_id: 000000000000400080000000000003e9\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: QQ-1\n      checked_at: null\n      status: ''\n    - kind: repo\n      ref: example/beta\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  gamma:\n    incarnation_id: 000000000000400080000000000007d1\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: ABC-3\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n    archived_at: '2026-11-30T09:00:00+00:00'\n    status: inactive\n    status_reason: archived\n    status_since: '2026-11-30'\n"
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: Synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-30T09:00:00+00:00'\n  why: synthetic\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "beta"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "gamma"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "ABC-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "QQ-2"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "chat",
+            "#team"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "REF-1"
+          ],
+          [
+            "work",
+            "project",
+            "reference",
+            "alpha",
+            "REF-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "beta",
+            "tracker",
+            "QQ-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "beta",
+            "repo",
+            "example/beta"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "gamma",
+            "tracker",
+            "ABC-3"
+          ],
+          [
+            "work",
+            "project",
+            "archive",
+            "gamma"
+          ],
+          [
+            "work",
+            "task",
+            "Synthetic task",
+            "--hours",
+            "1",
+            "--why",
+            "synthetic"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_project_absorb_writes_a_sealed_folder#0": {
+      "files": {
+        ".settings.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": true,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": true,
+          "text": "projects:\n  alpha:\n    incarnation_id: 000000000000400080000000000003e9\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: ABC-1\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "config",
+            "set",
+            "timezone",
+            "Etc/UTC"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "ABC-1"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/work_project_absorb_writes_natively#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "day/inbox.json": {
+          "sealed": false,
+          "text": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-30T09:00:00+00:00\",\n      \"data\": {\n        \"source\": \"agent\",\n        \"task\": \"t001\",\n        \"title\": \"Synthetic task\",\n        \"why\": \"synthetic\"\n      },\n      \"id\": \"agent-task-91bd8eea\",\n      \"kind\": \"agent-task\",\n      \"status\": \"open\",\n      \"text\": \"Plan t001: Synthetic task (added by agent: synthetic)\",\n      \"type\": \"proposal\",\n      \"why\": \"an agent added it: synthetic\"\n    }\n  ]\n}"
+        },
+        "day/inbox.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/.tasks.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  alpha:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: ABC-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: QQ-2\n      checked_at: null\n      status: ''\n    - kind: chat\n      ref: '#team'\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: REF-1\n      checked_at: null\n      status: ''\n      reference: true\n    tasks: []\n    proposed: []\n  beta:\n    incarnation_id: 000000000000400080000000000003e9\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: QQ-1\n      checked_at: null\n      status: ''\n    - kind: repo\n      ref: example/beta\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n  gamma:\n    incarnation_id: 000000000000400080000000000007d1\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: ABC-3\n      checked_at: null\n      status: ''\n    tasks: []\n    proposed: []\n    archived_at: '2026-11-30T09:00:00+00:00'\n    status: inactive\n    status_reason: archived\n    status_since: '2026-11-30'\n"
+        },
+        "work/tasks.yaml": {
+          "sealed": false,
+          "text": "tasks:\n- id: t001\n  title: Synthetic task\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: proposed\n  source: agent\n  added_at: '2026-11-30T09:00:00+00:00'\n  why: synthetic\n  links: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "alpha"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "beta"
+          ],
+          [
+            "work",
+            "project",
+            "add",
+            "gamma"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "ABC-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "QQ-2"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "chat",
+            "#team"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "alpha",
+            "tracker",
+            "REF-1"
+          ],
+          [
+            "work",
+            "project",
+            "reference",
+            "alpha",
+            "REF-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "beta",
+            "tracker",
+            "QQ-1"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "beta",
+            "repo",
+            "example/beta"
+          ],
+          [
+            "work",
+            "project",
+            "source",
+            "gamma",
+            "tracker",
+            "ABC-3"
+          ],
+          [
+            "work",
+            "project",
+            "archive",
+            "gamma"
+          ],
+          [
+            "work",
+            "task",
+            "Synthetic task",
+            "--hours",
+            "1",
+            "--why",
+            "synthetic"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "setup/work_project_source_saves_and_compares_canonical_refs_natively#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "settings.yaml": {
+          "sealed": false,
+          "text": "timezone: Etc/UTC\n"
+        },
+        "work/.projects.yaml.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "work/projects.yaml": {
+          "sealed": false,
+          "text": "projects:\n  billing:\n    incarnation_id: 00000000000040008000000000000001\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "work",
+            "project",
+            "add",
+            "billing"
+          ]
+        ],
+        "start": "c442ca25a6f55eef13212adb2267a91c257e14c9f78aa4c950a290a3173ee173"
+      }
+    },
+    "terminal/work_project_absorb_on_a_terminal_through_the_console_script#2": {
+      "inputs": [
+        [
+          "work",
+          "project",
+          "absorb",
+          "alpha",
+          "t001"
+        ],
+        "absorb a task on a terminal"
+      ],
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1271 774ee137d1e9b010",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed task t001 into alpha\n"
+      }
+    },
+    "tty/work_project_absorb_on_a_terminal_through_the_console_script#1": {
+      "inputs": [
+        [
+          "work",
+          "project",
+          "absorb",
+          "ABC-7"
+        ],
+        false
+      ],
+      "result": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1411 55eba5a2f4339776",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed tracker ABC-7 into alpha\nnote: no jira connector (fix: careerbrew connect jira)\n"
+      }
+    },
+    "work_linkedin_since_line#0": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "soon"
+      ],
+      "label": "work.linkedin since",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "--since takes a date as YYYY-MM-DD, such as 2026-09-01\n"
+      },
+      "served": true
+    },
+    "work_linkedin_since_line#1": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "2026-13-01"
+      ],
+      "label": "work.linkedin since",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "--since takes a date as YYYY-MM-DD, such as 2026-09-01\n"
+      },
+      "served": true
+    },
+    "work_linkedin_since_line#2": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "2026-02-30"
+      ],
+      "label": "work.linkedin since",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "--since takes a date as YYYY-MM-DD, such as 2026-09-01\n"
+      },
+      "served": true
+    },
+    "work_linkedin_since_line#3": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "26-01-01"
+      ],
+      "label": "work.linkedin since",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "--since takes a date as YYYY-MM-DD, such as 2026-09-01\n"
+      },
+      "served": true
+    },
+    "work_linkedin_since_line#4": {
+      "args": [
+        "work",
+        "linkedin",
+        "--since",
+        "2026-09-01"
+      ],
+      "label": "work.linkedin valid since",
+      "python": {
+        "code": 0,
+        "events": [
+          "bullets\": 0;event\": \"work.linkedin\";route\": \"fallback\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.linkedin\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".metrics.jsonl.lock 0 cbf29ce484222325",
+          ".plaintext 0 cbf29ce484222325",
+          "metrics.jsonl 78 33d68085a93619f4",
+          "out/linkedin.md 23 28f8f654e288bc39",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "LinkedIn block: 0 bullet(s), 22/2000 chars, public metrics kept\nfile: <root>/live/data/out/linkedin.md  (careerbrew never posts; paste it into LinkedIn > Experience yourself)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "ABC-2"
+      ],
+      "label": "absorb beside a saved link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 445 df72843d4ab83384"
+        ],
+        "stdout": "absorbed tracker ABC-2 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#3": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "ABC-2"
+      ],
+      "label": "absorb with a plugin lock",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 16 594e1469eb977647",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 348 271fd14be31b4df5"
+        ],
+        "stdout": "absorbed tracker ABC-2 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#4": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "example/repo"
+      ],
+      "label": "absorb with a plugin lock",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 16 594e1469eb977647",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 352 0845bf6322461163"
+        ],
+        "stdout": "absorbed repo example/repo into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#6": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "ABC-2"
+      ],
+      "label": "absorb with an installed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 348 1b0677e1fb36f87d"
+        ],
+        "stdout": "absorbed tracker ABC-2 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#7": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "PROJECTZEBRA-12"
+      ],
+      "label": "absorb with an installed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 358 b8b141edc0a26c67"
+        ],
+        "stdout": "absorbed tracker [REDACTED]-12 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#8": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "example/repo"
+      ],
+      "label": "absorb with an installed plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 352 039ef1a225f808cb"
+        ],
+        "stdout": "absorbed repo example/repo into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_beside_a_link_and_with_a_plugin#9": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "t1234"
+      ],
+      "label": "absorb with an installed plugin",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 480 d098f4f7b0bb6fd8",
+          "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
+          "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
+          "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
+          "plugins/acme/knowledge/acme-items.yaml 196 93909b1d5e0d56e2",
+          "plugins/acme/ladders/acme-eng.yaml 636 0ea15c10b92e0815",
+          "plugins/acme/rules.md 46 670934ec940e7f60",
+          "plugins/acme/sensitive-terms.txt 32 b7dd7ce940940af8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 185 29f2427c1c9e4a47"
+        ],
+        "stdout": "error: unknown task t1234 (fix: `careerbrew work task \"<title>\" --hours <h>` first)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://example.com/page"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 735 db04aeea14f0cb24"
+        ],
+        "stdout": "absorbed url https://example.com/page into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#10": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "https://synthetic.slack.com/other"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 571 85ef3b91dcbd9392"
+        ],
+        "stdout": "error: no project matches https://synthetic.slack.com/other (fix: name it: careerbrew work project absorb <project> https://synthetic.slack.com/other)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#11": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "tests/fixtures/rust28e/import-new.csv"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 755 58afefd23864aabf"
+        ],
+        "stdout": "absorbed doc <repo>/tests/fixtures/rust28e/import-new.csv into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#12": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "beta",
+        "example/gamma"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 725 3ef27bbcdb2e4ad5"
+        ],
+        "stdout": "absorbed repo example/gamma into beta\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#13": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "example/beta"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 643 ac70b069e707d921"
+        ],
+        "stdout": "absorbed repo example/beta into beta\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#14": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "ABC-2"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 720 e8c6f5dc19ffcfe2"
+        ],
+        "stdout": "absorbed tracker ABC-2 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#15": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "nope",
+        "https://example.com/x"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 571 85ef3b91dcbd9392"
+        ],
+        "stdout": "error: unknown project nope (fix: `careerbrew work project add nope`; have: alpha, beta)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#16": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "no-such-file-here"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"readerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 571 85ef3b91dcbd9392"
+        ],
+        "stdout": "error: cannot tell what 'no-such-file-here' is: give a link, a file path, a task id (t001), a #channel, a ticket key, or owner/repo\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "https://example.com/other"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 571 85ef3b91dcbd9392"
+        ],
+        "stdout": "error: no project matches https://example.com/other (fix: name it: careerbrew work project absorb <project> https://example.com/other)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://github.example.com/pages/demo/issues/42/report.html?q=1#section"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 782 b98f8a301b847a28"
+        ],
+        "stdout": "absorbed url https://github.example.com/pages/demo/issues/42/report.html?q=1#section into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "https://github.com/example/beta/pull/12/files"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 750 4fe98c26b826e249"
+        ],
+        "stdout": "absorbed url https://github.com/example/beta/pull/12 into beta\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#5": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://github.com/example/alpha"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 725 21c9cfcaeb6ef948"
+        ],
+        "stdout": "absorbed repo example/alpha into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#6": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://docs.google.com/document/d/SYNDOC1/edit"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 718 a00a07e60f1b17e8"
+        ],
+        "stdout": "absorbed doc SYNDOC1 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#7": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://synthetic.slack.com/archives/C0SYN99/p123"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 719 cef8b4bb3abac78e"
+        ],
+        "stdout": "absorbed chat C0SYN99 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#8": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "https://teams.microsoft.com/l/synthetic"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 678 dfc6dcb2a4b12d40"
+        ],
+        "stdout": "absorbed url https://teams.microsoft.com/l/synthetic into alpha\nnote: kept as a reference (careerbrew has no reader for teams.microsoft.com links (they open a sign-in page)): careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_links_files_and_repos_natively#9": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "https://teams.microsoft.com/l/saved"
+      ],
+      "label": "absorb link",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 571 85ef3b91dcbd9392"
+        ],
+        "stdout": "absorbed url https://teams.microsoft.com/l/saved into alpha\nnote: kept as a reference (careerbrew has no reader for teams.microsoft.com links (they open a sign-in page)): careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_without_projects#0": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "t1234"
+      ],
+      "label": "absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: unknown task t1234 (fix: `careerbrew work task \"<title>\" --hours <h>` first)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_without_projects#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "PROJ-12"
+      ],
+      "label": "absorb no project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: unknown project alpha (fix: `careerbrew work project add alpha`; have: none yet)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_without_projects#2": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "t1234"
+      ],
+      "label": "absorb saved but empty",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 13 3f4111d55bc19a6d"
+        ],
+        "stdout": "error: no project matches t1234 (fix: name it: careerbrew work project absorb <project> t1234)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_a_sealed_folder#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "ABC-7"
+      ],
+      "label": "absorb sealed",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 125",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 657"
+        ],
+        "stdout": "absorbed tracker ABC-7 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#1": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "t001"
+      ],
+      "label": "absorb named task",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1271 774ee137d1e9b010",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed task t001 into alpha\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#10": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "QQ-5"
+      ],
+      "label": "absorb tie",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "error: QQ-5 matches alpha, beta equally (fix: name one: careerbrew work project absorb <project> QQ-5)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#11": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "XYZ-1"
+      ],
+      "label": "absorb no match",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "error: no project matches XYZ-1 (fix: name it: careerbrew work project absorb <project> XYZ-1)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#12": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "nope",
+        "ABC-1"
+      ],
+      "label": "absorb unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "error: unknown project nope (fix: `careerbrew work project add nope`; have: alpha, beta, gamma)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "beta",
+        "t999"
+      ],
+      "label": "absorb unknown task",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "error: unknown task t999 (fix: `careerbrew work task \"<title>\" --hours <h>` first)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "t001"
+      ],
+      "label": "absorb task no match",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "error: no project matches t001 (fix: name it: careerbrew work project absorb <project> t001)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "ABC-7"
+      ],
+      "label": "absorb new tracker",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1412 4c296ebdb6b18a11",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed tracker ABC-7 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#5": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "ABC-1"
+      ],
+      "label": "absorb saved tracker",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1335 8c0ff3257c65cbcd",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed tracker ABC-1 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#6": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "beta",
+        "ABC-1"
+      ],
+      "label": "absorb named tracker",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1412 09d40a14cda9a187",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed tracker ABC-1 into beta\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#7": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "#team"
+      ],
+      "label": "absorb saved channel",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1335 4aa967d8ad1aad85",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed chat #team into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#8": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "alpha",
+        "#C0SYN12"
+      ],
+      "label": "absorb new channel id",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1411 dea593e180ebca49",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed chat C0SYN12 into alpha\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    },
+    "work_project_absorb_writes_natively#9": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "REF-1"
+      ],
+      "label": "absorb reference",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 447 df0fa7aa191b88fd",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 1263 10b84577633ab140",
+          "work/tasks.yaml 220 1f654ab5b67d26a2"
+        ],
+        "stdout": "absorbed tracker REF-1 into alpha\nnote: kept as a reference (marked as a reference): careerbrew never reads it and it never goes stale\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#1": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "tracker",
+        "https://jira.example.com/browse/PROJ-7"
+      ],
+      "label": "source add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 279 713d1eea30e40643"
+        ],
+        "stdout": "source added to billing: tracker https://jira.example.com/browse/PROJ-7\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#2": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "repo",
+        "https://github.com/acme/billing/tree/main/src"
+      ],
+      "label": "source add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 282 fd54d9d185cdd8e0"
+        ],
+        "stdout": "source added to billing: repo https://github.com/acme/billing/tree/main/src\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#3": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "chat",
+        "#C0123"
+      ],
+      "label": "source add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 275 69da5b844c818bad"
+        ],
+        "stdout": "source added to billing: chat #C0123\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#4": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "chat",
+        "#billing-eng"
+      ],
+      "label": "source add",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 284 40fbd7bdcbe70459"
+        ],
+        "stdout": "source added to billing: chat #billing-eng\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#5": {
+      "args": [
+        "work",
+        "project",
+        "source",
+        "billing",
+        "repo",
+        "https://github.com/acme/billing/pull/41"
+      ],
+      "label": "item link as a repository",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.project\";error\": \"projecterror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 187 7ce9cdb436606a38"
+        ],
+        "stdout": "error: source link has kind url, not repo; use work project source <name> url <ref>\n"
+      },
+      "served": true
+    },
+    "work_project_source_saves_and_compares_canonical_refs_natively#6": {
+      "args": [
+        "work",
+        "project",
+        "absorb",
+        "billing",
+        "#C0123"
+      ],
+      "label": "absorb a channel id",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "action\": \"check\";count\": 1;event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.project\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 347 2d54579e9bb428be"
+        ],
+        "stdout": "absorbed chat C0123 into billing\nnote: reading business data is off here: stored the ref and date only (run it in your terminal, or a plugin sets agent_may_read_business)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "24882562f5869316f4f30ad25e53d16d3e62e933"
+}

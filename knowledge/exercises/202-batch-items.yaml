@@ -1,0 +1,48 @@
+id: batch-items
+order: 202
+pattern: python for ai work
+difficulty: easy
+title: Group items into requests with a count limit and a size limit
+lesson: |
+  Embedding and model APIs take many items in one request, but they limit both the number of items and the total size.
+  Walk the items in order and start a new batch when the next item would break either limit.
+  This is how you index a document set without hitting request errors.
+  The trap: one item can be bigger than the size limit on its own, and a careless loop then makes an empty batch or never ends.
+statement: |
+  Write `batch_items(items, max_items, max_size)`. Return a list of batches (lists of strings).
+
+  - Keep the items in order. Never split or drop an item.
+  - A batch holds at most `max_items` items.
+  - The size of an item is its number of characters (`len`). The sizes in one batch add up to at most `max_size`.
+  - Fill each batch greedily: add the next item if both limits still hold, else start a new batch.
+  - An item longer than `max_size` goes into a batch of its own.
+  - `max_items` and `max_size` are at least 1. No empty batches.
+function: batch_items
+signature: 'def batch_items(items: list[str], max_items: int, max_size: int) -> list[list[str]]:'
+starter: |
+  def batch_items(items: list[str], max_items: int, max_size: int) -> list[list[str]]:
+      pass
+tests:
+- {args: [[a, b, c], 2, 100], expected: [[a, b], [c]], note: count limit}
+- {args: [[aaaa, bbbb, cc], 10, 8], expected: [[aaaa, bbbb], [cc]], note: 'size limit, an exact fit stays'}
+- {args: [[], 3, 10], expected: [], note: nothing to send}
+- {args: [[a, bbbbbbbbbbbb, c], 5, 6], expected: [[a], [bbbbbbbbbbbb], [c]], note: an item over the limit
+    goes alone}
+- {args: [['', '', ''], 2, 1], expected: [['', ''], ['']], note: empty strings still count as items}
+- {args: [[ab, cd, ef], 2, 3], expected: [[ab], [cd], [ef]]}
+hints:
+- Keep the current batch and its total size.
+- Start a new batch only when the current one is not empty and the next item would break a limit.
+- Do not forget to add the last batch after the loop.
+solution: |
+  def batch_items(items: list[str], max_items: int, max_size: int) -> list[list[str]]:
+      batches, current, size = [], [], 0
+      for item in items:
+          if current and (len(current) == max_items or size + len(item) > max_size):
+              batches.append(current)
+              current, size = [], 0
+          current.append(item)
+          size += len(item)
+      if current:
+          batches.append(current)
+      return batches

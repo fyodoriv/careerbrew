@@ -3,6 +3,19 @@
 //! handlers below) match Python in
 //! synthetic homes (stdout, exit code, data-root files, event rows).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+fn prepare_setup(setup: &Setup) -> Home {
+    let mut h = seed::prepare_setup(setup);
+    native_checkout(&mut h);
+    h
+}
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
 
 use common::*;
 
@@ -63,12 +76,12 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
             "rules: [{name: alerts, when: {source: slack}, triage: noise}]\n",
         )],
     });
-    assert!(!assert_same(
+    assert_same(
         &rules,
         &["work", "feed", "rules"],
         false,
-        "work.feed.rules own rules"
-    ));
+        "work.feed.rules own rules",
+    );
     // A stored events file: Python loads and ranks it.
     let events = prepare_setup(&Setup {
         id: "feed-events",
@@ -79,7 +92,7 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
         ("work.feed.show", ["work", "feed", "show"]),
         ("work.feed.links", ["work", "feed", "links"]),
     ] {
-        assert!(!assert_same(&events, &args, false, label));
+        assert_same(&events, &args, false, label);
     }
     // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
@@ -87,24 +100,24 @@ fn feed_commands_refuse_what_they_cannot_repeat() {
         cli: &[],
         files: &[ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &profile,
         &["work", "feed", "rules"],
         false,
-        "work.feed.rules profile"
-    ));
+        "work.feed.rules profile",
+    );
     // A plugin lock: a plugin policy may allow business reading.
     let plugin = prepare_setup(&Setup {
         id: "feed-plugin",
         cli: &[],
         files: &[("plugins.lock.json", "{}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &plugin,
         &["work", "feed", "open", "ev-1"],
         false,
-        "work.feed.open plugin lock"
-    ));
+        "work.feed.open plugin lock",
+    );
 }
 
 const ADD_SAM: &[&str] = &["work", "team", "add", "Sam Lee", "--chat", "U0SAM"];
@@ -169,24 +182,24 @@ fn team_list_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[("work/team.yaml", "team:\n  - {name: Sam Lee, chat: 1234}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &raw,
         &["work", "team", "list"],
         false,
-        "work.team.list number field"
-    ));
+        "work.team.list number field",
+    );
     let plugin = prepare_setup(&Setup {
         id: "team-plugin",
         cli: &[ADD_SAM],
         // A valid empty lock: Python's `work team add` reads `plugins`.
         files: &[("plugins.lock.json", "{\"plugins\": {}}\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &plugin,
         &["work", "team", "list"],
         false,
-        "work.team.list plugin lock"
-    ));
+        "work.team.list plugin lock",
+    );
     // Still served with one teammate (the control for the refusals above).
     assert_same(&odd, &["work", "team", "list"], true, "work.team.list one");
 }
@@ -203,7 +216,7 @@ fn a_different_home_gives_a_different_observation() {
     });
     let args = ["work", "team", "list"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&roster, &args, &Side::Python);
+    let want = oracle::control(&roster, &args);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -301,32 +314,32 @@ fn team_add_refuses_what_it_cannot_repeat() {
     strict(NOW);
     // A sealed write differs on every run.
     let sealed = empty("add-refuse-sealed");
-    assert!(!assert_same(
+    assert_same(
         &sealed,
         &["work", "team", "add", "Sam Lee"],
         false,
-        "work.team.add sealed write"
-    ));
+        "work.team.add sealed write",
+    );
     // Feed events: the retriage after a change reads them.
     let events = prepare_setup(&Setup {
         id: "add-refuse-events",
         cli: &[],
         files: &[PLAIN, ("work/feed/events.jsonl", "")],
     });
-    assert!(!assert_same(
+    assert_same(
         &events,
         &["work", "team", "add", "Sam Lee"],
         false,
-        "work.team.add feed events"
-    ));
+        "work.team.add feed events",
+    );
     // A quote in the email: its repr is not plain single quotes.
     let fresh = plain("add-refuse-quote", &[]);
-    assert!(!assert_same(
+    assert_same(
         &fresh,
         &["work", "team", "add", "X", "--email", "o'x"],
         false,
-        "work.team.add quoted email"
-    ));
+        "work.team.add quoted email",
+    );
     // A number in the roster: Python's `str(value)` is not repeated.
     let number = prepare_setup(&Setup {
         id: "add-refuse-number",
@@ -336,12 +349,12 @@ fn team_add_refuses_what_it_cannot_repeat() {
             ("work/team.yaml", "team:\n  - {name: Sam Lee, chat: 1234}\n"),
         ],
     });
-    assert!(!assert_same(
+    assert_same(
         &number,
         &["work", "team", "add", "Pat"],
         false,
-        "work.team.add number field"
-    ));
+        "work.team.add number field",
+    );
 }
 
 #[test]
@@ -374,12 +387,12 @@ fn team_remove_matches_python() {
         true,
         "work.team.remove sealed error",
     );
-    assert!(!assert_same(
+    assert_same(
         &sealed,
         &["work", "team", "remove", "Sam Lee"],
         false,
-        "work.team.remove sealed write"
-    ));
+        "work.team.remove sealed write",
+    );
 }
 
 #[test]
@@ -412,12 +425,12 @@ fn team_feed_and_feed_retriage_match_python() {
         cli: &[],
         files: &[("settings.yaml", "project_priority: [alpha]\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &settings,
         &["work", "team", "feed"],
         false,
-        "work.team.feed settings"
-    ));
+        "work.team.feed settings",
+    );
     let events = prepare_setup(&Setup {
         id: "team-feed-events",
         cli: &[],
@@ -427,7 +440,7 @@ fn team_feed_and_feed_retriage_match_python() {
         ("work.team.feed events", ["work", "team", "feed"]),
         ("work.feed.retriage events", ["work", "feed", "retriage"]),
     ] {
-        assert!(!assert_same(&events, &args, false, label));
+        assert_same(&events, &args, false, label);
     }
     let rules = prepare_setup(&Setup {
         id: "retriage-rules",
@@ -437,12 +450,12 @@ fn team_feed_and_feed_retriage_match_python() {
             "rules: [{name: alerts, when: {source: slack}, triage: noise}]\n",
         )],
     });
-    assert!(!assert_same(
+    assert_same(
         &rules,
         &["work", "feed", "retriage"],
         false,
-        "work.feed.retriage rules"
-    ));
+        "work.feed.retriage rules",
+    );
 }
 
 #[test]
@@ -484,24 +497,24 @@ fn feed_mark_and_research_match_python() {
     let text = file("text.json");
     let missing = file("missing.json");
     for path in [&text, &missing] {
-        assert!(!assert_same(
+        assert_same(
             &home,
             &["work", "feed", "research", "ev-1", path.as_str()],
             false,
-            "work.feed.research refused"
-        ));
+            "work.feed.research refused",
+        );
     }
     let events = prepare_setup(&Setup {
         id: "mark-events",
         cli: &[],
         files: &[("work/feed/events.jsonl", "")],
     });
-    assert!(!assert_same(
+    assert_same(
         &events,
         &["work", "feed", "mark", "ev-1", "done"],
         false,
-        "work.feed.mark events"
-    ));
+        "work.feed.mark events",
+    );
 }
 
 /// Negative control for the wave 4 handlers: a home with a teammate and one
@@ -513,7 +526,7 @@ fn a_different_roster_gives_a_different_removal() {
     let roster = plain("control-remove-roster", &[ADD_SAM]);
     let args = ["work", "team", "remove", "Sam Lee"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&roster, &args, &Side::Python);
+    let want = oracle::control(&roster, &args);
     assert_ne!(got, want);
 }
 
@@ -645,7 +658,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         ),
     ];
     for (label, args) in refused {
-        assert!(!assert_same(&home, args, false, label));
+        assert_same(&home, args, false, label);
     }
     // A tool map and a transcript that exists: Python reads it.
     let mapped = plain("feed-refuse-mapped", &[TOOLS]);
@@ -657,7 +670,7 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         ),
         ("work.feed.cycle tools", &["work", "feed", "cycle"]),
     ] {
-        assert!(!assert_same(&mapped, args, false, label));
+        assert_same(&mapped, args, false, label);
     }
     // Owner live sources: Python reads and checks them.
     let live = prepare_setup(&Setup {
@@ -665,24 +678,24 @@ fn feed_add_transcript_and_cycle_refuse_what_they_cannot_repeat() {
         cli: &[],
         files: &[PLAIN, ("work/live-sources.yaml", "sources: []\n")],
     });
-    assert!(!assert_same(
+    assert_same(
         &live,
         &["work", "feed", "cycle"],
         false,
-        "work.feed.cycle live sources"
-    ));
+        "work.feed.cycle live sources",
+    );
     // Python's `say` cannot read the terms of a profile that is not a map.
     let redact = prepare_setup(&Setup {
         id: "feed-refuse-redact",
         cli: &[],
         files: &[ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &redact,
         &["work", "feed", "cycle"],
         false,
-        "work.feed.cycle redact"
-    ));
+        "work.feed.cycle redact",
+    );
 }
 
 /// Negative control: an input with no events and one whose first line is
@@ -696,7 +709,7 @@ fn a_not_json_line_gives_a_different_add_error() {
         &[("in/empty.jsonl", ""), ("in/words.jsonl", "hello\n")],
     );
     let got = observe(&home, &["work", "feed", "add", &files[0]], &Side::Native);
-    let want = observe(&home, &["work", "feed", "add", &files[1]], &Side::Python);
+    let want = oracle::control(&home, &["work", "feed", "add", &files[1]]);
     assert_ne!(got, want);
 }
 
@@ -791,10 +804,7 @@ fn day_inbox_refuses_what_it_cannot_repeat() {
             cli: &[],
             files,
         });
-        assert!(
-            !assert_same(&home, &["day", "inbox"], false, id),
-            "{id} served"
-        );
+        assert_same(&home, &["day", "inbox"], false, id);
     }
 }
 
@@ -914,12 +924,12 @@ fn work_task_refuses_what_it_cannot_repeat() {
     strict(NOW);
     // A sealed folder: the written task would differ on every run.
     let sealed = empty("task-sealed");
-    assert!(!assert_same(
+    assert_same(
         &sealed,
         &["work", "task", "T", "--why", "x"],
         false,
-        "work.task sealed"
-    ));
+        "work.task sealed",
+    );
     let fresh = plain("task-refuse", &[]);
     let refused: [&[&str]; 5] = [
         &["work", "task", "T", "--why", "x", "--due", "20261201"],
@@ -937,10 +947,7 @@ fn work_task_refuses_what_it_cannot_repeat() {
         &["work", "task", "Caf\u{e9}", "--why", "x"],
     ];
     for args in refused {
-        assert!(
-            !assert_same(&fresh, args, false, "work.task refused"),
-            "{args:?}"
-        );
+        assert_same(&fresh, args, false, "work.task refused");
     }
     // Python's `say` cannot read the terms of a profile that is not a map.
     let profile = prepare_setup(&Setup {
@@ -948,12 +955,12 @@ fn work_task_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[PLAIN, ODD_PROFILE],
     });
-    assert!(!assert_same(
+    assert_same(
         &profile,
         &["work", "task", "T", "--why", "x"],
         false,
-        "work.task profile"
-    ));
+        "work.task profile",
+    );
     // A tasks file in another form than `safe_dump` writes.
     let hand = prepare_setup(&Setup {
         id: "task-hand",
@@ -963,12 +970,12 @@ fn work_task_refuses_what_it_cannot_repeat() {
             ("work/tasks.yaml", "tasks: [{id: t001, title: x}]\n"),
         ],
     });
-    assert!(!assert_same(
+    assert_same(
         &hand,
         &["work", "task", "T", "--why", "x"],
         false,
-        "work.task hand"
-    ));
+        "work.task hand",
+    );
 }
 
 #[test]
@@ -996,7 +1003,7 @@ fn a_second_task_gets_another_id() {
     let one = plain("task-control-one", &[ADD_FIRST]);
     let args = ["work", "task", "Next", "--why", "x"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&one, &args, &Side::Python);
+    let want = oracle::control(&one, &args);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -1043,24 +1050,14 @@ fn work_promo_refuses_what_it_cannot_repeat() {
     strict(NOW);
     // A known ladder and level: the document's summary may come from a model.
     let fresh = plain("promo-doc", &[]);
-    assert!(!assert_same(
-        &fresh,
-        &["work", "promo"],
-        false,
-        "work.promo doc"
-    ));
+    assert_same(&fresh, &["work", "promo"], false, "work.promo doc");
     // A ladder setting that is not text.
     let odd = prepare_setup(&Setup {
         id: "promo-odd",
         cli: &[],
         files: &[("settings.yaml", "ladder: 5\n")],
     });
-    assert!(!assert_same(
-        &odd,
-        &["work", "promo"],
-        false,
-        "work.promo odd"
-    ));
+    assert_same(&odd, &["work", "promo"], false, "work.promo odd");
 }
 
 #[test]
@@ -1072,11 +1069,7 @@ fn another_level_gives_another_ladder_error() {
         &["work", "promo", "--level", "wizard"],
         &Side::Native,
     );
-    let want = observe(
-        &home,
-        &["work", "promo", "--level", "sorcerer"],
-        &Side::Python,
-    );
+    let want = oracle::control(&home, &["work", "promo", "--level", "sorcerer"]);
     assert_ne!(got.stdout, want.stdout);
 }
 
@@ -1129,8 +1122,12 @@ fn failed_inbox_write_does_not_replay_the_task() {
     let day = home.data.join("day");
     let original = day.metadata().unwrap().permissions();
     std::fs::set_permissions(&day, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let mut cmd = python(&home, &["work", "task", "One task", "--why", "test"]);
-    let result = cmd.env("CAREERBREW_NATIVE_BIN", BIN).output().unwrap();
+    let mut cmd = oracle::setup_command(&home, &["work", "task", "One task", "--why", "test"]);
+    let result = cmd
+        .env_remove("CAREERBREW_NATIVE")
+        .env("CAREERBREW_NATIVE_BIN", BIN)
+        .output()
+        .unwrap();
     std::fs::set_permissions(&day, original).unwrap();
     let tasks = std::fs::read_to_string(home.data.join("work/tasks.yaml")).unwrap();
     assert_eq!(tasks.matches("title: One task").count(), 1);
@@ -1211,12 +1208,12 @@ fn route302_feed_review() {
         );
     }
     for invalid in ["{}", r#"{"summary":"ok","project":"","needs_user":1}"#] {
-        assert!(!assert_same(
+        assert_same(
             &home,
             &["work", "feed", "analyze", "a", "--json", invalid],
             false,
-            "invalid"
-        ));
+            "invalid",
+        );
     }
 }
 

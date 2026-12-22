@@ -23,6 +23,10 @@ Rules:
 - Keep the plan inside the owner's stated hours; cut, do not stretch. When the owner gives a weekly budget, save it with `careerbrew jobs search-start --hours-per-week <h>` so Command center can check it. If the search clock has not started, wait for the owner to confirm week 1 before running that command.
 
 <!-- careerbrew:dual-host-shared-memory -->
+## AI engineering track
+
+When the target role builds on language models, plan from `docs/ai-engineering.md`: its area order, drills, cards and cited reading course.
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read
