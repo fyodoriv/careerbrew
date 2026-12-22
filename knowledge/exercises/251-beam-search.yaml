@@ -33,6 +33,8 @@ tests:
 - {args: [{<s>: {a: 1.0, b: 0.0}, a: {a: 1.0}}, <s>, 0, 3, </s>], expected: {tokens: [a, a, a], logprob: 0.0},
   note: width 0 counts as 1}
 - {args: [{<s>: {a: 0.5, b: 0.5}}, <s>, 5, 0, </s>], expected: {tokens: [], logprob: 0.0}, note: no rounds}
+- {args: [{<s>: {b: 0.5, a: 0.5}}, <s>, 1, 1, </s>], expected: {tokens: [a], logprob: -0.6931}, note: equal
+      scores are sorted by token}
 hints:
 - Keep beams as (score, tokens) pairs.
 - Carry a beam over unchanged when it ended or has no next token.
