@@ -1,0 +1,109 @@
+{
+  "cases": {
+    "shown_updates_match_python#0": {
+      "args": [
+        "day",
+        "pm-sent",
+        "<home>/update.txt"
+      ],
+      "label": "shown draft",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;count\": 1;cut\": 0;event\": \"day.pm.learned\";parts\": 0;rename\": 0;source_kind\": \"sent\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-sent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-edits.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-20.lock 0 cbf29ce484222325",
+          "day/pm-edits.jsonl 373 83605c74ac595f12",
+          "day/pm-sent-2026-11-20.md 21 4bcac7c8cc3c2d4b",
+          "day/pm-shown-2026-11-20.json 57 8e436c747e556820",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "learned from the sent update for 2026-11-20\n"
+      },
+      "served": true
+    },
+    "shown_updates_match_python#1": {
+      "args": [
+        "day",
+        "pm-sent",
+        "<home>/update.txt"
+      ],
+      "label": "shown draft",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;count\": 1;cut\": 0;event\": \"day.pm.learned\";parts\": 0;rename\": 0;source_kind\": \"sent\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-sent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-edits.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-20.lock 0 cbf29ce484222325",
+          "day/pm-edits.jsonl 373 83605c74ac595f12",
+          "day/pm-sent-2026-11-20.md 21 4bcac7c8cc3c2d4b",
+          "day/pm-shown-2026-11-20.json 57 8e436c747e556820",
+          "sensitive-terms.txt 15 84b34626b9107f63",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "[REDACTED] from the sent [REDACTED] for 2026-11-20\n"
+      },
+      "served": true
+    },
+    "shown_updates_match_python#2": {
+      "args": [
+        "day",
+        "pm-sent",
+        "<home>/update.txt"
+      ],
+      "label": "shown draft",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;count\": 1;cut\": 0;event\": \"day.pm.learned\";parts\": 0;rename\": 0;source_kind\": \"sent\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-sent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-edits.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-20.lock 0 cbf29ce484222325",
+          "day/pm-edits.jsonl 593",
+          "day/pm-sent-2026-11-20.md 125",
+          "day/pm-shown-2026-11-20.json 169",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "learned from the sent update for 2026-11-20\n"
+      },
+      "served": true
+    },
+    "shown_updates_match_python#3": {
+      "args": [
+        "day",
+        "pm-sent",
+        "<home>/update.txt"
+      ],
+      "label": "shown draft",
+      "python": {
+        "code": 0,
+        "events": [
+          "added\": 0;count\": 1;cut\": 0;event\": \"day.pm.learned\";parts\": 0;rename\": 0;source_kind\": \"sent\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.pm-sent\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-edits.jsonl.lock 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-20.lock 0 cbf29ce484222325",
+          "day/pm-edits.jsonl 593",
+          "day/pm-sent-2026-11-20.md 125",
+          "day/pm-shown-2026-11-20.json 169",
+          "sensitive-terms.txt 15 84b34626b9107f63",
+          "work/.projects.yaml.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "[REDACTED] from the sent [REDACTED] for 2026-11-20\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

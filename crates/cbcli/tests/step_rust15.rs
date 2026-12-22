@@ -260,8 +260,7 @@ fn work_session_open_refuses_a_known_project() {
 
 const ASK: &str = "work.session.ask";
 
-/// A plain-text data folder: a sealed write differs on every run, so the
-/// handler refuses it (the hosted Linux runner seals homes without this).
+/// Plaintext fixtures let the comparator check the exact serialized bytes.
 const PLAIN: &[(&str, &str)] = &[(".plaintext", "")];
 
 const ASKED_ONCE: &[&[&str]] = &[
@@ -303,6 +302,25 @@ const STALE: &[(&str, &str)] = &[
 #[test]
 fn work_session_ask_saves_a_new_question_like_python() {
     strict(NOW);
+    let sealed = prepare_setup(&Setup {
+        id: "ask-sealed",
+        cli: OPEN,
+        files: &[],
+    });
+    assert_same(
+        &sealed,
+        &[
+            "work",
+            "session",
+            "ask",
+            "sess-1",
+            "q",
+            "--recheck",
+            "https://example.com/open",
+        ],
+        true,
+        "sealed session question",
+    );
     let home = prepare_setup(&Setup {
         id: "ask-open",
         cli: OPEN,
@@ -1852,4 +1870,32 @@ fn lines_are_redacted_as_say_does() {
         assert!(assert_same(&session, args, true, "say-session"), "{args:?}");
         assert_eq!(native(&session, args), line, "{args:?}");
     }
+}
+
+#[test]
+fn a_plugin_without_a_business_grant_is_served() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-15-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    let args = ["work", "session", "open", "nothing"];
+    assert!(assert_same(&home, &args, true, "plugin home"));
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-15-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["work", "session", "open", "nothing"][..],
+        false,
+        "plugin grant"
+    ));
 }

@@ -11,8 +11,6 @@
 //! - a ladder that fails validation, holds a float (Python compares `1` and
 //!   `1.0` as equal), or a user ladder that is not a plain file;
 //! - a profile that is not a map, or a name or employer that is not text;
-//! - a terms file with a line break `str.splitlines` reads and `lines` does
-//!   not;
 //! - a plugin lock or manifest the setup crate refuses.
 use super::unowned::repo_root;
 use super::Ctx;
@@ -57,69 +55,14 @@ fn setting_text(settings: &Value, key: &str, default: &str) -> Option<String> {
     }
 }
 
-/// True when `str.splitlines` would split where `str::lines` does not.
-fn odd_breaks(text: &str) -> bool {
-    text.chars().any(|ch| {
-        matches!(
-            ch,
-            '\r' | '\u{b}'
-                | '\u{c}'
-                | '\u{1c}'
-                | '\u{1d}'
-                | '\u{1e}'
-                | '\u{85}'
-                | '\u{2028}'
-                | '\u{2029}'
-        )
-    })
-}
-
-/// The stripped, non-blank, non-comment lines of a terms file; `min` is the
-/// shortest length kept (`privacy._read_terms` keeps 3 and up,
-/// `machine.plugin_terms` keeps every length).
-pub(super) fn term_lines(text: &str, min: usize) -> Option<Vec<String>> {
-    if odd_breaks(text) {
-        return None;
-    }
-    Some(
-        text.split_terminator('\n')
-            .map(|line| line.trim_matches(careerbrew_policy::text::is_space))
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .filter(|line| line.chars().count() >= min)
-            .map(str::to_owned)
-            .collect(),
-    )
-}
-
 /// The installed plugins (`plugins.installed()`); None when the setup crate
 /// refuses the lock or a manifest.
 pub(super) fn plugins() -> Option<Vec<Installed>> {
     careerbrew_setup::plugins::installed().ok()
 }
 
-/// A plugin's terms file (`sensitive_terms_path`), None when it has none.
-fn terms_path(plugin: &Installed) -> Option<Option<PathBuf>> {
-    match plugin.manifest.get("sensitive_terms") {
-        None | Some(Value::Null) => Some(None),
-        Some(Value::String(rel)) if rel.is_empty() => Some(None),
-        Some(Value::String(rel)) => Some(Some(plugin.root.join(rel))),
-        Some(_) => None,
-    }
-}
-
-/// `machine.plugin_terms()`: every plugin's terms, in lock order.
-pub(super) fn plugin_terms(plugins: &[Installed]) -> Option<Vec<String>> {
-    let mut out = Vec::new();
-    for plugin in plugins {
-        if let Some(path) = terms_path(plugin)? {
-            out.extend(term_lines(&std::fs::read_to_string(path).ok()?, 1)?);
-        }
-    }
-    Some(out)
-}
-
 /// Use the same profile types and plugin terms as the CLI and public reports.
-pub(super) fn sensitive_terms(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<String>> {
+pub(super) fn terms_for(ctx: &Ctx, plugins: &[Installed]) -> Option<Vec<String>> {
     careerbrew_setup::redaction::sensitive_terms(&ctx.root, plugins)
 }
 
@@ -467,7 +410,7 @@ pub(super) fn readiness(ctx: &Ctx) -> Option<Value> {
     let shared = shared(&plugins)?;
     // Only the plugins' terms: a personal name or a common-word employer
     // can appear in the repo by chance.
-    let terms = plugin_terms(&plugins)?;
+    let terms = careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
     let report = careerbrew_setup::leak_check::scan_repo(&repo_root()?, false, &terms);
     if report
         .findings

@@ -1,0 +1,523 @@
+{
+  "cases": {
+    "checkup_never_runs_a_plugin_step_twice#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "checkup bytes",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"checkup\";error\": \"unicodedecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "counter 2 08f0de07b58d2b17",
+          "plugins.lock.json 475 04d850389cec904c",
+          "plugins/<plugin>/careerbrew-plugin.yaml 339 f3d2c85ec9d01320",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 39 c56b1796efe66a9b"
+        ],
+        "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte\n"
+      },
+      "served": true
+    },
+    "checkup_runs_plugin_steps_and_flags_a_changed_plugin#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "checkup exec changed",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 3;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "plugins.lock.json 475 46fd72d8a3deed31",
+          "plugins/<plugin>/careerbrew-plugin.yaml 338 ae41439d8ee4eeec",
+          "plugins/<plugin>/evidence.yaml 22 bf8eb7827632aad6",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 56 e03de491cc9e82b8"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\nFAIL  plugin files unchanged (1 changed)  -> careerbrew plugin refresh\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\npass  [REDACTED]: smoke\nFAIL  [REDACTED]: lint  -> exit 3\npass  [REDACTED]: step\ncheckup: 11/14 passed\n"
+      },
+      "served": true
+    },
+    "checkup_with_a_profile_and_terms_matches_python#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "checkup profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5090 0f214ce4c73324e3",
+          "out/reports/checkup-20261130-090000.json 2052 1169217a11ed5237",
+          "out/reports/latest.html 5090 0f214ce4c73324e3",
+          "out/reports/latest.json 2052 1169217a11ed5237",
+          "profile.yaml 110 6fd3cdcd61f3a6eb",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "checkup_with_a_profile_and_terms_matches_python#1": {
+      "args": [
+        "checkup"
+      ],
+      "label": "checkup profile online",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "out/reports/checkup-20261130-090000.html 5074 f29ff1ca6ec46e64",
+          "out/reports/checkup-20261130-090000.json 2036 767c0eeb17e39614",
+          "out/reports/latest.html 5074 f29ff1ca6ec46e64",
+          "out/reports/latest.json 2036 767c0eeb17e39614",
+          "profile.yaml 110 6fd3cdcd61f3a6eb",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "checkup_with_a_profile_and_terms_matches_python#2": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "checkup profile text",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "profile.yaml 110 6fd3cdcd61f3a6eb",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 35 b9d1fc057ec69422"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true
+    },
+    "checkup_with_a_profile_and_terms_matches_python#3": {
+      "args": [
+        "checkup"
+      ],
+      "label": "checkup terms only",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "checkup.json 58 912e13470fe1c8e1",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
+      },
+      "served": true
+    },
+    "checkup_with_an_installed_plugin_matches_python#0": {
+      "args": [
+        "checkup"
+      ],
+      "label": "checkup plugin online",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 12;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkup.json 169",
+          "out/reports/checkup-20261130-090000.html 5219 8ed736fee2515a04",
+          "out/reports/checkup-20261130-090000.json 2331 20e6e7a38a90335f",
+          "out/reports/latest.html 5219 8ed736fee2515a04",
+          "out/reports/latest.json 2331 20e6e7a38a90335f",
+          "plugins.lock.json 785",
+          "plugins/<plugin>/careerbrew-plugin.yaml 270 50e0dcd428a7718a",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/.DS_Store 10 e3a9b307e58c3ab6",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "profile.yaml 233",
+          "sensitive-terms.txt 145",
+          "settings.yaml 145",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 12/13 passed; 12 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "policy/second-lock": "{\n  \"plugins\": {\n    \"<plugin>\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<home>/plugin-src\",\n      \"name\": \"<plugin>\",\n      \"origin\": \"plugin:<plugin>\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"a695dae21b9a538578c9a618d464fba495f53794d7580e87b725af953deb534d\",\n      \"version\": \"0.1.0\"\n    },\n    \"<plugin>-two\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<home>/plugin-two\",\n      \"name\": \"<plugin>-two\",\n      \"origin\": \"plugin:<plugin>-two\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"8e5d2d18d6ab6279956108cdae9ea48f697c156e757ebe4c6c4acabaacb5c866\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
+    "sealed_home_with_a_plugin_and_a_ds_store_matches_python#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "sealed plugin collect",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "plugins.lock.json 785",
+          "plugins/<plugin>/careerbrew-plugin.yaml 200 2ff0c16bc2d5c82f",
+          "plugins/<plugin>/evidence.yaml 47 610cff4a4de1ff62",
+          "plugins/<plugin>/ladders/.DS_Store 10 e3a9b307e58c3ab6",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "profile.yaml 233",
+          "sensitive-terms.txt 145",
+          "settings.yaml 145",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 893"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "sealed_home_with_a_profile_and_terms_matches_python#0": {
+      "args": [
+        "checkup",
+        "--offline"
+      ],
+      "label": "sealed checkup",
+      "python": {
+        "code": 1,
+        "events": [
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkup.json 169",
+          "out/reports/checkup-20261130-090000.html 5090 65cf4d1c0255edce",
+          "out/reports/checkup-20261130-090000.json 2052 40ab61e6ee428a6e",
+          "out/reports/latest.html 5090 65cf4d1c0255edce",
+          "out/reports/latest.json 2052 40ab61e6ee428a6e",
+          "profile.yaml 233",
+          "sensitive-terms.txt 145",
+          "settings.yaml 125"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "sealed_home_with_a_profile_and_terms_matches_python#1": {
+      "args": [
+        "checkup"
+      ],
+      "label": "sealed checkup online",
+      "python": {
+        "code": 1,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"checkup\";failed\": 1;status\": \"fail\";v\": \"0.1.0\";",
+          "blockers\": 1;command\": \"checkup\";done\": 10;event\": \"report.write\";next\": 2;status\": \"blocked\";v\": \"0.1.0\";",
+          "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "checkup.json 169",
+          "out/reports/checkup-20261130-090000.html 5074 f20563a6d69237e1",
+          "out/reports/checkup-20261130-090000.json 2036 1d58be7d50866d4d",
+          "out/reports/latest.html 5074 f20563a6d69237e1",
+          "out/reports/latest.json 2036 1d58be7d50866d4d",
+          "profile.yaml 233",
+          "sensitive-terms.txt 145",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "sealed_home_with_a_profile_and_terms_matches_python#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "sealed collect",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "profile.yaml 233",
+          "sensitive-terms.txt 145",
+          "settings.yaml 125",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 873",
+          "work/sources.yaml 145"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_follows_the_plugin_business_policy#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect policy allows",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "plugins.lock.json 476 4204506304f1c1e9",
+          "plugins/<plugin>/careerbrew-plugin.yaml 240 3f6456f4bcbb947c",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 39 c56b1796efe66a9b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 580 cd7ad9daa0ae3267",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_follows_the_plugin_business_policy#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect policy strictest",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "plugins.lock.json 943 3e76aea0c3718d38",
+          "plugins/<plugin>-two/careerbrew-plugin.yaml 106 451ae345a7291bb1",
+          "plugins/<plugin>/careerbrew-plugin.yaml 240 3f6456f4bcbb947c",
+          "plugins/<plugin>/evidence.yaml 12 fd2d907f303b13ff",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 39 c56b1796efe66a9b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 580 cd7ad9daa0ae3267",
+          "work/projects.yaml 98 069bf5646e8e70e8",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_plugin_evidence_sources#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect plugin",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 476 0ca3d5df0d4cf0cc",
+          "plugins/<plugin>/careerbrew-plugin.yaml 200 2ff0c16bc2d5c82f",
+          "plugins/<plugin>/evidence.yaml 47 610cff4a4de1ff62",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 56 e03de491cc9e82b8",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 602 bd721f7952eb09d3"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_plugin_evidence_sources#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect plugin and user",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "plugins.lock.json 476 0ca3d5df0d4cf0cc",
+          "plugins/<plugin>/careerbrew-plugin.yaml 200 2ff0c16bc2d5c82f",
+          "plugins/<plugin>/evidence.yaml 47 610cff4a4de1ff62",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 39 c56b1796efe66a9b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 602 bd721f7952eb09d3",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "work_collect_reads_plugin_evidence_sources#2": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect plugin empty file",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 476 e9535409c1a9d94d",
+          "plugins/<plugin>/careerbrew-plugin.yaml 200 2ff0c16bc2d5c82f",
+          "plugins/<plugin>/evidence.yaml 0 cbf29ce484222325",
+          "plugins/<plugin>/ladders/<plugin>-eng.yaml 3797 2d7f5e5fa2cf5f7d",
+          "plugins/<plugin>/terms.txt 23 6d066cb32b2b34b7",
+          "settings.yaml 56 e03de491cc9e82b8",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "evidence: 0 new, 0 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_with_a_profile_and_terms_matches_python#0": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "profile.yaml 110 6fd3cdcd61f3a6eb",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 35 b9d1fc057ec69422",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 580 cd7ad9daa0ae3267",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
+      },
+      "served": true
+    },
+    "work_collect_with_a_profile_and_terms_matches_python#1": {
+      "args": [
+        "work",
+        "collect"
+      ],
+      "label": "collect profile page",
+      "python": {
+        "code": 0,
+        "events": [
+          "errors\": 0;event\": \"work.collect\";new\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"work-collect\";done\": 1;event\": \"report.write\";next\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.collect\";event\": \"cli.run\";saves\": \"evidence\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "out/reports/latest.html 4629 b3fbfa853cae281f",
+          "out/reports/latest.json 915 498dab3305e34217",
+          "out/reports/work-collect-20261130-090000.html 4629 b3fbfa853cae281f",
+          "out/reports/work-collect-20261130-090000.json 915 498dab3305e34217",
+          "profile.yaml 110 6fd3cdcd61f3a6eb",
+          "sensitive-terms.txt 39 cda71b0855aa19aa",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.evidence.jsonl.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 580 cd7ad9daa0ae3267",
+          "work/sources.yaml 47 61063f4a4ddc4d74"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

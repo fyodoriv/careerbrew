@@ -3,6 +3,12 @@
 //! homes (stdout, exit code,
 //! data-root files, event rows).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+mod seed;
+use oracle::assert_same;
+use seed::prepare_setup;
 
 use common::*;
 use std::path::PathBuf;
@@ -21,7 +27,7 @@ const TERMS_PROFILE: (&str, &str) = (
 
 const START_ALPHA: &[&str] = &["learn", "start", "alpha", "--file", "readme:README.md"];
 
-/// Runs more Python CLI setup in a prepared home (paths only known at run
+/// Runs more CLI setup in a prepared home (paths only known at run
 /// time), writes files under its HOME, then takes the snapshot again.
 fn extend(home: &Home, files: &[(&str, &str)], steps: &[Vec<String>]) {
     extend_at(home, files, steps, None);
@@ -35,15 +41,26 @@ fn extend_at(home: &Home, files: &[(&str, &str)], steps: &[Vec<String>], at: Opt
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-    for args in steps {
-        let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        let mut cmd = python(home, &args);
-        cmd.env("CAREERBREW_NATIVE", "off");
-        if let Some(at) = at {
-            cmd.env("CAREERBREW_NOW", at);
-        }
-        let done = cmd.output().unwrap();
-        assert!(done.status.success(), "setup {args:?}: {done:?}");
+    if !steps.is_empty() {
+        let normalized: Vec<Vec<String>> = steps
+            .iter()
+            .map(|s| {
+                s.iter()
+                    .map(|arg| arg.replace(home.home.to_str().unwrap(), "<home>"))
+                    .collect()
+            })
+            .collect();
+        seed::seed(home, serde_json::json!([normalized, at, files]), || {
+            for (i, args) in steps.iter().enumerate() {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                let mut cmd = seed::fixture_command(home, &args, i);
+                if let Some(at) = at {
+                    cmd.env("CAREERBREW_NOW", at);
+                }
+                let done = cmd.output().unwrap();
+                assert!(done.status.success(), "setup {args:?}: {done:?}");
+            }
+        });
     }
     let _ = std::fs::remove_file(home.data.join("logs/events.jsonl"));
     let live = home.home.parent().unwrap().to_path_buf();
@@ -134,12 +151,7 @@ fn learn_list_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[("profile.yaml", "- one\n- two\n")],
     });
-    assert!(!assert_same(
-        &odd,
-        &["learn", "list"],
-        false,
-        "learn.list odd profile"
-    ));
+    assert_same(&odd, &["learn", "list"], false, "learn.list odd profile");
 
     // A folder whose name is not its own slug: Python reads another folder.
     let odd = prepare_setup(&Setup {
@@ -147,12 +159,7 @@ fn learn_list_refuses_what_it_cannot_repeat() {
         cli: &[],
         files: &[("learn/Upper/manifest.json", "{\"project\": \"Upper\"}\n")],
     });
-    assert!(!assert_same(
-        &odd,
-        &["learn", "list"],
-        false,
-        "learn.list odd folder"
-    ));
+    assert_same(&odd, &["learn", "list"], false, "learn.list odd folder");
 
     // A second deck the learn crate does not read.
     let deck = prepare_setup(&Setup {
@@ -160,12 +167,7 @@ fn learn_list_refuses_what_it_cannot_repeat() {
         cli: &[START_ALPHA],
         files: &[("learn/alpha/srs/decks/other.yaml", "cards: []\n")],
     });
-    assert!(!assert_same(
-        &deck,
-        &["learn", "list"],
-        false,
-        "learn.list extra deck"
-    ));
+    assert_same(&deck, &["learn", "list"], false, "learn.list extra deck");
 }
 
 #[test]
@@ -414,12 +416,12 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     }
     // The learn crate breaks ties between sections by name, Python by order.
     let unsorted = learn_home("next-unsorted", UNSORTED, &[], None);
-    assert!(!assert_same(
+    assert_same(
         &unsorted,
         &["learn", "next", "alpha"],
         false,
-        "learn.next unsorted sections"
-    ));
+        "learn.next unsorted sections",
+    );
 }
 
 /// Python prints each line through `privacy.redact` (`say`). With terms in
@@ -479,7 +481,7 @@ fn a_different_home_gives_a_different_observation() {
         cli: &[START_ALPHA],
         files: &[],
     });
-    let want = observe(&empty, &["learn", "list"], &Side::Python);
+    let want = oracle::control(&empty, &["learn", "list"]);
     let got = observe(&staged, &["learn", "list"], &Side::Native);
     assert_eq!(got.code, Some(0));
     assert_ne!(got.stdout, want.stdout);
@@ -547,7 +549,7 @@ fn tour_approve_and_export_refuse_what_they_cannot_repeat() {
         ),
     ];
     for (label, args) in cases {
-        assert!(!assert_same(&home, args, false, label));
+        assert_same(&home, args, false, label);
     }
 }
 
@@ -568,7 +570,7 @@ fn a_present_tour_gives_a_different_export() {
     });
     let args = ["learn", "tour", "export", "alpha", "intro"];
     let got = observe(&none, &args, &Side::Native);
-    let want = observe(&some, &args, &Side::Python);
+    let want = oracle::control(&some, &args);
     assert_ne!(got, want);
 }
 
@@ -735,7 +737,7 @@ fn learn_concepts_refuses_what_it_cannot_repeat() {
         ),
     ];
     for (label, args) in cases {
-        assert!(!assert_same(&sealed, args, false, label));
+        assert_same(&sealed, args, false, label);
     }
 }
 
@@ -756,10 +758,6 @@ fn a_bad_concepts_file_gives_a_different_check() {
         &["learn", "concepts", "alpha", &good, "--check"],
         &Side::Native,
     );
-    let want = observe(
-        &home,
-        &["learn", "concepts", "alpha", &bad, "--check"],
-        &Side::Python,
-    );
+    let want = oracle::control(&home, &["learn", "concepts", "alpha", &bad, "--check"]);
     assert_ne!(got, want);
 }

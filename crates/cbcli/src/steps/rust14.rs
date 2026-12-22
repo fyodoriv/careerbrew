@@ -14,8 +14,9 @@
 //! any write and redacts the same way (`steps::said`): a one-text result as
 //! one text, the lines of `work live start` one by one, and a listing only
 //! when the result cannot depend on how Python groups its lines. The
-//! `--json` texts are plain `print` calls and stay as they are. A plugin
-//! lock still refuses: Python then reads plugin sources and plugin policy.
+//! `--json` texts are plain `print` calls and stay as they are. The live
+//! feed, `notify check` and `notify act` refuse any plugin lock; the other
+//! commands refuse a plugin that grants business reading.
 //!
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
@@ -51,7 +52,17 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if !inputs_ok(ctx) {
+    let blocked = if matches!(
+        name,
+        "work.live.stop" | "notify.list" | "notify.status" | "work.session.list" | "work.session.end"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // The live feed, `notify check` and `notify act` read plugin sources
+        // or plugin inbox items.
+        ctx.plugins_present()
+    };
+    if blocked || !context_ok(ctx) {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -730,7 +741,8 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) else {
-        // Python looks the row up under the notify lock.
+        // Python reads the clock, then looks the row up under the notify lock.
+        super::rust16::pin_naive_clock(root)?;
         std::fs::create_dir_all(root.join("day")).ok()?;
         careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ()).ok()?;
         let message = format!("no notification {id} (see: careerbrew notify list)");
@@ -1565,7 +1577,7 @@ mod tests {
 
         let profile = ctx.root.join("profile.yaml");
         fs::write(&profile, "sensitive: [2026-11-20, '2026-11-21']\n").unwrap();
-        let terms = super::super::machine_facts::sensitive_terms(&ctx, &[]).unwrap();
+        let terms = super::super::machine_facts::terms_for(&ctx, &[]).unwrap();
         assert_eq!(terms, ["2026-11-21"]);
         assert_eq!(ctx.say_terms().unwrap(), terms);
         // Exercise the reader itself. The dispatcher rejects even a valid lock.

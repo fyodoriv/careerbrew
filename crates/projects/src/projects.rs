@@ -4,6 +4,7 @@ use crate::{
     chars, field, now, one_line, read_yaml, stamp, text, today, truthy, write_yaml, ProjectError,
     Result,
 };
+use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{json, Map, Value};
 use std::cell::Cell;
@@ -119,9 +120,18 @@ pub fn new_record() -> Value {
     })
 }
 
+/// `bool(p.get("archived_at"))`: a false or zero mark is not an archive.
+fn archived(project: &Value) -> bool {
+    truthy(field(project, "archived_at"))
+}
+
 /// `projects.status_fields`: stored status or the legacy `archived_at` / `created_at` default.
 pub fn status_fields(project: &Value) -> Value {
-    let archived = chars(&text(field(project, "archived_at")), 10);
+    let archived = if archived(project) {
+        chars(&text(field(project, "archived_at")), 10)
+    } else {
+        String::new()
+    };
     let status = if !archived.is_empty() {
         "inactive".to_owned()
     } else {
@@ -530,7 +540,7 @@ pub fn show(root: &Path, name: &str) -> Result<Value> {
 pub fn list_rows(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     Ok(every.as_object().into_iter().flat_map(|rows| rows.iter()).map(|(name, project)| {
-        json!({"name": name, "archived": !text(field(project, "archived_at")).is_empty(), "prep": readiness(name, project)})
+        json!({"name": name, "archived": archived(project), "prep": readiness(name, project)})
     }).collect())
 }
 
@@ -613,7 +623,7 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
     for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
-        if !text(field(project, "archived_at")).is_empty() {
+        if archived(project) {
             continue;
         }
         let limit = field(project, "stale_after_days")
@@ -628,12 +638,28 @@ pub fn stale_sources(root: &Path) -> Result<Vec<Value>> {
     Ok(out)
 }
 
+/// `projects.task_projects`: a task belongs to the first project that links
+/// it in file order, so this reads the file's own order (`load` sorts).
 pub fn task_projects(root: &Path) -> Result<Map<String, Value>> {
-    let every = load(root)?;
+    let file =
+        crate::context()?
+            .store()
+            .read_yaml(&root.join("work/projects.yaml"), Canon::Null, true)?;
+    let pair = |map: &'_ Canon, key: &str| match map {
+        Canon::Map(pairs) => pairs
+            .iter()
+            .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
     let mut out = Map::new();
-    for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
-        for task in crate::strings(field(project, "tasks")) {
-            out.entry(task).or_insert_with(|| json!(name));
+    if let Some(Canon::Map(projects)) = pair(&file, "projects") {
+        for (name, project) in &projects {
+            let project = careerbrew_setup::value::from_canon(project);
+            for task in crate::strings(field(&project, "tasks")) {
+                let name = careerbrew_setup::value::from_canon(name);
+                out.entry(task).or_insert(name);
+            }
         }
     }
     Ok(out)
@@ -868,7 +894,7 @@ pub fn archive(root: &Path, name: &str, on: bool, force: bool) -> Result<()> {
         let previous = status_fields(project);
         let kind = text(field(project, "kind"));
         if on {
-            if !truthy(field(project, "archived_at")) {
+            if !archived(project) {
                 project["archived_at"] = json!(stamp);
             }
         } else {
@@ -922,6 +948,29 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
     gate_blocks_until(root, day, day.succ_opt().unwrap_or(day))
 }
 
+/// `event_on` as `gate_blocks` reads it: the day before the first `T` and
+/// any start text after it; None for a value Python skips. A value this port
+/// could read otherwise (not a string, or another ISO day form) is an error.
+fn gate_event(value: Option<&Value>) -> Result<Option<(NaiveDate, &str)>> {
+    let other = || ProjectError::project("invalid event time");
+    if !truthy(value) {
+        return Ok(None);
+    }
+    let value = value.and_then(Value::as_str).ok_or_else(other)?;
+    let (day, start) = value.split_once('T').unwrap_or((value, ""));
+    let b = day.as_bytes();
+    let year = b.len() >= 4 && b[..4].iter().all(u8::is_ascii_digit);
+    let plain = b.len() == 10
+        && year
+        && (b[4], b[7]) == (b'-', b'-')
+        && [5, 6, 8, 9].iter().all(|&i| b[i].is_ascii_digit());
+    match crate::date(day) {
+        Ok(on) if plain => Ok(Some((on, start))),
+        _ if year && !plain => Err(other()),
+        _ => Ok(None),
+    }
+}
+
 /// `projects.gate_blocks(day, until)`: open gates from `day` through `last`.
 pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result<Vec<Value>> {
     let every = load(root)?;
@@ -929,14 +978,13 @@ pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result
     let mut rows: Vec<_> = every.as_object().into_iter().flatten().collect();
     rows.sort_by_key(|(name, _)| name.as_str());
     for (name, project) in rows {
-        let event = text(field(project, "event_on"));
-        let Ok((on, start)) = event_start(&event) else {
+        let Some((on, start)) = gate_event(field(project, "event_on"))? else {
             continue;
         };
-        if on == day && start.is_none() {
+        if on == day && start.is_empty() {
             continue;
         }
-        if !text(field(project, "archived_at")).is_empty() || !(day <= on && on <= last) {
+        if archived(project) || !(day <= on && on <= last) {
             continue;
         }
         let ready = readiness(name, project);

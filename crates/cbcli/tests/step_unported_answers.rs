@@ -5,7 +5,10 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
-use common::{strict, Home, Setup};
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use common::{strict, Home, Observed, Setup, Side};
+use serde_json::{json, Value};
+use std::path::Path;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const TERMS: (&str, &str) = (
@@ -195,4 +198,146 @@ fn an_unknown_notification_and_a_stored_one() {
         served(home, &["notify", "act", "n-9999", "accept"]);
         served(home, &["notify", "act", "n-0004", "read"]);
     });
+}
+
+const ASK: &[&str] = &[
+    "work",
+    "session",
+    "ask",
+    "sess-1",
+    "Ship it now?",
+    "--recheck",
+    "https://example.com/x",
+];
+
+/// A home of `files`, sealed unless `files` marks it as plaintext.
+fn home_of(files: &[(&'static str, &'static str)]) -> Home {
+    oracle::prepare_setup(&Setup {
+        id: "native-answers-one",
+        cli: &[],
+        files: Box::leak(files.to_vec().into_boxed_slice()),
+    })
+}
+
+/// One run in the home as it stands, with extra environment variables.
+fn run_with(home: &Home, args: &[&str], side: &Side, env: &[(&str, &str)]) -> Observed {
+    common::observe_configured(home, args, side, |cmd| {
+        cmd.envs(env.iter().copied());
+    })
+}
+
+/// The day records and the session store, opened with the home's key.
+fn opened(home: &Home) -> Value {
+    let keys = |create| key_for_data(&home.data, Path::new(&home.key), create);
+    let store = Store::new(&home.data, true, &keys);
+    let mut names: Vec<_> = std::fs::read_dir(home.data.join("day"))
+        .map(|dir| dir.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    names.sort();
+    let days = names
+        .into_iter()
+        .map(|name| format!("day/{}", name.to_str().unwrap()))
+        .filter(|name| name.ends_with(".json"));
+    let mut out = serde_json::Map::new();
+    for name in days.chain(["work/sessions.json".to_owned()]) {
+        let text = store
+            .read_text(&home.data.join(&name), None, false)
+            .unwrap()
+            .unwrap();
+        out.insert(name, serde_json::from_str(&text).unwrap());
+    }
+    Value::Object(out)
+}
+
+/// The answer and the opened records of one question, against Python's.
+fn same_records(home: &Home, key: &str, env: &[(&str, &str)]) {
+    let shown = |side: &Side| {
+        common::restore(home);
+        let got = run_with(home, ASK, side, env);
+        json!({"code": got.code, "stdout": got.stdout, "records": opened(home)})
+    };
+    let want = oracle::answer(key, || shown(&Side::Python));
+    assert_eq!(shown(&Side::Native), want, "{key}");
+}
+
+#[test]
+fn a_sealed_question_holds_what_python_writes() {
+    strict(NOW);
+    let home = home_of(SESSION);
+    same_records(&home, "sealed-ask", &[]);
+    let day = std::fs::read(home.data.join("day/work-2026-11-20.json")).unwrap();
+    assert!(
+        day.starts_with(b"CBV1\n"),
+        "the day record must stay sealed"
+    );
+}
+
+#[test]
+fn a_sealed_home_without_its_key_is_left_to_python() {
+    strict(NOW);
+    let home = home_of(SESSION);
+    let today = home.data.join("day/work-2026-11-20.json");
+    let mut again = ASK.to_vec();
+    again[4] = "Merge it now?";
+    // Sealed data in today's record, then only in a file the command never reads.
+    for moved in [false, true] {
+        common::restore(&home);
+        assert_eq!(run_with(&home, ASK, &Side::Native, &[]).code, Some(0));
+        if moved {
+            std::fs::rename(&today, home.data.join("work/elsewhere.json")).unwrap();
+        }
+        std::fs::remove_file(&home.key).unwrap();
+        let got = run_with(&home, &again, &Side::Native, &[]);
+        assert_eq!(got.code, Some(64), "moved={moved}: {}", got.stdout);
+        assert!(!Path::new(&home.key).exists(), "moved={moved}: a new key");
+        assert_eq!(today.exists(), !moved, "moved={moved}: a new record");
+    }
+}
+
+#[test]
+fn a_naive_time_follows_the_zone() {
+    strict(NOW);
+    let plain: Vec<_> = SESSION
+        .iter()
+        .copied()
+        .chain([(".plaintext", "")])
+        .collect();
+    let home = home_of(&plain);
+    same_records(&home, "toronto-ask", &[("TZ", "America/Toronto")]);
+    // The clocks of Toronto change on this day: Python decides.
+    common::restore(&home);
+    let change = [
+        ("TZ", "America/Toronto"),
+        ("CAREERBREW_NOW", "2026-11-01T10:00:00"),
+    ];
+    let got = run_with(&home, ASK, &Side::Native, &change);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    // The `timezone` setting differs from the machine's zone.
+    let set: Vec<_> = plain
+        .iter()
+        .copied()
+        .chain([("settings.yaml", "timezone: Asia/Tokyo\n")])
+        .collect();
+    same_records(&home_of(&set), "tokyo-setting-ask", &[]);
+}
+
+#[test]
+fn an_unreadable_time_is_left_to_python() {
+    strict(NOW);
+    let home = home_of(&[("day/notifications.json", NOTIFICATIONS)]);
+    let garbage = [("CAREERBREW_NOW", "garbage")];
+    for args in [
+        &["learn", "next", "nobody"][..],
+        &["learn", "status", "nobody"][..],
+        &["notify", "act", "n-9999", "read"][..],
+    ] {
+        common::restore(&home);
+        let got = run_with(&home, args, &Side::Native, &garbage);
+        assert_eq!(got.code, Some(64), "{args:?}: {}", got.stdout);
+        assert!(!home.data.join("learn/nobody").exists(), "{args:?}");
+        assert!(
+            !home.data.join("day/notifications.lock").exists(),
+            "{args:?}"
+        );
+    }
 }

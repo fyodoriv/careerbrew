@@ -240,6 +240,31 @@ fn checkout() -> Option<String> {
 
 /// One run: `args` are the arguments after the program name.
 pub fn run(args: &[String], env: &Env) -> Outcome {
+    keep_gone_terms(args, serve(args, env))
+}
+
+/// Python reads a plugin terms file that is gone as "no terms", so such a
+/// home is never handed over (#1290). `plugin` commands still are: they
+/// repair the plugin.
+fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
+    if outcome.code != UNSUPPORTED || args.first().is_some_and(|a| a == "plugin") {
+        return outcome;
+    }
+    let Some(plugins) = careerbrew_setup::redaction::installed() else {
+        return outcome;
+    };
+    let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) else {
+        return outcome;
+    };
+    Outcome {
+        stdout: String::new(),
+        stderr: format!("error: {reason}\n"),
+        code: 1,
+        emit_event: false,
+    }
+}
+
+fn serve(args: &[String], env: &Env) -> Outcome {
     // Like console.main, both exact queries bypass parsing and event emission.
     if args == ["--version"] {
         return done(format!("careerbrew {}\n", events::version()));

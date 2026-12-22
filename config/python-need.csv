@@ -356,15 +356,15 @@ approvals.show,plugin,native,handled
 backup.create,plugin,python,exit-64
 backup.restore,plugin,python,exit-64
 backup.verify,plugin,native,handled
-cards.add,plugin,python,exit-64
+cards.add,plugin,native,handled
 cards.explain-queue,plugin,native,handled
-cards.grade,plugin,python,exit-64
+cards.grade,plugin,native,handled
 cards.next,plugin,native,handled
 cards.public-check,plugin,native,handled
 cards.publish,plugin,python,exit-64
 cards.review,plugin,native,handled
 cards.stats,plugin,native,handled
-cards.unsuspend,plugin,python,exit-64
+cards.unsuspend,plugin,native,handled
 career.gain.add,plugin,native,handled
 career.gain.judge,plugin,native,handled
 career.gains,plugin,native,handled
@@ -377,7 +377,7 @@ config.unset,plugin,native,handled
 connect,plugin,native,handled
 connectors.list,plugin,native,handled
 data.decrypt,plugin,python,exit-64
-data.edit,plugin,python,exit-64
+data.edit,plugin,native,handled
 data.encrypt,plugin,python,exit-64
 data.set,plugin,native,handled
 data.show,plugin,python,exit-64
@@ -390,7 +390,7 @@ day.check,plugin,python,exit-64
 day.dismiss,plugin,python,exit-64
 day.dismiss-all,plugin,python,exit-64
 day.end,plugin,python,exit-64
-day.handoff,plugin,python,exit-64
+day.handoff,plugin,native,handled
 day.history,plugin,python,exit-64
 day.inbox,plugin,python,exit-64
 day.log,plugin,python,exit-64
@@ -401,8 +401,8 @@ day.pm-grade,plugin,python,exit-64
 day.pm-sent,plugin,native,handled
 day.question.add,plugin,python,exit-64
 day.question.check-text,plugin,python,exit-64
-day.question.close,plugin,python,exit-64
-day.question.list,plugin,python,exit-64
+day.question.close,plugin,native,handled
+day.question.list,plugin,native,handled
 day.question.recheck,plugin,python,exit-64
 day.question.stamp,plugin,python,exit-64
 day.render,plugin,python,exit-64
@@ -417,12 +417,12 @@ day.suggestions,plugin,python,exit-64
 day.update,plugin,python,exit-64
 day.watch,plugin,native,handled
 day.wrap,plugin,python,exit-64
-draft.check,plugin,python,exit-64
+draft.check,plugin,native,handled
 draft.fit,plugin,python,exit-64
 draft.judge,plugin,python,exit-64
-draft.replace,plugin,python,exit-64
+draft.replace,plugin,native,handled
 draft.route,plugin,python,exit-64
-draft.show,plugin,python,exit-64
+draft.show,plugin,native,handled
 drill.answer,plugin,native,handled
 drill.list,plugin,native,handled
 drill.next,plugin,python,exit-64
@@ -448,7 +448,7 @@ indie.measure,plugin,native,handled
 indie.review,plugin,python,exit-64
 indie.run,plugin,python,exit-64
 indie.scan,plugin,native,handled
-init,plugin,python,exit-64
+init,plugin,native,handled
 interview,plugin,native,handled
 interview-patterns,plugin,native,handled
 jobs.choose,plugin,native,handled
@@ -480,10 +480,10 @@ learn.tour.add,plugin,python,exit-64
 learn.tour.approve,plugin,native,handled
 learn.tour.export,plugin,native,handled
 library.list,plugin,native,handled
-library.show,plugin,python,exit-64
+library.show,plugin,native,handled
 machine.new-user,plugin,native,handled
 machine.ready,plugin,native,handled
-machine.set,plugin,python,exit-64
+machine.set,plugin,native,handled
 machine.show,plugin,native,handled
 machine.split-plugin-evidence,plugin,python,exit-64
 mail.scan,plugin,python,exit-64
@@ -492,9 +492,9 @@ metrics.time-saved,plugin,native,handled
 metrics.weekly,plugin,python,exit-64
 notify.act,plugin,python,exit-64
 notify.check,plugin,python,exit-64
-notify.list,plugin,python,exit-64
+notify.list,plugin,native,handled
 notify.open,plugin,python,exit-64
-notify.status,plugin,python,exit-64
+notify.status,plugin,native,handled
 open,plugin,python,exit-64
 ops.coverage,plugin,python,exit-64
 ops.install,plugin,python,exit-64
@@ -514,16 +514,16 @@ plugin.refresh,plugin,python,exit-64
 plugin.remove,plugin,python,exit-64
 plugin.update,plugin,python,exit-64
 plugin.verify,plugin,native,handled
-prep.check,plugin,python,exit-64
+prep.check,plugin,native,handled
 prep.story,plugin,native,handled
-privacy.scan,plugin,python,exit-64
+privacy.scan,plugin,native,handled
 report.latest,plugin,python,exit-64
 report.list,plugin,python,exit-64
 report.public,plugin,python,exit-64
 research.page,plugin,python,exit-64
 research.stale,plugin,native,handled
 review,plugin,python,exit-64
-secret.set,plugin,python,exit-64
+secret.set,plugin,native,handled
 serve,plugin,python,python-exec
 settings.team,plugin,python,exit-64
 signals,plugin,native,handled
@@ -534,20 +534,20 @@ teach.feedback,plugin,native,handled
 teach.improvements,plugin,native,handled
 teach.next,plugin,native,handled
 telemetry.off,plugin,native,handled
-telemetry.on,plugin,python,exit-64
+telemetry.on,plugin,native,handled
 telemetry.record-install,plugin,native,handled
 telemetry.send,plugin,native,handled
 telemetry.status,plugin,python,exit-64
 telemetry.users,plugin,python,exit-64
-time.baseline,plugin,python,exit-64
+time.baseline,plugin,native,handled
 web.rotate-token,plugin,native,handled
-work.agent.event,plugin,python,exit-64
-work.agent.show,plugin,python,exit-64
-work.claim.list,plugin,python,exit-64
-work.claim.release,plugin,python,exit-64
-work.claim.take,plugin,python,exit-64
+work.agent.event,plugin,native,handled
+work.agent.show,plugin,native,handled
+work.claim.list,plugin,native,handled
+work.claim.release,plugin,native,handled
+work.claim.take,plugin,native,handled
 work.collect,plugin,native,handled
-work.done,plugin,python,exit-64
+work.done,plugin,native,handled
 work.feed.add,plugin,python,exit-64
 work.feed.analyze,plugin,python,exit-64
 work.feed.cycle,plugin,python,exit-64
@@ -563,17 +563,17 @@ work.feed.show,plugin,python,exit-64
 work.feed.transcript,plugin,python,exit-64
 work.focus,plugin,python,exit-64
 work.gaps,plugin,native,handled
-work.impact,plugin,python,exit-64
+work.impact,plugin,native,handled
 work.linkedin,plugin,python,exit-64
 work.live.cycle,plugin,python,exit-64
 work.live.start,plugin,python,exit-64
 work.live.status,plugin,python,exit-64
-work.live.stop,plugin,python,exit-64
+work.live.stop,plugin,native,handled
 work.note,plugin,native,handled
 work.plan,plugin,native,handled
-work.priority.remove,plugin,python,exit-64
-work.priority.set,plugin,python,exit-64
-work.priority.show,plugin,python,exit-64
+work.priority.remove,plugin,native,handled
+work.priority.set,plugin,native,handled
+work.priority.show,plugin,native,handled
 work.project.absorb,plugin,native,handled
 work.project.activate,plugin,native,handled
 work.project.add,plugin,python,exit-64
@@ -600,13 +600,13 @@ work.project.unarchive,plugin,native,handled
 work.project.update,plugin,native,handled
 work.promise.accept,plugin,native,handled
 work.promise.add,plugin,python,exit-64
-work.promise.done,plugin,python,exit-64
-work.promise.dropped,plugin,python,exit-64
+work.promise.done,plugin,native,handled
+work.promise.dropped,plugin,native,handled
 work.promise.list,plugin,native,handled
 work.promise.outcomes,plugin,native,handled
 work.promise.scan,plugin,python,exit-64
 work.promise.stats,plugin,native,handled
-work.promise.step,plugin,python,exit-64
+work.promise.step,plugin,native,handled
 work.promo,plugin,python,exit-64
 work.proofs.correct,plugin,python,exit-64
 work.proofs.import,plugin,python,exit-64
@@ -615,15 +615,15 @@ work.proofs.retire,plugin,python,exit-64
 work.proofs.save,plugin,python,exit-64
 work.proofs.view,plugin,python,exit-64
 work.review-ask,plugin,python,exit-64
-work.session.ask,plugin,python,exit-64
-work.session.end,plugin,python,exit-64
-work.session.handoff,plugin,python,exit-64
-work.session.list,plugin,python,exit-64
-work.session.open,plugin,python,exit-64
-work.session.pr-state,plugin,python,exit-64
+work.session.ask,plugin,native,handled
+work.session.end,plugin,native,handled
+work.session.handoff,plugin,native,handled
+work.session.list,plugin,native,handled
+work.session.open,plugin,native,handled
+work.session.pr-state,plugin,native,handled
 work.standup,plugin,native,handled
 work.task,plugin,python,exit-64
-work.task-set,plugin,python,exit-64
+work.task-set,plugin,native,handled
 work.team.add,plugin,python,exit-64
 work.team.feed,plugin,python,exit-64
 work.team.list,plugin,python,exit-64
@@ -636,7 +636,7 @@ GET /api/today,plugin,python,forwarded
 GET /api/week,plugin,python,forwarded
 GET /api/daylog,plugin,python,forwarded
 GET /api/daylog/*,plugin,native,ported
-GET /api/inbox,plugin,python,forwarded
+GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
 GET /api/jobs/search,plugin,python,forwarded
 GET /api/jobs/profession,plugin,python,forwarded

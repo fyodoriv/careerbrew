@@ -542,6 +542,7 @@ fn unknown_project(ctx: &Ctx, project: &str) -> Option<Outcome> {
     if !plain || !no_folder(&ctx.root, project) {
         return None;
     }
+    super::rust16::pin_naive_clock(&ctx.root)?;
     let message = format!(
         "\"no learn project '{project}'; start with `careerbrew learn start {project} --repo PATH`\""
     );
@@ -688,6 +689,7 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let slug = lp::slug(project);
     // No folder means no concepts: Python says so, and makes the folder.
     if no_folder(root, project) {
+        super::rust16::pin_naive_clock(root)?;
         touch_dirs(root, &[root.join("learn").join(&slug)])?;
         return done("build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n".into());
     }

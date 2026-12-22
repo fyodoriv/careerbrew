@@ -3,6 +3,12 @@
 //! event rows) in synthetic homes, and refuse every input they do not port.
 //! All thread and draft text here is synthetic.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+#[path = "common/seed.rs"]
+mod seed;
+use oracle::assert_same;
+use seed::prepare_setup;
 
 use common::*;
 
@@ -200,7 +206,7 @@ fn draft_fit_refuses_what_it_does_not_port() {
         ),
     ];
     for (words, label) in &refused {
-        assert!(!check(&home, words, false, label), "{label}: served");
+        check(&home, words, false, label);
     }
     let redacted = prepare_setup(&Setup {
         id: "draft-fit-redaction",
@@ -323,7 +329,7 @@ fn draft_check_refuses_what_it_does_not_port() {
         ),
     ];
     for (words, label) in &refused {
-        assert!(!check(&home, words, false, label), "{label}: served");
+        check(&home, words, false, label);
     }
 }
 
@@ -340,10 +346,9 @@ fn the_comparison_detects_a_planted_difference() {
         &["draft", "check", "--sent", &sent, "--read-back", &same],
         &Side::Native,
     );
-    let differed = observe(
+    let differed = oracle::control(
         &home,
         &["draft", "check", "--sent", &sent, "--read-back", &other],
-        &Side::Python,
     );
     assert_ne!(matched, differed);
     assert_eq!(matched.code, Some(0));
@@ -352,7 +357,7 @@ fn the_comparison_detects_a_planted_difference() {
     let ack = path(&fit, "in/ack.json");
     let deploy = path(&fit, "in/deploy.json");
     let a = observe(&fit, &["draft", "fit", "--thread", &ack], &Side::Native);
-    let b = observe(&fit, &["draft", "fit", "--thread", &deploy], &Side::Python);
+    let b = oracle::control(&fit, &["draft", "fit", "--thread", &deploy]);
     assert_ne!(a.stdout, b.stdout);
     assert!(a.stdout.starts_with("draft: emoji"));
     assert!(b.stdout.starts_with("draft: ack"));
@@ -808,7 +813,7 @@ fn work_commands_refuse_what_they_do_not_port() {
         ),
     ];
     for (words, label) in &refused {
-        assert!(!check(&home, words, false, label), "{label}: served");
+        check(&home, words, false, label);
     }
     let unknown = vec![
         "work",
@@ -856,7 +861,7 @@ fn work_commands_refuse_what_they_do_not_port() {
             "work.agent.event: a float in the log",
         ),
     ] {
-        assert!(!check(&odd, &words, false, label), "{label}: served");
+        check(&odd, &words, false, label);
     }
     let redacted = prepare_setup(&Setup {
         id: "work-redaction",
@@ -892,7 +897,7 @@ fn work_comparison_detects_a_planted_difference() {
         ],
         &Side::Native,
     );
-    let renewed = observe(
+    let renewed = oracle::control(
         &home,
         &[
             "work",
@@ -902,7 +907,6 @@ fn work_comparison_detects_a_planted_difference() {
             "--session",
             "sess-1",
         ],
-        &Side::Python,
     );
     assert_ne!(taken, renewed);
     assert!(taken.stdout.starts_with("claimed browser:sso"));
@@ -1037,7 +1041,7 @@ fn wave4_commands_refuse_what_they_do_not_port() {
         ),
     ];
     for (words, label) in refused {
-        assert!(!check(&home, &words, false, label), "{label}: served");
+        check(&home, &words, false, label);
     }
     let sealed = prepare_setup(&Setup {
         id: "draft-sealed",
@@ -1070,7 +1074,7 @@ fn wave4_commands_refuse_what_they_do_not_port() {
             "draft.show: redact inputs",
         ),
     ] {
-        assert!(!check(&redacted, &words, false, label), "{label}: served");
+        check(&redacted, &words, false, label);
     }
     let bad = prepare_setup(&Setup {
         id: "wave4-bad-records",
@@ -1091,7 +1095,7 @@ fn wave4_commands_refuse_what_they_do_not_port() {
             "work.agent.show: an odd agent row",
         ),
     ] {
-        assert!(!check(&bad, &words, false, label), "{label}: served");
+        check(&bad, &words, false, label);
     }
 }
 
@@ -1102,7 +1106,7 @@ fn draft_show_comparison_detects_a_planted_difference() {
     strict(NOW);
     let home = draft_setup();
     let one = observe(&home, &["draft", "show", "chat:a1"], &Side::Native);
-    let two = observe(&home, &["draft", "show", TARGET], &Side::Python);
+    let two = oracle::control(&home, &["draft", "show", TARGET]);
     assert_ne!(one, two);
     assert_eq!(one.code, Some(0));
     assert!(one.stdout.starts_with("draft chat:a1:"));
@@ -1177,12 +1181,7 @@ fn wave10_hunt_commands_refuse_what_they_do_not_port() {
             ("mail.yaml", "accounts:\n- kind: none\n  name: box\n"),
         ],
     );
-    assert!(!check(
-        &account,
-        &["mail", "scan"],
-        false,
-        "mail.scan: an account"
-    ));
+    check(&account, &["mail", "scan"], false, "mail.scan: an account");
     // An https page is a fetch: only the native side runs here (no network).
     let page = observe(
         &account,
@@ -1198,7 +1197,7 @@ fn wave10_comparison_detects_a_planted_difference() {
     strict(NOW);
     let home = hunt_home("hunt-plant", &[(".plaintext", "")]);
     let one = observe(&home, &["mail", "scan", "--days", "3"], &Side::Native);
-    let two = observe(&home, &["mail", "scan"], &Side::Python);
+    let two = oracle::control(&home, &["mail", "scan"]);
     assert_ne!(one, two);
     assert_eq!(one.code, Some(0));
     assert!(one.stdout.starts_with("mail: 0 message(s)"));
@@ -1393,4 +1392,36 @@ fn lines_are_redacted_as_say_does() {
         assert!(check(&store, words, true, "say-drafts"), "{words:?}");
         assert_eq!(&native(&store, words), text, "{words:?}");
     }
+}
+
+#[test]
+fn a_plugin_without_a_business_grant_is_served() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-10-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    for args in [
+        &["work", "claim", "list"][..],
+        &["work", "agent", "show"][..],
+    ] {
+        assert!(assert_same(&home, args, true, "plugin home"), "{args:?}");
+    }
+}
+
+#[test]
+fn a_plugin_that_grants_business_reading_refuses() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "guard-10-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")],
+    });
+    assert!(!assert_same(
+        &home,
+        &["work", "agent", "show"][..],
+        false,
+        "plugin grant"
+    ));
 }

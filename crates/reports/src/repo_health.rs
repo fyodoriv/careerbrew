@@ -508,15 +508,6 @@ fn check_rows(
     Ok(())
 }
 
-/// `privacy.sensitive_terms()`: the terms file, the profile and the plugins.
-/// An input Python reads in another way is an error, so nothing is exported.
-pub fn sensitive_terms() -> Result<Vec<String>> {
-    let root = crate::data_root()?;
-    careerbrew_setup::redaction::installed()
-        .and_then(|plugins| careerbrew_setup::redaction::sensitive_terms(&root, &plugins))
-        .ok_or_else(|| "cannot read sensitive terms".to_owned())
-}
-
 /// `repo_health.validate`: the allowlist.
 pub fn validate(payload: &Value) -> std::result::Result<(), PublicError> {
     let keys = || format!("export keys must be exactly {}", py_list(KEYS));
@@ -542,7 +533,9 @@ pub fn validate(payload: &Value) -> std::result::Result<(), PublicError> {
     }
     check_rows("steps", &top["steps"], STEP_FIELDS, &steps)?;
     check_rows("daily", &top["daily"], DAY_FIELDS, &steps)?;
-    let terms = sensitive_terms().map_err(PublicError)?;
+    // `privacy.sensitive_terms()`: no list, no export.
+    let root = crate::data_root().map_err(PublicError)?;
+    let terms = careerbrew_setup::redaction::terms_or_reason(&root).map_err(PublicError)?;
     let text = serde_json::to_string(payload).unwrap_or_default();
     if !careerbrew_policy::find_leaks(&text, &terms).is_empty() {
         return fail("the export holds one of your sensitive terms; nothing was written");

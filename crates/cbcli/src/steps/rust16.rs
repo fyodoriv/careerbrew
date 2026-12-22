@@ -23,7 +23,8 @@
 //! as Python does it (`Said`). It refuses (exit 64, Python runs it) before
 //! any write when:
 //! - Python's `may_show_business()` could be true where the output depends
-//!   on it (stdout is a terminal), or a plugin lock exists,
+//!   on it (stdout is a terminal, or a plugin grants it), or the command
+//!   reads more from a plugin than that and a plugin lock exists,
 //! - the redaction terms cannot be read, or a reader's `say` texts are not
 //!   known and redact differently as one piece,
 //! - the clock or time zone is a form the components would read
@@ -36,6 +37,7 @@ use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_day::inbox;
+use std::io::ErrorKind;
 use std::path::Path;
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -78,8 +80,21 @@ pub const STEP: super::Step = super::Step {
 /// so that this refusal comes before any write.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    // `may_show_business()` and `plugins.installed()` read a plugin lock.
-    if ctx.plugins_present() {
+    let blocked = if matches!(
+        name,
+        "day.question.list"
+            | "day.question.close"
+            | "work.promise.done"
+            | "work.promise.dropped"
+            | "work.promise.step"
+            | "day.handoff"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // The plan, the inbox and `agent_reads` read the plugin itself.
+        ctx.plugins_present()
+    };
+    if blocked {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -290,12 +305,17 @@ fn local_now(root: &Path) -> Option<(String, String, i32)> {
     got
 }
 
-/// A pinned time without a zone is local time, as Python's `calendar.now()`
-/// reads it: write it back with the zone's offset. Other pins stay as they are.
+/// A pinned time without a zone becomes local time. None for a pin that
+/// is not a time: Python answers that with its own error.
 pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
-    let naive = std::env::var("CAREERBREW_NOW")
-        .is_ok_and(|pin| !pin.is_empty() && stamp_form(&pin) == Some(false));
-    if naive {
+    let pin = match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => pin,
+        Ok(_) | Err(std::env::VarError::NotPresent) => return Some(()),
+        Err(_) => return None,
+    };
+    if stamp_form(&pin)? {
+        chrono::DateTime::parse_from_rfc3339(&pin).ok()?;
+    } else {
         pin_clock(root)?;
     }
     Some(())
@@ -2173,26 +2193,20 @@ fn local_stamp() -> String {
         .to_string()
 }
 
-/// Writes the plan and its events; false when a write failed.
-fn inbox_commit(ctx: &Ctx, plan: &inbox::Plan<'_>) -> Option<bool> {
-    if plan.commit().ok()?.is_err() {
-        return Some(false);
-    }
-    for event in &plan.events {
-        let fields = event
-            .fields
-            .iter()
-            .map(|(key, value)| {
-                let value = match value {
-                    inbox::Field::Text(text) => Canon::Str(text.clone()),
-                    inbox::Field::Int(n) => Canon::Int((*n as u64).into()),
-                };
-                (*key, value)
-            })
-            .collect();
-        let _ = careerbrew_feed::emit(&ctx.root, event.name, fields);
-    }
-    Some(true)
+/// One event of a written inbox decision.
+fn inbox_event(ctx: &Ctx, event: &inbox::Event) {
+    let fields = event
+        .fields
+        .iter()
+        .map(|(key, value)| {
+            let value = match value {
+                inbox::Field::Text(text) => Canon::Str(text.clone()),
+                inbox::Field::Int(n) => Canon::Int((*n as u64).into()),
+            };
+            (*key, value)
+        })
+        .collect();
+    let _ = careerbrew_feed::emit(&ctx.root, event.name, fields);
 }
 
 /// One `say` call.
@@ -2211,15 +2225,23 @@ fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) 
     }
 }
 
-fn inbox_not_saved(terms: &[String]) -> Option<Outcome> {
-    super::said(
-        out(
-            "error: could not update the inbox (breaks US-74)\n".into(),
-            1,
-        ),
-        terms,
-        Said::One,
-    )
+/// A write failed after the first one could have happened, so Python must not
+/// run the command again. The exit code and the event row are Python's.
+fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) -> Option<Outcome> {
+    let class = match kind {
+        ErrorKind::PermissionDenied => "permissionerror",
+        ErrorKind::NotFound => "filenotfounderror",
+        _ => "oserror",
+    };
+    let message = "could not update the inbox (breaks US-74)";
+    let mut outcome = super::rust14::cli_error(ctx, command, class, message);
+    // Python re-raises any other `OSError`: nothing on stdout.
+    if class == "oserror" {
+        outcome.stderr = std::mem::take(&mut outcome.stdout);
+        outcome.code = 1;
+        return Some(outcome);
+    }
+    super::said(outcome, terms, Said::One)
 }
 
 /// The local time and the same instant in UTC, after `pin_clock`.
@@ -2251,13 +2273,13 @@ fn day_decide(
     let (now, _) = inbox_now(root)?;
     let context = inbox_vault()?;
     let store = context.store();
-    let plan = match inbox::decide(&store, root, &now, id, action) {
+    let mut plan = match inbox::decide(&store, root, &now, id, action) {
         Ok(plan) => plan,
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
     let status = cstr(plan.item(id)?, "status")?.to_owned();
-    if !inbox_commit(ctx, &plan)? {
-        return inbox_not_saved(terms);
+    if let Err(kind) = plan.commit(&mut |event| inbox_event(ctx, event)).ok()? {
+        return inbox_not_saved(ctx, command, kind, terms);
     }
     let outcome = out(say_one(&format!("{id} {status}"), terms)?, 0);
     if command != "day.accept" {
@@ -2338,12 +2360,14 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         );
         return Some(out(say_one(&line, terms)?, 1));
     }
-    let (plan, result) = match inbox::decide_group(&store, root, &now, utc, group, accept, &ids) {
+    let mut emit = |event: &inbox::Event| inbox_event(ctx, event);
+    let done = inbox::decide_group(&store, root, &now, utc, group, accept, &ids, &mut emit);
+    let (result, saved) = match done {
         Ok(done) => done,
         Err(stop) => return inbox_stopped(ctx, command, stop, terms),
     };
-    if !inbox_commit(ctx, &plan)? {
-        return inbox_not_saved(terms);
+    if let Err(kind) = saved {
+        return inbox_not_saved(ctx, command, kind, terms);
     }
     let mut line = format!("{group}: {} {action}ed", result.decided);
     if !result.failed.is_empty() {

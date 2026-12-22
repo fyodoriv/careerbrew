@@ -229,7 +229,7 @@ fn feedback(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Optio
 }
 
 /// The checkout whose `knowledge/teaching.yaml` Python reads.
-fn repo() -> Option<PathBuf> {
+pub(super) fn repo() -> Option<PathBuf> {
     match std::env::var("CAREERBREW_NATIVE_REPO") {
         Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
         Ok(_) => None,

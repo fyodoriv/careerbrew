@@ -11,8 +11,8 @@
 //!
 //! Wave 6 adds `work session ask` for a new question: the session errors
 //! (no open session, a session from an earlier day), the record's
-//! `ValueError`s, and a first save of a question id in a plain-text data
-//! folder. Issue #289 adds an id already saved in a carried day: an open
+//! `ValueError`s, and a first save of a question id in a plaintext or
+//! encrypted home. Issue #289 adds an id already saved in a carried day: an open
 //! record updates in place and keeps its first `createdAt`, a closed one of
 //! today with the same text stays closed, and a closed one of an earlier day
 //! opens again today. A command recheck, a quiet project and a day with two
@@ -90,8 +90,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    // `plan.build` and `may_show_business()` read a plugin lock.
-    if ctx.plugins_present() {
+    let blocked = if matches!(
+        name,
+        "work.session.pr-state"
+            | "work.session.handoff"
+            | "work.session.open"
+            | "work.session.ask"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // `plan.build` reads plugin steps.
+        ctx.plugins_present()
+    };
+    if blocked {
         return None;
     }
     // Read before any write: this refusal must come first.
@@ -519,8 +530,9 @@ fn ask_sessions(root: &Path) -> Option<Vec<Canon>> {
     if !root.join("work/sessions.json").exists() {
         return Some(Vec::new());
     }
-    careerbrew_sessions::sessions::load(root).ok()?;
+    // Check the saved session without creating a replacement key.
     let store = read_json(root, "work/sessions.json")?;
+    careerbrew_sessions::sessions::load(root).ok()?;
     if !matches!(store, Canon::Map(_)) {
         return None;
     }
@@ -693,6 +705,18 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         return None;
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let base = day_number(&today)?;
+    if store.encryption_enabled() {
+        // The duplicate check reads every carried day under the project
+        // lock. Verify their keys before creating either lock file.
+        for n in 0..=CARRY_DAYS {
+            let day = day_text(base - n)?;
+            store
+                .read_bytes(&root.join(format!("day/work-{day}.json")), false)
+                .ok()?;
+        }
+    }
     let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
     // `save` -> `_find`: a record with this id in a carried day takes
@@ -700,7 +724,6 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     // `save_ask` matches under `projects.locked()` and takes the day lock
     // only in `save`, so a repeated ask leaves no day lock file behind.
     let _projects = lock_beside(root, "work", "projects.yaml")?;
-    let base = day_number(&today)?;
     for n in 0..=CARRY_DAYS {
         let d = day_text(base - n)?;
         let rel = format!("day/work-{d}.json");
@@ -719,6 +742,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
             return None;
         }
     }
+    store.prepare_write_key().ok()?;
     let name = format!("work-{today}.json");
     let _day = lock_beside(root, "day", &name)?;
     let rel = format!("day/{name}");
@@ -777,8 +801,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
-    context
-        .store()
+    store
         .write_text(&root.join("day").join(&name), &body)
         .ok()?;
     let _ = careerbrew_feed::emit(

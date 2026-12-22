@@ -22,8 +22,8 @@
 //!
 //! Once writes begin an I/O error ends the command without replaying it.
 use super::{
-    emit_fields, empty_doc, falsy, get, notion_bundle, odd_space, ok, plain_map, repo,
-    sensitive_terms, text, Files,
+    emit_fields, empty_doc, falsy, get, notion_bundle, odd_space, ok, plain_map, print_terms, repo,
+    text, Files,
 };
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -860,7 +860,7 @@ pub(super) fn run(files: &Files, folder: &Path) -> Option<Outcome> {
     ));
     // `say` redacts with the terms after the import: the old terms plus the
     // new ones cover them, so a line none of these match prints as is.
-    let mut terms = sensitive_terms(files)?;
+    let mut terms = print_terms(files)?;
     terms.extend(new_terms.iter().cloned());
     if lines
         .iter()

@@ -1,0 +1,3383 @@
+{
+  "cases": {
+    "a_bad_concepts_file_gives_a_different_check#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/bad.yaml",
+        "--check"
+      ],
+      "control": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  concept id (empty) is missing or repeated\n  queue: needs a section\n  queue: citation note:missing.md is not a note or a staged source\n  queue: each question needs a prompt and an answer\n  worker: needs a title\n  worker: prerequisite ghost is not a concept\n  worker: cite a note or a staged source (cite or refuse)\n  worker: needs at least one question\n  ?: question bloom must be one of remember, understand, apply, analyze, evaluate, create\n  ?: tag each wrong option with the misconception it targets\n  2 of 3 questions are pure recall (remember); keep it at most 30%\nconcepts check: 11 problem(s)\n"
+      }
+    },
+    "a_different_home_gives_a_different_observation#1": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "control": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "0 learn project(s). Start one: careerbrew learn start <name> --repo PATH\n"
+      }
+    },
+    "a_present_tour_gives_a_different_export#0": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "intro"
+      ],
+      "control": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/tours/intro.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: 'no tour intro in alpha; add one with `careerbrew learn tour add alpha intro FILE`'\n"
+      }
+    },
+    "learn_concepts_check_matches_python#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/good.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/bad.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts problems",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  concept id (empty) is missing or repeated\n  queue: needs a section\n  queue: citation note:missing.md is not a note or a staged source\n  queue: each question needs a prompt and an answer\n  worker: needs a title\n  worker: prerequisite ghost is not a concept\n  worker: cite a note or a staged source (cite or refuse)\n  worker: needs at least one question\n  ?: question bloom must be one of remember, understand, apply, analyze, evaluate, create\n  ?: tag each wrong option with the misconception it targets\n  2 of 3 questions are pure recall (remember); keep it at most 30%\nconcepts check: 11 problem(s)\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#3": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/cycle.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts cycle",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  prerequisites form a cycle; the study order needs a line, not a loop\nconcepts check: 1 problem(s)\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/empty.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#5": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/map.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts map",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#6": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/other.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts other",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#7": {
+      "args": [
+        "learn",
+        "concepts",
+        "Beta Two",
+        "<home>/in/good.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts new project",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  queue: citation file:readme is not a note or a staged source\n  worker: citation file:readme is not a note or a staged source\n  deploy: citation file:readme is not a note or a staged source\nconcepts check: 3 problem(s)\n"
+      },
+      "served": true
+    },
+    "learn_concepts_check_matches_python#8": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/bad.yaml",
+        "--consume"
+      ],
+      "label": "learn.concepts not imported",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: concepts not imported:\n  concept id (empty) is missing or repeated\n  queue: needs a section\n  queue: citation note:missing.md is not a note or a staged source\n  queue: each question needs a prompt and an answer\n  worker: needs a title\n  worker: prerequisite ghost is not a concept\n  worker: cite a note or a staged source (cite or refuse)\n  worker: needs at least one question\n  ?: question bloom must be one of remember, understand, apply, analyze, evaluate, create\n  ?: tag each wrong option with the misconception it targets\n  2 of 3 questions are pure recall (remember); keep it at most 30%\n"
+      },
+      "served": true
+    },
+    "learn_concepts_import_matches_python#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/good.yaml"
+      ],
+      "label": "learn.concepts import",
+      "python": {
+        "code": 0,
+        "events": [
+          "concepts\": 3;event\": \"learn.concepts\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 562 1bdd0d10df18c710",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/srs/decks/concepts.yaml 346 134dbec82d3c3177"
+        ],
+        "stdout": "imported 3 concept(s) in 2 section(s); each is a card with spaced reviews\n"
+      },
+      "served": true
+    },
+    "learn_concepts_import_matches_python#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/wide.yaml",
+        "--consume"
+      ],
+      "label": "learn.concepts import consume",
+      "python": {
+        "code": 0,
+        "events": [
+          "concepts\": 2;event\": \"learn.concepts\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 664 b7a6eb6a66deba17",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/srs/decks/concepts.yaml 343 d49ac1984bd884af"
+        ],
+        "stdout": "imported 2 concept(s) in 2 section(s); each is a card with spaced reviews\n"
+      },
+      "served": true
+    },
+    "learn_concepts_import_matches_python#3": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/empty.yaml"
+      ],
+      "label": "learn.concepts import empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "concepts\": 0;event\": \"learn.concepts\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 13 fde3ac7897c83af0",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e",
+          "learn/alpha/srs/decks/concepts.yaml 10 ef1b0d6d7bbba634"
+        ],
+        "stdout": "imported 0 concept(s) in 0 section(s); each is a card with spaced reviews\n"
+      },
+      "served": true
+    },
+    "learn_concepts_import_matches_python#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/wide.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts plaintext check",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/inputs/file/readme.md 18 8ffe8e7844763080",
+          "learn/alpha/manifest.json 400 8e4e7b897e92951e"
+        ],
+        "stdout": "concepts check: pass\n"
+      },
+      "served": true
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/good.yaml"
+      ],
+      "label": "learn.concepts sealed import",
+      "python": {
+        "code": 0,
+        "events": [
+          "concepts\": 3;event\": \"learn.concepts\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "imported 3 concept(s) in 2 section(s); each is a card with spaced reviews\n"
+      },
+      "served": true
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/anchor.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts anchors",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  concept id a is missing or repeated\nconcepts check: 1 problem(s)\n"
+      },
+      "served": false
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/list.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts list",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/repeat.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts repeated",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  concept id a is missing or repeated\n  a: needs a section\n  a: needs a title\n  a: cite a note or a staged source (cite or refuse)\n  a: needs at least one question\n  a: needs a section\n  a: needs a title\n  a: cite a note or a staged source (cite or refuse)\n  a: needs at least one question\nconcepts check: 9 problem(s)\n"
+      },
+      "served": false
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#5": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/number.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts number id",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "  7: needs a title\n  7: cite a note or a staged source (cite or refuse)\n  7: needs at least one question\nconcepts check: 3 problem(s)\n"
+      },
+      "served": false
+    },
+    "learn_concepts_refuses_what_it_cannot_repeat#6": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "/nonexistent/x.yaml",
+        "--check"
+      ],
+      "label": "learn.concepts missing file",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.concepts\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: [Errno 2] No such file or directory: '/nonexistent/x.yaml'\n"
+      },
+      "served": false
+    },
+    "learn_lines_are_redacted_as_say_does#1": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn redact",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 56 e0c0552e024d3c72"
+        ],
+        "stdout": "[REDACTED]: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": true
+    },
+    "learn_lines_are_redacted_as_say_does#2": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn redact",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 56 e0c0552e024d3c72"
+        ],
+        "stdout": "[REDACTED]: 0/0 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_lines_are_redacted_as_say_does#3": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn redact",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 56 e0c0552e024d3c72"
+        ],
+        "stdout": "build: (no [REDACTED]s yet: write notes, then `careerbrew learn [REDACTED]s` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_lines_are_redacted_as_say_does#4": {
+      "args": [
+        "learn",
+        "concepts",
+        "alpha",
+        "<home>/in/good.yaml",
+        "--check"
+      ],
+      "label": "learn redact",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.concepts\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 56 e0c0552e024d3c72"
+        ],
+        "stdout": "[REDACTED]s check: pass\n"
+      },
+      "served": true
+    },
+    "learn_lines_are_redacted_as_say_does#6": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 23 2c2a1461c93ce3d6"
+        ],
+        "stdout": "alpha: 0/0 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_lines_are_redacted_as_say_does#7": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn profile",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "profile.yaml 23 2c2a1461c93ce3d6"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_list_matches_python#0": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list empty",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "0 learn project(s). Start one: careerbrew learn start <name> --repo PATH\n"
+      },
+      "served": true
+    },
+    "learn_list_matches_python#2": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list staged",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/beta/inputs/file/readme.md 125",
+          "learn/beta/manifest.json 617",
+          "learn/zeta-t/inputs/file/readme.md 125",
+          "learn/zeta-t/manifest.json 637"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\nbeta: 0/0 mastered, 0 due\nzeta-t: 0/0 mastered, 0 due\n3 learn project(s).\n"
+      },
+      "served": true
+    },
+    "learn_list_matches_python#5": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list studied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1257",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 893",
+          "learn/alpha/srs/card-state.json 701",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "alpha: 1/3 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": true
+    },
+    "learn_list_refuses_what_it_cannot_repeat#0": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list odd profile",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"learn.list\";error\": \"attributeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "profile.yaml 12 1df1fd05083475ff"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "learn_list_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list odd folder",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/Upper/manifest.json 21 5a403bc223dfec32"
+        ],
+        "stdout": "Upper: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": false
+    },
+    "learn_list_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "learn",
+        "list"
+      ],
+      "label": "learn.list extra deck",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/other.yaml 10 ef1b0d6d7bbba634"
+        ],
+        "stdout": "alpha: 0/0 mastered, 0 due\n1 learn project(s).\n"
+      },
+      "served": false
+    },
+    "learn_note_matches_python#2": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "<home>/in/note.md"
+      ],
+      "label": "learn.note set",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/notes/01-core.md 145",
+          "learn/alpha/notes/02-é/über.md 125"
+        ],
+        "stdout": "saved note 01-core.md\n"
+      },
+      "served": true
+    },
+    "learn_note_matches_python#3": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "/01-core.md",
+        "--set",
+        "<home>/in/note.md",
+        "--consume"
+      ],
+      "label": "learn.note set consume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/notes/01-core.md 145",
+          "learn/alpha/notes/02-é/über.md 125"
+        ],
+        "stdout": "saved note /01-core.md\n"
+      },
+      "served": true
+    },
+    "learn_note_matches_python#4": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "02-é/über.md"
+      ],
+      "label": "learn.note read non-ASCII",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/notes/02-é/über.md 125"
+        ],
+        "stdout": "Über café: naïve note\n\n\n"
+      },
+      "served": true
+    },
+    "learn_note_matches_python#5": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "02-é/über.md",
+        "--consume"
+      ],
+      "label": "learn.note read ignores consume",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/notes/02-é/über.md 125"
+        ],
+        "stdout": "Über café: naïve note\n\n\n"
+      },
+      "served": true
+    },
+    "learn_note_refuses_what_it_cannot_repeat#1": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "01-core.md",
+        "--set",
+        "<home>/in/crlf.md"
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.note\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/notes/01-core.md 125"
+        ],
+        "stdout": "saved note 01-core.md\n"
+      },
+      "served": false
+    },
+    "learn_note_refuses_what_it_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "../x.md"
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
+      },
+      "served": false
+    },
+    "learn_note_refuses_what_it_cannot_repeat#3": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "notes.txt"
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: a note path is relative and ends in .md, e.g. 01-overview/data-flow.md\n"
+      },
+      "served": false
+    },
+    "learn_note_refuses_what_it_cannot_repeat#4": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "missing.md"
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: no note missing.md in alpha\n"
+      },
+      "served": false
+    },
+    "learn_note_refuses_what_it_cannot_repeat#5": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01-core.md"
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": false
+    },
+    "learn_note_refuses_what_it_cannot_repeat#6": {
+      "args": [
+        "learn",
+        "note",
+        "alpha",
+        "missing.md",
+        "--set",
+        ""
+      ],
+      "label": "learn.note refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"filenotfounderror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "error: no note missing.md in alpha\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_match_python#15": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "alpha: 0/0 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#16": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next fresh",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#17": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status imported",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "    0%  core  (2 left)\n    0%  ops  (1 left)\nalpha: 0/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#18": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next imported",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#19": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status studied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1257",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 893",
+          "learn/alpha/srs/card-state.json 701",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "   50%  core  (1 left)\n    0%  ops  (1 left)\nalpha: 1/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.312\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#20": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next studied",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1257",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 893",
+          "learn/alpha/srs/card-state.json 701",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "pretest: Deploys (a new section starts with an unscored pretest: predict before you read)\nask at understand: How to ship?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#21": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status teach",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "    0%  core  (2 left)\n    0%  ops  (1 left)\nalpha: 0/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#22": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next teach",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "teach: The queue (weakest section first, prerequisites done)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#23": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status quiz",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 957",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 361",
+          "learn/alpha/srs/card-state.json 381",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "    0%  core  (2 left)\n    0%  ops  (1 left)\nalpha: 0/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.436\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#24": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next quiz",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 957",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 361",
+          "learn/alpha/srs/card-state.json 381",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "quiz: The queue (weakest section first, prerequisites done)\nask at understand: Why a queue?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#25": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status retest",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 681",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 637",
+          "learn/alpha/srs/card-state.json 401",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "   50%  core  (1 left)\n    0%  ops  (1 left)\nalpha: 1/3 mastered · due: 1 review(s), 1 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.063\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#26": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next retest",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 681",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 637",
+          "learn/alpha/srs/card-state.json 401",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "retest: The queue (+1d retest of a mastered concept, in new words)\nask at apply: Enqueue twice?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#27": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status review",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 381",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 361",
+          "learn/alpha/srs/card-state.json 381",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "    0%  core  (2 left)\n    0%  ops  (1 left)\nalpha: 0/3 mastered · due: 1 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.81\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#28": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next review",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 381",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 361",
+          "learn/alpha/srs/card-state.json 381",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "review: The worker (a spaced review is due)\nask at understand: What pulls jobs?\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#29": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status done",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1853",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 873",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 1705",
+          "learn/alpha/srs/card-state.json 957",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "  100%  core  (0 left)\n  100%  ops  (0 left)\nalpha: 3/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.063\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#30": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next done",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1853",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 873",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 1705",
+          "learn/alpha/srs/card-state.json 957",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "done: (every concept is mastered; reviews and retests come back on their own)\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#31": {
+      "args": [
+        "learn",
+        "status",
+        "Alpha"
+      ],
+      "label": "learn.status typed name",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 1257",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 381",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 893",
+          "learn/alpha/srs/card-state.json 701",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "   50%  core  (1 left)\n    0%  ops  (1 left)\nAlpha: 1/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.312\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_match_python#34": {
+      "args": [
+        "learn",
+        "status",
+        "alpha"
+      ],
+      "label": "learn.status unsorted sections",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 701",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 381",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/.card-reviews.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/srs/card-reviews.jsonl 361",
+          "learn/alpha/srs/card-state.json 381",
+          "learn/alpha/srs/decks/concepts.yaml 529"
+        ],
+        "stdout": "    0%  ops  (1 left)\n    0%  core  (1 left)\n    0%  Über  (1 left)\nalpha: 0/3 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): 0.01\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#10": {
+      "args": [
+        "learn",
+        "next",
+        "alpha"
+      ],
+      "label": "learn.next unsorted sections",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/concepts.yaml 701",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/srs/decks/concepts.yaml 529"
+        ],
+        "stdout": "pretest: Deploys (a new section starts with an unscored pretest: predict before you read)\nask at understand: How to ship?\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "next"
+      ],
+      "label": "missing project usage",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#3": {
+      "args": [
+        "learn",
+        "status",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn.status/next refusal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.status\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "{\n  \"project\": \"alpha\",\n  \"concepts\": 3,\n  \"mastered\": 0,\n  \"sections\": {\n    \"core\": {\n      \"concepts\": 2,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"queue\",\n        \"worker\"\n      ],\n      \"known_pct\": 0\n    },\n    \"ops\": {\n      \"concepts\": 1,\n      \"mastered\": 0,\n      \"remaining\": [\n        \"deploy\"\n      ],\n      \"known_pct\": 0\n    }\n  },\n  \"taught\": 0,\n  \"scheduled_share\": null,\n  \"due_reviews\": 0,\n  \"due_retests\": 0,\n  \"retention_7d\": null,\n  \"retest_retained_7d\": null,\n  \"brier\": null,\n  \"answers\": 2,\n  \"sources\": 1,\n  \"stale\": []\n}\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#4": {
+      "args": [
+        "learn",
+        "next",
+        "alpha",
+        "--json"
+      ],
+      "label": "learn.status/next refusal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "{\n  \"mode\": \"teach\",\n  \"why\": \"weakest section first, prerequisites done\",\n  \"concept\": \"queue\",\n  \"section\": \"core\",\n  \"title\": \"The queue\",\n  \"level\": \"understand\",\n  \"question\": {\n    \"bloom\": \"understand\",\n    \"prompt\": \"Why a queue?\",\n    \"answer\": \"Decoupling.\"\n  },\n  \"cites\": [\n    \"file:readme\"\n  ]\n}\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#5": {
+      "args": [
+        "learn",
+        "status",
+        "nobody"
+      ],
+      "label": "learn.status/next refusal",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#6": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "learn.status/next refusal",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": false
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#7": {
+      "args": [
+        "learn",
+        "status",
+        "alpha",
+        "extra"
+      ],
+      "label": "learn.status/next refusal",
+      "python": {
+        "code": 2,
+        "events": [],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": ""
+      },
+      "served": false
+    },
+    "setup/a_bad_concepts_file_gives_a_different_check#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/a_different_home_gives_a_different_observation#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_concepts_check_matches_python#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_concepts_import_matches_python#0": {
+      "files": {
+        ".plaintext": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": false,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": false,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "97645edd3c1f3c182178428fe585fcc6a20a17617ee033bed37990c5cc46fbe3"
+      }
+    },
+    "setup/learn_concepts_refuses_what_it_cannot_repeat#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_lines_are_redacted_as_say_does#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "profile.yaml": {
+          "sealed": false,
+          "text": "name: Synthetic Person\nsensitive:\n  - alpha\n  - concept\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "eb19459dff1249b2b51fa08f0caaa63c719cacabd22e244fbdc9d0c77916c2b3"
+      }
+    },
+    "setup/learn_lines_are_redacted_as_say_does#5": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "profile.yaml": {
+          "sealed": false,
+          "text": "name: Synthetic Person\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "ace3d48bafc8f1113fe33b2661e9effe9db8ebc851fcf15bd6d044352b8f9bd4"
+      }
+    },
+    "setup/learn_list_matches_python#1": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/beta/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/beta/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"beta\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/zeta-t/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/zeta-t/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"Zeta \\u00c9t\\u00e9\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ],
+          [
+            "learn",
+            "start",
+            "Zeta Été",
+            "--file",
+            "readme:README.md"
+          ],
+          [
+            "learn",
+            "start",
+            "beta",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_list_matches_python#3": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_list_matches_python#4": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000002001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000004001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_list_refuses_what_it_cannot_repeat#2": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/srs/decks/other.yaml": {
+          "sealed": false,
+          "text": "cards: []\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "09ae710ed646a7c4a4ae26a2f9e38f6c3d712c11f14d72311a82fd4469ad4187"
+      }
+    },
+    "setup/learn_note_matches_python#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_note_matches_python#1": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/notes/02-é/über.md": {
+          "sealed": true,
+          "text": "Über café: naïve note\n\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "note",
+              "alpha",
+              "02-é/über.md",
+              "--set",
+              "<home>/in/wide.md"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/note.md",
+              "# Core\n\nThe queue decouples work.\n"
+            ],
+            [
+              "in/wide.md",
+              "Über café: naïve note\n\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_note_refuses_what_it_cannot_repeat#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#1": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#10": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-18T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-18T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-19T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-25T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-18T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-18T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-18T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-20T09:00:00+00:00\",\n    \"last_review\": \"2026-11-18T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
+          ],
+          "2026-11-18T09:00:00+00:00",
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#11": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#12": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-18T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {}\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-18T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-18T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"worker\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-18T09:01:00+00:00\",\n    \"last_review\": \"2026-11-18T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
+          ],
+          "2026-11-18T09:00:00+00:00",
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#13": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#14": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"deploy\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"ops\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"deploy\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"ops\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {\n    \"deploy\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ],\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ],\n    \"worker\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-27T09:00:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"easy\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-12-01T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-27T09:00:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"easy\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-27T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"deploy\", \"due\": \"2026-11-29T09:00:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"easy\", \"seconds\": null, \"topic\": \"ops\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"deploy\", \"due\": \"2026-11-30T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"ops\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"deploy\": {\n    \"card_id\": 1700000005001,\n    \"difficulty\": 1.0,\n    \"due\": \"2026-11-30T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 8.2956,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 1.0,\n    \"due\": \"2026-12-01T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 8.2956,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 1.0,\n    \"due\": \"2026-11-27T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 8.2956,\n    \"state\": 2,\n    \"step\": null\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#2": {
+      "files": {
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#3": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#32": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#33": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: Why a queue?\n    answer: Decoupling.\n- id: cafe\n  section: Über\n  title: Café rules\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: Où?\n    answer: Ici.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {}\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-27T09:00:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"easy\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000001001,\n    \"difficulty\": 1.0,\n    \"due\": \"2026-11-27T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 8.2956,\n    \"state\": 2,\n    \"step\": null\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: cafe\n  question: Où?\n  answer: Ici.\n  topic: über\n  tags:\n  - Über\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#4": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": true, \"mode\": \"quiz\", \"result\": \"correct\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"worker\", \"confidence\": \"high\", \"kind\": \"open\", \"leech\": false, \"level\": \"apply\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {\n    \"queue\": [\n      {\n        \"due\": \"2026-11-21T09:00:00+00:00\",\n        \"kind\": \"+1d\"\n      },\n      {\n        \"due\": \"2026-11-27T09:00:00+00:00\",\n        \"kind\": \"+7d\"\n      }\n    ]\n  }\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:10:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-22T09:00:00+00:00\", \"first\": false, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"good\", \"seconds\": null, \"topic\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"worker\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000002001,\n    \"difficulty\": 2.111214235785395,\n    \"due\": \"2026-11-22T09:00:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 2.3065,\n    \"state\": 2,\n    \"step\": null\n  },\n  \"worker\": {\n    \"card_id\": 1700000004001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "high",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "correct",
+              "--confidence",
+              "medium",
+              "--level",
+              "apply",
+              "--mode",
+              "quiz"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "worker",
+              "--result",
+              "wrong",
+              "--confidence",
+              "high",
+              "--level",
+              "apply",
+              "--mode",
+              "teach"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#5": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#6": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"deploy\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"ops\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {}\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#7": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_match_python#8": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"deploy\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"ops\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"medium\", \"kind\": \"open\", \"leech\": false, \"level\": \"understand\", \"mastered\": false, \"mode\": \"teach\", \"result\": \"wrong\", \"seconds\": null, \"section\": \"core\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {}\n}"
+        },
+        "learn/alpha/srs/.card-reviews.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/srs/card-reviews.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"card\": \"queue\", \"due\": \"2026-11-20T09:01:00+00:00\", \"first\": true, \"lapse\": false, \"lapses\": 0, \"leech\": false, \"rating\": \"again\", \"seconds\": null, \"topic\": \"core\"}\n"
+        },
+        "learn/alpha/srs/card-state.json": {
+          "sealed": true,
+          "text": "{\n  \"queue\": {\n    \"card_id\": 1700000003001,\n    \"difficulty\": 6.4133,\n    \"due\": \"2026-11-20T09:01:00+00:00\",\n    \"last_review\": \"2026-11-20T09:00:00+00:00\",\n    \"stability\": 0.212,\n    \"state\": 1,\n    \"step\": 0\n  }\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "wrong",
+              "--confidence",
+              "medium",
+              "--level",
+              "understand",
+              "--mode",
+              "teach"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_match_python#9": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#0": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#1": {
+      "files": {
+        "learn/alpha/.log.jsonl.lock": {
+          "sealed": false,
+          "text": ""
+        },
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: understand\n    prompt: Why a queue?\n    answer: Decoupling.\n  - bloom: apply\n    prompt: Enqueue twice?\n    answer: Runs twice.\n- id: worker\n  section: core\n  title: The worker\n  prereqs:\n  - queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: What pulls jobs?\n    answer: The worker.\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/log.jsonl": {
+          "sealed": true,
+          "text": "{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"queue\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"core\"}\n{\"at\": \"2026-11-20T09:00:00+00:00\", \"concept\": \"deploy\", \"confidence\": \"low\", \"kind\": \"open\", \"level\": \"understand\", \"mastered\": false, \"mode\": \"pretest\", \"result\": \"dontknow\", \"seconds\": null, \"section\": \"ops\"}\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/model.json": {
+          "sealed": true,
+          "text": "{\n  \"retests\": {}\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: worker\n  question: What pulls jobs?\n  answer: The worker.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "queue",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ],
+            [
+              "learn",
+              "answer",
+              "alpha",
+              "deploy",
+              "--result",
+              "dontknow",
+              "--confidence",
+              "low",
+              "--level",
+              "understand",
+              "--mode",
+              "pretest"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}, {bloom: apply, prompt: \"Enqueue twice?\", answer: Runs twice.}]}\n  - {id: worker, section: core, title: The worker, prereqs: [queue], cites: [file:readme], questions: [{bloom: apply, prompt: \"What pulls jobs?\", answer: The worker.}]}\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#8": {
+      "files": {
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            "learn",
+            "start",
+            "alpha",
+            "--file",
+            "readme:README.md"
+          ]
+        ],
+        "start": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"
+      }
+    },
+    "setup/learn_status_and_next_refuse_what_they_cannot_repeat#9": {
+      "files": {
+        "learn/alpha/concepts.yaml": {
+          "sealed": true,
+          "text": "concepts:\n- id: deploy\n  section: ops\n  title: Deploys\n  cites:\n  - file:readme\n  questions:\n  - bloom: analyze\n    prompt: How to ship?\n    answer: make ship.\n- id: queue\n  section: core\n  title: The queue\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: Why a queue?\n    answer: Decoupling.\n- id: cafe\n  section: Über\n  title: Café rules\n  cites:\n  - file:readme\n  questions:\n  - bloom: apply\n    prompt: Où?\n    answer: Ici.\n"
+        },
+        "learn/alpha/inputs/file/readme.md": {
+          "sealed": true,
+          "text": "# Synthetic queue\n"
+        },
+        "learn/alpha/manifest.json": {
+          "sealed": true,
+          "text": "{\n  \"freshness\": {\n    \"changed\": [\n      \"file:readme\"\n    ],\n    \"unchanged\": []\n  },\n  \"project\": \"alpha\",\n  \"sources\": [\n    {\n      \"file\": \"inputs/file/readme.md\",\n      \"hash\": \"cbba572e4bb4e8efd04c1e9e7c0a6590d6131215b30320ca9e545ada588c23cd\",\n      \"key\": \"file:readme\",\n      \"kind\": \"file\",\n      \"label\": \"readme\",\n      \"staged_at\": \"2026-11-20T09:00:00+00:00\"\n    }\n  ],\n  \"stale\": []\n}"
+        },
+        "learn/alpha/srs/decks/concepts.yaml": {
+          "sealed": true,
+          "text": "cards:\n- id: deploy\n  question: How to ship?\n  answer: make ship.\n  topic: ops\n  tags:\n  - ops\n  source: file:readme\n- id: queue\n  question: Why a queue?\n  answer: Decoupling.\n  topic: core\n  tags:\n  - core\n  source: file:readme\n- id: cafe\n  question: Où?\n  answer: Ici.\n  topic: über\n  tags:\n  - Über\n  source: file:readme\n"
+        }
+      },
+      "inputs": {
+        "args": [
+          [
+            [
+              "learn",
+              "concepts",
+              "alpha",
+              "<home>/in/concepts.yaml"
+            ]
+          ],
+          null,
+          [
+            [
+              "in/concepts.yaml",
+              "concepts:\n  - {id: deploy, section: ops, title: Deploys, cites: [file:readme], questions: [{bloom: analyze, prompt: \"How to ship?\", answer: make ship.}]}\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: apply, prompt: \"Why a queue?\", answer: Decoupling.}]}\n  - {id: cafe, section: \"Über\", title: \"Café rules\", cites: [file:readme], questions: [{bloom: apply, prompt: \"Où?\", answer: Ici.}]}\n"
+            ]
+          ]
+        ],
+        "start": "d9716d8672a975db93ed55f9455108337de3fd4da492b49647853eff568a783d"
+      }
+    },
+    "tour_approve_and_export_refuse_what_they_cannot_repeat#0": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "intro"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/tours/intro.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: 'no tour intro in alpha; add one with `careerbrew learn tour add alpha intro FILE`'\n"
+      },
+      "served": false
+    },
+    "tour_approve_and_export_refuse_what_they_cannot_repeat#1": {
+      "args": [
+        "learn",
+        "tour",
+        "approve",
+        "alpha",
+        "intro",
+        "--by",
+        "Rev"
+      ],
+      "label": "learn.tour.approve",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/tours/intro.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: 'no tour intro in alpha; add one with `careerbrew learn tour add alpha intro FILE`'\n"
+      },
+      "served": false
+    },
+    "tour_approve_and_export_refuse_what_they_cannot_repeat#2": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "it's",
+        "intro"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "learn/alpha/tours/intro.json 3 c735ad1983dc7ddd"
+        ],
+        "stdout": "error: \"no tour intro in it's; add one with `careerbrew learn tour add it's intro FILE`\"\n"
+      },
+      "served": false
+    },
+    "tour_approve_and_export_without_a_tour_match_python#0": {
+      "args": [
+        "learn",
+        "tour",
+        "approve",
+        "alpha",
+        "intro",
+        "--by",
+        "Rev"
+      ],
+      "label": "learn.tour.approve",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'no tour intro in alpha; add one with `careerbrew learn tour add alpha intro FILE`'\n"
+      },
+      "served": true
+    },
+    "tour_approve_and_export_without_a_tour_match_python#1": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "intro"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'no tour intro in alpha; add one with `careerbrew learn tour add alpha intro FILE`'\n"
+      },
+      "served": true
+    },
+    "tour_approve_and_export_without_a_tour_match_python#2": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "Zeta Ete",
+        "a-1"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: 'no tour a-1 in Zeta Ete; add one with `careerbrew learn tour add Zeta Ete a-1 FILE`'\n"
+      },
+      "served": true
+    },
+    "tour_approve_and_export_without_a_tour_match_python#3": {
+      "args": [
+        "learn",
+        "tour",
+        "export",
+        "alpha",
+        "Bad_Name"
+      ],
+      "label": "learn.tour.export",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a tour name is lowercase letters, digits, and hyphens\n"
+      },
+      "served": true
+    },
+    "tour_approve_and_export_without_a_tour_match_python#4": {
+      "args": [
+        "learn",
+        "tour",
+        "approve",
+        "it's",
+        "BAD",
+        "--by",
+        "Rev"
+      ],
+      "label": "learn.tour.approve",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"valueerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: a tour name is lowercase letters, digits, and hyphens\n"
+      },
+      "served": true
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

@@ -1731,6 +1731,43 @@
       },
       "served": true
     },
+    "sealed-ask": {
+      "code": 0,
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T09:00:00+00:00",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      },
+      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+    },
     "session_writes_read_a_time_without_a_zone#0": {
       "args": [
         "work",
@@ -1959,6 +1996,80 @@
       },
       "served": true
     },
+    "tokyo-setting-ask": {
+      "code": 0,
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T09:00:00+09:00",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      },
+      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+    },
+    "toronto-ask": {
+      "code": 0,
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T09:00:00-05:00",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      },
+      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+    },
     "verify_without_a_backup#0": {
       "args": [
         "backup",
@@ -2031,5 +2142,5 @@
       "served": true
     }
   },
-  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

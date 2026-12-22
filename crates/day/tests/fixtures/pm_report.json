@@ -1,0 +1,1464 @@
+{
+ "cases": [
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "lines": [
+    "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+    "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+    "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+    "Yesterday's promise: Finish atlas export \u2014 still open."
+   ],
+   "mtimes": {},
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "shown": {
+    "raw": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "shown": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open."
+   },
+   "slack": true,
+   "want": {
+    "body": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "checks": [
+     {
+      "fix": "a big number needs its evidence: add a link, or say it plainly",
+      "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+      "rule": "number-without-evidence"
+     }
+    ],
+    "cut_context": {
+     "candidates": [],
+     "schema": 1
+    },
+    "draft": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "edited": false,
+    "ladder": {
+     "coverage": [
+      {
+       "coverage": "strong",
+       "id": "delivery",
+       "lines": [
+        "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+        "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft"
+       ],
+       "name": "Delivery and execution"
+      },
+      {
+       "coverage": "some",
+       "id": "quality",
+       "lines": [
+        "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft"
+       ],
+       "name": "Code quality and reliability"
+      },
+      {
+       "coverage": "none",
+       "id": "impact",
+       "lines": [],
+       "name": "Measurable impact"
+      },
+      {
+       "coverage": "some",
+       "id": "design",
+       "lines": [
+        "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft"
+       ],
+       "name": "Technical design"
+      },
+      {
+       "coverage": "none",
+       "id": "ownership",
+       "lines": [],
+       "name": "Ownership and operations"
+      },
+      {
+       "coverage": "none",
+       "id": "leadership",
+       "lines": [],
+       "name": "Leadership and mentoring"
+      },
+      {
+       "coverage": "some",
+       "id": "collaboration",
+       "lines": [
+        "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft"
+       ],
+       "name": "Collaboration and communication"
+      }
+     ],
+     "ladder": "generic-swe",
+     "level": "senior",
+     "lines": [
+      {
+       "dims": [
+        "delivery",
+        "design",
+        "collaboration"
+       ],
+       "line": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft"
+      },
+      {
+       "dims": [
+        "delivery",
+        "quality"
+       ],
+       "line": "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft"
+      },
+      {
+       "dims": [],
+       "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster."
+      },
+      {
+       "dims": [],
+       "line": "Yesterday's promise: Finish atlas export \u2014 still open."
+      }
+     ],
+     "suggestions": [
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: code quality and reliability)",
+       "id": "quality",
+       "line": "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft"
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+       "id": "impact",
+       "line": ""
+      },
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: technical design)",
+       "id": "design",
+       "line": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft"
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+       "id": "ownership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+       "id": "leadership",
+       "line": ""
+      },
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: collaboration and communication)",
+       "id": "collaboration",
+       "line": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft"
+      }
+     ]
+    },
+    "left_out": [],
+    "slack_configured": true,
+    "subject": "Daily update 2026-11-05",
+    "to": "#team",
+    "updated_at": "",
+    "via": "slack",
+    "why": [
+     {
+      "label": "atlas",
+      "note": "Not sure: helps users; measured by p95; project 1 of 2 in your priority."
+     },
+     {
+      "label": "ledger",
+      "note": "Not sure: project 2 of 2 in your priority."
+     },
+     {
+      "label": "Other",
+      "note": "Checked: 2x faster (1 evidence link)."
+     }
+    ]
+   }
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "files": {
+    "day/pm-edits.jsonl": "{\"day\": \"2026-11-02\", \"saved\": \"2026-11-02T17:00:00-05:00\", \"raw\": \"atlas: launched; next: write.\\nledger: chore.\", \"draft\": \"atlas: launched; next: write.\\nledger: chore.\", \"shown\": \"atlas: launched; next: write.\\nledger: chore.\", \"body\": \"Atlas work: launched; next: write.\"}\n{\"day\": \"2026-11-03\", \"saved\": \"2026-11-03T17:00:00-05:00\", \"raw\": \"atlas: launched; next: write.\\nledger: chore.\", \"draft\": \"atlas: launched; next: write.\\nledger: chore.\", \"shown\": \"atlas: launched; next: write.\\nledger: chore.\", \"body\": \"Atlas work: launched; next: write.\"}\n",
+    "day/pm-sent-2026-11-04.md": "Tomorrow:\n- Finish atlas export\n",
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "lines": [
+    "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+    "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+    "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+    "Yesterday's promise: Finish atlas export \u2014 not recorded."
+   ],
+   "mtimes": {},
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "shown": {
+    "raw": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded.",
+    "shown": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded."
+   },
+   "slack": true,
+   "want": {
+    "body": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded.",
+    "checks": [
+     {
+      "fix": "a big number needs its evidence: add a link, or say it plainly",
+      "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+      "rule": "number-without-evidence"
+     }
+    ],
+    "cut_context": {
+     "candidates": [
+      {
+       "aliases": [
+        {
+         "norm": "ledger",
+         "spelling": "ledger"
+        }
+       ],
+       "date_basis": "saved",
+       "label": "ledger",
+       "recorded_at": "2026-11-03T17:00:00-05:00",
+       "report_day": "2026-11-03"
+      }
+     ],
+     "schema": 1
+    },
+    "draft": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded.",
+    "edited": false,
+    "ladder": {
+     "coverage": [
+      {
+       "coverage": "some",
+       "id": "delivery",
+       "lines": [
+        "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+       ],
+       "name": "Delivery and execution"
+      },
+      {
+       "coverage": "none",
+       "id": "quality",
+       "lines": [],
+       "name": "Code quality and reliability"
+      },
+      {
+       "coverage": "none",
+       "id": "impact",
+       "lines": [],
+       "name": "Measurable impact"
+      },
+      {
+       "coverage": "some",
+       "id": "design",
+       "lines": [
+        "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+       ],
+       "name": "Technical design"
+      },
+      {
+       "coverage": "none",
+       "id": "ownership",
+       "lines": [],
+       "name": "Ownership and operations"
+      },
+      {
+       "coverage": "none",
+       "id": "leadership",
+       "lines": [],
+       "name": "Leadership and mentoring"
+      },
+      {
+       "coverage": "some",
+       "id": "collaboration",
+       "lines": [
+        "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+       ],
+       "name": "Collaboration and communication"
+      }
+     ],
+     "ladder": "generic-swe",
+     "level": "senior",
+     "lines": [
+      {
+       "dims": [
+        "delivery",
+        "design",
+        "collaboration"
+       ],
+       "line": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      },
+      {
+       "dims": [],
+       "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster."
+      },
+      {
+       "dims": [],
+       "line": "Yesterday's promise: Finish atlas export \u2014 not recorded."
+      }
+     ],
+     "suggestions": [
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: Ships multi-week projects end to end with little guidance.)",
+       "id": "delivery",
+       "line": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+       "id": "quality",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+       "id": "impact",
+       "line": ""
+      },
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: technical design)",
+       "id": "design",
+       "line": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+       "id": "ownership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+       "id": "leadership",
+       "line": ""
+      },
+      {
+       "hint": "say the senior-level part of this line with true facts only (the bar: collaboration and communication)",
+       "id": "collaboration",
+       "line": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      }
+     ]
+    },
+    "left_out": [
+     "ledger"
+    ],
+    "slack_configured": true,
+    "subject": "Daily update 2026-11-05",
+    "to": "#team",
+    "updated_at": "",
+    "via": "slack",
+    "why": [
+     {
+      "label": "Atlas work",
+      "note": "Not sure: helps users; measured by p95; project 1 of 2 in your priority."
+     },
+     {
+      "label": "Other",
+      "note": "Checked: 2x faster (1 evidence link)."
+     }
+    ]
+   }
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "files": {
+    "day/pm-2026-11-05.md": "**Today**\n- atlas: my own words, ETA 2 days, 3x faster\n\n## Tomorrow:\n- export guide in draft\n",
+    "day/pm-edits.jsonl": "{\"day\": \"2026-11-02\", \"saved\": \"2026-11-02T17:00:00-05:00\", \"raw\": \"atlas: launched; next: write.\\nledger: chore.\", \"draft\": \"atlas: launched; next: write.\\nledger: chore.\", \"shown\": \"atlas: launched; next: write.\\nledger: chore.\", \"body\": \"Atlas work: launched; next: write.\"}\n{\"day\": \"2026-11-03\", \"saved\": \"2026-11-03T17:00:00-05:00\", \"raw\": \"atlas: launched; next: write.\\nledger: chore.\", \"draft\": \"atlas: launched; next: write.\\nledger: chore.\", \"shown\": \"atlas: launched; next: write.\\nledger: chore.\", \"body\": \"Atlas work: launched; next: write.\"}\n",
+    "day/pm-sent-2026-11-04.md": "Tomorrow:\n- Finish atlas export\n",
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"email\", \"pm_email\": \"pm@example.com\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "lines": [
+    "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+    "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+    "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+    "Yesterday's promise: Finish atlas export \u2014 not recorded."
+   ],
+   "mtimes": {
+    "day/pm-2026-11-05.md": 1793900000
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "pm@example.com",
+    "via": "email"
+   },
+   "shown": {
+    "raw": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded.",
+    "shown": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded."
+   },
+   "slack": true,
+   "want": {
+    "body": "**Today**\n- atlas: my own words, ETA 2 days, 3x faster\n\n## Tomorrow:\n- export guide in draft\n",
+    "checks": [
+     {
+      "fix": "no time estimates: say what is done and what is next",
+      "line": "- atlas: my own words, ETA 2 days, 3x faster",
+      "rule": "time-estimate"
+     },
+     {
+      "fix": "a big number needs its evidence: add a link, or say it plainly",
+      "line": "- atlas: my own words, ETA 2 days, 3x faster",
+      "rule": "number-without-evidence"
+     }
+    ],
+    "cut_context": {
+     "candidates": [
+      {
+       "aliases": [
+        {
+         "norm": "ledger",
+         "spelling": "ledger"
+        }
+       ],
+       "date_basis": "saved",
+       "label": "ledger",
+       "recorded_at": "2026-11-03T17:00:00-05:00",
+       "report_day": "2026-11-03"
+      }
+     ],
+     "schema": 1
+    },
+    "draft": "Atlas work: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 not recorded.",
+    "edited": true,
+    "ladder": {
+     "coverage": [
+      {
+       "coverage": "none",
+       "id": "delivery",
+       "lines": [],
+       "name": "Delivery and execution"
+      },
+      {
+       "coverage": "none",
+       "id": "quality",
+       "lines": [],
+       "name": "Code quality and reliability"
+      },
+      {
+       "coverage": "none",
+       "id": "impact",
+       "lines": [],
+       "name": "Measurable impact"
+      },
+      {
+       "coverage": "none",
+       "id": "design",
+       "lines": [],
+       "name": "Technical design"
+      },
+      {
+       "coverage": "none",
+       "id": "ownership",
+       "lines": [],
+       "name": "Ownership and operations"
+      },
+      {
+       "coverage": "none",
+       "id": "leadership",
+       "lines": [],
+       "name": "Leadership and mentoring"
+      },
+      {
+       "coverage": "none",
+       "id": "collaboration",
+       "lines": [],
+       "name": "Collaboration and communication"
+      }
+     ],
+     "ladder": "generic-swe",
+     "level": "senior",
+     "lines": [
+      {
+       "dims": [],
+       "line": "**Today**"
+      },
+      {
+       "dims": [],
+       "line": "- atlas: my own words, ETA 2 days, 3x faster"
+      },
+      {
+       "dims": [],
+       "line": "## Tomorrow:"
+      },
+      {
+       "dims": [],
+       "line": "- export guide in draft"
+      }
+     ],
+     "suggestions": [
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.",
+       "id": "delivery",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+       "id": "quality",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+       "id": "impact",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.",
+       "id": "design",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+       "id": "ownership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+       "id": "leadership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.",
+       "id": "collaboration",
+       "line": ""
+      }
+     ]
+    },
+    "left_out": [],
+    "slack_configured": false,
+    "subject": "Daily update 2026-11-05",
+    "to": "pm@example.com",
+    "updated_at": "2026-11-05T12:33-05:00",
+    "via": "email",
+    "why": [
+     {
+      "label": "atlas: my own words, ETA 2 days, 3x faster",
+      "note": "Not sure: no impact recorded yet (careerbrew work impact)."
+     },
+     {
+      "label": "export guide in draft",
+      "note": "Not sure: no impact recorded yet (careerbrew work impact)."
+     }
+    ]
+   }
+  },
+  {
+   "d": {
+    "blockers": [
+     "t004 Publish is overdue (due 2026-11-01)",
+     "not one"
+    ],
+    "day": "2026-11-05",
+    "done": {
+     "Meetings": [
+      "Led planning"
+     ],
+     "Shipped": [
+      "fix: Tidy OPS-7 parser"
+     ]
+    },
+    "planned": [
+     "t001 Write the export guide (added by coach: gap)",
+     "t002 Read (project next step)"
+    ]
+   },
+   "files": {
+    "day/log-2026-11-05.md": "# log\n",
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "lines": [
+    "OPS: tidy parser (1 change).",
+    "Other: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.",
+    "Yesterday's promise: Finish atlas export \u2014 still open."
+   ],
+   "mtimes": {
+    "day/log-2026-11-05.md": 1793900059
+   },
+   "ranked": [],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "shown": {
+    "raw": "OPS: tidy parser (1 change).\nOther: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "shown": "OPS: tidy parser (1 change).\nOther: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open."
+   },
+   "slack": false,
+   "want": {
+    "body": "OPS: tidy parser (1 change).\nOther: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "checks": [
+     {
+      "fix": "a big number needs its evidence: add a link, or say it plainly",
+      "line": "Other: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.",
+      "rule": "number-without-evidence"
+     }
+    ],
+    "cut_context": {
+     "candidates": [],
+     "schema": 1
+    },
+    "draft": "OPS: tidy parser (1 change).\nOther: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+    "edited": false,
+    "ladder": {
+     "coverage": [
+      {
+       "coverage": "none",
+       "id": "delivery",
+       "lines": [],
+       "name": "Delivery and execution"
+      },
+      {
+       "coverage": "none",
+       "id": "quality",
+       "lines": [],
+       "name": "Code quality and reliability"
+      },
+      {
+       "coverage": "none",
+       "id": "impact",
+       "lines": [],
+       "name": "Measurable impact"
+      },
+      {
+       "coverage": "none",
+       "id": "design",
+       "lines": [],
+       "name": "Technical design"
+      },
+      {
+       "coverage": "none",
+       "id": "ownership",
+       "lines": [],
+       "name": "Ownership and operations"
+      },
+      {
+       "coverage": "none",
+       "id": "leadership",
+       "lines": [],
+       "name": "Leadership and mentoring"
+      },
+      {
+       "coverage": "none",
+       "id": "collaboration",
+       "lines": [],
+       "name": "Collaboration and communication"
+      }
+     ],
+     "ladder": "generic-swe",
+     "level": "senior",
+     "lines": [
+      {
+       "dims": [],
+       "line": "OPS: tidy parser (1 change)."
+      },
+      {
+       "dims": [],
+       "line": "Other: 1 meeting; next: write the export guide and read; overdue: publish (due 2026-11-01); impact: 2x faster."
+      },
+      {
+       "dims": [],
+       "line": "Yesterday's promise: Finish atlas export \u2014 still open."
+      }
+     ],
+     "suggestions": [
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.",
+       "id": "delivery",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+       "id": "quality",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+       "id": "impact",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.",
+       "id": "design",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+       "id": "ownership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+       "id": "leadership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.",
+       "id": "collaboration",
+       "line": ""
+      }
+     ]
+    },
+    "left_out": [],
+    "slack_configured": false,
+    "subject": "Daily update 2026-11-05",
+    "to": "#team",
+    "updated_at": "2026-11-05T12:34-05:00",
+    "via": "slack",
+    "why": [
+     {
+      "label": "OPS",
+      "note": "Not sure: no impact recorded yet (careerbrew work impact)."
+     },
+     {
+      "label": "Other",
+      "note": "Checked: 2x faster (1 evidence link)."
+     }
+    ]
+   }
+  },
+  {
+   "d": {
+    "day": "2026-11-05",
+    "done": {}
+   },
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}"
+   },
+   "lines": [
+    "Nothing recorded yet."
+   ],
+   "mtimes": {},
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "shown": {
+    "raw": "Nothing recorded yet.",
+    "shown": "Nothing recorded yet."
+   },
+   "slack": true,
+   "want": {
+    "body": "Nothing recorded yet.",
+    "checks": [],
+    "cut_context": {
+     "candidates": [],
+     "schema": 1
+    },
+    "draft": "Nothing recorded yet.",
+    "edited": false,
+    "ladder": {
+     "coverage": [
+      {
+       "coverage": "none",
+       "id": "delivery",
+       "lines": [],
+       "name": "Delivery and execution"
+      },
+      {
+       "coverage": "none",
+       "id": "quality",
+       "lines": [],
+       "name": "Code quality and reliability"
+      },
+      {
+       "coverage": "none",
+       "id": "impact",
+       "lines": [],
+       "name": "Measurable impact"
+      },
+      {
+       "coverage": "none",
+       "id": "design",
+       "lines": [],
+       "name": "Technical design"
+      },
+      {
+       "coverage": "none",
+       "id": "ownership",
+       "lines": [],
+       "name": "Ownership and operations"
+      },
+      {
+       "coverage": "none",
+       "id": "leadership",
+       "lines": [],
+       "name": "Leadership and mentoring"
+      },
+      {
+       "coverage": "none",
+       "id": "collaboration",
+       "lines": [],
+       "name": "Collaboration and communication"
+      }
+     ],
+     "ladder": "generic-swe",
+     "level": "senior",
+     "lines": [
+      {
+       "dims": [],
+       "line": "Nothing recorded yet."
+      }
+     ],
+     "suggestions": [
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Ship scoped work every sprint; link each launch to its ticket and PR.",
+       "id": "delivery",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Fix root causes with regression tests; reduce a flaky or slow suite and record the before/after number.",
+       "id": "quality",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+       "id": "impact",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Write a design doc or ADR for your next non-trivial change and get it reviewed by a senior peer.",
+       "id": "design",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+       "id": "ownership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+       "id": "leadership",
+       "line": ""
+      },
+      {
+       "hint": "no line shows it, and no true fact fits; work that would create one: Review peers' PRs weekly; write docs for what you ship; demo once a month.",
+       "id": "collaboration",
+       "line": ""
+      }
+     ]
+    },
+    "left_out": [],
+    "slack_configured": true,
+    "subject": "Daily update 2026-11-05",
+    "to": "#team",
+    "updated_at": "",
+    "via": "slack",
+    "why": []
+   }
+  },
+  {
+   "d": {
+    "blockers": [
+     "t004 Publish is overdue (due 2026-11-01)",
+     "not one"
+    ],
+    "day": "2026-11-05",
+    "details": {
+     "signals": [
+      {
+       "channel": "x",
+       "signal": "launch"
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Led planning"
+     ],
+     "Shipped": [
+      "fix: Tidy OPS-7 parser"
+     ]
+    },
+    "planned": [
+     "t001 Write the export guide (added by coach: gap)",
+     "t002 Read (project next step)"
+    ]
+   },
+   "error": "KeyError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}"
+   },
+   "mtimes": {},
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [
+     "t004 Publish is overdue (due 2026-11-01)",
+     "not one"
+    ],
+    "day": "2026-11-05",
+    "details": {
+     "planned": [
+      {
+       "task": "t1"
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Led planning"
+     ],
+     "Shipped": [
+      "fix: Tidy OPS-7 parser"
+     ]
+    },
+    "planned": [
+     "t001 Write the export guide (added by coach: gap)",
+     "t002 Read (project next step)"
+    ]
+   },
+   "error": "KeyError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}"
+   },
+   "mtimes": {},
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  }
+ ],
+ "pin": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+}

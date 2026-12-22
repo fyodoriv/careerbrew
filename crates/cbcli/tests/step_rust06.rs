@@ -571,8 +571,17 @@ fn backup_restore_overwrites_files_already_in_the_folder() {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, "older synthetic text\n").unwrap();
     }
-    let dest = home.home.join("restored").display().to_string();
+    let target = home.home.join("restored");
+    let dest = target.display().to_string();
     assert!(restore_case(&home, &dest, true));
+    let file = backup_path(&home);
+    let args = ["backup", "restore", file.as_str(), dest.as_str()];
+    observe(&home, &args, &Side::Python);
+    let want = tree(&target);
+    observe(&home, &args, &Side::Native);
+    let got = tree(&target);
+    assert_eq!(got, want);
+    assert!(got.iter().any(|line| line.ends_with(" synthetic note\n")));
 }
 
 #[test]

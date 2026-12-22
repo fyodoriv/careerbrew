@@ -4,6 +4,16 @@
 //! CSV or JSON import that adds and updates records or prints its problem
 //! lines), and since rust-28 (#452) the usual "work.linkedin" run.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use seed::prepare_setup;
+#[path = "common/terminal.rs"]
+mod terminal;
+use terminal::assert_same_tty;
+use terminal::observe_tty;
 
 use common::*;
 
@@ -310,7 +320,9 @@ fn model_repo(h: &mut Home, port: u16) {
         }
         std::os::unix::fs::symlink(entry.path(), dir.join(&name)).unwrap();
     }
-    copy_tree(&repo().join("src/careerbrew"), &dir.join("src/careerbrew"));
+    if oracle::recording() {
+        copy_tree(&repo().join("src/careerbrew"), &dir.join("src/careerbrew"));
+    }
     copy_tree(&repo().join("config"), &dir.join("config"));
     std::fs::write(
         dir.join("config/models.yaml"),
@@ -385,7 +397,7 @@ fn work_linkedin_gate_ties_and_role() {
         home("rust28m-linkedin-ties", &[ZONE, PLAIN, TIED]),
         &[LLM_OFF],
     );
-    let piped = observe(&h, &["work", "linkedin", "--show"], &Side::Python);
+    let piped = oracle::control(&h, &["work", "linkedin", "--show"]);
     assert!(
         !piped.stdout.contains("ZorblaxGateway") && !piped.stdout.contains("hotel"),
         "{}",
@@ -502,8 +514,7 @@ fn work_project_import_adds_records_natively() {
             "import",
             "tests/fixtures/rust28e/import-new.csv",
         ];
-        let want = observe(&h, args, &Side::Python);
-        let want_text = mask(&h);
+        let (want, want_text) = import_control(&h, args, mask);
         let got = observe(&h, args, &Side::Native);
         let got_text = mask(&h);
         assert_eq!(got.code, want.code, "{id}");
@@ -529,8 +540,7 @@ fn work_project_import_stamps_created_at_in_utc() {
         "import",
         "tests/fixtures/rust28e/import-new.csv",
     ];
-    let want = observe(&h, args, &Side::Python);
-    let want_text = masked_plain(&h);
+    let (want, want_text) = import_control(&h, args, masked_plain);
     let got = observe(&h, args, &Side::Native);
     let got_text = masked_plain(&h);
     assert_eq!(got.code, want.code);
@@ -618,8 +628,7 @@ fn work_project_import_adds_json_and_quoted_records_natively() {
         let h = no_python(home(id, &[ZONE, PLAIN]));
         let path = format!("tests/fixtures/rust28e/{file}");
         let args = &["work", "project", "import", path.as_str()];
-        let want = observe(&h, args, &Side::Python);
-        let want_text = masked(&h);
+        let (want, want_text) = import_control(&h, args, masked);
         let got = observe(&h, args, &Side::Native);
         let got_text = masked(&h);
         assert_eq!(got.code, want.code, "{id}");
@@ -679,8 +688,7 @@ fn work_project_import_non_ascii_natively() {
             file,
         );
         let args = &["work", "project", "import", path.as_str()];
-        let want = observe(&h, args, &Side::Python);
-        let want_text = masked(&h);
+        let (want, want_text) = import_control(&h, args, masked);
         let got = observe(&h, args, &Side::Native);
         let got_text = masked(&h);
         assert_eq!(got.code, want.code, "{id}");
@@ -696,14 +704,11 @@ fn work_project_import_non_ascii_natively() {
     }
 }
 
-/// rust-29n: `text` in a new file `name` of a fresh folder outside the
-/// data root; the folder lives as long as the returned guard.
-fn sheet(name: &str, text: &str) -> (tempfile::TempDir, String) {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join(name);
+/// Keep the sheet outside the data root and the snapshot restored per run.
+fn sheet(h: &Home, name: &str, text: &str) -> String {
+    let path = h._dir.path().join(name);
     std::fs::write(&path, text).unwrap();
-    let shown = path.to_str().unwrap().to_owned();
-    (dir, shown)
+    path.display().to_string()
 }
 
 /// The saved projects with identities masked, or nothing when none are.
@@ -724,8 +729,7 @@ fn import_parity(h: &Home, path: &str, label: &str) {
         label,
     );
     let args = &["work", "project", "import", path];
-    let want = observe(h, args, &Side::Python);
-    let want_text = saved_text(h);
+    let (want, want_text) = import_control(h, args, saved_text);
     let got = observe(h, args, &Side::Native);
     let got_text = saved_text(h);
     assert_eq!(got.code, want.code, "{label}");
@@ -763,7 +767,7 @@ fn work_project_import_python_values_natively() {
         ("crlf.csv", "name,title\r\ncr-one,\"a\rb\"\r\n"),
     ];
     for (name, text) in files {
-        let (_dir, path) = sheet(name, text);
+        let path = sheet(&h, name, text);
         import_parity(&h, &path, name);
     }
 }
@@ -866,7 +870,7 @@ fn work_project_import_and_absorb_redact_in_an_initialized_home() {
         ),
     ];
     for (name, text) in files {
-        let (_dir, path) = sheet(name, text);
+        let path = sheet(&h, name, text);
         import_parity(&h, &path, name);
     }
     assert_same(
@@ -901,7 +905,7 @@ fn work_project_import_and_absorb_redact_in_an_initialized_home() {
             ),
         ],
     ));
-    let (_dir, path) = sheet("init.csv", "name,title\r\ninit-one,Init\r\n");
+    let path = sheet(&h, "init.csv", "name,title\r\ninit-one,Init\r\n");
     import_parity(&h, &path, "init profile");
     assert_same(
         &h,
@@ -938,4 +942,28 @@ fn work_project_absorb_strips_and_prints_read_errors() {
         true,
         "work.project.absorb named read error",
     );
+}
+
+/// Keep all import output and the suite's existing identity mask.
+/// A fresh incarnation ID changes the file digest, so check its name
+/// and compare the masked project text separately.
+fn import_control(
+    h: &Home,
+    args: &[&str],
+    read: impl FnOnce(&Home) -> String,
+) -> (Observed, String) {
+    let key = format!("import/{}", oracle::next_case());
+    let saved = oracle::answer(&key, || {
+        let mut out = observe(h, args, &Side::Python);
+        for line in &mut out.files {
+            if line.starts_with("work/projects.yaml ") {
+                *line = "work/projects.yaml".into();
+            }
+        }
+        serde_json::json!([oracle::result(&out), read(h)])
+    });
+    (
+        oracle::observed(saved[0].clone()),
+        saved[1].as_str().unwrap().to_owned(),
+    )
 }

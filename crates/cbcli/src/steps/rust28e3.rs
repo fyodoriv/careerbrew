@@ -52,7 +52,7 @@ const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"]
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Redaction inputs are read below (`sensitive_terms`): the only
+    // Redaction inputs are read below (`redaction_terms`): the only
     // redacted line is the closing note, served when no term matches it.
     if !ctx.root.is_absolute() {
         return None;
@@ -1225,7 +1225,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         None if on => "dry run: nothing written".to_owned(),
         None => "metrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written".to_owned(),
     };
-    let terms = careerbrew_feed::sources::sensitive_terms(&ctx.root).ok()?;
+    let terms = careerbrew_feed::sources::redaction_terms(&ctx.root).ok()?;
     if careerbrew_policy::redact(&note, &terms) != note {
         return None;
     }

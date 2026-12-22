@@ -80,6 +80,74 @@
         "offset": 84
       }
     },
+    "consent-key-false-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-key-false-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-key-true-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-key-true-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
     "consent-new-false-false": {
       "run": {
         "code": 0,
@@ -158,6 +226,74 @@
       "state": {
         "keep": true,
         "offset": 84
+      }
+    },
+    "consent-no-key-false-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-no-key-false-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-no-key-true-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-no-key-true-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
       }
     },
     "consent-partial-false-false": {
@@ -318,6 +454,74 @@
       "state": {
         "keep": true,
         "offset": 84
+      }
+    },
+    "consent-unset-false-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-unset-false-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 165 4a1c52a0104fd939"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-unset-true-false": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 317"
+        ],
+        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
+      }
+    },
+    "consent-unset-true-true": {
+      "run": {
+        "code": 0,
+        "events": [],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 317"
+        ],
+        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent yet (no key: set one with `careerbrew secret set posthog_key`); events are recorded locally until then\n"
+      },
+      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+      "state": {
+        "keep": true,
+        "offset": 0
       }
     },
     "initial_settings_match_python#0": {
@@ -951,7 +1155,99 @@
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
       "served": true
+    },
+    "nested_settings_keep_pyyaml_bytes#0": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "nested settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 275 cf382d81cc92722c"
+        ],
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
+      },
+      "served": true
+    },
+    "nested_settings_keep_pyyaml_bytes#1": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "nested settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 275 cf382d81cc92722c"
+        ],
+        "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
+      },
+      "served": true
+    },
+    "nested_settings_keep_pyyaml_bytes#2": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "nested settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "settings.yaml 465"
+        ],
+        "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
+      },
+      "served": true
+    },
+    "nested_settings_keep_pyyaml_bytes#3": {
+      "args": [
+        "config",
+        "set",
+        "serve_port",
+        "8800"
+      ],
+      "label": "nested settings",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"config\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "sensitive-terms.txt 37 134cf97669ca92ce",
+          "settings.yaml 465"
+        ],
+        "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
+      },
+      "served": true
     }
   },
-  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }
