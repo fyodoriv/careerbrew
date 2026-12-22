@@ -8793,6 +8793,24 @@ changing the comparison.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Replay safeguards (#303)
+
+**Hypothesis.** A refusal contract must reject an unexpected success even
+when its output matches. A changed tool script must invalidate its case.
+An empty suite or unused answer must fail before CI can report success.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and the
+focused refusal, signature and socket tests. Review all changed answers.
+
+**Success.** Reject every planted fault. All registered suites run at
+least one test and use all answers. One transient port collision recovers.
+Both hosts start weekly sharing with zero review rows and add two.
+
+**Pivot.** Retain the live comparison if a required refusal can pass as
+served, a changed input goes undetected or the two hosts disagree.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
