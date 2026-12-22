@@ -3075,3 +3075,14 @@ fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str)
     );
     assert_eq!(got.files, before, "{reason}");
 }
+
+#[test]
+fn work_project_reads_on_a_latin_terminal_stay_with_python() {
+    strict(NOW);
+    let mut shown = shown_home("show-tty-latin", SHOWN);
+    with_env(&mut shown, "LC_ALL", "en_US.ISO8859-1");
+    assert_refused_tty(&shown, &["work", "project", "show", "alpha"], "show");
+    let mut synced = projects_home("sync-tty-latin");
+    with_env(&mut synced, "LC_ALL", "en_US.ISO8859-1");
+    assert_refused_tty(&synced, &["work", "project", "sync"], "sync");
+}

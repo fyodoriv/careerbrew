@@ -10692,3 +10692,5 @@ reason for each row and split the work by reason.
 
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+`work project show` and `work project sync` also refuse a terminal that is not UTF-8 (#1420).
