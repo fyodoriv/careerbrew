@@ -446,7 +446,7 @@ indie.goal,plugin,native,handled
 indie.income,plugin,native,handled
 indie.measure,plugin,native,handled
 indie.review,plugin,native,handled
-indie.run,plugin,python,exit-64
+indie.run,plugin,native,handled
 indie.scan,plugin,native,handled
 init,plugin,native,handled
 interview,plugin,native,handled

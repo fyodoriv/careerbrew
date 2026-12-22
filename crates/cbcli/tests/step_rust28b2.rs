@@ -1359,3 +1359,14 @@ fn work_collect_handles_odd_git_logs() {
         }
     }
 }
+
+#[test]
+fn indie_run_with_a_plugin_matches_python() {
+    strict(NOW);
+    let h = common::prepare_setup(&Setup {
+        id: "indie-run-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, PLAIN],
+    });
+    common::assert_same(&h, &["indie", "run"], true, "indie run with a plugin");
+}
