@@ -8967,6 +8967,18 @@ no desktop applications. The no-offset clock applies to the four inbox
 cases from #1255. Forwarding and live baseline measurements still run
 the Python handler.
 
+#### Check the replay environment and source files
+
+**Hypothesis.** Passing TZ to the web child, probing changes around a write
+and checking the two pinned Python sources will expose stale web answers.
+**Measurement.** Run `scripts/web-oracle.sh replay` in UTC and Asia/Tokyo,
+then run `scripts/replay-source-guard.sh`.
+**Success.** Both runs agree on all native cases. A constant version, a
+version that moves without a write and one changed byte in either Python
+source must all fail.
+**Pivot.** Keep the affected comparison live if one fault passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
