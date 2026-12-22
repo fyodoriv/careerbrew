@@ -8763,6 +8763,27 @@ Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --te
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
 
+### One reader for private terms (#1290)
+
+- **Hypothesis**: with one reader, Rust and Python find the same private terms in every place that sends text out.
+- **Measurement**: `rg -c "fn sensitive_terms\(" crates --glob '!**/tests/**'` and the cases in `crates/cbcli/tests/step_one_reader.rs` on hosted Linux.
+- **Success**: 1 reader (before: 5) and all 5 case groups match Python.
+- **Pivot**: 2 or more callers cannot use the shared reader without a new crate dependency cycle.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`careerbrew_setup::redaction::sensitive_terms` is the only reader.
+When it cannot read an input it gives no list, and the caller stops before any output.
+
+One case is stricter than Python.
+A plugin manifest can name a terms file that is gone, and Python reads that as no terms.
+Rust stops, names the plugin, and does not hand the command to Python.
+`careerbrew plugin` commands are still handed over, because they repair the plugin.
+
+The test replays the answers of `privacy.sensitive_terms()` and `privacy.redact` for the same made-up home.
+Record them again with `heavy-run scripts/step-oracle.sh record step_one_reader`.
+The test also fails when a source outside the reader names one of its inputs and gives no reason.
+Python does not treat a Cyrillic look-alike letter as the Latin one, so Rust does not either.
+
 ## Recorded plugin, connector and proof tests (#1236 package 1)
 
 **Hypothesis.** A fixed synthetic repository and explicit normalization

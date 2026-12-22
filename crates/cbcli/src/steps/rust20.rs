@@ -2232,7 +2232,7 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
         by_kind.join(", ")
     );
     // `say` redacts: serve only a line no term matches.
-    let terms = sensitive_terms(files)?;
+    let terms = print_terms(files)?;
     if careerbrew_policy::redact(&line, &terms) != line {
         return None;
     }
@@ -2247,9 +2247,9 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// Import has a separate plugin guard. Use the same profile and file
-/// terms as the rest of the CLI.
-fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
+/// The private terms these lines are checked against, from the shared reader.
+/// A plugin lock refuses: this module reads no other part of a plugin.
+fn print_terms(files: &Files) -> Option<Vec<String>> {
     if files.root.join("plugins.lock.json").exists() {
         return None;
     }

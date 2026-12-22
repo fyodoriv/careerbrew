@@ -538,8 +538,8 @@ fn no_email(args: &Parsed, ctx: &Ctx, company: &Company) -> Option<Outcome> {
         prepared.apply(ctx)?;
     }
     let plugins = machine_facts::plugins()?;
-    machine_facts::plugin_terms(&plugins)?;
-    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    careerbrew_setup::redaction::plugin_terms(&plugins, 1)?;
+    let terms = machine_facts::terms_for(ctx, &plugins)?;
     let line = careerbrew_policy::outputs::redact(
         "error: no email: set it with `git config --global user.email you@company.example` or pass --email",
         &terms,
@@ -698,7 +698,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `machine.plugin_terms()` once the plugin is installed.
     let employer = match opt(args, "employer") {
         Some(text) => text.to_owned(),
-        None => machine_facts::plugin_terms(&machine_facts::plugins()?)?
+        None => careerbrew_setup::redaction::plugin_terms(&machine_facts::plugins()?, 1)?
             .into_iter()
             .next()
             .unwrap_or_default(),
@@ -742,7 +742,7 @@ pub(super) fn run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // `machine.readiness()` and the redaction terms, read after the writes.
     let facts = machine_facts::readiness(ctx)?;
     let plugins = machine_facts::plugins()?;
-    let terms = machine_facts::sensitive_terms(ctx, &plugins)?;
+    let terms = machine_facts::terms_for(ctx, &plugins)?;
     let mut rows = careerbrew_setup::machine::readiness_rows(&facts);
     let levels = value::strings(facts.get("active_levels"));
     let levels_text = py_list(&levels)?;

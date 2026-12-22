@@ -553,3 +553,10 @@ __pycache__/
 !/xtask/tests/repo_controls.rs
 !/xtask/tests/rust_layout.rs
 
+!/crates/live/
+/crates/live/*
+!/crates/live/tests/
+/crates/live/tests/*
+!/crates/live/tests/private_terms.rs
+!/crates/cbcli/tests/one_reader.rs
+!/crates/cbcli/tests/gone_terms.rs
