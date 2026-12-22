@@ -1087,7 +1087,13 @@ fn lines_are_redacted_as_say_does() {
     assert_same(&plugin, &["goals", "show"], true, "goals.show plugin");
     assert_same(
         &plugin,
-        &["drill", "answer", "acme-values-1", "--met", "missing-synthetic-criterion"],
+        &[
+            "drill",
+            "answer",
+            "acme-values-1",
+            "--met",
+            "missing-synthetic-criterion",
+        ],
         true,
         "plugin drill criteria error",
     );
