@@ -747,6 +747,7 @@ Other actions are `--tree-hash`, `--release-tree-id`, `--list-binaries` and `--w
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/public-readiness.sh` and `tests/unit/test_public_readiness.py`. This component leaves dispatch unchanged.
+The tests now live in `xtask/tests/public_readiness.rs` and drive the same script.
 Resource measurements wait for the hosted migration batch.
 
 ### Native release tree checks (#303)
