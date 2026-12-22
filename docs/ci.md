@@ -707,7 +707,8 @@ repository access. It never pushes. It checks the names against the
 pinned Python recorder twice in fresh folders and compares the bytes.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
-including absolute paths. The trace stays in temporary storage.
+including absolute paths. Before replay, a synthetic Python child must
+trigger exit 64 with the control label. The trace stays in temporary storage.
 Before upload, the recorder scans JSON keys and values for Linux and Mac
 home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.

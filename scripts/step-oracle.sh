@@ -195,12 +195,13 @@ stage_answers() {
 # A test may construct a Python command inside an oracle callback. Reject
 # execution during replay, including absolute paths and ignored failures.
 without_python() {
-    local trace="$scratch/exec" status=0
+    local label=$1 trace="$scratch/exec" status=0
+    shift
     if [[ $mode == hosted ]]; then
         strace -f -qq -e trace=execve,execveat -s 0 -o "$trace" "$@" || status=$?
         [[ -s $trace ]] || return 1
         if grep -Eq 'execve(at)?\([^"]*"([^"]*/)?python([0-9]+(\.[0-9]+)*)?"' "$trace"; then
-            echo "$suite: live Python during replay. Move that test to a separate file." >&2
+            echo "$label: live Python during replay. Move that test to a separate file." >&2
             return 64
         else
             [[ $? == 1 ]] || return 1
@@ -233,8 +234,11 @@ replay|hosted)
         # Prove the tracer sees an absolute path even if the parent ignores the result.
         ln -s /bin/true "$scratch/python3.12"
         control=0
-        without_python bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
-        [[ $control == 64 ]] || { echo 'Live Python replay control failed' >&2; exit 1; }
+        without_python control bash -c '"$1" || :; exit 0' _ "$scratch/python3.12" 2>"$scratch/control.err" || control=$?
+        if [[ $control != 64 || $(<"$scratch/control.err") != 'control: live Python during replay.'* ]]; then
+            echo 'Live Python replay control failed' >&2
+            exit 1
+        fi
         record_twice
     else
         check_pairs "$fixtures" "$scratch/names" || { echo "step tests and recordings differ" >&2; exit 1; }
@@ -253,7 +257,7 @@ replay|hosted)
         # Run every suite and check that each successful suite used every answer.
         used="$scratch/used"
         : > "$used"
-        if ! without_python env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
+        if ! without_python "$suite" env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" | tee "$scratch/output"; then
             failed+=("$suite")
         elif ! complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" step; then
             echo "$suite has no tests, no cases or unused records, record again" >&2
