@@ -280,6 +280,11 @@ invalid tag or unavailable verifier for a local release. Python still
 verifies signatures and installs signed releases. A native error never
 accepts a release or fetches a remote source.
 
+An interactive prompt, an existing destination, staging directory or
+connector file, a mismatched plugin name, a nonstandard lock or non-ASCII
+scaffold YAML needs Python. An unknown tool without an explicit destination
+also needs Python to check the folder before reporting the argument error.
+
 Once scaffold writes begin, an installation failure exits 1 and asks the
 user to check the installed copy. Handing off then would repeat the install.
 
