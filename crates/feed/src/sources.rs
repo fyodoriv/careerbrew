@@ -704,12 +704,7 @@ pub fn read(transport: &Transport, cfg: &Value) -> Result<Vec<Value>> {
 /// The private terms every outgoing text is redacted with, from the shared
 /// reader. An error, and no shorter list, when it cannot read one input.
 pub fn redaction_terms(root: &Path) -> Result<Vec<String>> {
-    let plugins = careerbrew_setup::plugins::installed()?;
-    if let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) {
-        return Err(FeedError::new("PluginError", reason));
-    }
-    careerbrew_setup::redaction::sensitive_terms(root, &plugins)
-        .ok_or_else(|| FeedError::value("cannot read the private terms"))
+    careerbrew_setup::redaction::terms_or_reason(root).map_err(FeedError::value)
 }
 
 fn redacted_reason(root: &Path, error: &FeedError) -> Result<String> {
