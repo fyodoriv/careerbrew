@@ -290,7 +290,7 @@ GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
-GET /api/jobs/search,init,python,forwarded
+GET /api/jobs/search,init,native,ported
 GET /api/jobs/profession,init,python,forwarded
 GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
@@ -638,7 +638,7 @@ GET /api/daylog,plugin,native,ported
 GET /api/daylog/*,plugin,native,ported
 GET /api/inbox,plugin,native,ported
 GET /api/jobs,plugin,native,ported
-GET /api/jobs/search,plugin,python,forwarded
+GET /api/jobs/search,plugin,native,ported
 GET /api/jobs/profession,plugin,python,forwarded
 GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
@@ -986,7 +986,7 @@ GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
-GET /api/jobs/search,tty,python,forwarded
+GET /api/jobs/search,tty,native,ported
 GET /api/jobs/profession,tty,python,forwarded
 GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported

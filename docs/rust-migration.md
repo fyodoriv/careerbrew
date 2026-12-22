@@ -7314,8 +7314,8 @@ change `long_term`, so that body is served there too. Cases:
 `crates/cbcli/tests/step_web_goals.rs` (recorded Python answers, files and
 events). `GET /api/ping` stays in Python: it reports the warm state of
 Python's warmer, which still builds Today, Week, Day log, Work and the Focus
-blocks. `GET /api/jobs/search` stays in Python: its search measure and
-season strategy live in the CLI crate, which the web crate cannot call.
+blocks. `GET /api/jobs/search` stayed in Python at that step (native for some homes
+since #1356).
 
 **Drill routes (#1280):** the native front answers `GET /api/drill` and
 `POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
@@ -10657,5 +10657,28 @@ The key file has mode 600 before it holds the key.
 **Job search measure as a library (#1356, part 1):** `search.compute` moved from
 `crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
 same refusals, so the web server can use it without a copy.
-`GET /api/jobs/search` is still served by Python.
 Part 2 ports the rest of `center.build` and routes the request.
+
+**Native `GET /api/jobs/search` (#1356, part 2):** `crates/career/src/center.rs`
+builds the Command center for a home with no career-ops report, no job-switch
+file and no job news page: the target and timeline, the saved strategy's
+companies, the last scan, the pipeline, the hours with income per hour, and the
+next 3 actions.
+The body and the `X-Careerbrew-Cache` header equal Python's.
+Every other home forwards, and so does a home with a career-ops tracker, tutor
+clocks, a strategy that Python would plan again, or a stored value Python reads
+another way.
+The plan pace now stops at the weekly limit, as in Python (`jobs week` and
+`jobs metric` read the same measure).
+
+**Hypothesis.** Porting the search view as a library first moves the route with
+no copied logic in the web crate.
+**Measurement.** `uv run python tests/oracles/record_jobs_search.py` records
+19 homes from the current Python, and
+`cargo test --locked -p careerbrew-web --test jobs_search` replays them.
+`cargo xtask python-need` counts the route.
+**Success.** The route is native in all 3 census homes and every compared body
+equals Python's, key order included.
+**Pivot.** If more than 5 compared bodies differ, record the differences and
+port one part of the view per pull request.
+**Anchor.** [Fowler, Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html) (2024).

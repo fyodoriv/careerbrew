@@ -85,6 +85,7 @@ __pycache__/
 !/crates/career/src/
 /crates/career/src/*
 !/crates/career/src/career_ops.rs
+!/crates/career/src/center.rs
 !/crates/career/src/clock.rs
 !/crates/career/src/search.rs
 !/crates/career/src/stored.rs

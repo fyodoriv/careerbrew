@@ -117,7 +117,7 @@ pub const ROUTES: &[Route] = &[
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),
-    get("/api/jobs/search", Python("rust-19")),
+    get("/api/jobs/search", Ported("rust-19")),
     get("/api/jobs/profession", Python("rust-19")),
     get("/api/interviews", Ported("rust-19")),
     get_prefix("/api/interviews/", Ported("rust-19")),

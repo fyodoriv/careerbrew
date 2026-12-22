@@ -1,0 +1,1132 @@
+//! The job search command center of US-117 (`jobs/center.py`), for a home
+//! with no career-ops report, no job-switch file and no job news page.
+//! None: Python must answer. Every refusal that needs no stored value comes
+//! before the first read.
+
+use crate::career_ops::{company_key, report_text};
+use crate::clock::{py_now, zone_name};
+use crate::py::repr;
+use crate::search::{self, civil, day_number, falsy, fmt_g, get, py_day, Io, Parsed2, J};
+use crate::stored::py_round;
+use crate::when;
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::transfer::Context;
+use std::path::Path;
+
+type Pairs = [(Canon, Canon)];
+
+/// `TARGET_DEFAULTS`: key, default, low, high.
+const TARGETS: [(&str, i64, i64, i64); 5] = [
+    ("notice_weeks", 2, 0, 26),
+    ("max_gap_weeks", 0, 0, 52),
+    ("negotiate_weeks", 1, 0, 8),
+    ("loop_weeks", 3, 1, 12),
+    ("response_weeks", 2, 0, 12),
+];
+const LIVE_STAGES: [&str; 4] = ["applied", "screen", "onsite", "offer"];
+const TIERS: [&str; 3] = ["dream", "target", "practice"];
+const PREFERENCES: &str = "jobs/preferences-2027.yaml";
+
+/// `center.build()`.
+pub fn build(ctx: &Context) -> Option<J> {
+    let io = Io {
+        ctx,
+        root: ctx.root.clone(),
+    };
+    let root = io.root.as_path();
+    nothing_left_to_python(root)?;
+    // `center._today` keeps the pinned offset; `compute` reads it as `at`.
+    let now = py_now(root)?;
+    let today = day_number(&when::iso_seconds(&now)[..10])?;
+    if search::today(root)? != today {
+        return None;
+    }
+    let data = search::compute(&io)?;
+    let apps = applications(&io)?;
+    let latest = latest_stages(&apps)?;
+    let plan = strategy(&io)?;
+    let (companies, chosen) = companies(&plan, &latest)?;
+    let picked = picked(&io)?;
+    let target = target(&io, today)?;
+    let openings = openings(root, today)?;
+    let pipeline = pipeline(&io, &data, &latest, today)?;
+    let hours = hours(&io, &data)?;
+    let next = next_actions(
+        &io, today, &target, &pipeline, &hours, &openings, chosen, picked,
+    )?;
+    let phase = match get(&plan, "phase") {
+        Some(value) => json(value)?,
+        None => J::Null,
+    };
+    Some(J::map(vec![
+        ("today", J::Str(civil(today))),
+        ("target", target.json),
+        ("companies", J::List(companies)),
+        ("companies_chosen", J::Bool(chosen)),
+        ("picked", J::Int(picked)),
+        ("phase", phase),
+        ("openings", openings.json),
+        ("news", J::Null),
+        ("switch", J::Null),
+        ("pipeline", pipeline.json),
+        ("hours", hours.json),
+        ("next", J::List(next)),
+    ]))
+}
+
+/// The three inputs that stay Python: a career-ops report, a job-switch file
+/// and a job news page. `compute` refuses a tracker and tutor clocks itself.
+fn nothing_left_to_python(root: &Path) -> Option<()> {
+    let holds = |dir: &Path, wanted: &dyn Fn(&str) -> bool| -> Option<bool> {
+        if !dir.exists() {
+            return Some(false);
+        }
+        for entry in std::fs::read_dir(dir).ok()? {
+            if wanted(&entry.ok()?.file_name().to_str()?.to_ascii_lowercase()) {
+                return Some(true);
+            }
+        }
+        Some(false)
+    };
+    let report = holds(&root.join("career-ops/reports"), &|name| {
+        name.ends_with(".md")
+    })?;
+    let page = holds(&root.join("out/reports"), &|name| {
+        (name.starts_with("job-switch-") && name.ends_with(".json"))
+            || (name.starts_with("job-trends-") && name.ends_with(".html"))
+    })?;
+    (!report && !page).then_some(())
+}
+
+// ---------- stored values ----------
+
+fn unique(pairs: &Pairs) -> bool {
+    pairs.iter().enumerate().all(|(i, (k, _))| {
+        matches!(k, Canon::Str(_)) && !pairs[..i].iter().any(|(have, _)| have == k)
+    })
+}
+
+/// A value as `json.dumps(default=str)` writes it, in its stored key order.
+fn json(value: &Canon) -> Option<J> {
+    Some(match value {
+        Canon::Null => J::Null,
+        Canon::Bool(b) => J::Bool(*b),
+        Canon::Int(n) => J::Int(n.to_string().parse().ok()?),
+        Canon::Float(x) if x.is_finite() => J::Float(*x),
+        Canon::Float(_) => J::Null,
+        Canon::Str(s) => J::Str(s.clone()),
+        Canon::List(items) => J::List(items.iter().map(json).collect::<Option<_>>()?),
+        Canon::Map(pairs) if unique(pairs) => J::Map(
+            pairs
+                .iter()
+                .map(|(k, v)| match k {
+                    Canon::Str(k) => Some((k.clone(), json(v)?)),
+                    _ => None,
+                })
+                .collect::<Option<_>>()?,
+        ),
+        _ => return None,
+    })
+}
+
+/// `value or {}` as a map with text keys; None for another truthy value.
+fn or_map(value: Option<&Canon>) -> Option<Vec<(Canon, Canon)>> {
+    match value {
+        Some(Canon::Map(pairs)) if unique(pairs) => Some(pairs.clone()),
+        Some(other) if !falsy(other) => None,
+        _ => Some(Vec::new()),
+    }
+}
+
+fn list(value: Option<&Canon>) -> Option<&[Canon]> {
+    match value {
+        Some(Canon::List(items)) => Some(items),
+        Some(other) if !falsy(other) => None,
+        _ => Some(&[]),
+    }
+}
+
+/// `str(value or "")` for text; None for another truthy value.
+fn text(value: Option<&Canon>) -> Option<String> {
+    match value {
+        Some(Canon::Str(s)) => Some(s.clone()),
+        Some(other) if !falsy(other) => None,
+        _ => Some(String::new()),
+    }
+}
+
+/// ASCII text that Python folds, strips and compares as Rust does.
+fn plain(text: &str) -> bool {
+    text.is_ascii() && report_text(text) && !text.contains('\n')
+}
+
+/// `_day(value)`: `date.fromisoformat(str(value)[:10])`, or no day.
+fn day(value: Option<&Canon>) -> Option<Option<i64>> {
+    let text = match value {
+        None | Some(Canon::Null) => return Some(None),
+        Some(Canon::Str(s)) if s.is_ascii() => &s[..s.len().min(10)],
+        _ => return None,
+    };
+    Some(match py_day(text)? {
+        Parsed2::Day(day) => Some(day),
+        Parsed2::Bad => None,
+    })
+}
+
+// ---------- target and timeline ----------
+
+struct Milestone {
+    id: &'static str,
+    label: &'static str,
+    day: i64,
+    state: &'static str,
+}
+
+struct Target {
+    started: bool,
+    milestones: Vec<Milestone>,
+    json: J,
+}
+
+/// `target_settings()`: the values in weeks, and the keys that were not valid.
+fn target_settings(io: &Io) -> Option<([f64; 5], Vec<J>)> {
+    let raw = io
+        .store()
+        .read_yaml(&io.jobs("target.yaml")?, Canon::Null, true)
+        .ok()?;
+    let raw = match raw {
+        Canon::Map(pairs) if unique(&pairs) => pairs,
+        Canon::Map(_) => return None,
+        _ => Vec::new(),
+    };
+    let mut values = [0.0; 5];
+    let mut problems = Vec::new();
+    for (slot, (key, default, low, high)) in values.iter_mut().zip(TARGETS) {
+        let number = match get(&raw, key) {
+            None => Some(default as f64),
+            Some(Canon::Int(n)) => Some(search::int_f64(n)?),
+            Some(Canon::Float(x)) => Some(*x),
+            // `float("2")` reads text in ways this port does not.
+            Some(Canon::Str(_)) => return None,
+            Some(_) => None,
+        };
+        *slot = match number.filter(|n| (low as f64..=high as f64).contains(n)) {
+            Some(n) => n,
+            None => {
+                problems.push(J::Str(format!(
+                    "{key} must be a number of weeks from {low} to {high}"
+                )));
+                default as f64
+            }
+        };
+    }
+    Some((values, problems))
+}
+
+/// `target_goal(today)`: the title and date of the job-search goal.
+fn target_goal(io: &Io, today: i64) -> Option<Option<(J, Option<i64>)>> {
+    let data = io
+        .store()
+        .read_yaml(&io.root.join("goals.yaml"), Canon::Null, true)
+        .ok()?;
+    let data = or_map(Some(&data))?;
+    let queue = match get(&data, "queue") {
+        None | Some(Canon::Null) => match get(&data, "upcoming") {
+            Some(goal) if !falsy(goal) => vec![goal.clone()],
+            _ => Vec::new(),
+        },
+        Some(Canon::List(items)) => items.clone(),
+        Some(_) => return None,
+    };
+    let today = civil(today);
+    let mut ahead: Option<(String, &Pairs)> = None;
+    let mut undated: Option<&Pairs> = None;
+    for goal in &queue {
+        let Canon::Map(goal) = goal else {
+            return None;
+        };
+        if !unique(goal) {
+            return None;
+        }
+        // `goals.load` compares each date with today: a YAML date crashes it.
+        let date = text(get(goal, "date"))?;
+        if !matches!(get(goal, "kind"), Some(Canon::Str(kind)) if kind == "job-search") {
+            continue;
+        }
+        if date.is_empty() {
+            undated = undated.or(Some(goal));
+        } else if date >= today && ahead.as_ref().is_none_or(|(best, _)| date < *best) {
+            ahead = Some((date, goal));
+        }
+    }
+    let Some(goal) = ahead.map(|(_, goal)| goal).or(undated) else {
+        return Some(None);
+    };
+    let title = match get(goal, "title") {
+        None => J::Null,
+        Some(value) => json(value)?,
+    };
+    Some(Some((title, day(get(goal, "date"))?)))
+}
+
+/// A day that `date` can hold; Python raises `OverflowError` past it.
+fn in_range(day: i64) -> Option<i64> {
+    (day_number("0001-01-01")?..=day_number("9999-12-31")?)
+        .contains(&day)
+        .then_some(day)
+}
+
+fn timeline(start: i64, weeks: &[f64; 5], today: i64) -> Option<Vec<Milestone>> {
+    let [notice, gap, negotiate, loop_weeks, response] = *weeks;
+    let back = |from: i64, n: f64| in_range(from - (n * 7.0).round_ties_even() as i64);
+    let offer = back(start, notice)?;
+    let onsite = back(offer, negotiate)?;
+    let screen = back(onsite, loop_weeks)?;
+    let apply = back(screen, response)?;
+    let mut rows = vec![
+        ("apply", "Applications out to your target companies", apply),
+        ("screen", "First screens done", screen),
+        ("onsite", "Last onsites done", onsite),
+        ("offer", "Offer signed; give notice", offer),
+    ];
+    if gap > 0.0 {
+        rows.push((
+            "leave",
+            "Earliest last day at your current job (longest gap you accept)",
+            back(start, gap)?,
+        ));
+    }
+    rows.push(("start", "First day at the new job", start));
+    rows.sort_by_key(|row| row.2);
+    let mut seen_next = false;
+    Some(
+        rows.into_iter()
+            .map(|(id, label, day)| {
+                let state = if day < today {
+                    "done"
+                } else if seen_next {
+                    "later"
+                } else {
+                    "next"
+                };
+                seen_next |= state == "next";
+                Milestone {
+                    id,
+                    label,
+                    day,
+                    state,
+                }
+            })
+            .collect(),
+    )
+}
+
+/// `search.plan() or {}`, and its `weeks`.
+fn week_plan(io: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    let plan = io
+        .store()
+        .read_json(&io.jobs("search-plan.json")?, Canon::Null, true)
+        .ok()?;
+    let plan = or_map(Some(&plan))?;
+    list(get(&plan, "weeks"))?
+        .iter()
+        .map(|week| match week {
+            Canon::Map(pairs) if unique(pairs) => Some(pairs.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn target(io: &Io, today: i64) -> Option<Target> {
+    let (weeks, problems) = target_settings(io)?;
+    let (role, start) = match target_goal(io, today)? {
+        Some((title, start)) => (title, start),
+        None => (J::Null, None),
+    };
+    let milestones = match start {
+        Some(start) => timeline(start, &weeks, today)?,
+        None => Vec::new(),
+    };
+    let plan_end = match week_plan(io)?.last() {
+        Some(week) => day(get(week, "to"))?,
+        None => None,
+    };
+    let offer = milestones.iter().find(|m| m.id == "offer").map(|m| m.day);
+    let late = plan_end.zip(offer).map_or(0, |(end, offer)| end - offer);
+    let iso = |day: Option<i64>| day.map_or(J::Null, |day| J::Str(civil(day)));
+    let json = J::map(vec![
+        ("role", role),
+        ("start", iso(start)),
+        (
+            "weeks_left",
+            start.map_or(J::Null, |start| {
+                J::Float(py_round((start - today) as f64 / 7.0, 1))
+            }),
+        ),
+        (
+            "settings",
+            J::map(
+                TARGETS
+                    .iter()
+                    .zip(weeks)
+                    .map(|(row, n)| (row.0, J::Float(n)))
+                    .collect(),
+            ),
+        ),
+        ("problems", J::List(problems)),
+        (
+            "milestones",
+            J::List(
+                milestones
+                    .iter()
+                    .map(|m| {
+                        J::map(vec![
+                            ("id", J::str(m.id)),
+                            ("label", J::str(m.label)),
+                            ("date", J::Str(civil(m.day))),
+                            ("days", J::Int(m.day - today)),
+                            ("state", J::str(m.state)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        ("plan_end", iso(plan_end)),
+        ("plan_late_days", J::Int(late.max(0))),
+    ]);
+    Some(Target {
+        started: start.is_some(),
+        milestones,
+        json,
+    })
+}
+
+// ---------- companies ----------
+
+/// One `jobs log` row; `compute` has already refused a career-ops tracker.
+fn applications(io: &Io) -> Option<Vec<Vec<(Canon, Canon)>>> {
+    io.read_jsonl(&io.jobs("applications.jsonl")?)?
+        .into_iter()
+        .map(|row| match row {
+            // `used_companies` reads `company` and `stage` of every row.
+            Canon::Map(pairs)
+                if unique(&pairs)
+                    && matches!(get(&pairs, "company"), Some(Canon::Str(s)) if plain(s))
+                    && matches!(get(&pairs, "stage"), Some(Canon::Str(_))) =>
+            {
+                Some(pairs)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The newest stage of one company (`_latest_stage`).
+struct Latest {
+    key: String,
+    company: String,
+    stage: String,
+    at: String,
+    tier: Canon,
+    origin: String,
+}
+
+fn latest_stages(rows: &[Vec<(Canon, Canon)>]) -> Option<Vec<Latest>> {
+    let mut latest: Vec<Latest> = Vec::new();
+    for row in rows {
+        let company = text(get(row, "company"))?.trim().to_owned();
+        let stage = text(get(row, "stage"))?;
+        if company.is_empty() || !search::STAGES.contains(&stage.as_str()) {
+            continue;
+        }
+        let key = company_key(&company);
+        let at = text(get(row, "at"))?;
+        let old = latest.iter().position(|l| l.key == key);
+        if old.is_some_and(|i| at < latest[i].at) {
+            continue;
+        }
+        let tier = match get(row, "tier") {
+            Some(tier) if !falsy(tier) => tier.clone(),
+            _ => old.map_or(Canon::Null, |i| latest[i].tier.clone()),
+        };
+        let origin = match text(get(row, "origin"))? {
+            origin if origin.is_empty() => "user".to_owned(),
+            origin => origin,
+        };
+        let row = Latest {
+            key,
+            company,
+            stage,
+            at,
+            tier,
+            origin,
+        };
+        match old {
+            Some(i) => latest[i] = row,
+            None => latest.push(row),
+        }
+    }
+    Some(latest)
+}
+
+/// `strategy.current()` for a home with no report: the saved strategy, unless
+/// the reports folder or the liveness record is newer (Python plans again).
+fn strategy(io: &Io) -> Option<Vec<(Canon, Canon)>> {
+    let path = io.jobs("strategy.json")?;
+    if !path.is_file() {
+        return Some(Vec::new());
+    }
+    let saved = path.metadata().ok()?.modified().ok()?;
+    let reports = io.root.join("career-ops/reports");
+    let checks = io.root.join("career-ops/data/liveness-checks.tsv");
+    for input in [reports.is_dir().then_some(reports), Some(checks)]
+        .into_iter()
+        .flatten()
+    {
+        if input.exists() && input.metadata().ok()?.modified().ok()? > saved {
+            return None;
+        }
+    }
+    or_map(Some(&io.read_json(&path)?))
+}
+
+struct Company {
+    key: String,
+    name: String,
+    tier: usize,
+    score: f64,
+    rank: f64,
+    json: J,
+}
+
+/// A number or nothing; None for a value Python compares another way.
+fn number(value: Option<&Canon>) -> Option<Option<f64>> {
+    match value {
+        Some(Canon::Int(n)) => search::int_f64(n).map(Some),
+        Some(Canon::Float(x)) if x.is_finite() => Some(Some(*x)),
+        Some(other) if !falsy(other) => None,
+        _ => Some(None),
+    }
+}
+
+fn companies(plan: &Pairs, latest: &[Latest]) -> Option<(Vec<J>, bool)> {
+    let tiers = or_map(get(plan, "tiers"))?;
+    let chosen = TIERS
+        .iter()
+        .any(|tier| get(&tiers, tier).is_some_and(|rows| !falsy(rows)));
+    let pool = if chosen {
+        tiers
+    } else {
+        or_map(get(plan, "suggested"))?
+    };
+    let mut rows: Vec<Company> = Vec::new();
+    for (tier_at, tier) in TIERS.iter().enumerate() {
+        for row in list(get(&pool, tier))? {
+            let Canon::Map(row) = row else {
+                return None;
+            };
+            if !unique(row) {
+                return None;
+            }
+            let name = text(get(row, "company"))?;
+            if name.is_empty() {
+                continue;
+            }
+            if !plain(&name) {
+                return None;
+            }
+            let field = |key: &str| get(row, key).map_or(Some(J::Null), json);
+            let ev = match get(row, "ev") {
+                Some(Canon::Int(_) | Canon::Float(_)) => number(get(row, "ev"))?,
+                Some(Canon::Bool(_)) => return None,
+                _ => None,
+            };
+            let want = number(get(row, "want"))?;
+            let key = company_key(&name);
+            let stage = latest.iter().find(|l| l.key == key);
+            let company = Company {
+                // `row["ev"] or row["want"] or 0`, then the sort's own key.
+                score: ev.filter(|ev| *ev != 0.0).or(want).unwrap_or(0.0),
+                rank: ev.or(want).unwrap_or(0.0),
+                json: J::map(vec![
+                    ("company", J::str(&name)),
+                    ("tier", J::str(tier)),
+                    ("title", field("title")?),
+                    ("want", field("want")?),
+                    ("ev", if ev.is_some() { field("ev")? } else { J::Null }),
+                    ("url", field("url")?),
+                    ("stage", stage.map_or(J::Null, |l| J::str(&l.stage))),
+                    (
+                        "expired",
+                        J::Bool(get(row, "expired").is_some_and(|v| !falsy(v))),
+                    ),
+                ]),
+                key,
+                name,
+                tier: tier_at,
+            };
+            match rows.iter().position(|old| old.key == company.key) {
+                Some(i) if company.score > rows[i].score => rows[i] = company,
+                Some(_) => {}
+                None => rows.push(company),
+            }
+        }
+    }
+    rows.sort_by(|a, b| {
+        b.rank
+            .partial_cmp(&a.rank)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.tier.cmp(&b.tier))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Some((rows.into_iter().take(12).map(|c| c.json).collect(), chosen))
+}
+
+/// `len(strategy.chosen())`.
+fn picked(io: &Io) -> Option<i64> {
+    let chosen = io.read_json(&io.jobs("chosen.json")?)?;
+    Some(or_map(Some(&chosen))?.len() as i64)
+}
+
+// ---------- openings ----------
+
+struct Openings {
+    last_scan: Option<i64>,
+    pending: i64,
+    json: J,
+}
+
+/// A `- [ ]` inbox line that is not struck out (`_PENDING`).
+fn pending(line: &str) -> bool {
+    let Some(rest) = line.strip_prefix("- [ ]") else {
+        return false;
+    };
+    let bare = rest.trim_start();
+    let spaces = rest.chars().count() - bare.chars().count();
+    spaces > 1 || (spaces == 1 && !bare.starts_with("~~"))
+}
+
+/// `_openings(today)` with no report: only the last scan and its inbox.
+fn openings(root: &Path, today: i64) -> Option<Openings> {
+    let folder = root.join("career-ops/data");
+    let inbox = folder.join("pipeline.md");
+    let mut newest = None;
+    for file in [folder.join("scan-history.tsv"), inbox.clone()] {
+        if file.is_file() {
+            newest = newest.max(Some(file.metadata().ok()?.modified().ok()?));
+        }
+    }
+    let waiting = if inbox.is_file() {
+        let text = std::fs::read_to_string(inbox).ok()?;
+        if !report_text(&text) {
+            return None;
+        }
+        text.lines().filter(|line| pending(line)).count() as i64
+    } else {
+        0
+    };
+    let last_scan = match newest {
+        Some(time) => {
+            let zone = when::zone(&zone_name(root)?).ok()?;
+            let utc = chrono::DateTime::<chrono::Utc>::from(time).fixed_offset();
+            Some(day_number(
+                &when::iso_seconds(&when::into(&utc, zone))[..10],
+            )?)
+        }
+        None => None,
+    };
+    let json = J::map(vec![
+        ("scanned", J::Null),
+        ("days_old", J::Null),
+        (
+            "scan",
+            J::map(vec![
+                ("date", last_scan.map_or(J::Null, |d| J::Str(civil(d)))),
+                ("days_old", last_scan.map_or(J::Null, |d| J::Int(today - d))),
+                ("pending", J::Int(waiting)),
+            ]),
+        ),
+        ("total", J::Int(0)),
+        ("by_source", J::Map(Vec::new())),
+        ("rows", J::List(Vec::new())),
+    ]);
+    Some(Openings {
+        last_scan,
+        pending: waiting,
+        json,
+    })
+}
+
+// ---------- pipeline and hours ----------
+
+struct Live {
+    company: String,
+    stage: String,
+    at: usize,
+    tier: Canon,
+    origin: String,
+    quiet: Option<i64>,
+    follow_up: bool,
+}
+
+struct Pipeline {
+    live: Vec<Live>,
+    /// The id and rule of the first crossed pivot line.
+    crossed: Option<(String, String)>,
+    json: J,
+}
+
+fn text_of(value: Option<&J>) -> Option<&str> {
+    match value? {
+        J::Str(text) => Some(text),
+        _ => None,
+    }
+}
+
+fn pipeline(io: &Io, data: &J, latest: &[Latest], today: i64) -> Option<Pipeline> {
+    let mut live: Vec<(Live, J)> = Vec::new();
+    for row in latest {
+        let Some(at) = LIVE_STAGES.iter().position(|stage| *stage == row.stage) else {
+            continue;
+        };
+        let stamp = Canon::Str(row.at.clone());
+        let logged = search::local_day(&io.root, Some(&stamp))?;
+        let quiet = logged.map(|day| today - day);
+        let follow_up = quiet.is_some_and(|quiet| quiet >= 7) && row.stage != "offer";
+        let json = J::map(vec![
+            ("company", J::str(&row.company)),
+            ("stage", J::str(&row.stage)),
+            ("at", logged.map_or(J::Null, |day| J::Str(civil(day)))),
+            ("tier", json(&row.tier)?),
+            ("origin", J::str(&row.origin)),
+            ("quiet_days", quiet.map_or(J::Null, J::Int)),
+            ("follow_up", J::Bool(follow_up)),
+        ]);
+        live.push((
+            Live {
+                company: row.company.clone(),
+                stage: row.stage.clone(),
+                at,
+                tier: row.tier.clone(),
+                origin: row.origin.clone(),
+                quiet,
+                follow_up,
+            },
+            json,
+        ));
+    }
+    live.sort_by(|(a, _), (b, _)| {
+        b.at.cmp(&a.at)
+            .then(a.quiet.unwrap_or(9999).cmp(&b.quiet.unwrap_or(9999)))
+            .then_with(|| a.company.cmp(&b.company))
+    });
+    live.truncate(12);
+    let J::List(lines) = data.get("lines")? else {
+        return None;
+    };
+    let tripped: Vec<J> = lines
+        .iter()
+        .filter(|line| matches!(line.get("tripped"), Some(J::Bool(true))))
+        .cloned()
+        .collect();
+    let crossed = match tripped.first() {
+        Some(line) => Some((
+            text_of(line.get("id"))?.to_owned(),
+            text_of(line.get("rule"))?.to_owned(),
+        )),
+        None => None,
+    };
+    let values = data.get("values")?;
+    let (live, rows): (Vec<Live>, Vec<J>) = live.into_iter().unzip();
+    let json = J::map(vec![
+        ("funnel", data.get("funnel")?.clone()),
+        (
+            "rates",
+            J::map(
+                ["applied-to-screen", "screen-to-onsite", "onsite-to-offer"]
+                    .into_iter()
+                    .map(|key| Some((key, values.get(key)?.clone())))
+                    .collect::<Option<_>>()?,
+            ),
+        ),
+        ("status", data.get("status")?.clone()),
+        ("lines", J::List(tripped)),
+        ("live", J::List(rows)),
+    ]);
+    Some(Pipeline {
+        live,
+        crossed,
+        json,
+    })
+}
+
+/// `_plain_number(value)`: the number in range, else Python's message.
+/// None for text, which `float()` reads in ways this port does not.
+fn plain_number(value: &Canon, name: &str, low: f64, high: f64) -> Option<Result<f64, String>> {
+    let number = match value {
+        Canon::Int(n) => search::int_f64(n)?,
+        Canon::Float(x) => *x,
+        Canon::Str(_) => return None,
+        _ => return Some(Err(format!("{name} must be a number"))),
+    };
+    if number.is_finite() && (low..=high).contains(&number) {
+        return Some(Ok(number));
+    }
+    // `f"{100_000_000:g}"` has an exponent.
+    let shown = |n: f64| {
+        if n == 100_000_000.0 {
+            Some("1e+08".to_owned())
+        } else {
+            fmt_g(n)
+        }
+    };
+    Some(Err(format!(
+        "{name} must be between {} and {}",
+        shown(low)?,
+        shown(high)?
+    )))
+}
+
+fn yearly_pay(value: &Canon) -> Option<Result<f64, String>> {
+    let one = |v: &Canon| plain_number(v, "current_pay_cad_year", 0.0, 100_000_000.0);
+    let Canon::List(pair) = value else {
+        return one(value);
+    };
+    let [low, high] = pair.as_slice() else {
+        return Some(Err(
+            "current_pay_cad_year must be a number or a [low, high] pair".into(),
+        ));
+    };
+    let low = match one(low)? {
+        Ok(low) => low,
+        Err(why) => return Some(Err(why)),
+    };
+    Some(match one(high)? {
+        Ok(high) if low > high => {
+            Err("current_pay_cad_year: the low end is above the high end".into())
+        }
+        Ok(high) => Ok((low + high) / 2.0),
+        Err(why) => Err(why),
+    })
+}
+
+/// `income_per_hour()`: the ratio, or why there is none. The messages name
+/// keys, never values. None where the file is not valid YAML.
+fn income(io: &Io) -> Option<Result<f64, String>> {
+    let path = io.jobs("preferences-2027.yaml")?;
+    let prefs = io.store().read_yaml(&path, Canon::Null, true).ok()?;
+    let set = "set current_pay_cad_year and current_hours_week there";
+    let prefs = match prefs {
+        Canon::Null => {
+            let why = if path.exists() {
+                format!("{PREFERENCES} is empty; {set}")
+            } else {
+                format!("no {PREFERENCES} in your data folder; {set}")
+            };
+            return Some(Err(format!(
+                "income-per-hour: {why} (careerbrew data edit {PREFERENCES})"
+            )));
+        }
+        Canon::Map(pairs) if unique(&pairs) => pairs,
+        Canon::Map(_) => return None,
+        _ => {
+            return Some(Err(format!(
+                "income-per-hour: {PREFERENCES} must hold keys and values"
+            )))
+        }
+    };
+    let held = |key: &str| get(&prefs, key).filter(|v| !matches!(v, Canon::Null));
+    let (Some(pay), Some(hours)) = (held("current_pay_cad_year"), held("current_hours_week"))
+    else {
+        let key = if held("current_pay_cad_year").is_none() {
+            "current_pay_cad_year"
+        } else {
+            "current_hours_week"
+        };
+        return Some(Err(format!(
+            "income-per-hour: {key} is missing in {PREFERENCES}"
+        )));
+    };
+    let value = || -> Option<Result<f64, String>> {
+        macro_rules! or_why {
+            ($read:expr) => {
+                match $read {
+                    Ok(value) => value,
+                    Err(why) => return Some(Err(why)),
+                }
+            };
+        }
+        let pay = or_why!(yearly_pay(pay)?);
+        let hours = or_why!(plain_number(hours, "current_hours_week", 0.0, 168.0)?);
+        let weeks = match held("working_weeks_year") {
+            Some(weeks) => or_why!(plain_number(weeks, "working_weeks_year", 1.0, 52.0)?),
+            None => 48.0,
+        };
+        if hours < 1.0 {
+            return Some(Err("income-per-hour: current_hours_week is below 1; hours worked a week must be 1 or more".into()));
+        }
+        if pay <= 0.0 {
+            return Some(Err(
+                "income-per-hour: current_pay_cad_year is 0; yearly pay must be above 0".into(),
+            ));
+        }
+        Some(Ok(py_round(pay / (hours * weeks), 2)))
+    };
+    value()
+}
+
+struct Hours {
+    set: bool,
+    week: f64,
+    plan: f64,
+    json: J,
+}
+
+fn hours(io: &Io, data: &J) -> Option<Hours> {
+    let values = data.get("values")?;
+    let (total, week) = (values.get("hours-total")?, values.get("hours-week")?);
+    let target = data.get("baseline")?.get("target_hours")?;
+    let pace = data.get("pace")?;
+    let used = if target.num() == 0.0 {
+        J::Null
+    } else {
+        J::Float(py_round(total.num() / target.num() * 100.0, 1))
+    };
+    let income = match income(io)? {
+        Ok(value) => J::map(vec![("value", J::Float(value)), ("why", J::Null)]),
+        Err(why) => J::map(vec![("value", J::Null), ("why", J::Str(why))]),
+    };
+    let set = data.get("set")?;
+    let json = J::map(vec![
+        ("week", week.clone()),
+        ("plan", pace.get("plan")?.clone()),
+        ("cap", pace.get("cap")?.clone()),
+        ("total", total.clone()),
+        ("target_total", target.clone()),
+        ("used_pct", used),
+        ("weeks_elapsed", data.get("weeks_elapsed")?.clone()),
+        ("started", data.get("started")?.clone()),
+        ("set", set.clone()),
+        ("income_per_hour", income),
+    ]);
+    Some(Hours {
+        set: matches!(set, J::Bool(true)),
+        week: week.num(),
+        plan: pace.get("plan")?.num(),
+        json,
+    })
+}
+
+// ---------- the next 3 actions ----------
+
+/// The keys every action has, in Python's order.
+fn action(id: &str, what: &str, why: &str, command: J, link: J) -> Vec<(String, J)> {
+    [
+        ("id", J::str(id)),
+        ("do", J::str(what)),
+        ("why", J::str(why)),
+        ("command", command),
+        ("link", link),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_owned(), value))
+    .collect()
+}
+
+/// `_plan_step(today)`: the first step of the week plan's current week.
+fn plan_step(io: &Io, today: i64, done: f64, planned: f64) -> Option<Option<J>> {
+    for week in week_plan(io)? {
+        let (lo, hi) = (day(get(&week, "from"))?, day(get(&week, "to"))?);
+        let now = lo
+            .zip(hi)
+            .is_some_and(|(lo, hi)| (lo..=hi).contains(&today));
+        let steps = get(&week, "steps").filter(|steps| !falsy(steps));
+        let (true, Some(steps)) = (now, steps) else {
+            continue;
+        };
+        let Canon::List(steps) = steps else {
+            return None;
+        };
+        let Some(Canon::Map(step)) = steps.first() else {
+            return None;
+        };
+        // A step key named `week` or `phase` would replace the week's own.
+        if !unique(step) || get(step, "week").is_some() || get(step, "phase").is_some() {
+            return None;
+        }
+        if done >= planned {
+            return Some(None);
+        }
+        let number = match get(&week, "week") {
+            Some(Canon::Int(n)) => n.to_string(),
+            _ => return None,
+        };
+        let (Some(Canon::Str(phase)), Some(Canon::Str(what))) =
+            (get(&week, "phase"), get(step, "do"))
+        else {
+            return None;
+        };
+        let why = format!(
+            "week {number} ({phase}): {} of {} planned hours done",
+            fmt_g(done)?,
+            fmt_g(planned)?
+        );
+        let command = get(step, "command").map_or(Some(J::Null), json)?;
+        return Some(Some(J::Map(action(
+            "plan-step",
+            what,
+            &why,
+            command,
+            J::Null,
+        ))));
+    }
+    Some(None)
+}
+
+/// `next_actions` with no job-switch file and no news page.
+#[allow(clippy::too_many_arguments)]
+fn next_actions(
+    io: &Io,
+    today: i64,
+    target: &Target,
+    pipeline: &Pipeline,
+    hours: &Hours,
+    openings: &Openings,
+    chosen: bool,
+    picked: i64,
+) -> Option<Vec<J>> {
+    let mut out = Vec::new();
+    let prep = pipeline.live.iter().find(|app| {
+        matches!(app.stage.as_str(), "screen" | "onsite") && app.quiet.is_some_and(|q| q <= 14)
+    });
+    if let Some(app) = prep {
+        let (stage, quiet) = (&app.stage, app.quiet?);
+        let mut row = action(
+            &format!("prep-{}", app.company.to_ascii_lowercase()),
+            &format!("Prep for {} {stage}", app.company),
+            &format!("{stage} logged {quiet} day(s) ago: run career-ops interview-prep, then careerbrew drills"),
+            J::str("careerbrew ops mode interview-prep"),
+            J::Null,
+        );
+        row.push(("skill".into(), J::str("careerbrew-interview-drill")));
+        out.push(J::Map(row));
+    }
+    if !target.started {
+        out.push(J::Map(action(
+            "target",
+            "Set your target: a job-search goal with the day the new job starts",
+            "the timeline plans back from that day",
+            J::str("careerbrew goals set \"<role>\" --kind job-search --date <YYYY-MM-DD>"),
+            J::str("#/goals"),
+        )));
+    }
+    if !hours.set {
+        out.push(J::Map(action(
+            "start",
+            "Start the search clock and the week plan",
+            "hours, the funnel, and the pivot lines count from the start day",
+            J::str("careerbrew jobs plan --start <YYYY-MM-DD>"),
+            J::Null,
+        )));
+    }
+    if let Some((id, rule)) = &pipeline.crossed {
+        out.push(J::Map(action(
+            &format!("line-{id}"),
+            "Review the approach: a pivot line is crossed",
+            rule,
+            J::str("careerbrew jobs week"),
+            J::Null,
+        )));
+    }
+    let due = target
+        .milestones
+        .iter()
+        .find(|m| m.state == "next" && m.day - today <= 14 && m.id != "start");
+    if let Some(due) = due {
+        let mut row = action(
+            &format!("milestone-{}", due.id),
+            due.label,
+            &format!("due in {} day(s) on the timeline", due.day - today),
+            J::Null,
+            J::Null,
+        );
+        row.push(("date".into(), J::Str(civil(due.day))));
+        out.push(J::Map(row));
+    }
+    for app in pipeline.live.iter().filter(|app| app.follow_up).take(2) {
+        let command = if app.origin == "career-ops" {
+            "careerbrew ops mode followup".to_owned()
+        } else {
+            let tier = match text(Some(&app.tier))? {
+                tier if tier.is_empty() => "target".to_owned(),
+                tier => tier,
+            };
+            format!("careerbrew jobs log {} {tier} <stage>", repr(&app.company))
+        };
+        out.push(J::Map(action(
+            &format!("follow-up-{}", app.company.to_ascii_lowercase()),
+            &format!("Follow up with {}", app.company),
+            &format!("{} with no change for {} days", app.stage, app.quiet?),
+            J::Str(command),
+            J::Null,
+        )));
+    }
+    let age = openings.last_scan.map(|day| today - day);
+    if openings.pending > 0 {
+        let n = openings.pending;
+        out.push(J::Map(action(
+            "evaluate",
+            &format!(
+                "Evaluate {n} new posting{} from the last scan",
+                if n == 1 { "" } else { "s" }
+            ),
+            "the scan left them unscored in career-ops's inbox (data/pipeline.md)",
+            J::str("careerbrew ops mode pipeline"),
+            J::Null,
+        )));
+    } else if age.is_none_or(|age| age >= 7) {
+        let why = match age {
+            Some(age) => format!("the last career-ops scan is {age} days old"),
+            None => "no career-ops scan yet".to_owned(),
+        };
+        out.push(J::Map(action(
+            "scan",
+            "Scan for new openings and evaluate them",
+            &why,
+            J::str("careerbrew ops run scan"),
+            J::Null,
+        )));
+    }
+    if !chosen {
+        let row = if picked > 0 {
+            action(
+                "choose",
+                "Re-plan the season with the jobs you chose",
+                &format!("{picked} chosen job(s) are not in the strategy yet"),
+                J::str("careerbrew jobs strategy"),
+                J::Null,
+            )
+        } else {
+            action(
+                "choose",
+                "Choose your target companies and their tiers",
+                "the ranking shows only suggestions until you choose",
+                J::Null,
+                J::str("#/jobs"),
+            )
+        };
+        out.push(J::Map(row));
+    }
+    out.extend(plan_step(io, today, hours.week, hours.plan)?);
+    let mut news = action(
+        "news",
+        "Refresh this week's job news",
+        "no news page yet",
+        J::Null,
+        J::Null,
+    );
+    news.push(("skill".into(), J::str("careerbrew-job-hunt")));
+    out.push(J::Map(news));
+    out.truncate(3);
+    Some(out)
+}

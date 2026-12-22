@@ -1,1 +1,5 @@
 crates/career/src/search.rs,keep-native,rust-00,job search measure shared by the CLI and the web server
+crates/career/src/center.rs,keep-native,rust-00,job search command center view
+crates/web/tests/jobs_search.rs,keep-native,rust-00,recorded comparison of the command center route
+crates/web/tests/fixtures/jobs_search.json,keep-native,rust-00,recorded Python answers of the command center route
+tests/oracles/record_jobs_search.py,keep-native,rust-00,records the command center answers from the current Python
