@@ -9053,7 +9053,7 @@ individual values and file markers at replay. The MCP case supplies a
 fixed server map on Linux and macOS. Both expect the same rows.
 
 Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
-through rust-11, rust-13 to rust-15, rust-17 and rust-23. Review every
+through rust-18 and rust-20 to rust-24. Review every
 change to `components.json`. Replay in a
 checkout without `.venv`. The live baseline and timing commands still
 use the Python scripts.
@@ -9075,11 +9075,67 @@ if replay would need to omit a value check.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-The replay path supplies Git plus `true`, `false` and `sh` for the
+The replay path supplies Git, `shasum` and the programs for the
+workday checks. It uses `true`, `false` and `sh` for the
 workday rechecks. The signal case expects exit -15. The notification
 fixture supplies a fake notifier and selects the Darwin adapter on both
 platforms. Linux must produce the same synthetic notification log.
 The voice driver uses local test programs and a temporary certificate.
+
+### Replay with file, numeric and fault checks (#303, #1236)
+
+**Hypothesis.** Five more comparisons can replay without weakening the
+checks for generated files, ordered writes, float values and planted defects.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` and
+`heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare the two files and all prior entries.
+
+**Success.** The 40 listed cases agree in both zones. All five existing
+faults remain observable. One changed file, reordered write, missing float
+or out-of-range number fails. The first 12 records stay unchanged.
+
+**Pivot.** Keep a live comparison if any fault goes undetected or an
+unchanged report cannot replay on both runs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For rust-18 the record signs the sorted file tree and ordered write log.
+For rust-20 it signs the report with the float positions intact and keeps
+the typed values in order. Compare those with the original absolute and
+relative tolerances. Rust-16, rust-21 and rust-22 still run the faulty
+drivers. The standalone Python exercise result must match its full
+report during recording. Replay checks that full report before it
+compares the faulty result.
+
+### Learning and report replay (#303, #1236)
+
+**Hypothesis.** Capturing the nested pytest commands of rust-12 and
+checking the platform fields of rust-24 independently will let all 19
+component comparisons run without Python.
+
+**Measurement.** Repeat `heavy-run scripts/component-oracle.sh record`
+and `heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare all records and count Python starts on the replay path.
+
+**Success.** All 19 reports agree, zero comparisons launch Python,
+and one changed nested input or incorrect platform field fails.
+
+**Pivot.** Leave a comparison live if a changed input passes or a
+platform difference cannot be checked before normalization.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The pinned environment includes pytest for the learning exercise. The
+two engines must run the same five nested checks on the toy repository.
+Each call records its exit code and signs the arguments, test and source.
+Replay checks those inputs and the search path before returning the code.
+It still checks the clone and the edits to the exercise.
+
+The reports test checks each telemetry event against the machine's
+expected OS and architecture before replacing those two labels. Linux
+x86-64 expects `linux` and `x64`. An Apple silicon Mac expects `darwin`
+and `arm64`. Other fields, including the version, stay in the digest.
 
 ## Keep this page true
 
