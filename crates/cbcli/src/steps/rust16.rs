@@ -84,6 +84,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctx.terminal_write()?;
     }
     let started = std::time::Instant::now();
+    // These three actions return a redacted confirmation before Python's
+    // business-visible promise list. Check the terminal before any lock.
+    if matches!(
+        name,
+        "work.promise.done" | "work.promise.dropped" | "work.promise.step"
+    ) {
+        ctx.terminal_write()?;
+    }
     if ctx.plugins_grant_business() {
         return None;
     }
@@ -1833,9 +1841,6 @@ struct PromiseFiles {
 }
 
 fn promise_files(ctx: &Ctx) -> Option<PromiseFiles> {
-    if ctx.terminal() {
-        return None;
-    }
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -3058,6 +3063,9 @@ fn handoff_promise_done(
     path: &Path,
     name: &str,
 ) -> Option<Outcome> {
+    if ctx.terminal() {
+        return None;
+    }
     let files = promise_files(ctx)?;
     let projects = match promise_record(&files.projects, name) {
         Ok(mut p) => {

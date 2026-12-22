@@ -10890,6 +10890,10 @@ Part 2 ports the rest of `center.build` and routes the request.
 
 ## Terminal writes (#1420)
 
+`work promise done`, `dropped` and `step` print a redacted confirmation
+or error on a terminal. Python returns before it builds the promise list.
+The separate `day handoff` path keeps its own terminal check.
+
 Before a terminal write, check the plugin lock, machine role and output
 encoding. An unknown role, unreadable machine record, plugin lock or
 unsupported encoding sends the command to Python before any change.
