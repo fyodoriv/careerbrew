@@ -19,9 +19,18 @@ careerbrew never computes tax, rent, living costs or savings.
 
 ## The contract
 
-cashcast runs `careerbrew jobs market --json --show [--role R] [--level L] [--city C]` and reads one JSON object.
+cashcast runs `careerbrew jobs market --json --show [--role R] [--level L] [--city C]`, with `CAREERBREW_READER=cashcast` in that process's environment, and reads one JSON object.
 `--show` adds your own rows with their real values; cashcast shows them only behind its own consent gate.
-An agent never passes `--show` itself.
+An agent never passes `--show` itself and never sets the variable.
+
+### When `--show` prints your rows
+
+| Caller | Your rows |
+|---|---|
+| your own terminal or the web app | shown |
+| a plugin policy sets `agent_may_read_business: true` | shown |
+| piped, with `--json` and `CAREERBREW_READER=cashcast` | shown: the one exception to the output rule in `cli.py` |
+| any other piped call | hidden: `--show` is ignored, the command exits 0 and counts them |
 
 ```json
 {"schema": "careerbrew.jobs-market/1", "as_of": "...", "review_by": "...", "pay": [], "postings": [], "hiring": [], "permits": []}
@@ -36,7 +45,7 @@ An agent never passes `--show` itself.
 | `postings` | the job posts behind the medians |
 | `hiring` | demand facts; a row with no `city` covers every city |
 | `permits` | work-permit facts; filters never remove them |
-| `private_hidden` | optional: how many of your rows were left out because `--show` was not given |
+| `private_hidden` | optional: how many of your rows were left out |
 
 Row fields keep the names in [`knowledge/job-market.yaml`](../knowledge/job-market.yaml):
 
@@ -68,7 +77,7 @@ An unknown role, level or city exits 2 and lists the ones on file.
 `jobs/market.yaml` in the data root holds your own rows, with the same sections.
 It is encrypted at rest; edit it with `careerbrew data edit jobs/market.yaml`.
 A row with the same `id` replaces the public row; a new `id` is added.
-They print only with `--show`. Without it, careerbrew prints the public rows and the number of hidden ones.
+They print only with `--show`, under the rules above. Otherwise careerbrew prints the public rows and the number of hidden ones.
 
 ```yaml
 pay:
@@ -84,7 +93,7 @@ Offers and Levels.fyi figures go only here: Levels.fyi allows personal use only.
 ## What crosses between the apps
 
 Everything stays on this machine.
-careerbrew prints public facts to the local process that asks, and your own rows only with `--show`.
+careerbrew prints public facts to the local process that asks, and your own rows only under the `--show` rules above.
 careerbrew gets no budget back into its store.
 `jobs market` makes no network call.
 On a corporate-role machine it is blocked, like every job-hunt command.

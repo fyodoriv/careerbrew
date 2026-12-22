@@ -5,6 +5,10 @@ Output rule: commands print aggregates, ids, and file paths. Business content
 interactive terminal, unless a plugin policy sets `agent_may_read_business:
 true`. Reason: an agent's transcript goes to its model provider, so a piped
 stdout is a data exit. Every printed line passes through privacy.redact.
+
+One exception to both: `jobs market --json --show` with `CAREERBREW_READER=cashcast`
+in the environment prints your own job-market rows to a pipe, unredacted. cashcast
+sets it for its own subprocess and shows them behind its consent gate (docs/cashcast.md).
 """
 
 from __future__ import annotations
@@ -143,10 +147,12 @@ def cmd_jobs_market(a: argparse.Namespace) -> int:
     from .jobs import market
 
     machine.guard("jobs")
-    facts = market.select(market.load(show=a.show), role=a.role, level=a.level, city=a.city)
+    cashcast = a.json and os.environ.get("CAREERBREW_READER") == "cashcast"
+    show = a.show and (cashcast or may_show_business())  # any other piped caller: --show is ignored
+    facts = market.select(market.load(show=show), role=a.role, level=a.level, city=a.city)
     if a.json:
         text = json.dumps(facts, indent=2, default=str)
-        if a.show:
+        if show:
             print(text)  # asked for by name: cashcast selects a row by its real id and company, never [REDACTED]
         else:
             say(text)

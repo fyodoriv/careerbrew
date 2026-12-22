@@ -9,7 +9,7 @@ import tomllib
 import pytest
 import yaml
 
-from careerbrew import machine, paths, store
+from careerbrew import actions, machine, paths, store
 from careerbrew.cli import main
 from careerbrew.jobs import market
 
@@ -27,6 +27,16 @@ FIELDS = {
 def _facts(capsys, *args: str) -> dict:
     assert main(["jobs", "market", "--json", *args]) == 0
     return json.loads(capsys.readouterr().out)
+
+
+@pytest.fixture(autouse=True)
+def _no_reader(monkeypatch):
+    monkeypatch.delenv("CAREERBREW_READER", raising=False)
+
+
+@pytest.fixture
+def as_cashcast(monkeypatch):
+    monkeypatch.setenv("CAREERBREW_READER", "cashcast")
 
 
 def _write(home, text: str) -> None:
@@ -81,7 +91,7 @@ def test_filters_keep_permits_and_hiring_rows_with_no_city(home, capsys):
     assert facts["permits"] == PUBLIC["permits"]
 
 
-def test_private_rows_win_by_id_and_new_ids_are_added(home, capsys):
+def test_private_rows_win_by_id_and_new_ids_are_added(home, capsys, as_cashcast):
     public_id = PUBLIC["pay"][0]["id"]
     _write(home, yaml.safe_dump({"pay": [dict(PUBLIC["pay"][0], mid=1), _row("offer-exampleco", company="exampleco")]}))
     rows = {r["id"]: r for r in _facts(capsys, "--show")["pay"]}
@@ -131,6 +141,48 @@ def test_private_rows_are_hidden_without_show(home, capsys, args):
     assert "private_hidden" in out if args else "2 private row(s) hidden" in out
 
 
+def _canary(home) -> None:
+    _write(home, yaml.safe_dump({"pay": [_row("offer-canary", company="canaryco")]}))
+
+
+@pytest.mark.parametrize("args", [("--show",), ("--json", "--show")])
+def test_a_piped_show_keeps_private_rows_hidden(home, capsys, args):
+    _canary(home)
+    assert main(["jobs", "market", *args]) == 0
+    out = capsys.readouterr().out
+    assert "canary" not in out
+    assert ('"private_hidden": 1' if "--json" in args else "1 private row(s) hidden") in out
+    assert main(["jobs", "market", "--city", "nowhere", *args]) == 2
+    out = capsys.readouterr().out
+    assert "canary" not in out and "own terminal" in out
+
+
+def test_the_cashcast_reader_needs_json(home, capsys, as_cashcast):
+    _canary(home)
+    assert main(["jobs", "market", "--show"]) == 0
+    assert "canary" not in capsys.readouterr().out
+    assert main(["jobs", "market", "--json"]) == 0
+    assert "canary" not in capsys.readouterr().out
+    assert main(["jobs", "market", "--json", "--show"]) == 0
+    assert "offer-canary" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("owner", ["terminal", "web app"])
+def test_the_owner_sees_private_rows_with_show(home, capsys, monkeypatch, owner):
+    _canary(home)
+    token = None
+    if owner == "terminal":
+        monkeypatch.setattr("sys.stdout.isatty", lambda: True)
+    else:
+        token = actions.OWNER_UI.set(True)
+    try:
+        assert main(["jobs", "market", "--show"]) == 0
+    finally:
+        if token:
+            actions.OWNER_UI.reset(token)
+    assert "canaryco (private)" in capsys.readouterr().out
+
+
 def test_the_hidden_count_keeps_the_public_row(home, capsys):
     _private_offers(home)
     facts = _facts(capsys)
@@ -148,7 +200,7 @@ def test_an_error_names_no_private_row(home, capsys):
     assert "exampleco" not in capsys.readouterr().out
 
 
-def test_show_keeps_real_values_in_the_json(home, capsys):
+def test_show_keeps_real_values_in_the_json(home, capsys, as_cashcast):
     store.write_text(home / "profile.yaml", "employer: Examplecorp\n")
     _write(home, yaml.safe_dump({"pay": [_row("offer-examplecorp", company="Examplecorp")]}))
     row = next(r for r in _facts(capsys, "--show")["pay"] if r.get("private"))

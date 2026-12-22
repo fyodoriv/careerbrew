@@ -96,7 +96,7 @@ def load(*, show: bool = False) -> dict[str, Any]:
 
 def hidden_note(market: dict[str, Any]) -> str:
     count = market.get("private_hidden")
-    return f"{count} private row(s) hidden; `--show` prints them." if count else ""
+    return f"{count} private row(s) hidden; they print only in your own terminal, with `--show`." if count else ""
 
 
 def known(market: dict[str, Any], field: str) -> list[str]:
