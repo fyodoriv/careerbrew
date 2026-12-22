@@ -1,4 +1,6 @@
 //! Count-only machine findings. A complete inventory still needs a signed review.
+#[path = "guards.rs"]
+mod guards;
 #[path = "identity.rs"]
 mod identity;
 
@@ -187,7 +189,7 @@ fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     ))
 }
 
-pub fn run(tree: &Tree) -> Result<ExitCode> {
+pub fn run(tree: &Tree, owner_guards: bool) -> Result<ExitCode> {
     let manifest = tree
         .files
         .get("pyproject.toml")
@@ -198,6 +200,9 @@ pub fn run(tree: &Tree) -> Result<ExitCode> {
         .get("project")
         .and_then(|p| p.as_table())
         .unwrap_or(&empty);
+    if owner_guards {
+        return guards::run(tree, project);
+    }
     let results = [
         ("S3", identity::check(tree, project)),
         ("S7", inventory(tree)),
