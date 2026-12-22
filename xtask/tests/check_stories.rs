@@ -509,7 +509,7 @@ fn every_registered_action_runs_in_a_story() {
     let specs = regex::Regex::new(r"(?ms)/\*.*?\*/|^\s*//[^\n]*")
         .unwrap()
         .replace_all(&specs, "");
-    // test_action_registry checks the compiled rows against the live parser.
+    // step_registry checks the compiled rows against the live parser.
     let registry: serde_json::Value =
         serde_json::from_str(include_str!("../../crates/cbcli/registry/registry.json")).unwrap();
     let rows = registry["rows"].as_array().unwrap();

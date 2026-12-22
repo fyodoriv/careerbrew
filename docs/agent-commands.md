@@ -2,9 +2,14 @@
 
 Run every command from the repo root.
 
+Native commands that use the generated argument parser accept both
+`report list --top=3` and `report list --top 3`. Use switches such as
+`--json` alone. Repeat a list option for each value.
+
 | Task | Command |
 |---|---|
 | Start everything (watcher, web app, refresh) | `uv run careerbrew` (agents: `/careerbrew`) |
+| Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
 | Capture the bounded synthetic HTTP handler contract (local receipt) | `cargo xtask migration capture-http --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/http-contract.json"` |
 | Capture the bounded synthetic DATA API contract (developer receipt) | `cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"`; use a new local output, not a user data route |
 | List every action (web app, agents; CLI where it helps) | `uv run careerbrew actions [--json]` |
@@ -15,7 +20,7 @@ Run every command from the repo root.
 | What a long run did, its blockers, and next commands (content-free, for agents) | `uv run careerbrew report latest --json` (open the page: `uv run careerbrew open --report latest`) |
 | Install | `uv sync` |
 | One test (hosted CI only; the `block-local-tests` hook blocks it here) | `uv run pytest tests/test_file.py::test_name -q` |
-| Select Python tests while iterating | `uv run python scripts/tests_affected.py [<ref>]` lists modules. Add `--run` in a trusted checkout and Python environment. The hosted checks run the full gate for the pull request. |
+| Select Python tests while iterating | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected -- [<ref>]` lists modules. Add `--run` in a trusted checkout and Python environment. The hosted checks run the full gate for the pull request. |
 | Several related test files (hosted CI only) | `heavy-run uv run pytest -q -n 8 <files>` |
 | Lint and format | `uv run ruff check --fix . && uv run ruff format .` |
 | Type check | `uv run pyright` |
@@ -32,8 +37,9 @@ Run every command from the repo root.
 | Measure one migration step: paired, interleaved runs of its Python oracle and Rust candidate in a cold and a warm regime (the record `decide` reads; a step with no Rust candidate fails) | `heavy-run --exclusive cargo xtask migration measure --step rust-NN --python "$PWD/.venv/bin/python" --pairs 30 --out "$PWD/.metrics/measure-rust-NN.json"`; a step without a registered candidate fails clearly |
 | Verify one migration step's Rust candidate against its Python oracle (stdout and exit code per case, fresh synthetic home per side; writes a content-free JSON record with pass or fail per case) | `heavy-run cargo xtask migration verify --step rust-03 --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/verify-rust-03.json"`; a step with no Rust candidate yet is refused (exit 1); a differing case names itself and exits 1; each step declares which contracts it checks (`http_contract`, `data_contract`, `role_contract`, `registry_projection`, `no_python` in `xtask/src/baseline.rs`), and `decide` requires its `missing_contracts` to equal that scope |
 | Check a vector-driver step: one generated vector file feeds the Python and Rust drivers (rust-04a; content-free record; a Unicode version mismatch fails before any case runs; generator, driver and test script must be inside the repo; exit 0 pass, 1 a case failed, 2 refused) | `heavy-run cargo xtask migration vector-check --python "$PWD/.venv/bin/python" --generator <repo-path> --driver <repo-path> --candidate <absolute-binary> --out <new-file>`; controls: `xtask/tests/vecdriver.rs` |
-| Propose a migration step's noise floor from one baseline record (prints JSON, writes nothing; register it in `xtask/src/noise_floor.rs`) | `cargo xtask migration noise-floor --baseline <absolute-file>` |
+| Propose a migration step's noise floor from one baseline record (bootstrap interval of the judged statistic; prints JSON with `registrable`, writes nothing; register it in `xtask/src/noise_floor.rs`) | `cargo xtask migration noise-floor --baseline <absolute-file>` |
 | Fixed Linux observer preparation | `cargo xtask migration observer-probe --image <frozen-image-id>`; follow the fixed observer protocol, retain receipts locally, and obtain release before actual execution |
+| Linux gate story exec inventory | `cargo xtask migration inventory --story-exec-check <strace-file> --root <dir>`; see [gate story exec observation](rust-migration.md#gate-story-exec-observation-316-pre-registered-2026-12-21) for the capture and planted control |
 | Native repo leak scan over a synthetic terms file (rust-27b slice 1; not yet behind `scripts/leak-check.sh`) | `cargo xtask leak-check [--staged] [--repo <dir>] --terms-file <file>`; exit 0 clean, 1 finding, 2 usage; prints term ids only |
 | Native gate cache key (rust-27 slice 2; behind `scripts/input-key.sh`) | `cargo xtask input-key [--repo <dir>] [--] [pathspec...]`; prints the same 16 hex characters as the script; exit 1 outside a checkout or on a git error; the script runs it when `target/debug/careerbrew-xtask` is newer than every file it is built from and than the script itself (`CAREERBREW_NATIVE_TOOLS=0` forces the old code; `CAREERBREW_XTASK_BIN` must pass the same check; parity and selection: `xtask/tests/native_dispatch.rs`); a leading `--` pathspec always runs the old code |
 | Native docs drift check (rust-27b slice 3; behind `scripts/check-docs.sh`) | `cargo xtask check-docs [--repo <dir>]`; prints the same lines and exit code as the script (0 match, 1 drift, 2 usage); the script runs it when `target/debug/careerbrew-xtask` is newer than every file it is built from and than the script itself (`CAREERBREW_NATIVE_TOOLS=0` forces the old code; `CAREERBREW_XTASK_BIN` must pass the same check; parity and selection: `xtask/tests/native_dispatch.rs`) |
@@ -41,6 +47,7 @@ Run every command from the repo root.
 | Native learnings table and check (rust-27b slice 5; the `learnings` gate step) | `cargo xtask learnings-table [--repo <dir>] [--check]`; the retired `scripts/learnings-table.py` output is pinned in `xtask/tests/fixtures/oracle/learnings_table.json`; controls: `xtask/tests/learnings_table.rs` |
 | Native gate checks (rust-27b; the `sources`, `stories` and `handbook` gate steps) | `cargo xtask check-sources`, `cargo xtask check-stories`, `cargo xtask handbook [--gaps \| manifest]`; the retired Python output is pinned in `xtask/tests/fixtures/oracle/`; controls: `xtask/tests/check_sources.rs`, `check_stories.rs`, `handbook.rs` |
 | Regenerate the action registry and the native route table after a CLI change (a command, an argument, a help string, or a terminal-only, confirm or agent note) | `uv run python scripts/gen-registry.py` (the `registry` gate step runs it with `--check`) |
+| Fix a merge conflict in `crates/cbcli/registry/registry.json` or `config/native-routes.txt` after merging `main` | Never merge the generated files by hand. Take main's copy (`git checkout --theirs -- crates/cbcli/registry/registry.json config/native-routes.txt`), run `uv run python scripts/gen-registry.py`, and stage both files. The command rebuilds them from the CLI parser, so the result holds main's actions and yours. |
 | Speed report | `scripts/metrics.sh` |
 | README Proof numbers (after a green gate; writes `docs/proof/metrics.json`, then the README section) | `scripts/metrics.sh proof` |
 | Capability coverage (runs each distinct story once per report; cross-run reuse is unqualified) | `scripts/metrics.sh capability-coverage` |
@@ -101,3 +108,24 @@ The runner checks the complete output first. A blank line or more text
 after an exact match still fails. Use the
 [native eval probe](ci.md#native-docs-privacy-and-eval-gate-steps-303)
 to check which invocations still require the reference implementation.
+
+### Python source checks in Rust (#303, 2026-12-19)
+
+- **Hypothesis**. Can a native source reader preserve affected test selection and detect the same unpinned clock calls? Compare selected paths, refusal and cancellation status, and read counts by scope.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --bin tests-affected --test affected --test clock_reads` and `git ls-files '*.py' | wc -l`. Compare both selectors on synthetic repositories before removing the script.
+- **Success**. Match all seven histories, select no unsafe test, leave zero child processes after cancellation and preserve every clock count and alias control. Retire three Python files from the 491 at 00a3c0297.
+- **Pivot**. Keep the affected Python implementation or test at one missed reader, unsafe access, orphaned child or missed clock read.
+- **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected --`
+at the checkout root to list affected Python test files. Append a Git ref
+to include committed changes since that ref. The selector reads public
+tests and scripts without importing them. Unknown non-document changes
+and unreadable dependencies select every safe test.
+
+Only use `--run` in a trusted checkout when local tests are permitted.
+Activate the project's Python environment first. The selector uses
+`$VIRTUAL_ENV/bin/python` when active and `python3` on PATH otherwise.
+One selector process owns up to four separate pytest sessions. On interrupt
+it stops the active sessions and returns 130. The local test hook covers
+both the binary and Cargo invocation.

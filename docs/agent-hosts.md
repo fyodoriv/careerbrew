@@ -96,6 +96,11 @@ that fragment and preserves other owners. Agentbrew alone performs host transfor
 and emits native command-skill wrappers. Never register generated agent mirrors.
 No private plugin content belongs in the public repo or a global public catalog.
 
+During `careerbrew day start --update-only`, the `agentbrew sync` child runs
+without `VIRTUAL_ENV` or that environment's `bin` directory on `PATH`.
+Careerbrew looks up the executable first and launches it by absolute path, including when it lives in that `bin` directory.
+This lets Agentbrew check its macOS LaunchAgent when Careerbrew starts under `uv run`.
+
 Legacy plugin-owned Claude copies migrate only if the prior canonical source is
 available and byte-identical. The encrypted private command archive is read back
 and verified before leaf removal. Owner edits/untracked copies remain unchanged and
@@ -115,7 +120,7 @@ catalogue entries. Published repository skills use `careerbrew-*` names and
 
 ### Native deployment diagnostics (#303)
 
-Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. The full doctor still selects the owning checkout, checks branch drift and compares skill directories.
+Run `cargo run -p careerbrew-xtask --bin deployment-doctor -- command STATE MANIFEST SOURCE` with the state YAML, deployment manifest JSON and one source command. It checks copies and native prompt and skill wrappers without changing the files. For a full deployment check, use `check STATE MANIFEST REPO` after `--`. Rust selects the registered checkout by its shared Git directory, checks branch drift against the local origin/main ref and compares declared skill resources.
 
 Use `runtime STATE` after `--` to check configured CLI status. Each status probe has a two-second deadline. It reports only the status category and the fix. It skips authentication checks for optional or opted-out clients.
 
@@ -125,8 +130,20 @@ Use `runtime STATE` after `--` to check configured CLI status. Each status probe
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-deployed-commands.py`, `src/careerbrew/agent_workflows.py` and `tests/unit/test_deployed_commands.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `scripts/check-deployed-commands.py`, `src/careerbrew/agent_workflows.py` and `tests/unit/test_deployed_commands.py`. The cutover below replaces the first and third files.
 Resource measurements wait for the hosted migration batch.
+
+### Deployment doctor cutover (#303)
+
+- **Hypothesis**: Rust can report the same deployment failures and recovery commands across linked checkouts without showing account responses.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test deployment_doctor --test offline_doctor`. Compare output and exit status in synthetic homes. Count tracked files with `git ls-files '*.py' | wc -l`.
+- **Success**: 100% agreement on reference cases, 0 lost rejection cases, 0 disclosed markers and 491 to 489 Python files from `00a3c0297`.
+- **Pivot**: Keep the affected Python file for 1 mismatch, lost rejection or exposed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The doctor compares 69 recorded results from synthetic homes. Each invocation reads the current manifest and state once. It preserves extra files in deployed skills and checks each required resource. A stale copy suggests `agentbrew sync`. A hand edit suggests `agentbrew status --verbose` so the owner can preserve the edit first.
+
+On a fresh home without client folders or deployment metadata, the shell reports optional clients without probing their accounts or building Rust. Otherwise `scripts/doctor.sh` uses the verified Cargo toolchain with locked, offline dependencies. Run `scripts/setup.sh` to fetch them first. The first deployment check may compile the helper. A missing helper, a crash or a malformed response fails the check.
 
 ## Feed and connector adapters
 
@@ -218,6 +235,11 @@ checks the published skill name and preserves that section-order rule.
 
 ### Shared repository controls (#303)
 
+`xtask/tests/repo_controls.rs` checks the reporting instructions in
+`/careerbrew`, the Agentfile and the contributor guide. It also verifies
+that the setup guide offers an existing plugin first and the work-day
+guide explains quoted shell input and whole-line network checks.
+
 The hosted `repo_controls` integration test checks the installation instructions, setup health output, command permissions and order, ownership statements, merge markers and Linux browser workflow. It tests the health assertion with up to 300,000 synthetic lines. It does not install anything or run a browser.
 
 - **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
@@ -226,7 +248,7 @@ The hosted `repo_controls` integration test checks the installation instructions
 - **Pivot**: 1 missed rejection or disagreement keeps the scripts in place and requires a revised port.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. This component leaves dispatch unchanged.
+Baseline at 2d2ba76c2e7ab4c8ec9c2ce239346ea36c6ade7a is `tests/unit/test_{install_prompt,ownership_docs,checkup_command,grind_command,no_conflict_markers,setup_story_health_check,hosted_ci}.py`. The cutover below replaces the first and third files.
 Resource measurements wait for the hosted migration batch.
 
 #### Python control tests retired (#302, 2026-12-16)
@@ -294,6 +316,35 @@ end marker. Both reject a complete block with a wrong checksum.
   status, report command or output check.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Setup and command test retirement (#303, 2026-12-16)
+
+- **Hypothesis**. The Rust suite can replace five test modules at `b9ad611b0`
+  and reduce tracked Python files from 614 to 609.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test repo_controls -- ownership_and_plugin_source checkup_filing grind_ownership setup_health fresh_worktree`
+  and `git ls-files '*.py' | wc -l`. Use the tracked instructions, the
+  large and missing health lines, and disposable web projects with and
+  without dependencies. Compare every clause, ordering rule, exit predicate,
+  timeout and diagnostic from the source tests without normalizing output.
+- **Success**. Preserve 100% of the 44 parameterized cases and reject all
+  missing health lines and missing dependencies.
+- **Pivot**. Keep each Python module with one or more unmatched cases.
+- **Anchor**. [Munafò et al., 2017](https://doi.org/10.1038/s41562-016-0021)
+  on registering tests before measuring outcomes.
+
+The gate now checks a fresh worktree twice, once with the shell script
+and once with the native runner. Missing web dependencies must produce
+the setup hint. With dependencies present the selected task check must
+pass. The health check gets ten seconds, including the failure case
+that prints all 200,000 input lines.
+
+The five Rust tests cover 15 checkup cases, 14 grind cases, 10 ownership
+cases, 3 health cases and 2 worktree cases. The base moved to `679fdc412`
+before retirement. The same five deletions take that base from 599 to 594.
+
+Four of those deletions also landed in #1063. Against `c77cbd714`,
+the fresh-worktree test accounts for the remaining change from 542 to 541.
+The setup check uses the same timeout helper as the other repository tests.
+
 #### Browser harness tests (#303, 2026-12-17)
 
 - **Hypothesis**. Rust can own browser story coverage, server readiness,
@@ -316,3 +367,12 @@ trial keeps a budget of 25 seconds of short waits and gives the synthetic
 child an owner-lifetime check. Run `heavy-run cargo test -p careerbrew-xtask --test repair_fixture interrupted_worker`.
 After the worker exits, both process IDs must disappear within five
 seconds. One surviving process keeps the Python module in place.
+
+A concurrent run found two surviving processes at the five-second limit.
+The launcher announced readiness before the child installed its worker check.
+
+- **Hypothesis**: Have the child signal readiness after installing its check. The interruption will then exercise a running child.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test repair_fixture` and repeat the `interrupted_worker` test five times.
+- **Success**: Zero survivors within five seconds on all six runs. Both the early exit and ignored termination controls still pass.
+- **Pivot**: One survivor or missed control stops the push. Keep the five-second limit.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

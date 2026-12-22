@@ -88,7 +88,7 @@ def _native_action(rest: list[str], routes: dict[str, str]) -> str | None:
 def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int | None:
     """Run a natively routed action in careerbrew-native and return its exit code; None means run it in Python.
 
-    Order: the kill switch `CAREERBREW_NATIVE=off`, then the action (no leading flag: the binary refuses root flags), then
+    Order: the kill switch `CAREERBREW_NATIVE=off`, then the action (only startup flags imply `start`; root and group help use the catalog route), then
     `CAREERBREW_ROUTE_<ACTION>=native|python` (wins, for rollback) or the route file, then the binary
     (`CAREERBREW_NATIVE_BIN` or `target/release/careerbrew-native`). A missing binary logs `cli.native_fallback`;
     exit 64 (outside the pilot) logs `cli.native_unsupported`; both then run in Python. Reads env and one plaintext
@@ -101,13 +101,26 @@ def _native_route(argv: list[str], via: Callable[[], str] | None = None) -> int 
     if os.environ.get("CAREERBREW_NATIVE", "").strip().lower() == "off":
         return None
     rest = list(argv)
-    if not rest or rest[0].startswith("-"):
-        return None  # a bare run or a root flag (careerbrew-native serves neither)
-    if ("-h" in rest or "--help" in rest) and os.environ.get("COLUMNS") != "80":
+    if rest and all(word in ("--no-watch", "--no-web", "--no-refresh") for word in rest):
+        rest.insert(0, "start")  # Select the route only. The binary gets the original flags.
+    if not rest:
+        return None
+    help_flags = ("-h", "--help", "--he", "--hel")
+    if rest[0].startswith("-") and not (len(rest) == 1 and rest[0] in help_flags):
+        return None
+    if any(word in help_flags for word in rest) and os.environ.get("COLUMNS") != "80":
         return None  # the native help is stored at 80 columns only
     routes = _native_routes()
-    if (name := _native_action(rest, routes)) is None:
-        return None
+    name = _native_action(rest, routes)
+    if name is None:
+        # Root and group help have no action of their own. Use the catalog's
+        # rollback setting only for a known path of separate command words.
+        if rest[-1] not in help_flags or "actions" not in routes or any(not word or "." in word for word in rest[:-1]):
+            return None
+        prefix = ".".join(rest[:-1])
+        if prefix and not any(key.startswith(prefix + ".") for key in routes):
+            return None
+        name = "actions"
     if name == "day.start" and ("--update-only" in rest or "--force" in rest):
         return None  # All launcher invocations share the Python refresh stamp and lock.
     override = os.environ.get("CAREERBREW_ROUTE_" + re.sub(r"[^A-Z0-9]", "_", name.upper()), "").strip().lower()

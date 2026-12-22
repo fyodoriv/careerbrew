@@ -449,6 +449,8 @@ fn dangling(tree: &Tree) -> Result<BTreeMap<&str, usize>> {
 
 fn run() -> Result<ExitCode> {
     let mut audit = false;
+    let mut reviews = false;
+    let mut owner_guards = false;
     let mut args = env::args().skip(1);
     let mut reference = "HEAD".to_string();
     let (mut released, mut hash, mut id, mut links, mut binaries) =
@@ -464,10 +466,12 @@ fn run() -> Result<ExitCode> {
             }
             "--released" => released = true,
             "--audit" => audit = true,
+            "--review-status" => reviews = true,
             "--tree-hash" => hash = true,
             "--release-tree-id" => id = true,
             "--list-dangling" => links = true,
             "--list-binaries" => binaries = true,
+            "--owner-guards" => owner_guards = true,
             "--write-release-tree" => {
                 target = Some(
                     args.next()
@@ -481,18 +485,31 @@ fn run() -> Result<ExitCode> {
         }
     }
     let other = hash || id || links || binaries || target.is_some();
+    if owner_guards && (audit || reviews || other) {
+        return Err(error(
+            "use --owner-guards on its own with --tree or --released",
+        ));
+    }
+    if reviews && (audit || other) {
+        return Err(error(
+            "use --review-status on its own with --tree or --released",
+        ));
+    }
     if audit && other {
         return Err(error("use --audit on its own with --tree or --released"));
     }
-    if !audit && !other {
+    if !audit && !owner_guards && !reviews && !other {
         return Err(error("select a release tree action"));
     }
     let mut tree = Tree::select(&reference, released)?;
-    if audit || links || binaries || target.is_some() {
+    if audit || owner_guards || reviews || links || binaries || target.is_some() {
         load_blobs(&mut tree.files)?
     }
-    if audit {
-        return audit::run(&tree);
+    if reviews {
+        return audit::reviews::run(&tree);
+    }
+    if audit || owner_guards {
+        return audit::run(&tree, owner_guards);
     }
     if links {
         for (path, count) in dangling(&tree)? {

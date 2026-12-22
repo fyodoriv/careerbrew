@@ -140,7 +140,7 @@ ORDER BY week, stage
 The `search.plan` event counts scheduled weeks and budgeted hours. A missing strategy with a preferences file stops the command before this event. This tile uses recorded work.
 
 - **Question**: is careerbrew making a job search cheaper? Hours logged and shown per install against offers, by week (US-116).
-The weekly `lines` count includes crossed funnel and practice lines. Individual baselines and thresholds stay local.
+The weekly `lines` count includes crossed funnel and practice lines. Individual baselines and thresholds stay local. With a saved job-switch plan, the target is the plan's own hours and weeks, and the pivot moves up to at least that target so a plan is never at pivot before its own target passes.
 
 - **Reads**: `search.hours` (`hours`), `search.week` (`hours`, `offers`, `applied`, `screen`, `onsite`, `lines`).
 - **Empty until**: an install that said yes logs job-search hours with `careerbrew jobs hours` or opens `careerbrew jobs week`.

@@ -57,7 +57,6 @@ embedded,scripts/batch-gate.sh,"state=""$(gh pr view ""$n"" -R ""$slug"" --json 
 embedded,scripts/check.sh,"step web-build bash -c ""cd web && npm run --silent build >/dev/null""",rust-27
 embedded,scripts/check.sh,"step web-lint bash -c ""cd web && npm run --silent lint""",rust-27
 embedded,scripts/check.sh,"step web-types bash -c ""cd web && npm run --silent typecheck""",rust-27
-embedded,scripts/check.sh,"step web-unit bash -c ""cd web && npm run --silent test""",rust-27
 embedded,scripts/doctor.sh,"if summary=""$( { uv run --quiet careerbrew ops status --json 2>/dev/null || [ ""$?"" -eq 1 ]; } | python3 -c '",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import careerbrew, fsrs, cryptography, yaml"" 2>/dev/null && ok ""python deps import"" || fail ""python deps missing"" ""uv sync""",rust-27
 embedded,scripts/doctor.sh,"uv run --quiet python -c ""import xdist"" 2>/dev/null && ok ""pytest-xdist installed (the gate runs unit tests in parallel)"" || fail ""pytest-xdist missing (the gate's unit step needs it)"" ""uv sync""",rust-27
@@ -119,6 +118,8 @@ embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c '
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; assert all(w[""steps""][0][""do""].startswith(""coding drill"") for w in json.load(sys.stdin)[""weeks""])' <<<""$plan"" || fail ""coding must get the first drill every week""",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({""version"":1,""companies"":[],""weeks"":[{""week"":i+1,""date"":(start+d.timedelta(weeks=i)).isoformat(),""hours"":4 if i<8 else 3,""main"":""strategy-text-canary""} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json",rust-27
 embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; w=json.load(sys.stdin)[""weeks""][0]; assert (w[""week""], w[""from""], w[""applied""], w[""screen""]) == (1, ""2026-11-30"", 1, 1), w' <<<""$(cb jobs week --json)"" || fail ""a backdated screen is not in week 1""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x[""id""]: x for x in d[""lines""]}; assert (d[""baseline""][""target_weeks""], d[""baseline""][""pivot_weeks""]) == (24.0, 24.0); assert not lines[""past-pivot""][""tripped""] and d[""status""] != ""pivot"", d[""status""]' ""$SCRATCH/week22.json"" || fail ""week 22 of a 24-week plan must not report pivot""",rust-27
+embedded,tests/e2e/us-116-job-search-measure.sh,"""$ROOT/.venv/bin/python"" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x[""id""]: x for x in d[""lines""]}; assert lines[""past-pivot""][""tripped""] and d[""status""] == ""pivot"", d[""status""]' ""$SCRATCH/week25.json"" || fail ""past the 24-week plan with no offer must report pivot""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"ids=""$(cb prep check Amazon --json | python3 -c 'import json,sys; g=json.load(sys.stdin)[""gaps""]; print("","".join(x[""id""] for x in g if not x.get(""auto"")))')""",rust-27
 embedded,tests/e2e/us-18-prep.sh,"python3 - ""$json"" <<'PY' || fail ""story bank and behavioral readiness are measured automatically""",rust-27
 embedded,tests/e2e/us-23-day-watch.sh,"python3 - ""$st"" <<'PY' || fail ""cycle stays under 500 ms CPU and 120 MB""",rust-27
@@ -199,12 +200,13 @@ workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
-workflow-run,.github/workflows/gate-part.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: |",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
@@ -220,8 +222,8 @@ workflow-run,.github/workflows/public-readiness.yml,"run: |",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #2",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/public-readiness.yml,"run: | #4",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
-workflow-run,.github/workflows/release-on-need.yml,"run: python3 scripts/release-on-need.py plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks gate --repo ""$REPO"" --event ""$EVENT_NAME"" --event-json ""$EVENT_PATH"" --github-output ""$GITHUB_OUTPUT""",rust-27
+workflow-run,.github/workflows/release-on-need.yml,"run: target/debug/release-checks plan --sha ""$SHA"" --repo ""$REPO"" --notes ""$RUNNER_TEMP/release-notes.md"" --github-output ""$GITHUB_OUTPUT""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: scripts/public-readiness.sh --released --tree ""$SHA""",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/release-on-need.yml,"run: |",rust-27
@@ -232,7 +234,7 @@ workflow-run,.github/workflows/visual-pictures.yml,"run: npm ci --no-audit --no-
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: scripts/visual-pictures.sh draw ""$UPDATE"" ""$GREP""",rust-27
-workflow-run,.github/workflows/visual-pictures.yml,"run: sudo timeout 120s python3 -I scripts/wait-for-apt.py",rust-27
+workflow-run,.github/workflows/visual-pictures.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
 workflow-run,.github/workflows/visual-pictures.yml,"run: uv sync --locked",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><p>Text</p></body></html>"",",rust-27
 embedded,evals/fixtures/artifact-proof/projector-v2-cases.json,"""environment_probe_html"": ""<!doctype html><html><body><script>document.documentElement.dataset.artifactRan='yes'</script><img src=\""https://projection.invalid/resource.png\""></body></html>"",",rust-27

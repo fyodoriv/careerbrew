@@ -141,8 +141,16 @@ pub(crate) fn say(stdout: String, terms: &[String]) -> Option<String> {
 }
 
 fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
+    // The catalog has one optional name. Only accept the two exact forms
+    // emitted by the action builder, keeping dash-prefixed names on fallback.
+    let (args, mut name) = match args {
+        [sep, name] if sep == "--" && !name.starts_with('-') => (&args[..0], Some(name.as_str())),
+        [flag, sep, name] if flag == "--json" && sep == "--" && !name.starts_with('-') => {
+            (&args[..1], Some(name.as_str()))
+        }
+        _ => (args, None),
+    };
     let mut json = false;
-    let mut name: Option<&str> = None;
     let mut unknown: Vec<&str> = Vec::new();
     let mut help = false;
     for arg in args {
@@ -207,8 +215,43 @@ fn actions(args: &[String], reg: &registry::Registry, env: &Env) -> Outcome {
     }
 }
 
+/// Resolve the launcher checkout, or a binary still in its Cargo target tree.
+/// A copied binary must never report the build machine's checkout or the cwd.
+fn checkout() -> Option<String> {
+    let root = match std::env::var_os("CAREERBREW_NATIVE_REPO") {
+        Some(value) => {
+            let path = std::path::PathBuf::from(value);
+            if !path.is_absolute() {
+                return None;
+            }
+            path.canonicalize().ok()?
+        }
+        None => {
+            let binary = std::env::current_exe().ok()?.canonicalize().ok()?;
+            let target = binary.parent()?.parent()?;
+            if target.file_name()? != "target" {
+                return None;
+            }
+            target.parent()?.to_owned()
+        }
+    };
+    if !root.join("src/careerbrew/console.py").is_file() || !root.join("pyproject.toml").is_file() {
+        return None;
+    }
+    root.into_os_string().into_string().ok()
+}
+
 /// One run: `args` are the arguments after the program name.
 pub fn run(args: &[String], env: &Env) -> Outcome {
+    // Like console.main, both exact queries bypass parsing and event emission.
+    if args == ["--version"] {
+        return done(format!("careerbrew {}\n", events::version()));
+    }
+    if args == ["where"] {
+        if let Some(root) = checkout() {
+            return done(format!("{root}\n"));
+        }
+    }
     let reg = match registry::Registry::load() {
         Ok(reg) => reg,
         Err(_) => {
@@ -223,11 +266,9 @@ pub fn run(args: &[String], env: &Env) -> Outcome {
     if args.first().map(String::as_str) == Some("actions") {
         return actions(&args[1..], &reg, env);
     }
-    if let Some(path) = help::path_of(args) {
-        if let Some(page) = reg.help(&path) {
-            if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
-                return done(page.to_owned());
-            }
+    if let Some(page) = help::page_for(args, &reg) {
+        if help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) {
+            return done(page.to_owned());
         }
     }
     if let Some(outcome) = routed::run(args, env) {

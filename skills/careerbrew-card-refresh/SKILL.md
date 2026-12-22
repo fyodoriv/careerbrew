@@ -49,7 +49,7 @@ carries the hash of that file, so a rule change brings every card back.
 8. **Check again.** `check` must end with `0 change(s) needed`. Then `uv run careerbrew cards
    public-check` (0 problems), `cargo run --locked --quiet --bin check-card-code` (every code
    example parses), `uv run careerbrew privacy scan --staged`, and commit
-   `knowledge/cards/` through the repo's delivery rules. `tests/unit/test_card_refresh.py` fails
+   `knowledge/cards/` through the repo's delivery rules. `crates/tutor/tests/card_refresh.rs` fails
    the hosted checks while a public card is not reviewed under the current rules.
 9. **Report counts only.** Before and after per deck; kept, rewritten, merged, deleted, added;
    removed cards with review history; private cards still waiting for the owner's own answer.

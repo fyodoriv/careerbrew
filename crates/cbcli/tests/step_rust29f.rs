@@ -208,6 +208,7 @@ fn a_first_start_refreshes_like_python() {
         false,
     );
     same(&h, ARGS, false, "first plain");
+    same(&h, &ARGS[1..], false, "root refresh only");
 }
 
 /// The same first start in a sealed data folder (the default).
@@ -407,6 +408,8 @@ fn the_usual_start_wakes_the_watcher_and_refreshes_like_python() {
     );
     same(&h, &["start"], true, "usual");
     same(&h, &["start", "--no-web"], true, "usual no web");
+    same(&h, &["--no-web"], true, "root no web");
+    same(&h, &["--no-watch"], true, "root no watch");
 }
 
 /// Python runs the rest: a rebuild with a task list, and a stored open

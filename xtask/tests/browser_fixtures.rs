@@ -227,3 +227,58 @@ fn moving_asks_preserves_elapsed_workdays_and_local_time() {
 "#
     );
 }
+
+#[test]
+fn native_readiness_requires_the_expected_front_and_handler() {
+    for port in [8799, 8798] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let front = dir.join("front.py");
+        fs::write(
+            &front,
+            format!(
+                r#"import sys, time
+from pathlib import Path
+print("careerbrew web app (native): http://127.0.0.1:{port}/", flush=True)
+while not Path(sys.argv[1]).exists():
+    time.sleep(0.05)
+"#
+            ),
+        )
+        .unwrap();
+        let (out, err) = observe(
+            dir,
+            r#"from careerbrew import server
+root=Path(sys.argv[2])
+checked=root / "handler-checked"
+serve=seed["serve_seeded_native"]
+serve.__globals__["cb"]=lambda *_: None
+os.environ["CAREERBREW_SERVE_TOKEN"]="probe"
+server.serve_command=lambda _: ([sys.executable,str(root / "front.py"),str(checked)], {})
+def ping(port,token):
+    if (port,token)!=(8799,"probe"):
+        raise AssertionError("wrong handler")
+    checked.touch()
+    return True
+server._ping=ping
+try:
+    result=serve(8799)
+except SystemExit as exc:
+    result=str(exc)
+print(json.dumps(result),file=sys.stderr)"#,
+        );
+        let result: serde_json::Value = serde_json::from_str(&err).unwrap();
+        if port == 8799 {
+            assert_eq!(result, json!(0));
+            assert!(ready_line(8799).is_match(&out));
+            assert!(dir.join("handler-checked").exists());
+        } else {
+            assert!(result
+                .as_str()
+                .unwrap()
+                .contains("did not announce its own port"));
+            assert!(out.is_empty());
+            assert!(!dir.join("handler-checked").exists());
+        }
+    }
+}

@@ -1,4 +1,9 @@
 //! Count-only machine findings. A complete inventory still needs a signed review.
+#[path = "guards.rs"]
+mod guards;
+#[path = "identity.rs"]
+mod identity;
+
 use super::{binary, dangling, media, opaque_media, Result, Tree};
 use sha2::{Digest, Sha256};
 use std::{
@@ -12,6 +17,9 @@ use std::{
 use wait_timeout::ChildExt;
 
 type Finding = (&'static str, usize, String);
+
+#[path = "reviews.rs"]
+pub(super) mod reviews;
 
 fn counted(hits: usize) -> Finding {
     (if hits == 0 { "pass" } else { "fail" }, hits, String::new())
@@ -163,14 +171,10 @@ fn secrets(tree: &Tree) -> Finding {
     }
 }
 
-fn links(tree: &Tree) -> Result<Finding> {
-    let project = tree
-        .files
-        .get("pyproject.toml")
-        .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok());
+fn links(tree: &Tree, project: &toml::Table) -> Result<Finding> {
     let Some(name) = project
-        .as_ref()
-        .and_then(|t| t.get("project")?.get("name")?.as_str())
+        .get("name")
+        .and_then(|name| name.as_str())
         .filter(|s| !s.is_empty())
     else {
         return Ok(("error", 0, "no project name in pyproject.toml".into()));
@@ -185,11 +189,25 @@ fn links(tree: &Tree) -> Result<Finding> {
     ))
 }
 
-pub fn run(tree: &Tree) -> Result<ExitCode> {
+pub fn run(tree: &Tree, owner_guards: bool) -> Result<ExitCode> {
+    let manifest = tree
+        .files
+        .get("pyproject.toml")
+        .and_then(|file| toml::from_str::<toml::Table>(&String::from_utf8_lossy(&file.bytes)).ok())
+        .unwrap_or_default();
+    let empty = toml::Table::new();
+    let project = manifest
+        .get("project")
+        .and_then(|p| p.as_table())
+        .unwrap_or(&empty);
+    if owner_guards {
+        return guards::run(tree, project);
+    }
     let results = [
+        ("S3", identity::check(tree, project)),
         ("S7", inventory(tree)),
         ("S11", secrets(tree)),
-        ("S13", links(tree)?),
+        ("S13", links(tree, project)?),
         ("S21", counted(dangling(tree)?.len())),
     ];
     let failed = results

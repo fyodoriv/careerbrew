@@ -31,11 +31,25 @@ fn tracked(pattern: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-const DISCOVER: &str = r#"env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --list --reporter=json >/dev/null || fail "machine-readable test discovery""#;
+const SHARDS: [(&str, &str); 2] = [
+    ("us-72-every-control.sh", "1/2"),
+    ("us-72-more-controls.sh", "2/2"),
+];
 const COUNT: &str = r#"total="$(unset CAREERBREW_HOME CAREERBREW_PUBLIC_CARDS; pw_total e2e)""#;
-const RECEIPTS: &str = r#""$ROOT/scripts/browser-test-receipts.sh" "$SCRATCH/discovery.json" "$SCRATCH/execution.json" || fail "each discovered browser test passed once""#;
+const RECEIPTS: &str = r#"browser_shard_receipts "$out""#;
 
-fn valid_discovery(text: &str) -> bool {
+fn discovery(shard: &str) -> String {
+    format!(
+        r#"env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/discovery.json" npx playwright test --shard={shard} --list --reporter=json >/dev/null || fail "machine-readable test discovery""#
+    )
+}
+fn execution(shard: &str) -> String {
+    format!(
+        r#"out="$(env -u CAREERBREW_HOME -u CAREERBREW_PUBLIC_CARDS PLAYWRIGHT_JSON_OUTPUT_FILE="$SCRATCH/execution.json" npx playwright test --shard={shard} --reporter=line,json 2>&1)" || {{ echo "$out"; fail "browser suite shard {shard}"; }}"#
+    )
+}
+
+fn valid_discovery(text: &str, shard: &str) -> bool {
     let active = text
         .lines()
         .map(str::trim)
@@ -44,25 +58,46 @@ fn valid_discovery(text: &str) -> bool {
         .clone()
         .filter(|s| s.contains("playwright test") && s.contains("--list"))
         .collect();
-    direct == [DISCOVER]
-        && [COUNT, RECEIPTS]
-            .iter()
-            .all(|expected| active.clone().filter(|s| s == expected).count() == 1)
+    let count = |line: &str| active.clone().filter(|s| *s == line).count();
+    direct == [discovery(shard)]
+        && count(&execution(shard)) == 1
+        && count(COUNT) == usize::from(shard == "1/2")
+        && count(RECEIPTS) == 1
 }
 
 #[test]
 fn only_complete_receipt_discovery_can_list_without_pw_total() {
-    let good = [DISCOVER, COUNT, RECEIPTS].join("\n");
-    assert!(valid_discovery(&good));
-    for invalid in [
-        format!("{good}\n{DISCOVER}"),
-        good.replace(" --list", " -g subset --list"),
-        good.replace(COUNT, &format!("# {COUNT}")),
-        good.replace(RECEIPTS, &format!("# {RECEIPTS}")),
-        good.replace("pw_total e2e", "pw_total e2e -g subset"),
-        good.replace(RECEIPTS, &format!("echo {RECEIPTS}")),
-    ] {
-        assert!(!valid_discovery(&invalid));
+    for (_, shard) in SHARDS {
+        let discover = discovery(shard);
+        let execute = execution(shard);
+        let good = [
+            discover.as_str(),
+            execute.as_str(),
+            if shard == "1/2" { COUNT } else { "" },
+            RECEIPTS,
+        ]
+        .join("\n");
+        assert!(valid_discovery(&good, shard));
+        for invalid in [
+            format!("{good}\n{discover}"),
+            format!("{good}\n{COUNT}"),
+            good.replace(" --list", " -g subset --list"),
+            good.replace(&execute, &execute.replacen(shard, "3/3", 1)),
+            good.replace(RECEIPTS, &format!("# {RECEIPTS}")),
+            good.replace(RECEIPTS, &format!("echo {RECEIPTS}")),
+        ] {
+            assert!(!valid_discovery(&invalid, shard));
+        }
+        if shard == "1/2" {
+            assert!(!valid_discovery(
+                &good.replace(COUNT, &format!("# {COUNT}")),
+                shard
+            ));
+            assert!(!valid_discovery(
+                &good.replace("pw_total e2e", "pw_total e2e -g subset"),
+                shard
+            ));
+        }
     }
 }
 
@@ -72,15 +107,13 @@ fn story_runs_cover_the_suite_and_start_with_isolated_seeds() {
     let grep = Regex::new(r#"(?:-g|--grep)[ =](?:"([^"]*)"|'([^']*)'|(\S+))"#).unwrap();
     let spec = Regex::new(r"e2e/([\w.-]+\.spec\.ts)").unwrap();
     let starts = Regex::new(r"(?m)^browser_story\b").unwrap();
-    let mut whole = false;
+    let mut whole = HashSet::new();
     let mut feedback = false;
     let mut week = false;
-    let mut discovery = false;
     for (story, text) in tracked("tests/e2e/us-*.sh") {
-        let receipt = story == "us-72-every-control.sh";
-        if receipt {
-            assert!(valid_discovery(&text));
-            discovery = true;
+        let receipt = SHARDS.iter().find(|(name, _)| *name == story);
+        if let Some((_, shard)) = receipt {
+            assert!(valid_discovery(&text, shard), "{story}");
         }
         let mut wrote = false;
         for (n, line) in text.lines().enumerate() {
@@ -93,7 +126,11 @@ fn story_runs_cover_the_suite_and_start_with_isolated_seeds() {
                     "{story}:{}",
                     n + 1
                 );
-                assert!(receipt || !line.contains("--list"), "{story}:{}", n + 1);
+                assert!(
+                    receipt.is_some() || !line.contains("--list"),
+                    "{story}:{}",
+                    n + 1
+                );
                 let pattern = grep.captures(args).map(|m| {
                     let s = m.iter().skip(1).flatten().next().unwrap().as_str();
                     regex::RegexBuilder::new(s)
@@ -103,7 +140,7 @@ fn story_runs_cover_the_suite_and_start_with_isolated_seeds() {
                 });
                 let files: Vec<_> = spec.captures_iter(args).map(|c| c[1].to_owned()).collect();
                 if pattern.is_none() && files.is_empty() {
-                    whole = true;
+                    whole.insert(story.clone());
                     assert!(
                         starts.is_match(&text) && text.contains("-u CAREERBREW_HOME"),
                         "{story}"
@@ -118,7 +155,10 @@ fn story_runs_cover_the_suite_and_start_with_isolated_seeds() {
             wrote |= writes.is_match(line);
         }
     }
-    assert!(whole && feedback && week && discovery);
+    assert!(feedback && week);
+    for (name, _) in SHARDS {
+        assert!(whole.contains(name), "{name}");
+    }
     assert!(include_str!("../../tests/e2e/us-75-visual-stories.sh").contains("pw_total "));
 }
 
@@ -438,5 +478,28 @@ fn failed_story_stages_keep_both_streams_and_exit_status() {
             text.contains("synthetic-child-stdout") && text.contains("synthetic-child-stderr"),
             "{name} {stage}"
         );
+    }
+}
+
+#[test]
+fn seeded_launcher_honors_both_backends() {
+    for backend in ["python", "native"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut cmd = fixture(dir, "web-seed-and-serve.sh");
+        let tools = dir.join("story-source/.venv/bin");
+        stub(
+            &tools.join("python"),
+            r#"case " $* " in *' --serve-native '*) echo native ;; esac"#,
+        );
+        stub(&tools.join("careerbrew"), "echo python");
+        let (out, _) = run(
+            cmd.env("PATH", "/usr/bin:/bin")
+                .env("CAREERBREW_E2E_WEB_SERVER", backend)
+                .args(["tests/e2e/web-seed-and-serve.sh", "8799"]),
+            10,
+            0,
+        );
+        assert_eq!(out.trim(), backend);
     }
 }

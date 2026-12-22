@@ -58,9 +58,13 @@ use std::process::ExitCode;
 
 /// Exit 0: every in-checkout exec target is assigned; 1: an unassigned
 /// target; 2: refused input.
-fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCode {
-    let (Some(root), Ok(text)) = (root.to_str(), std::fs::read_to_string(trace)) else {
-        eprintln!("migration inventory: cannot read the trace file or root");
+fn exec_check_command(
+    trace: &std::ffi::OsStr,
+    root: &std::ffi::OsStr,
+    story_trace: bool,
+) -> ExitCode {
+    let Some(root) = root.to_str() else {
+        eprintln!("migration inventory: cannot read the trace root");
         return ExitCode::from(2);
     };
     if !root.starts_with('/') || root.trim_end_matches('/').is_empty() {
@@ -74,7 +78,34 @@ fn exec_check_command(trace: &std::ffi::OsStr, root: &std::ffi::OsStr) -> ExitCo
             return ExitCode::from(2);
         }
     };
-    let report = exec_map::compare(&text, root, &inventory);
+    let report = if story_trace {
+        use observer_probe::parser::{story_exec_targets, STORY_TRACE_LIMIT};
+        use std::io::Read;
+
+        let mut text = String::new();
+        let targets = std::fs::File::open(trace)
+            .and_then(|file| {
+                file.take(STORY_TRACE_LIMIT as u64 + 1)
+                    .read_to_string(&mut text)
+            })
+            .map_err(|_| "cannot read the story trace".to_owned())
+            .and_then(|_| story_exec_targets(&text));
+        match targets {
+            Ok(targets) => {
+                exec_map::compare_targets(targets.iter().map(String::as_str), root, &inventory)
+            }
+            Err(reason) => {
+                eprintln!("migration inventory: {reason}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        let Ok(text) = std::fs::read_to_string(trace) else {
+            eprintln!("migration inventory: cannot read the trace file");
+            return ExitCode::from(2);
+        };
+        exec_map::compare(&text, root, &inventory)
+    };
     for path in &report.unassigned {
         println!("unassigned exec target: {path}");
     }
@@ -162,7 +193,11 @@ fn main() -> ExitCode {
     if args.first().is_some_and(|a| a == "learnings-table") {
         return learnings_table_command(&args[1..]);
     }
-    if args == ["metrics"] || args == ["proof", "render"] || args == ["proof", "check"] {
+    if args == ["metrics"]
+        || args == ["proof", "render"]
+        || args == ["proof", "collect"]
+        || args == ["proof", "check"]
+    {
         return metrics::command(&args);
     }
     if args.first().is_some_and(|a| a == "leak-check") {
@@ -205,10 +240,10 @@ fn main() -> ExitCode {
     if let [migration, action, flag, trace, root_flag, root] = args.as_slice() {
         if migration == "migration"
             && action == "inventory"
-            && flag == "--exec-check"
+            && (flag == "--exec-check" || flag == "--story-exec-check")
             && root_flag == "--root"
         {
-            return exec_check_command(trace, root);
+            return exec_check_command(trace, root, flag == "--story-exec-check");
         }
     }
     if args == ["migration", "inventory", "--embedded-check"] {
@@ -439,9 +474,9 @@ fn main() -> ExitCode {
         }
     }
     eprintln!("usage: cargo xtask migration self-test");
-    eprintln!("       cargo xtask metrics | proof check | proof render");
+    eprintln!("       cargo xtask metrics | proof collect | proof check | proof render");
     eprintln!("       cargo xtask check-activation-anchors [<repo-root>]");
-    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest]");
+    eprintln!("       cargo xtask check-sources | check-stories | handbook [--gaps | manifest | generate [--ref SHA] [--check]]");
     eprintln!("       cargo xtask check-docs [--repo <dir>]");
     eprintln!("       cargo xtask e2e | capability-coverage");
     eprintln!("       cargo xtask input-key [--repo <dir>] [--] [pathspec...]");
@@ -457,6 +492,9 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask gate-steps [fast|full|inputs STEP ...]");
     eprintln!("       cargo xtask migration inventory --sites-list");
     eprintln!("       cargo xtask migration inventory --exec-check <trace-file> --root <dir>");
+    eprintln!(
+        "       cargo xtask migration inventory --story-exec-check <strace-file> --root <dir>"
+    );
     eprintln!("       cargo xtask migration baseline --step <id> --python <absolute-path> --out <new-file> [--runs <n>] [--test-allow-few-runs]");
     eprintln!("       cargo xtask migration measure --step <id> --python <absolute-path> --out <new-file> [--pairs <n>] [--test-allow-few-pairs] [--test-candidate <absolute-path>]");
     eprintln!("       cargo xtask migration decide --step <id> --baseline <file> --verify <file> --measure <file> --out <new-file> [--test-noise-floor <absolute-file>]");

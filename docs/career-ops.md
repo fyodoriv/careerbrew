@@ -22,8 +22,9 @@ job-search engine for AI coding agents, and adds only what career-ops lacks
 - **Runs every feature** of that release:
   - an npm script: `careerbrew ops run <script> [-- args]` (scan, tracker, liveness, pdf, doctor, …);
     from the web Actions view (`ops.run`), the script's output shows in the run's output once it ends;
-    there, `args` takes the script's own arguments, `--` ones included
-    (`--file u.txt`). A web run stops the script after 15 minutes, and refuses
+    leave `args` blank to run `scan` with no arguments. For a dry run, enter
+    `--dry-run` in `args`. Use **Add args** to enter more arguments.
+    A web run stops the script after 15 minutes, and refuses
     `serve:dashboard`, `ui` and `capture:server`, which serve a page until you
     stop them: run those in a terminal.
   - an agent mode: `careerbrew ops mode <name>` prints the prompt file an agent follows (oferta, deep, apply, interview-prep, patterns, calibrate, …).
@@ -214,6 +215,12 @@ Run these steps on the personal machine:
    `jobs search-start --baseline-funnel 40,10,4,1` without a date. It keeps
    your start day. Without this entry, careerbrew uses
    application stages recorded before week 1.
+
+   Set your available study and search time with `jobs search-start
+   --hours-per-week 5`, or choose **Search start** in Actions. A pace
+   change keeps your start day. The default is 6 hours a week. Command
+   center flags study weeks above your pace. The cap for search tracking
+   and `jobs plan` is 8 hours or your pace, whichever is higher.
 9. Run `uv run careerbrew jobs plan`. A saved switch strategy supplies the
    dates and hours. Without a strategy or a `jobs/preferences-2027.yaml`
    file, the 13-week starter plan uses the start from step 8.

@@ -1,0 +1,370 @@
+{
+  "tickets": {
+    "events": [],
+    "code": 0,
+    "stdout": "{\"id\": \"PROJ-1\", \"title\": \"feat: launch PROJECTZEBRA billing\", \"at\": \"2026-10-01T00:00:00+00:00\", \"tags\": [\"delivery\"]}\n"
+  },
+  "--login": {
+    "events": [
+      "argv --login",
+      "env IMPORT_FROM_BROWSER=0 AUTO_IMPORT_FROM_BROWSER=<unset> LINKEDIN_MCP_REMOTE_TOOLS=<unset> LINKEDIN_MCP_CHECK_FOR_UPDATES=<unset>"
+    ],
+    "code": 0,
+    "stdout": "fake login: signed in to the dedicated profile\n"
+  },
+  "--status": {
+    "events": [
+      "argv --status",
+      "env IMPORT_FROM_BROWSER=0 AUTO_IMPORT_FROM_BROWSER=<unset> LINKEDIN_MCP_REMOTE_TOOLS=<unset> LINKEDIN_MCP_CHECK_FOR_UPDATES=<unset>"
+    ],
+    "code": 0,
+    "stdout": "fake status: session valid\n"
+  },
+  "stdio": {
+    "events": [
+      "argv stdio",
+      "env IMPORT_FROM_BROWSER=0 AUTO_IMPORT_FROM_BROWSER=<unset> LINKEDIN_MCP_REMOTE_TOOLS=<unset> LINKEDIN_MCP_CHECK_FOR_UPDATES=<unset>",
+      "pid",
+      "call example"
+    ],
+    "code": 0,
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "fake-linkedin",
+            "version": "0"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "archive_conversation",
+              "title": "Archive Conversation",
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "close_session",
+              "title": "Close Session",
+              "annotations": {
+                "destructiveHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "connect_with_person",
+              "title": "Connect With Person",
+              "annotations": {
+                "destructiveHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "dismiss_job",
+              "title": "Dismiss Job",
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_company_employees",
+              "title": "Get Company Employees",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_company_posts",
+              "title": "Get Company Posts",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_company_profile",
+              "title": "Get Company Profile",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_conversation",
+              "title": "Get Conversation",
+              "annotations": {
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_easy_apply_form",
+              "title": "Get Easy Apply Form",
+              "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_feed",
+              "title": "Get Feed",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_inbox",
+              "title": "Get Inbox",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_job_apply_url",
+              "title": "Get Job Apply URL",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_job_details",
+              "title": "Get Job Details",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_my_profile",
+              "title": "Get My Profile",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_person_profile",
+              "title": "Get Person Profile",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_saved_jobs",
+              "title": "Get Saved Jobs",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_session_status",
+              "title": "Get Session Status",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "get_sidebar_profiles",
+              "title": "Get Sidebar Profiles",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "reply_to_conversation",
+              "title": "Reply to Conversation",
+              "annotations": {
+                "destructiveHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "search_companies",
+              "title": "Search Companies",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "search_conversations",
+              "title": "Search Conversations",
+              "annotations": {
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "search_jobs",
+              "title": "Search Jobs",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "search_people",
+              "title": "Search People",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "search_posts",
+              "title": "Search Posts",
+              "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "send_message",
+              "title": "Send Message",
+              "annotations": {
+                "destructiveHint": true,
+                "openWorldHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            },
+            {
+              "name": "brand_new_write_tool",
+              "title": "Brand New Write Tool",
+              "annotations": {
+                "destructiveHint": true
+              },
+              "inputSchema": {
+                "type": "object"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {}
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "called example"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "crash-on-call": {
+    "events": [
+      "argv stdio",
+      "env IMPORT_FROM_BROWSER=0 AUTO_IMPORT_FROM_BROWSER=<unset> LINKEDIN_MCP_REMOTE_TOOLS=<unset> LINKEDIN_MCP_CHECK_FOR_UPDATES=<unset>",
+      "pid",
+      "call example"
+    ],
+    "code": 3
+  }
+}

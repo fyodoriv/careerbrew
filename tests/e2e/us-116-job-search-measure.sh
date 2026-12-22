@@ -121,6 +121,17 @@ expect "$json" '"target_source": "plan"' "the target names its source"
 cb jobs week >/dev/null
 expect "$(cb report latest)" "target 120 from the saved plan" "the weekly page shows the same target"
 
+# 7d. A saved plan longer than the 2x pivot never reports pivot before its own target (issue 763).
+plan_home="$SCRATCH/plan-pivot"
+mkdir -p "$plan_home"
+CAREERBREW_HOME="$plan_home" cb init >/dev/null
+CAREERBREW_HOME="$plan_home" cb jobs search-start --date 2026-11-30 >/dev/null
+printf '{"version": 1, "companies": [], "weeks": [%s]}' "$rows" | CAREERBREW_HOME="$plan_home" data_write out/reports/job-switch-2026-11-30.json
+CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-04-26T10:00+00:00" cb jobs week --json >"$SCRATCH/week22.json"
+"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert (d["baseline"]["target_weeks"], d["baseline"]["pivot_weeks"]) == (24.0, 24.0); assert not lines["past-pivot"]["tripped"] and d["status"] != "pivot", d["status"]' "$SCRATCH/week22.json" || fail "week 22 of a 24-week plan must not report pivot"
+CAREERBREW_HOME="$plan_home" CAREERBREW_NOW="2027-05-17T10:00+00:00" cb jobs week --json >"$SCRATCH/week25.json"
+"$ROOT/.venv/bin/python" -c 'import json,sys; d=json.load(open(sys.argv[1])); lines={x["id"]: x for x in d["lines"]}; assert lines["past-pivot"]["tripped"] and d["status"] == "pivot", d["status"]' "$SCRATCH/week25.json" || fail "past the 24-week plan with no offer must report pivot"
+
 # The switch strategy sets each date and budget. Its task text stays in Command center.
 "$ROOT/.venv/bin/python" -c 'import datetime as d,json; start=d.date(2027,1,4); print(json.dumps({"version":1,"companies":[],"weeks":[{"week":i+1,"date":(start+d.timedelta(weeks=i)).isoformat(),"hours":4 if i<8 else 3,"main":"strategy-text-canary"} for i in range(34)]}))' | data_write out/reports/job-switch-2026-12-01.json
 plan="$(cb jobs plan --json)"
@@ -171,6 +182,13 @@ json="$(CAREERBREW_HOME="$ops" cb jobs week --json)"
 expect "$json" '"onsite": 1' "a tracker Interview row is an onsite"
 expect "$(tail -n1 <<<"$(CAREERBREW_HOME="$ops" cb jobs metric applied-to-screen)")" "0.5" "2 tracker applications, 1 reached a screen; an Evaluated row is no application"
 refute "$json" "CANARY-EMPLOYER-3X" "privacy: a tracker company name never prints"
+
+# 11. The owner can change the study pace without moving week 1.
+expect "$(cb jobs search-start --hours-per-week 10)" "plan 10 h a week (cap 10)" "a 10 h pace raises the cap"
+expect "$(cb jobs search-start --baseline-hours 234)" "plan 10 h a week (cap 10)" "an unrelated edit keeps the pace and cap"
+expect "$(cb jobs search-start --hours-per-week 169 2>&1 || true)" "hours per week must be between 0.5 and 168" "a week cannot hold more than 168 h"
+expect "$(data_cat jobs/search.json)" '"hours_per_week": 10.0' "invalid hours leave the saved pace intact"
+expect "$(cb jobs search-start --hours-per-week 5)" "plan 5 h a week (cap 8)" "a lower pace restores the default tracking cap"
 
 event_seen search.start
 event_seen search.hours

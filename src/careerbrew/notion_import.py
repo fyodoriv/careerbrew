@@ -212,7 +212,7 @@ def run(folder: Path | None = None) -> dict[str, Any]:
             {
                 "id": f"notion-{s['id']}",
                 "title": s["title"],
-                "competencies": s.get("tags") or ["behavioral"],
+                "competencies": prep.normalize_competencies(s.get("tags") or ["behavioral"]),
                 "situation": s.get("markdown", ""),
                 "action": "",
                 "result": "",

@@ -373,7 +373,7 @@ pub fn open_session_with_loop(root: &Path, project: &str, ident: &str) -> Result
                             && text(field(session, "ended")).is_empty()
                     })
                 {
-                    return Err(error("SessionError", format!("session id {ident} already belongs to another open session: each project gets its own session")));
+                    return Err(error("SessionError", format!("session id {ident} already belongs to another open session: each project gets its own session (careerbrew work session list shows it)")));
                 }
                 let live_count = state["sessions"]
                     .as_array()

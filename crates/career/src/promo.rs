@@ -270,10 +270,29 @@ pub fn assess(ladder_id: &str, level: &str, at: &At) -> Result<Assessment> {
             py::list_repr(&levels)
         )));
     }
-    let months = lad.get("window_months").map_or(12.0, |v| number(Some(v))) as i64;
-    let window = chrono::Duration::days(30 * months);
     let items = evidence::load()?;
     let goal_words = long_term_words()?;
+    Ok(assess_inputs(
+        ladder_id,
+        level,
+        at,
+        lad,
+        &items,
+        &goal_words,
+    ))
+}
+
+/// Assess from a validated ladder and evidence already read by the caller.
+pub fn assess_inputs(
+    ladder_id: &str,
+    level: &str,
+    at: &At,
+    lad: &Value,
+    items: &[Value],
+    goal_words: &BTreeSet<String>,
+) -> Assessment {
+    let months = lad.get("window_months").map_or(12.0, |v| number(Some(v))) as i64;
+    let window = chrono::Duration::days(30 * months);
     let mut rows = Vec::new();
     let mut warnings = Vec::new();
     for comp in lad["competencies"].as_array().into_iter().flatten() {
@@ -303,7 +322,7 @@ pub fn assess(ladder_id: &str, level: &str, at: &At) -> Result<Assessment> {
                 py::percent(BROAD_SHARE)
             ));
         }
-        let goal = named_by_goal(comp, &goal_words);
+        let goal = named_by_goal(comp, goal_words);
         let weight_f = number(comp.get("weight"));
         let boost = if goal { GOAL_BOOST } else { 1.0 };
         let mut sorted = matched.clone();
@@ -340,7 +359,7 @@ pub fn assess(ladder_id: &str, level: &str, at: &At) -> Result<Assessment> {
         rows.iter().map(|r| r.weight_f * r.coverage).sum::<f64>() / total,
         3,
     );
-    Ok(Assessment {
+    Assessment {
         ladder: ladder_id.to_owned(),
         origin: key_text(lad.get("origin")),
         level: level.to_owned(),
@@ -348,7 +367,7 @@ pub fn assess(ladder_id: &str, level: &str, at: &At) -> Result<Assessment> {
         rows,
         warnings,
         at: when::iso_seconds(at),
-    })
+    }
 }
 
 /// `gaps(assessment)`: below the bar, highest priority first.
