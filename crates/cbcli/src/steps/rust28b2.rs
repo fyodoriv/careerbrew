@@ -32,17 +32,24 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // Every command prints through `privacy.redact` (or may), and the domain
-    // event rows must carry Python's version.
-    if !inputs_ok(ctx) || !event_version_ok() {
-        // `work collect` also runs with a profile or terms list that gives
-        // `privacy.redact` no term (`rust28b2_collect::own_inputs_ok`).
-        if name == "work.collect" && super::rust28b2_collect::own_inputs_ok(ctx) {
-            return super::rust28b2_collect::work_collect(ctx);
+    if name == "work.collect" {
+        // The collector reads plugin resources and redacts each report field itself.
+        if !super::rust28b2_collect::own_inputs_ok(ctx) {
+            return None;
         }
+        if inputs_ok(ctx) {
+            let terms = ctx.say_terms()?;
+            if let Some(error) = work_collect(ctx) {
+                return super::said(error, &terms, super::Said::One);
+            }
+        }
+        return super::rust28b2_collect::work_collect(ctx);
+    }
+    if !inputs_ok(ctx) || !event_version_ok() {
         return None;
     }
-    match name {
+    let terms = ctx.say_terms()?;
+    let result = match name {
         "learn.replay.measure" => replay_measure(args, ctx),
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx)
@@ -51,10 +58,18 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // `indie` is personal-only: on a corporate role Python's
         // `machine.guard` refuses, so hand over before any write (#849).
         "indie.run" if !super::rust19::personal(ctx) => None,
-        "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx)),
-        "work.collect" => work_collect(ctx).or_else(|| super::rust28b2_collect::work_collect(ctx)),
+        "indie.run" => indie_run(ctx).or_else(|| super::rust28b2_indie::usual(args, ctx, &terms)),
         _ => None,
+    }?;
+    if result.code == 0 && args.flag("json") && matches!(name, "peer.status" | "day.run") {
+        return Some(result);
     }
+    let how = if result.code != 0 || args.flag("json") {
+        super::Said::One
+    } else {
+        super::Said::Lines
+    };
+    super::said(result, &terms, how)
 }
 
 pub(super) fn absent(path: &Path) -> bool {

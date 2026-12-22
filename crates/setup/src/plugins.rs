@@ -2,6 +2,7 @@
 
 use crate::value;
 use crate::{context, inside, resolved, Result, SetupError};
+use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -300,9 +301,9 @@ fn symlink_paths(root: &Path, current: &Path, out: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
-fn valid_team_settings(root: &Path, rel: &str) -> bool {
-    use careerbrew_vault::canon::Canon;
-
+/// `plugins.read_team_settings`: the team file as `(name, settings)` pairs.
+/// None: the path or the content is not a team file.
+pub fn read_team_settings(root: &Path, rel: &str) -> Option<Vec<(Canon, Canon)>> {
     let path = Path::new(rel);
     let file = root.join(path);
     if rel.is_empty()
@@ -311,19 +312,22 @@ fn valid_team_settings(root: &Path, rel: &str) -> bool {
         || !inside(&file, root)
         || !file.is_file()
     {
-        return false;
+        return None;
     }
     let Some(Canon::Map(teams)) = std::fs::read_to_string(file)
         .ok()
         .and_then(|text| careerbrew_vault::json_yaml::yaml_read(&text).ok())
     else {
-        return false;
+        return None;
     };
     let name = |key: &Canon| matches!(key, Canon::Str(text) if !text.trim().is_empty());
-    teams.iter().all(|(team, defaults)| {
-        name(team)
-            && matches!(defaults, Canon::Map(settings) if settings.iter().all(|(key, _)| name(key)))
-    })
+    teams
+        .iter()
+        .all(|(team, defaults)| {
+            name(team)
+                && matches!(defaults, Canon::Map(settings) if settings.iter().all(|(key, _)| name(key)))
+        })
+        .then_some(teams)
 }
 
 /// Probe only the facts the pure manifest decision consumes.
@@ -337,7 +341,7 @@ pub fn manifest_facts(data: &Value, root: &Path) -> Result<Value> {
             links.is_empty()
                 && team_settings
                     .as_str()
-                    .is_some_and(|rel| valid_team_settings(root, rel))
+                    .is_some_and(|rel| read_team_settings(root, rel).is_some())
         );
     }
     if let Some(provides) = value::get(data, "provides").and_then(Value::as_object) {
@@ -1214,15 +1218,19 @@ pub fn installed() -> Result<Vec<Installed>> {
 }
 
 pub fn installed_with_check(check: bool) -> Result<Vec<Installed>> {
-    let ctx = context()?;
-    let lock = lock(&ctx)?;
+    installed_in(&context()?, check)
+}
+
+/// The plugins of one data root.
+pub fn installed_in(ctx: &Context, check: bool) -> Result<Vec<Installed>> {
+    let lock = lock(ctx)?;
     let mut out = Vec::new();
     for (name, entry) in value::get(&lock, "plugins")
         .and_then(Value::as_object)
         .into_iter()
         .flatten()
     {
-        let root = plugins_dir(&ctx)?.join(name);
+        let root = plugins_dir(ctx)?.join(name);
         let manifest = value::from_canon(&ctx.store().read_yaml(
             &root.join(MANIFEST),
             careerbrew_vault::canon::Canon::Map(Vec::new()),

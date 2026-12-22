@@ -252,9 +252,9 @@ fn the_sessions_page_refuses_what_it_cannot_prove() {
     strict(NOW);
     let redact = home(
         "page-redact",
-        &[SETTINGS, PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        &[SETTINGS, PLAIN, ("sensitive-terms.txt", "page\nUS-115\n")],
     );
-    refused_in(&redact, HOST, "redaction inputs");
+    same_in(&redact, HOST, "redacted sessions page");
     let home = home("page-odd", &[SETTINGS, PLAIN]);
     // Python's json reads these; the native reader never guesses.
     refused_in(
@@ -286,4 +286,96 @@ fn the_page_comparison_detects_a_planted_difference() {
     assert_eq!(b.code, Some(0));
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.files, b.files);
+}
+
+#[test]
+fn session_url_success_is_plain_and_errors_are_redacted() {
+    strict(NOW);
+    let url = "https://example.com/spreadsheet";
+    let h = prepare_setup(&Setup {
+        id: "url-terms",
+        cli: &[&[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://example.com/spreadsheet",
+        ]],
+        files: &[
+            SETTINGS,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive: [artifact, spreadsheet, https]\n",
+            ),
+        ],
+    });
+    for args in [
+        &["day", "sessions-page", "--save-url", url][..],
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "http://example.com/spreadsheet",
+        ],
+        &["day", "sessions-page", "--show-url"],
+    ] {
+        assert_same(&h, args, true, "session URL with matching terms");
+    }
+}
+
+#[test]
+fn sessions_page_is_served_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "sessions-page-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[SETTINGS, PLAIN],
+    });
+    same_in(&h, HOST, "sessions page with a plugin");
+    assert_same(
+        &h,
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://example.com/PROJECTZEBRA",
+        ],
+        true,
+        "save a session URL with a plugin",
+    );
+}
+
+#[test]
+fn session_page_defers_when_a_plugin_declares_team_settings() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "session-page-team",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: sample\n",
+            ),
+        ],
+    });
+    refused_in(&h, HOST, "session page uses team settings");
+}
+
+#[test]
+fn session_summary_redacts_a_plugin_term_in_the_headline() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "session-page-headline",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[SETTINGS, PLAIN],
+    });
+    same_in(&h, HOST, "plugin term in the session summary headline");
+    let got = observe_in(&h, ARGS, &Side::Native, HOST);
+    assert_eq!(got.code, Some(0));
+    let latest = std::fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
+    let summary: serde_json::Value = serde_json::from_str(&latest).unwrap();
+    let headline = summary["headline"].as_str().unwrap();
+    assert!(headline.contains("[REDACTED]"));
+    assert!(!headline.contains("working"));
 }
