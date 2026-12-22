@@ -5129,6 +5129,14 @@ still uses Python for help when the width is unset or differs from 80.
 - **Pivot**: Retain fallback on any mismatch, write or unsupported width.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+The #1226 follow-up checks the generator against one short flag and two
+sets of aliases. Each must fail before the registry can omit an option.
+The hosted CLI and registry tests must match all 21 parser errors, including
+attached values, a repeated flag and a missing required group with
+`--yes`. One piped run must match with `COLUMNS` unset. Revisit the
+mapping on the first mismatch. The reference is the
+[Python argparse group contract (2026)](https://docs.python.org/3/library/argparse.html#mutual-exclusion).
+
 The generator records exclusive option groups separately from public
 action rows. Rust checks the flags in input order after parsing the values.
 Repeating one option is valid. Two different options in the same group
