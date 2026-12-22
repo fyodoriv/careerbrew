@@ -107,6 +107,15 @@ fn parse_time(value: &str) -> Option<DateTime<FixedOffset>> {
     DateTime::parse_from_rfc3339(value).ok()
 }
 
+/// `max(at, floor)` as Python: `at` on a tie, so its offset is written.
+fn later(at: DateTime<FixedOffset>, floor: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
+    if floor > at {
+        floor
+    } else {
+        at
+    }
+}
+
 fn valid_claim(claim: &Value, at: DateTime<FixedOffset>) -> bool {
     field(claim, "until")
         .and_then(Value::as_str)
@@ -726,7 +735,7 @@ pub fn write_handoff(root: &Path, target: &str, handoff_text: &str, link: &str) 
             .and_then(Value::as_str)
             .and_then(parse_time)
         {
-            at = at.max(requested + Duration::microseconds(1));
+            at = later(at, requested + Duration::microseconds(1));
         }
         current["handoff_at"] = json!(micro_stamp(at));
         Ok(current.clone())
@@ -771,7 +780,7 @@ pub fn request_wrap(root: &Path, request_id: &str) -> Result<Vec<String>> {
                 .and_then(Value::as_str)
                 .and_then(parse_time)
             {
-                at = at.max(prior + Duration::microseconds(1));
+                at = later(at, prior + Duration::microseconds(1));
             }
             session["wrap_requested_at"] = json!(micro_stamp(at));
             session["wrap_request_id"] = json!(request_id);

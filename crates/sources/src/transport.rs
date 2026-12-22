@@ -20,6 +20,10 @@ const PROXY_VARS: &[&str] = &[
     "all_proxy",
     "ALL_PROXY",
 ];
+/// The longest wait for `security` or `op` (a locked Keychain or a sign-in
+/// prompt never answers), and for `scutil`.
+const SECRET_TOOL_LIMIT: Duration = Duration::from_secs(30);
+const SCUTIL_LIMIT: Duration = Duration::from_secs(5);
 const LOGIN: &str = "https://login.microsoftonline.com";
 const SCOPES: &str = "offline_access User.Read Calendars.ReadBasic Mail.ReadBasic";
 /// Refresh a minute before the access token expires.
@@ -77,6 +81,40 @@ impl Transport {
                     return Err(status_error(code, &reason));
                 }
                 Ok(serde_json::from_slice(&body)?)
+            }
+        }
+    }
+
+    /// True when a proxy applies to this host, so this client would refuse
+    /// it. A command checks this first and leaves such a run to Python.
+    pub fn proxied(&self, host: &str) -> bool {
+        let env = |name: &str| std::env::var(name).ok();
+        matches!(self, Self::Network { .. }) && hands_over(&env, &system_proxy, host)
+    }
+
+    /// POST a JSON body and return the JSON answer. A POST follows no
+    /// redirect, so any status outside 2xx is an error.
+    pub fn post_json(
+        &self,
+        url: &str,
+        headers: &[(&str, String)],
+        body: &Value,
+        allowed: Option<&[String]>,
+    ) -> Result<Value> {
+        match self {
+            Self::Recorded(root) => http::get_json(root, url, allowed),
+            Self::Network { deadline } => {
+                let mut all = vec![
+                    ("Accept", "application/json".to_owned()),
+                    ("Content-Type", "application/json".to_owned()),
+                ];
+                all.extend(headers.iter().cloned());
+                let text = body.to_string();
+                let (code, reason, data) = request(url, &all, Some(&text), *deadline, allowed)?;
+                if !(200..300).contains(&code) {
+                    return Err(status_error(code, &reason));
+                }
+                Ok(serde_json::from_slice(&data)?)
             }
         }
     }
@@ -146,28 +184,117 @@ fn timed_out() -> SourceError {
     SourceError::new("TimeoutError", "source read timed out")
 }
 
-/// True when the environment, or on macOS the system settings, name a proxy.
-/// This client uses none, so such a request is refused and never goes around it.
-fn proxied() -> bool {
-    if PROXY_VARS
+/// True when `NO_PROXY` names the host: `*`, the host itself, or a domain
+/// above it.
+fn bypassed(env: &dyn Fn(&str) -> Option<String>, host: &str) -> bool {
+    ["no_proxy", "NO_PROXY"]
         .iter()
-        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
-    {
-        return true;
+        .filter_map(|name| env(name))
+        .any(|list| {
+            list.split(',').map(str::trim).any(|entry| {
+                if entry == "*" {
+                    return true;
+                }
+                let name = entry
+                    .rsplit_once(':')
+                    .filter(|(_, port)| port.chars().all(|c| c.is_ascii_digit()))
+                    .map_or(entry, |(name, _)| name)
+                    .trim_start_matches('.')
+                    .to_ascii_lowercase();
+                !name.is_empty() && (host == name || host.ends_with(&format!(".{name}")))
+            })
+        })
+}
+
+/// What names a proxy for this host: a variable's name (never its value), or
+/// the system settings. This client uses no proxy, so such a request is
+/// refused and never goes around it.
+fn proxy_source(
+    env: &dyn Fn(&str) -> Option<String>,
+    system: &dyn Fn() -> bool,
+    host: &str,
+) -> Option<&'static str> {
+    if bypassed(env, host) {
+        return None;
     }
-    if !cfg!(target_os = "macos") {
-        return false;
+    PROXY_VARS
+        .iter()
+        .find(|name| env(name).is_some_and(|value| !value.is_empty()))
+        .copied()
+        .or_else(|| system().then_some("the system proxy settings"))
+}
+
+/// True when a command leaves the request to Python: a proxy applies, or the
+/// system settings name one and no variable does. `NO_PROXY` alone does not
+/// decide that last case here.
+fn hands_over(env: &dyn Fn(&str) -> Option<String>, system: &dyn Fn() -> bool, host: &str) -> bool {
+    proxy_source(env, system, host).is_some()
+        || (PROXY_VARS
+            .iter()
+            .all(|name| env(name).is_none_or(|value| value.is_empty()))
+            && system())
+}
+
+/// True when the macOS system settings turn on a proxy, or `scutil` cannot
+/// say. Read once in a process.
+fn system_proxy() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| {
+        if !cfg!(target_os = "macos") {
+            return false;
+        }
+        let mut command = Command::new("/usr/sbin/scutil");
+        command.arg("--proxy");
+        match run(command, None, SCUTIL_LIMIT) {
+            Some((true, text)) => text
+                .lines()
+                .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1")),
+            _ => true,
+        }
+    })
+}
+
+/// Run a tool and give it `limit`: (success, stdout). None when it could not
+/// start or did not finish in time; it is then stopped.
+fn run(mut command: Command, input: Option<&str>, limit: Duration) -> Option<(bool, String)> {
+    command
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = command.spawn().ok()?;
+    if let Some(text) = input {
+        child.stdin.take()?.write_all(text.as_bytes()).ok()?;
     }
-    match Command::new("/usr/sbin/scutil")
-        .arg("--proxy")
-        .stdin(Stdio::null())
-        .output()
-    {
-        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .any(|line| matches!(line.trim(), "HTTPEnable : 1" | "HTTPSEnable : 1")),
-        _ => true,
-    }
+    let mut stdout = child.stdout.take()?;
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = stdout.read_to_end(&mut text);
+        let _ = send.send(text);
+    });
+    let end = Instant::now() + limit;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let text = receive
+        .recv_timeout(end.saturating_duration_since(Instant::now()))
+        .ok()?;
+    Some((
+        status.success(),
+        String::from_utf8_lossy(&text).into_owned(),
+    ))
 }
 
 /// The absolute target of a `Location` header; None for a form this client
@@ -200,11 +327,20 @@ fn request(
         .map(|(name, _)| (*name).to_owned())
         .collect::<Vec<_>>();
     for _ in 0..=http::MAX_REDIRECTS {
-        let host = http::parse_url(&url)?.host;
-        if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") && proxied() {
-            return Err(SourceError::connector(format!(
-                "a proxy is set and the native reader does not use one, so {host} was not read"
-            )));
+        let parsed = http::parse_url(&url)?;
+        let host = parsed.host;
+        if !matches!(host.as_str(), "127.0.0.1" | "localhost" | "::1") {
+            if parsed.scheme != "https" {
+                return Err(SourceError::connector(format!(
+                    "plain HTTP is refused, so {host} was not read (fix: use an https address)"
+                )));
+            }
+            let env = |name: &str| std::env::var(name).ok();
+            if let Some(source) = proxy_source(&env, &system_proxy, &host) {
+                return Err(SourceError::connector(format!(
+                    "{source} names a proxy and the native reader does not use one, so {host} was not read (fix: add the host to NO_PROXY if it is reachable directly)"
+                )));
+            }
         }
         let mut limit = Duration::from_secs(http::TIMEOUT_SECONDS);
         if let Some(end) = deadline {
@@ -291,15 +427,30 @@ fn user() -> Result<String> {
     ["LOGNAME", "USER", "LNAME", "USERNAME"]
         .iter()
         .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
+        // `getpass.getuser` then asks the user database.
+        .or_else(|| {
+            let mut command = Command::new("/usr/bin/id");
+            command.arg("-un");
+            match run(command, None, SECRET_TOOL_LIMIT) {
+                Some((true, text)) if !text.trim().is_empty() => Some(text.trim().to_owned()),
+                _ => None,
+            }
+        })
         .ok_or_else(|| SourceError::new("SecretError", "cannot name the current user"))
 }
 
-fn tool(name: &str, args: &[&str]) -> String {
-    match Command::new(name).args(args).output() {
-        Ok(output) if output.status.success() => {
-            String::from_utf8_lossy(&output.stdout).trim().to_owned()
-        }
-        _ => String::new(),
+/// A secret tool's answer, empty when it has none. A tool that cannot run or
+/// does not answer in time is another error, not a missing secret.
+fn tool(name: &str, args: &[&str]) -> Result<String> {
+    let mut command = Command::new(name);
+    command.args(args);
+    match run(command, None, SECRET_TOOL_LIMIT) {
+        Some((true, text)) => Ok(text.trim().to_owned()),
+        Some(_) => Ok(String::new()),
+        None => Err(SourceError::new(
+            "OSError",
+            format!("{name} could not be run"),
+        )),
     }
 }
 
@@ -320,8 +471,8 @@ pub fn secret(reference: &str) -> Result<String> {
                 &user()?,
                 "-w",
             ],
-        ),
-        _ => tool("op", &["read", reference]),
+        )?,
+        _ => tool("op", &["read", reference])?,
     };
     if value.is_empty() {
         return Err(SourceError::new(
@@ -362,18 +513,12 @@ fn store_keychain(service: &str, value: &str) -> Result<()> {
     ]
     .map(shell_quote)
     .join(" ");
-    let mut child = Command::new("security")
-        .arg("-i")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
-    child
-        .stdin
-        .take()
-        .ok_or_else(|| SourceError::new("SecretError", "could not write to the Keychain"))?
-        .write_all(format!("{line}\n").as_bytes())?;
-    if !child.wait()?.success() {
+    let mut command = Command::new("security");
+    command.arg("-i");
+    if !matches!(
+        run(command, Some(&format!("{line}\n")), SECRET_TOOL_LIMIT),
+        Some((true, _))
+    ) {
         return Err(SourceError::new(
             "SecretError",
             "could not write to the Keychain (fix: unlock the login keychain)",
@@ -575,5 +720,178 @@ mod tests {
             .get_json("http://127.0.0.1:9/", &[], None)
             .unwrap_err();
         assert_eq!(error.class, "TimeoutError");
+    }
+
+    fn environment<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(have, _)| *have == name)
+                .map(|(_, value)| (*value).to_owned())
+        }
+    }
+
+    #[test]
+    fn a_proxy_is_named_by_its_variable_and_no_proxy_is_honoured() {
+        let none = || false;
+        let set = environment(&[("HTTPS_PROXY", "http://user:pw@proxy.example.com:8080")]);
+        assert_eq!(
+            proxy_source(&set, &none, "api.example.com"),
+            Some("HTTPS_PROXY")
+        );
+        for list in [
+            "*",
+            "api.example.com",
+            ".example.com",
+            "other.test, example.com:443",
+        ] {
+            let pairs = [
+                ("HTTPS_PROXY", "http://proxy.example.com"),
+                ("NO_PROXY", list),
+            ];
+            let env = environment(&pairs);
+            assert_eq!(proxy_source(&env, &none, "api.example.com"), None, "{list}");
+        }
+        let pairs = [
+            ("HTTPS_PROXY", "http://proxy.example.com"),
+            ("no_proxy", "ample.com,"),
+        ];
+        let env = environment(&pairs);
+        assert!(proxy_source(&env, &none, "api.example.com").is_some());
+        assert_eq!(
+            proxy_source(&environment(&[]), &|| true, "api.example.com"),
+            Some("the system proxy settings")
+        );
+    }
+
+    #[test]
+    fn a_system_proxy_with_only_no_proxy_is_left_to_python() {
+        let only_bypass = |name: &str| (name == "NO_PROXY").then(|| "*".to_owned());
+        assert!(hands_over(&only_bypass, &|| true, "eu.posthog.com"));
+        assert!(!hands_over(&only_bypass, &|| false, "eu.posthog.com"));
+        let both = |name: &str| match name {
+            "NO_PROXY" => Some("*".to_owned()),
+            "HTTPS_PROXY" => Some("http://proxy.example.invalid".to_owned()),
+            _ => None,
+        };
+        assert!(!hands_over(&both, &|| true, "eu.posthog.com"));
+    }
+
+    #[test]
+    fn a_first_hop_over_plain_http_is_refused_outside_loopback() {
+        let error = NET
+            .get_json("http://api.example.com/", &token(), None)
+            .unwrap_err();
+        assert!(error.message.contains("plain HTTP is refused"), "{error:?}");
+    }
+
+    #[test]
+    fn a_downgrade_from_https_is_refused() {
+        let error = http::redirect(
+            "https://api.example.com/a",
+            "http://api.example.com/b",
+            &[],
+            None,
+        )
+        .unwrap_err();
+        assert!(error.message.contains("HTTPS to plain HTTP"));
+    }
+
+    #[test]
+    fn a_redirect_to_a_host_outside_the_policy_is_not_followed() {
+        let (base, server) = serve(vec![answer(
+            "302 Found",
+            "Location: https://example.org/next\r\n",
+            "",
+        )]);
+        let allowed = vec!["example.com".to_owned()];
+        let error = NET.get_json(&base, &[], Some(&allowed)).unwrap_err();
+        assert!(error.message.contains("allowed_hosts"), "{error:?}");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_redirect_after_a_post_is_not_followed() {
+        let (base, server) = serve(vec![answer("302 Found", "Location: /next\r\n", "")]);
+        let error = NET.post_form(&base, &[("a", "b")], None).unwrap_err();
+        assert_eq!(error.status, Some(302));
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_json_post_sends_its_body_and_reads_the_answer() {
+        let (base, server) = serve(vec![answer("200 OK", "", "{\"results\": [[3]]}")]);
+        let got = NET
+            .post_json(
+                &format!("{base}/query/"),
+                &[("Authorization", "Bearer synthetic".to_owned())],
+                &serde_json::json!({"query": "synthetic"}),
+                None,
+            )
+            .unwrap();
+        assert_eq!(got["results"][0][0], 3);
+        let seen = server.join().unwrap().concat();
+        assert!(seen.starts_with("post /query/ "), "{seen}");
+        assert!(seen.contains("content-type: application/json"), "{seen}");
+        assert!(seen.contains("authorization: bearer synthetic"), "{seen}");
+    }
+
+    #[test]
+    fn a_body_over_the_bound_is_refused() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut head = [0u8; 4096];
+            let _ = stream.read(&mut head).unwrap();
+            let length = http::MAX_RESPONSE_BYTES + 1;
+            // The client stops at the bound, so a later write can fail.
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n"
+            );
+            let _ = stream.write_all(&vec![b' '; length as usize]);
+        });
+        let error = NET.get_json(&base, &[], None).unwrap_err();
+        assert_eq!(error.message, "response exceeds its bound");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn the_time_limit_covers_every_hop() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        // Each hop takes less than the limit; together they take more.
+        let server = thread::spawn(move || {
+            for _ in 0..3 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    return;
+                };
+                let mut head = [0u8; 4096];
+                let _ = stream.read(&mut head);
+                thread::sleep(Duration::from_millis(400));
+                if stream
+                    .write_all(answer("302 Found", "Location: /again\r\n", "").as_bytes())
+                    .is_err()
+                {
+                    return;
+                }
+            }
+        });
+        let limited = NET.within(Duration::from_millis(900));
+        let error = limited.get_json(&base, &[], None).unwrap_err();
+        assert_eq!(error.class, "TimeoutError", "{error:?}");
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn a_tool_over_its_time_limit_is_stopped() {
+        let mut command = Command::new("sleep");
+        command.arg("5");
+        assert_eq!(run(command, None, Duration::from_millis(50)), None);
+        assert_eq!(
+            run(Command::new("cat"), Some("in"), Duration::from_secs(5)),
+            Some((true, "in".to_owned()))
+        );
     }
 }

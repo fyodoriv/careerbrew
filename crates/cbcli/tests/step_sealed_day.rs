@@ -64,7 +64,7 @@ const CASES: &[(&[&str], &str)] = &[
 /// The planner, and a second ask with a recheck, hand a seeded day to
 /// Python: those cases seed none.
 fn home(day_file: bool) -> Home {
-    let h =oracle::prepare_setup(&Setup {
+    let h = oracle::prepare_setup(&Setup {
         id: "sealed-day",
         cli: &[],
         files: &[(
@@ -110,6 +110,7 @@ fn day_commands_match_python_in_an_init_home() {
     run_matches_python();
     full_page_matches_python();
     start_matches_python();
+    review_cases();
     unsupported_homes_are_left_alone();
 }
 
@@ -146,6 +147,45 @@ fn sealed_texts(h: &Home) -> serde_json::Value {
 
 fn seeds_day(args: &[&str], file: &str) -> bool {
     file == WORK && !args.contains(&"--recheck")
+}
+
+/// Review points of the four day commands and the day page.
+fn review_cases() {
+    // A sent update: the preview never changes the mark.
+    let mark = "day/pm-sent-2026-11-20.md";
+    let h = home(false);
+    apply(&h, &Change::Write(mark, "the sent update\n"));
+    let sealed = fs::read(h._dir.path().join("snap/data").join(mark)).unwrap();
+    oracle::compare_live(&h, &["day", "send"], false, "a sent mark");
+    let send = ["day", "send"];
+    let unchanged = |side: &Side| {
+        common::observe(&h, &send, side);
+        fs::read(h.data.join(mark)).unwrap() == sealed
+    };
+    let python = oracle::answer("sent-mark", oracle::start(&h, &send), || {
+        unchanged(&Side::Python).into()
+    });
+    assert_eq!(python, true, "Python keeps the sent mark");
+    assert!(unchanged(&Side::Native), "the sent mark");
+
+    // An abbreviated flag is Python's to read.
+    assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
+
+    // A private term in the data path: the `page:` line is redacted.
+    let h = home(false);
+    apply(&h, &Change::Write("sensitive-terms.txt", "reports\n"));
+    oracle::assert_same(&h, &["day", "plan"], true, PLAN);
+    let printed = common::observe(&h, &["day", "plan"], &Side::Native).stdout;
+    assert!(!printed.contains("out/reports"), "{printed}");
+
+    // A page folder that cannot be written: refused before the plan file.
+    let h = home(false);
+    let folder = h._dir.path().join("snap/data/out/reports");
+    fs::create_dir_all(&folder).unwrap();
+    let mut mode = fs::metadata(&folder).unwrap().permissions();
+    mode.set_readonly(true);
+    fs::set_permissions(&folder, mode).unwrap();
+    assert_untouched(&h, &["day", "plan"], "a read-only page folder");
 }
 
 /// An earlier page of the same second gives the next one a write number.
@@ -379,9 +419,20 @@ fn unsupported_homes_are_left_alone() {
             }
             if never_reads(args, n) {
                 common::native_checkout(&mut h);
-                // Without the alias the comparison never opens the cut file.
-                h.aliases.pop();
-                oracle::assert_same(&h, args, true, file);
+                if matches!(changes, [Change::Cut(_)]) {
+                    // The bytes of a cut file are new in each run, so they
+                    // cannot sign the case. Without the alias the comparison
+                    // never opens the file.
+                    h.aliases.pop();
+                    let key = format!("cut-{n}-{}", args[1]);
+                    let want = oracle::answer(&key, serde_json::json!([NOW, args, file]), || {
+                        oracle::result(&common::observe(&h, args, &Side::Python))
+                    });
+                    let got = oracle::result(&common::observe(&h, args, &Side::Native));
+                    assert_eq!(got, want, "row {n}: {args:?}");
+                } else {
+                    oracle::assert_same(&h, args, true, file);
+                }
             } else {
                 assert_untouched(&h, args, &format!("row {n}"));
             }
@@ -421,9 +472,8 @@ fn unsupported_homes_are_left_alone() {
         common::native_checkout(&mut h);
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
-        // These need a clock in UTC.
-        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"))
-            || args.contains(&"--date");
+        // This needs a clock in UTC.
+        let utc_only = args.contains(&"--date");
         // The commit tag of `day run` differs in a recording.
         if args != ["day", "run"] {
             oracle::assert_same(&h, args, !utc_only, "paris");
@@ -439,8 +489,11 @@ fn unsupported_homes_are_left_alone() {
             let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            // These read dates, not the work hours: they follow Python here too.
-            if matches!(args[1], "inbox" | "pm-grade" | "send") {
+            // These read dates or one instant, not the work hours: they follow
+            // Python here too.
+            if matches!(args[1], "inbox" | "pm-grade" | "send")
+                || matches!(args.get(2), Some(&"stamp") | Some(&"check-text"))
+            {
                 common::native_checkout(&mut h);
                 oracle::assert_same(&h, args, true, now);
             } else {
