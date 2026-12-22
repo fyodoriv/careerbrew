@@ -4375,7 +4375,7 @@ The hosted checks must reject every missing or mistyped attempt field
 before the first write. Check file types independently of decoding and
 require zero visible fragments of a sensitive phrase across a line break.
 The Python and Rust writers have no common schedule lock. Two simultaneous
-grades can lose a card. [Issue #1590](https://github.com/fyodoriv/careerbrew/issues/1590)
+grades can lose a card. Issue #1590
 tracks a single lock around both writers' read and save operations.
 
 ### rust-22: Port exercise execution and complexity checks
