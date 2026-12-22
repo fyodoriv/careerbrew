@@ -1,0 +1,3 @@
+crates/day/src/log_parts.rs,port,rust-17,Read the day log's note times and evidence links
+crates/day/src/pm_text.rs,port,rust-17,Write the PM update's short phrases
+crates/day/tests/log_parts.rs,keep-native,rust-00,Compare the day log parts with Python's recorded outputs

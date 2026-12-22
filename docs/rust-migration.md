@@ -3299,6 +3299,20 @@ Issue #1073 lists the other missing parts.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, helper parts (#1073, 2026-12-22)
+
+`crates/day/src/log_parts.rs` holds the write time, ladder grade, meeting notes, references and evidence links.
+`crates/day/src/pm_text.rs` holds the plain-words helpers of the PM update.
+`content_checks_for` in `pm_checks.rs` now reads a day with done rows.
+`day send` keeps its empty-day call.
+No route calls the new parts yet.
+
+- **Hypothesis**: these parts can live in the library and give Python's output.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test log_parts` on hosted Linux.
+- **Success**: 7 of 7 tests pass, with 0 differences from Python's recorded values.
+- **Pivot**: 1 or more differences keeps the part in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
