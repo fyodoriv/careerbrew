@@ -3425,8 +3425,12 @@ and scan history also stay on Python.
   run native (`jobs_choose` and `jobs_unchoose` in
   `crates/cbcli/src/steps/rust19.rs`). They write the same
   `jobs/chosen.json`, print the same lines and log the same `jobs.choose`
-  row as `strategy.choose` and `strategy.unchoose`; an unknown report prints
-  the same message and exits 1. The report ids come from
+  row as `strategy.choose` and `strategy.unchoose`. Before saving a choice,
+  Rust rejects an unknown number, a number shared by multiple files, a
+  report without a valid score, or an interview loop used in the last
+  365 days. Each rejection prints Python's message and exits 1. The score
+  parser and the cooldown calculation are shared with `jobs strategy`.
+  The report ids come from
   `career-ops/reports/*.md` with the same heading rule as
   `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
   them on a corporate machine, for a report number that is not printable
@@ -3434,7 +3438,8 @@ and scan history also stay on Python.
   ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
   plain file, is not UTF-8, or holds another line break, control character
   or whitespace than a space or a tab, and for a `chosen.json` that is not
-  a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
+  a mapping or repeats a key. Parity: `jobs_choose_matches_python`,
+  `jobs_choose_rejects_unusable_reports_like_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
 - **Season strategy (2026-12-15, issue 906)**. `jobs.strategy` runs in
   `crates/cbcli/src/steps/rust19_strategy.rs`. It joins scored reports to

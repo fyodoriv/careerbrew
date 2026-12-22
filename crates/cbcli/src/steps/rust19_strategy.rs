@@ -60,15 +60,26 @@ fn score(text: &str) -> Option<Option<f64>> {
     )
 }
 
+// Both choice and ranking use the last score field in the report header.
+pub(super) fn report_score(file: &ReportFile) -> Option<Option<f64>> {
+    match file
+        .text
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
+    {
+        Some(value) => score(value),
+        None => Some(None),
+    }
+}
+
 fn reports(ctx: &Ctx, files: Vec<ReportFile>) -> Option<Vec<Report>> {
     let mut rows = Vec::new();
     for file in files {
-        let mut want = None;
+        let want = report_score(&file)?;
         let mut url = String::new();
         for line in file.text.lines().take(40) {
-            if let Some(value) = line.strip_prefix("**Score:**").filter(|s| !s.is_empty()) {
-                want = score(value)?;
-            } else if let Some(value) = line.strip_prefix("**URL:**").filter(|s| !s.is_empty()) {
+            if let Some(value) = line.strip_prefix("**URL:**").filter(|s| !s.is_empty()) {
                 url = value.trim().to_owned();
                 // Python parses the port even with no liveness records.
                 let authority = url
@@ -197,8 +208,8 @@ fn link_id(link: &str) -> Option<String> {
 /// current stage. A report link takes precedence over the tracker company.
 fn tracker(
     ctx: &Ctx,
-    reports: &[Report],
-    picks: &Pairs,
+    reports: &[ReportFile],
+    picks: &[(Canon, Canon)],
     apps: &mut Vec<Application>,
 ) -> Option<()> {
     let Some(path) = tracker_paths(ctx).into_iter().find(|p| p.is_file()) else {
@@ -274,7 +285,7 @@ fn tracker(
         }
         let id = link_id(col("report"))?;
         let company = match reports.iter().rev().find(|r| r.id == id) {
-            Some(r) => r.key.clone(),
+            Some(r) => key(&r.company)?,
             None if matches!(col("company"), "" | "?") => format!("? #{num}"),
             None => key(col("company"))?,
         };
@@ -318,10 +329,11 @@ struct History {
 fn applications(
     ctx: &Ctx,
     io: &Io,
-    reports: &[Report],
-    picks: &Pairs,
-    since: &str,
+    reports: &[ReportFile],
+    picks: &[(Canon, Canon)],
+    now: when::At,
 ) -> Option<BTreeMap<String, History>> {
+    let since = when::iso(&now.checked_sub_signed(chrono::Duration::days(COOLDOWN_DAYS))?);
     let mut apps = Vec::new();
     for row in io
         .store()
@@ -366,6 +378,17 @@ fn applications(
         h.in_loop = interview;
     }
     Some(history)
+}
+
+pub(super) fn used_this_season(
+    ctx: &Ctx,
+    io: &Io,
+    files: &[ReportFile],
+    company: &str,
+) -> Option<bool> {
+    // A tier affects pass rates only. Check the cooldown before opening chosen.json.
+    let history = applications(ctx, io, files, &[], py_now_utc(ctx)?)?;
+    Some(history.get(&key(company)?).is_some_and(|h| h.used))
 }
 
 fn readiness(ctx: &Ctx, io: &Io, now: when::At) -> Option<f64> {
@@ -681,7 +704,6 @@ fn prepare(
     cli: Option<&Parsed>,
     terms: &[String],
 ) -> Option<Plan> {
-    let reports = reports(ctx, files)?;
     let raw = io
         .store()
         .read_json(
@@ -695,8 +717,8 @@ fn prepare(
         return None;
     }
     let now = py_now_utc(ctx)?;
-    let since = when::iso(&now.checked_sub_signed(chrono::Duration::days(365))?);
-    let history = applications(ctx, io, &reports, &picks, &since)?;
+    let history = applications(ctx, io, &files, &picks, now)?;
+    let reports = reports(ctx, files)?;
     let ready = readiness(ctx, io, now)?;
     let percent = pct(ready)?;
     let mut rates = Vec::new();

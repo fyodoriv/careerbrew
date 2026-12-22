@@ -671,6 +671,78 @@ fn jobs_choose_matches_python() {
 }
 
 #[test]
+fn jobs_choose_rejects_unusable_reports_like_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "choose-refusals",
+        cli: &[&["jobs", "log", "Synthetic Six", "practice", "screen"]],
+        files: &[
+            PLAINTEXT,
+            ("sensitive-terms.txt", "careerbrew\n"),
+            ("jobs/chosen.json", "{\"9\": \"target\"}\n"),
+            (
+                "career-ops/reports/004-a.md",
+                "# Synthetic Four — Lead\n**Score:** N/A\n",
+            ),
+            ("career-ops/reports/005-a.md", "# Synthetic Five — Lead\n"),
+            (
+                "career-ops/reports/5-b.md",
+                "# Synthetic Other — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/006-a.md",
+                "# Synthetic Six — Lead\n**Score:** 4/5\n",
+            ),
+            (
+                "career-ops/reports/007-a.md",
+                "# Synthetic Seven — Lead\n**Score:** 6/5\n",
+            ),
+            (
+                "career-ops/reports/008-a.md",
+                "# Synthetic Eight — Lead\n**Score:** 0/5\n",
+            ),
+            (
+                "career-ops/reports/010-a.md",
+                "# Synthetic Ten — Lead\n**Score:** 5/5\n",
+            ),
+            (
+                "career-ops/data/applications.md",
+                concat!(
+                    "| # | Status | Company | Report | Date |\n",
+                    "|---|---|---|---|---|\n",
+                    "| 21 | Interview | Alias | [#008] | 2025-11-20 |\n",
+                    "| 22 | Interview | Alias | [#010] | 2025-11-21 |\n",
+                ),
+            ),
+        ],
+    });
+    let chose = |row: &String| row.contains(r#"event": "jobs.choose""#);
+    for (id, reason) in [
+        ("004", "report 4 has no score yet"),
+        ("5", "005-a.md, 5-b.md share number 5"),
+        ("6", "used its interview loop this season"),
+        ("7", "report 7 has no score yet"),
+        ("10", "used its interview loop this season"),
+    ] {
+        let args = ["jobs", "choose", id, "dream"];
+        same(&home, &args, reason);
+        let result = observe(&home, &args, &Side::Native);
+        assert_eq!(result.code, Some(1));
+        assert!(result.stdout.contains(reason));
+        assert!(!result.events.iter().any(chose));
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("jobs/chosen.json")).unwrap(),
+            "{\"9\": \"target\"}\n"
+        );
+    }
+    let allowed = ["jobs", "choose", "8", "target"];
+    same(&home, &allowed, "zero score and expired cooldown");
+    let result = observe(&home, &allowed, &Side::Native);
+    assert_eq!(result.code, Some(0));
+    assert!(result.events.iter().any(chose));
+}
+
+#[test]
 fn jobs_unchoose_matches_python() {
     strict(NOW);
     let picked = prepare_setup(&Setup {

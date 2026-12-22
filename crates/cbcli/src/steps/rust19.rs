@@ -246,6 +246,7 @@ fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
 
 // ---------- jobs choose, jobs unchoose ----------
 
+const COOLDOWN_DAYS: i64 = 365;
 const TIERS: &[&str] = &["dream", "target", "practice"];
 
 /// `career_ops.report_id`: the number without its padding (`007` is `7`),
@@ -354,14 +355,11 @@ fn report_text(text: &str) -> bool {
 }
 
 struct ReportFile {
+    name: String,
     id: String,
     company: String,
     title: String,
     text: String,
-}
-
-fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
-    Some(report_files(ctx)?.into_iter().map(|r| r.id).collect())
 }
 
 /// The inputs of `career_ops.reports()`: every `reports/*.md` file named
@@ -407,6 +405,7 @@ fn report_files(ctx: &Ctx) -> Option<Vec<ReportFile>> {
         });
         if let Some((company, title)) = found {
             files.push(ReportFile {
+                name,
                 id,
                 company,
                 title,
@@ -431,12 +430,37 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let rid = report_id(posting)?;
-    if !report_ids(ctx)?.contains(&rid) {
+    let files = report_files(ctx)?;
+    let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
+    let Some(report) = matching.first() else {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
         return ok(
             format!(
                 "unknown career-ops report {posting} (evaluate the job first: `careerbrew ops mode oferta`)\n"
             ),
+            1,
+        );
+    };
+    if matching.len() > 1 {
+        let names = matching
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return ok(
+            format!("reports {names} share number {rid}, so it cannot name one job; give one of them a free number, then choose again\n"),
+            1,
+        );
+    }
+    if strategy::report_score(report)?.is_none() {
+        return ok(
+            format!("report {rid} has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)\n"),
+            1,
+        );
+    }
+    if strategy::used_this_season(ctx, io, &files, &report.company)? {
+        return ok(
+            format!("report {rid}: its company used its interview loop this season (a screen or later in the last {COOLDOWN_DAYS} days), so it would never show in a tier\n"),
             1,
         );
     }
