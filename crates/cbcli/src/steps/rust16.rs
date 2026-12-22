@@ -3214,7 +3214,8 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
             }
         }
     }
-    if !super::rust15::init_settings_ok(&settings) {
+    // A promotion plan has a ladder and a level of its own.
+    if !promotion && !super::rust15::init_settings_ok(&settings) {
         return None;
     }
     let at = careerbrew_workday::now();
