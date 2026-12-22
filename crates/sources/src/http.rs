@@ -131,21 +131,21 @@ pub fn fixture_path(root: &Path, url: &str, extension: &str) -> Result<PathBuf> 
         .next()
         .unwrap_or("/")
         .trim_matches('/');
-    let mut key = if raw.is_empty() {
-        "root".to_owned()
-    } else {
-        raw.to_owned()
-    };
-    key = key
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
+    // Like `connectors._fixture_path`: a run of other characters is one `_`.
+    let mut key = String::new();
+    let mut in_run = false;
+    for c in raw.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
+            key.push(c);
+            in_run = false;
+        } else if !in_run {
+            key.push('_');
+            in_run = true;
+        }
+    }
+    if key.is_empty() {
+        key.push_str("root");
+    }
     Ok(root.join(parsed.host).join(format!("{key}{extension}")))
 }
 
@@ -229,6 +229,16 @@ mod tests {
         )
         .unwrap();
         assert_eq!(path, Path::new("/synthetic/api.example.com/a_b.json"));
+        let runs = fixture_path(
+            Path::new("/synthetic"),
+            "https://api.example.com/p/@current/query/",
+            ".json",
+        )
+        .unwrap();
+        assert_eq!(
+            runs,
+            Path::new("/synthetic/api.example.com/p_current_query.json")
+        );
         assert_eq!(MAX_REDIRECTS, 10);
     }
 }

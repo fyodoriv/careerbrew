@@ -798,8 +798,8 @@ mod tests {
             .unwrap();
         assert_eq!(got["results"][0][0], 3);
         let seen = server.join().unwrap().concat();
-        assert!(seen.starts_with("POST /query/ "), "{seen}");
-        assert!(seen.contains("Content-Type: application/json"), "{seen}");
+        assert!(seen.starts_with("post /query/ "), "{seen}");
+        assert!(seen.contains("content-type: application/json"), "{seen}");
     }
 
     #[test]

@@ -107,7 +107,7 @@ fn telemetry_users_matches_python() {
     let answers = tempfile::tempdir().unwrap();
     let recorded = answers
         .path()
-        .join("eu.posthog.com/api_projects__current_query.json");
+        .join("eu.posthog.com/api_projects_current_query.json");
     std::fs::create_dir_all(recorded.parent().unwrap()).unwrap();
     let mut read = home("rust28g-users-read", &[ZONE, PLAIN]);
     read.env.push((
