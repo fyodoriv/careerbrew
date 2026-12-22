@@ -581,12 +581,16 @@ pub fn write_doc(a: &Assessment) -> Result<PathBuf> {
     let text = render_doc(a);
     let out = crate::sub(&["out", &format!("promo-{}-{}.md", a.ladder, a.level)])?;
     std::fs::write(&out, text)?;
-    record_coverage(a)?;
+    record_coverage(&crate::context()?.store(), &crate::root()?, a)?;
     Ok(out)
 }
 
 /// The metrics row `write_doc` appends after the document.
-pub fn record_coverage(a: &Assessment) -> Result<()> {
+pub fn record_coverage(
+    store: &careerbrew_vault::store::Store,
+    root: &std::path::Path,
+    a: &Assessment,
+) -> std::result::Result<(), careerbrew_vault::atomic::StoreError> {
     let row = Canon::Map(vec![
         (
             Canon::Str("metric".into()),
@@ -597,7 +601,8 @@ pub fn record_coverage(a: &Assessment) -> Result<()> {
         (Canon::Str("ladder".into()), Canon::Str(a.ladder.clone())),
         (Canon::Str("level".into()), Canon::Str(a.level.clone())),
     ]);
-    crate::append_jsonl(&crate::sub(&["metrics.jsonl"])?, &[row])
+    store.append_jsonl(&root.join("metrics.jsonl"), &[row])?;
+    Ok(())
 }
 
 #[cfg(test)]

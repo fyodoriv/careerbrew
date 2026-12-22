@@ -247,6 +247,10 @@ rows. The supported command forms and their routing keys stay the same.
 `work promo` writes the promotion document, its `promo_coverage` row and the chart page natively.
 The summary comes from the business model route, as in Python, else from the same fixed text.
 Every input and output is checked before the model is asked.
+An HTTP or connection error falls back to the fixed text, as in Python.
+A failed write of the files logs the same `cli.error` class and exit code as Python.
+A reply Python crashes on ends the run with exit 1 and the same `cli.error` row, so the model is never asked a second time.
+A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
 

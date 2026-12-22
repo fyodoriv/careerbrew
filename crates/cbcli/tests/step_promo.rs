@@ -1,8 +1,11 @@
 //! `work promo` for a known ladder and level against the Python CLI, in a
-//! home `init` made (issue #1279). The model is off: Python and Rust then
-//! write the fixed summary.
+//! home `init` made (issue #1279). With the model off, Python and Rust write
+//! the fixed summary. With it on, a fake local model answers.
 mod common;
+#[path = "common/model.rs"]
+mod model;
 use common::{assert_same, observe, strict, Home, Scenario, Side};
+use std::sync::atomic::Ordering;
 
 const NOW: &str = "2026-12-03T10:00:00+00:00";
 
@@ -82,4 +85,85 @@ fn odd_inputs_are_left_to_python() {
         assert_eq!(got.code, Some(64), "{id}: {}", got.stdout);
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
+}
+
+/// A home whose one model route is a fake server on `port`.
+fn model_home(id: &'static str, port: u16) -> Home {
+    let mut h = home(id, &[EVIDENCE, GOALS]);
+    h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
+    model::model_repo(&mut h, port, true);
+    h
+}
+
+#[test]
+fn promotion_case_with_a_model_that_answers_matches_python() {
+    let port = model::fake_model("Mentored juniors and led a synthetic migration.");
+    let h = model_home("promo-model", port);
+    assert_same(&h, &["work", "promo"], true, "work.promo");
+    let made = observe(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(made.code, Some(0), "{}", made.stdout);
+    let called = made.events.iter().any(|row| row.contains("llm.call"));
+    assert!(called, "{:?}", made.events);
+}
+
+/// Python and Rust both take an HTTP error as "no model" and write the fixed
+/// summary.
+#[test]
+fn an_http_error_reply_falls_back_as_python_does() {
+    for (id, status) in [
+        ("promo-http-400", "400 Bad Request"),
+        ("promo-http-500", "500 Internal Server Error"),
+    ] {
+        let (port, _) = model::fake_status(status, serde_json::json!({}));
+        let h = model_home(id, port);
+        assert_same(&h, &["work", "promo"], true, "work.promo");
+    }
+}
+
+/// Python crashes on these replies: exit 1 and a `cli.error` row, no run row.
+/// Rust leaves the same, and never hands the run back, so the model is asked
+/// once. Only the traceback differs.
+#[test]
+fn an_unusable_reply_fails_as_python_does_and_asks_once() {
+    let cases = [
+        ("promo-no-choice", serde_json::json!({"choices": []})),
+        ("promo-choices-number", serde_json::json!({"choices": 5})),
+        (
+            "promo-no-text",
+            serde_json::json!({"choices": [{"message": {"content": null}}]}),
+        ),
+    ];
+    for (id, reply) in cases {
+        let (port, asked) = model::fake_reply(reply);
+        let h = model_home(id, port);
+        let python = observe(&h, &["work", "promo"], &Side::Python);
+        assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+        let native = observe(&h, &["work", "promo"], &Side::Native);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
+        assert_eq!(native.code, Some(1), "{id}: {}", native.stdout);
+        assert_eq!(python.code, native.code, "{id}");
+        assert_eq!(python.stdout, native.stdout, "{id}");
+        assert_eq!(python.events, native.events, "{id}");
+        assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
+    }
+}
+
+/// A folder the run cannot write: the model was asked, so Rust fails itself,
+/// with Python's line, exit code and `cli.error` row.
+#[test]
+fn a_read_only_output_folder_fails_as_python_does() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = home("promo-read-only", &[EVIDENCE, GOALS]);
+    let out = h._dir.path().join("snap/data/out");
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::set_permissions(&out, std::fs::Permissions::from_mode(0o555)).unwrap();
+    assert_same(&h, &["work", "promo"], true, "work.promo");
+    let got = observe(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(got.code, Some(2), "{}", got.stdout);
+    assert!(
+        got.stdout.starts_with("error: [Errno 13]"),
+        "{}",
+        got.stdout
+    );
 }

@@ -205,3 +205,33 @@ fn removal_of_a_linked_plugin_folder_stays_with_python() {
     assert!(h.home.join("moved/careerbrew-plugin.yaml").is_file());
     assert!(h.data.join("plugins/acme").exists());
 }
+
+/// Without the right key or a readable lock, `plugin remove` changes nothing.
+#[test]
+fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
+    for case in ["missing key", "wrong key", "damaged lock"] {
+        let h = home();
+        install_acme(&h, "", &[]);
+        let saved = h._dir.path().join("snap");
+        let live = h.home.parent().unwrap();
+        let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
+        let lock = saved.join("data/plugins.lock.json");
+        assert!(sealed(&lock), "{case}");
+        match case {
+            "missing key" => std::fs::remove_file(&key).unwrap(),
+            "wrong key" => std::fs::write(&key, format!("{}=\n", "A".repeat(43))).unwrap(),
+            _ => {
+                let mut bytes = std::fs::read(&lock).unwrap();
+                bytes.truncate(bytes.len() / 2);
+                std::fs::write(&lock, bytes).unwrap();
+            }
+        }
+        let before = std::fs::read(&lock).unwrap();
+        refused(&h, &["plugin", "remove", "acme"]);
+        assert_eq!(
+            std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
+            before
+        );
+        assert!(h.data.join("plugins/acme").is_dir(), "{case}");
+    }
+}
