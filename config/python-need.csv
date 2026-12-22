@@ -296,7 +296,7 @@ GET /api/interviews,init,native,ported
 GET /api/interviews/*,init,native,ported
 GET /api/work,init,python,forwarded
 GET /api/work/projects,init,native,ported
-GET /api/standup,init,python,forwarded
+GET /api/standup,init,native,ported
 GET /api/priority,init,native,ported
 GET /api/focus,init,python,forwarded
 GET /api/focus/*,init,python,forwarded
@@ -644,7 +644,7 @@ GET /api/interviews,plugin,native,ported
 GET /api/interviews/*,plugin,native,ported
 GET /api/work,plugin,python,forwarded
 GET /api/work/projects,plugin,native,ported
-GET /api/standup,plugin,python,forwarded
+GET /api/standup,plugin,native,ported
 GET /api/priority,plugin,native,ported
 GET /api/focus,plugin,python,forwarded
 GET /api/focus/*,plugin,python,forwarded
@@ -992,7 +992,7 @@ GET /api/interviews,tty,native,ported
 GET /api/interviews/*,tty,native,ported
 GET /api/work,tty,python,forwarded
 GET /api/work/projects,tty,native,ported
-GET /api/standup,tty,python,forwarded
+GET /api/standup,tty,native,ported
 GET /api/priority,tty,native,ported
 GET /api/focus,tty,python,forwarded
 GET /api/focus/*,tty,python,forwarded

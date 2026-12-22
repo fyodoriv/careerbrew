@@ -568,7 +568,6 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
         "work/live-sources.yaml",
         "work/live/state.json",
         "work/live/cycles.jsonl",
-        "work/standup.json",
     ] {
         if !absent(ctx, rel) {
             return None;
@@ -687,6 +686,8 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
             r.2.map(|a| a + chrono::Duration::minutes(r.5) + chrono::Duration::seconds(1))
         })
         .min();
+    let (review, review_expiry) = row_review(ctx, at)?;
+    let expiry = expiry.into_iter().chain(review_expiry).min();
     let healthy = rows.iter().filter(|r| r.1 == "healthy").count() as i64;
     let mut sources = Vec::new();
     for (name, health, acquisition, checked, age, max_age) in rows {
@@ -722,16 +723,45 @@ pub fn feed_health_get(ctx: &Context) -> Option<J> {
             "commands".into(),
             J::List(commands.into_iter().map(|c| J::Str(c.into())).collect()),
         ),
-        (
-            "row_review".into(),
-            J::Obj(vec![
-                ("status".into(), J::Str("unknown".into())),
-                ("checked_at".into(), J::Null),
-                ("age_seconds".into(), J::Null),
-                ("max_age_minutes".into(), num(60)),
-            ]),
-        ),
+        ("row_review".into(), review),
     ]))
+}
+
+/// The row review: how old the saved standup rows are, and when "current" ends.
+fn row_review(
+    ctx: &Context,
+    at: chrono::DateTime<chrono::Utc>,
+) -> Option<(J, Option<chrono::DateTime<chrono::Utc>>)> {
+    let saved = if absent(ctx, "work/standup.json") {
+        Vec::new()
+    } else {
+        read_map(ctx, "work/standup.json")?
+    };
+    let stamp = mget(&saved, "saved_at");
+    // No high-water mark: the age is against now alone.
+    let age = py_age(stamp, at, None)?;
+    let saved_at = match age {
+        Some(_) => py_time(stamp)?,
+        None => None,
+    };
+    let status = match age {
+        None => "unknown",
+        Some(a) if a <= 3600.0 => "current",
+        Some(_) => "due",
+    };
+    let expiry = saved_at
+        .filter(|_| status == "current")
+        .map(|t| t + chrono::Duration::minutes(60) + chrono::Duration::seconds(1));
+    let review = J::Obj(vec![
+        ("status".into(), J::Str(status.into())),
+        (
+            "checked_at".into(),
+            saved_at.map_or(J::Null, |t| J::Str(py_isoformat_utc(t))),
+        ),
+        ("age_seconds".into(), opt_float(age)?),
+        ("max_age_minutes".into(), num(60)),
+    ]);
+    Some((review, expiry))
 }
 
 /// `shutil.which(name)` is not None, for a PATH with no empty entry; None

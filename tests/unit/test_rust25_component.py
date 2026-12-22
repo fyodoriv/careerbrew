@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -51,7 +52,7 @@ def synthetic_env(root: Path) -> dict[str, str]:
         "CAREERBREW_NATIVE": "off",
         "CAREERBREW_NOW": "2026-11-20T10:00:00+00:00",
         "PYTHONHASHSEED": "0",
-        "TZ": "UTC",
+        "TZ": os.environ.get("CAREERBREW_TEST_ZONE", "UTC"),
         "LC_ALL": "C",
         "PATH": "/usr/bin:/bin",
     }
@@ -718,6 +719,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("indie-empty", "indie"),
             ("inbox-empty", "inbox"),
             ("drill-new", "drill"),
+            ("standup-empty", "standup"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
@@ -903,6 +905,147 @@ def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) ->
     assert "[REDACTED]" in drill["item"]["prompt"] and "sorted" not in drill["item"]["prompt"]
     voice = json.loads(actual["drill-voice-typed"])["body"]
     assert "sorted" not in voice["transcript"] and "[REDACTED]" in voice["transcript"]
+
+
+STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared", "standup-new-york", "standup-kolkata", "standup-bad-query")
+
+
+def test_the_standup_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `GET /api/standup` builds the same report natively, and the row review reads the saved rows."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in (*STANDUP_CASES, "feed-health-row-review"):
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    body = {case: json.loads(actual[case])["body"] for case in STANDUP_CASES}
+    assert [r["title"] for r in body["standup-rows"]["rows"]] == ["Faster search", "Billing cleanup"]
+    assert [g["label"] for g in body["standup-rows"]["groups"]] == ["Reviews", "Upkeep", "Other work"]
+    assert body["standup-notes"]["counts"]["talked"] == 1 and body["standup-notes"]["counts"]["extra"] == 2
+    assert (body["standup-proofs"]["counts"]["passed"], body["standup-proofs"]["counts"]["failed"]) == (2, 2)
+    assert "failed" not in body["standup-proofs"] and body["standup-cleared"]["cleared"] is True
+    assert body["standup-rows"]["feed_health"]["row_review"]["status"] == "current"
+    new_york, kolkata = (json.loads(actual[c])["body"] for c in ("standup-new-york", "standup-kolkata"))
+    assert (new_york["window"]["tz"], new_york["counts"]["talked"]) == ("America/New_York", 1)
+    assert (kolkata["window"]["tz"], kolkata["counts"]["passed"], kolkata["counts"]["failed"]) == ("Asia/Kolkata", 2, 2)
+
+
+def _standup_setup(root: Path, env: dict[str, str], case_id: str, plugin: Path | None = None) -> None:
+    """Write one standup case into the data home, as the parity harness does, and add a company plugin if given."""
+    code = (
+        "import importlib.util, sys; from pathlib import Path\n"
+        "spec = importlib.util.spec_from_file_location('o', sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)\n"
+        "root = Path(sys.argv[2]); o.seed(root)\n"
+        "o.apply_setup(root, next(c for c in o.fixture()['cases'] if c['id'] == sys.argv[3]).get('setup'))\n"
+        "if sys.argv[4]:\n"
+        "    from careerbrew import plugins; plugins.add(sys.argv[4])\n"
+    )
+    run([sys.executable, "-B", "-c", code, str(ORACLE), str(root / "data"), case_id, str(plugin or "")], env)
+
+
+def _standup_python(env: dict[str, str]) -> Any:
+    code = "from careerbrew import server; print(server._encode(server.standup_view()).decode())"
+    return json.loads(run([sys.executable, "-B", "-c", code], env), object_pairs_hook=list)
+
+
+def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.executable) -> tuple[int, str]:
+    oracle = _oracle_module()
+    token = "synthetic-standup-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
+            if python != "/nonexistent":
+                oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
+            case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            os.killpg(proc.pid, signal.SIGTERM)  # the front and the Python child it started
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    return int(head.split()[1]), body.decode()
+
+
+@pytest.mark.parametrize("case_id", ["standup-notes", "standup-proofs"])
+def test_the_standup_view_keeps_the_key_order_and_text_of_python(candidate: Path, tmp_path: Path, case_id: str) -> None:
+    """#1280: the raw answers hold the same keys in the same order, and a private term shows as Python shows it."""
+    env = synthetic_env(tmp_path)
+    _standup_setup(tmp_path, env, case_id)
+    (tmp_path / "data" / "sensitive-terms.txt").write_text("search\n")
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Faster search" in body
+
+
+def test_the_standup_view_with_a_company_plugin_shows_a_private_term_like_python(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the feed health of the answer is not native with a plugin lock, so the whole request goes to Python."""
+    env = synthetic_env(tmp_path)
+    plugin = tmp_path / "demo-plugin"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text("name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n")
+    (plugin / "terms.txt").write_text("billing\n")
+    _standup_setup(tmp_path, env, "standup-rows", plugin)
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer a home with a company plugin"
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
+    assert "Billing cleanup" in body
+
+
+@pytest.mark.parametrize(
+    ("now", "zone", "updated"),
+    [
+        ("2026-11-20T10:00:00.123456+00:00", "UTC", "updated 02:00"),
+        ("2026-11-20T10:00:00.000000+00:00", "UTC", "updated 02:00"),
+        # 02:30 UTC on 11-20 is 21:30 on 11-19 in New York.
+        ("2026-11-20T02:30:00+00:00", "America/New_York", "updated 21:00"),
+    ],
+)
+def test_the_standup_view_sends_the_bytes_python_sends(candidate: Path, tmp_path: Path, now: str, zone: str, updated: str) -> None:
+    """#1280: the raw body, with a fraction in the clock, an action at the window's end and a local date."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": now}
+    _standup_setup(tmp_path, env, "standup-rows")
+    code = (
+        "import json, sys; from careerbrew import paths, store\n"
+        "now, zone = sys.argv[1], sys.argv[2]\n"
+        "store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': zone})\n"
+        "path = paths.data_root() / 'work' / 'standup.json'\n"
+        "data = json.loads(store.read_text(path)); data['saved_at'] = '2026-11-20T02:00:00+00:00'\n"
+        "store.write_text(path, json.dumps(data))\n"
+        "row = {'id': 'at-the-end', 'kind': 'commit', 'title': 'SRCH-12 rank results', 'at': now, 'url': '', 'repo': 'acme/search'}\n"
+        "store.write_text(paths.data_root() / 'work' / 'evidence.jsonl', json.dumps(row) + chr(10))\n"
+    )
+    run([sys.executable, "-B", "-c", code, now, zone], env)
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    python = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.standup_view()).decode())"
+    assert body == run([sys.executable, "-B", "-c", python], env)
+    answer = json.loads(body)
+    assert answer["updated"] == updated
+    assert "SRCH-12 rank results" in body, "an action at the end of the window counts"
+
+
+def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candidate: Path, tmp_path: Path) -> None:
+    """#1280: America/New_York leaves daylight time on 2026-11-01, the start day here."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": "2026-11-02T18:00:00+00:00", "CAREERBREW_EVENTS": "on"}
+    _standup_setup(tmp_path, env, "standup-rows")
+    data = tmp_path / "data"
+    run([sys.executable, "-B", "-c", "from careerbrew import store, paths; store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': 'America/New_York', 'standup_days': [6]})"], env)
+
+    def files() -> dict[str, bytes]:
+        return {str(p.relative_to(data)): p.read_bytes() for sub in ("work", "logs") for p in (data / sub).rglob("*") if p.is_file()}
+
+    before = files()
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer this day itself"
+    assert files() == before
+    status, body = _standup_native(candidate, env)
+    assert status == 200
+    assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
