@@ -550,6 +550,7 @@ dependencies = [
  "careerbrew-setup",
  "careerbrew-tutor",
  "careerbrew-vault",
+ "careerbrew-voice",
  "chrono",
  "chrono-tz",
  "libc",
