@@ -432,6 +432,7 @@ __pycache__/
 !/xtask/tests/fixtures/vecdriver/
 /xtask/tests/fixtures/vecdriver/*
 !/xtask/tests/fixtures/vecdriver/driver.json
+!/xtask/tests/fixtures/vecdriver/policy.json
 !/xtask/tests/fixtures/vecdriver/generator.json
 !/xtask/tests/fixtures/vecdriver/replay.sh
 !/xtask/tests/fixtures/purevec/
