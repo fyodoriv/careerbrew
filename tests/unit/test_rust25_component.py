@@ -431,6 +431,21 @@ ACT_EVENTS = {
 }
 
 
+def test_the_pm_draft_saves_and_resets_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1073: `POST /api/pm/draft` keeps or drops the PM update, learns from the edit and logs like Python."""
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in ("pm-draft-save", "pm-draft-reset"):
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    saved = json.loads(actual["pm-draft-save"])
+    assert saved["body"] == {"saved": True, "edited": True}
+    assert "synthetic guide" in saved["files"]["day/pm-edits.jsonl"]
+    reset = json.loads(actual["pm-draft-reset"])
+    assert (reset["body"]["edited"], reset["files"]["day/pm-2026-11-20.md"]) == (False, None)
+
+
 def test_ported_acts_leave_the_event_rows_python_leaves(candidate: Path, tmp_path: Path) -> None:
     """rust-28i: each served control writes Python's event rows; the timing beacon leaves no `web.act` row."""
     env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
