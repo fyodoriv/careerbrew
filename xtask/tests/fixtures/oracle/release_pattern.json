@@ -1,0 +1,106 @@
+{
+  "count_lines_in_selected_text_names_and_commit#0": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD~1",
+      " probe[4]7|otherword \n"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"pass\",0,\"\"]}\n"
+  },
+  "count_lines_in_selected_text_names_and_commit#1": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      " probe[4]7|otherword \n"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"fail\",5,\"\"]}\n"
+  },
+  "count_lines_in_selected_text_names_and_commit#2": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      "another"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"fail\",1,\"\"]}\n"
+  },
+  "count_lines_in_selected_text_names_and_commit#3": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      "^notes$"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"fail\",1,\"\"]}\n"
+  },
+  "refuse_empty_multiline_and_malformed_input#0": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"fail\",0,\"the private pattern file is missing or its pattern is empty\"]}\n"
+  },
+  "refuse_empty_multiline_and_malformed_input#1": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      "  \n"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"fail\",0,\"the private pattern file is missing or its pattern is empty\"]}\n"
+  },
+  "refuse_empty_multiline_and_malformed_input#2": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      "one\ntwo"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"error\",0,\"the private pattern is not a valid expression\"]}\n"
+  },
+  "refuse_empty_multiline_and_malformed_input#3": {
+    "args": [
+      "--pattern-check",
+      "--tree",
+      "HEAD",
+      "(unclosed"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S1\":[\"error\",0,\"the private pattern is not a valid expression\"]}\n"
+  }
+}

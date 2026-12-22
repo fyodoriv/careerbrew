@@ -1,6 +1,9 @@
 //! rust-23 native handlers: parity with the Python CLI in synthetic homes
 //! for "day.watch" (status with and without saved watcher state).
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -166,7 +169,7 @@ fn lines_are_redacted_as_say_does() {
         "say-watch-odd",
         &[ZONE, PLAIN, ("profile.yaml", "- one\n- two\n")],
     );
-    assert!(!assert_same(&h, &status, false, "say-watch odd profile"));
+    assert_same(&h, &status, false, "say-watch odd profile");
 }
 
 #[test]

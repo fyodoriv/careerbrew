@@ -1,6 +1,9 @@
 //! Compare the public proof commands and history with the Python store.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 const ROWS: &str = concat!(
     r#"{"id":"p1","claim":"synthetic private","project":"Delta","status":"merged","role":"led","start":"2026-10-22","end":"2026-11-02","verdict":"pass","round":1,"sources":[{"url":"https://example.com/a","snapshot":"abc"}],"metric":"3","metric_scope":"week","history":[{"kind":"correct"}]}"#,
@@ -47,7 +50,7 @@ fn route302_proof_queries() {
         &["work", "proofs", "view", "linkedin"],
         "requires privacy scan",
     );
-    assert_refused_tty(&home, &["work", "proofs", "list"], "owner text");
+    terminal_refusal(&home, &["work", "proofs", "list"], "owner text");
 }
 #[test]
 fn route302_proof_history() {
@@ -82,15 +85,15 @@ fn route302_proof_history() {
             "work.proofs.correct",
         );
     }
-    assert!(!assert_same(
+    assert_same(
         &home,
         &[
             "work", "proofs", "correct", "p1", "--field", "role", "--value", "unknown", "--reason",
-            "wrong"
+            "wrong",
         ],
         false,
-        "invalid role"
-    ));
+        "invalid role",
+    );
     let protected = prepare_setup(&Setup {
         id: "protected",
         cli: &[],
@@ -105,10 +108,53 @@ fn route302_proof_history() {
         &["work", "proofs", "list", "--json"],
         &["work", "proofs", "retire", "p1", "--reason", "superseded"],
     ] {
-        let (result, _) = compare_live(&protected, args, true, "proof redaction");
+        assert_same(&protected, args, true, "proof redaction");
+        let result = observe(&protected, args, &Side::Native);
         assert_eq!(
             result.stdout.contains("[REDACTED]"),
             !args.contains(&"--json")
         );
     }
+}
+
+/// Run the native refusal on a real terminal without starting a Python PTY.
+fn terminal_refusal(home: &Home, args: &[&str], label: &str) {
+    use std::{fs::File, io::Read, os::fd::FromRawFd, process::Command, ptr};
+    restore(home);
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable. Request default terminal settings.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
+    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let mut child = cmd
+        .args(args)
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(cmd);
+    let mut output = String::new();
+    if let Err(err) = reader.read_to_string(&mut output) {
+        // Linux reports EIO after the last slave handle closes.
+        assert_eq!(err.raw_os_error(), Some(libc::EIO));
+    }
+    assert_eq!(child.wait().unwrap().code(), Some(64), "{label}");
+    assert!(output
+        .lines()
+        .all(|line| line.starts_with("native: unsupported")));
+    assert!(std::fs::read(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .is_empty());
 }

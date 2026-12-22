@@ -1,0 +1,856 @@
+{
+  "binary_inventory_verifies_provenance_and_payloads#0": {
+    "args": [
+      "good"
+    ],
+    "code": 0,
+    "files": {
+      "docs/proof/public-readiness-binaries.d/public/interlace.png.tsv": {
+        "bytes": "73796e7468657469630939306535373363663832383263373766653435363864663937623036656461386539356638653039383030656466306365363031323933326262636262653161092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/large.png.tsv": {
+        "bytes": "73796e7468657469630934363531663764333637653063326562636263623066666539386230386465383336336137626536303632636161663961383835316539336237633935306534092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/other.jpg.tsv": {
+        "bytes": "74686972642d70617274792d6c6963656e7365640936643232393838346331323638626230616233326438646133313564306665353266393134373232386264383330613337626339666232386139353439343064092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/palette.png.tsv": {
+        "bytes": "73796e7468657469630936306463636135656366396536336132663132343262373732366532613838363634323966333664353737626562393366643137346334643265303838363438092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/plain.PNG.tsv": {
+        "bytes": "67656e657261746564096335306431363562663035386530313534396436373739613462623263393664666538383739376234626331363436663738333462616237386636616532323109707970726f6a6563742e746f6d6c0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/sound.wav.tsv": {
+        "bytes": "6f776e2d7265636f7264696e670930626435363464666563636664653831633361366662636264326132646166393335613761383937366166363263643432383230313137633465373764343135092d0a",
+        "executable": false
+      },
+      "public/interlace.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000001e77063480000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/large.png": {
+        "bytes": "89504e470d0a1a0a0000000d49484452000003e80000001e080200000030e2a32a0000000349444154789ceda0672c990000006a49444154c101010000008220ffaf6e48400100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003c1a5fbd00017be063560000000049454e44ae426082",
+        "executable": false
+      },
+      "public/omit/excluded": {
+        "bytes": "6578636c75646564",
+        "executable": false
+      },
+      "public/other.jpg": {
+        "bytes": "6f7061717565",
+        "executable": false
+      },
+      "public/palette.png": {
+        "bytes": "89504e470d0a1a0a0000000d494844520000000100000001080300000028cb34bb00000003504c5445000000a77a3dda0000000174524e530040e6d8660000000349444154789c63aa6782be000000074944415460000000020001b66373390000000049454e44ae426082",
+        "executable": false
+      },
+      "public/plain.PNG": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/sound.wav": {
+        "bytes": "524946461000000057415645646174610300000061626300",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": ""
+  },
+  "binary_inventory_verifies_provenance_and_payloads#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "binary_inventory_verifies_provenance_and_payloads#2": {
+    "args": [
+      "bad"
+    ],
+    "code": 0,
+    "files": {
+      "docs/proof/public-readiness-binaries.d/public/checksum.png.tsv": {
+        "bytes": "73796e7468657469630931313330646636353539646231383863616661363434633336326537323666333662383365336234643563333132336133376461616537303762626232663032092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/duplicate.png.tsv": {
+        "bytes": "73796e7468657469630933653864343161643364323262626330346264326361366538346232626661323833663263383764613562336137366634666665303836393333623532643930092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/extra.png.tsv": {
+        "bytes": "73796e7468657469630931376537336631313364663932323762613766636630643732333064346631316131613432666466393436353333313433306363663130396432666531313938092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/huge.png.tsv": {
+        "bytes": "73796e7468657469630938646162356234623061383931623836383764633137633237646162616131326139616234373862366135393438626633623336376434333730363662666236092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/metadata.png.tsv": {
+        "bytes": "73796e7468657469630931323534396361313463303034663034396333393031636430306361383038336431353933313236383536353337616263353663323134626433663561346263092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/note.wav.tsv": {
+        "bytes": "73796e7468657469630931373634333037626266333662363533373166336538383436346538616561653961353230356132333164396332373161386132616230653035623833633465092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/short.png.tsv": {
+        "bytes": "73796e7468657469630938653738646437333936323961623938306264636363636438313931333139373761633436643266366263613332363230326362326439346638636138653333092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/tail.wav.tsv": {
+        "bytes": "73796e7468657469630939353165346364363931663230643361343136306161396630643539356233356437663234343861343236623063333334666434393830656232613161626664092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/transparent.png.tsv": {
+        "bytes": "73796e7468657469630962306262363332613763653666343966303739343434336335653536353365643838356237663162663266343932373432316430663431666134356530353063092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/truncated.png.tsv": {
+        "bytes": "73796e7468657469630935346331616366306431653336383064336263343730323332623064653063306263643563613738353162386138663330386362643337343061623931323833092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/two.png.tsv": {
+        "bytes": "73796e7468657469630965333533653665383830333136353765366639656637353261323332373438343836373765383937336538306562663332646432626433663731336433626636092d0a",
+        "executable": false
+      },
+      "public/checksum.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426078",
+        "executable": false
+      },
+      "public/duplicate.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de00000003504c5445000000a77a3dda00000003504c5445000000a77a3dda0000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/extra.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae42608278",
+        "executable": false
+      },
+      "public/huge.png": {
+        "bytes": "89504e470d0a1a0a0000000d49484452ffffffff0000000108020000008f3e819d0000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/metadata.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de00000004744558746e6f7465597df3400000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/note.wav": {
+        "bytes": "5249464610000000574156454c4953540300000061626300",
+        "executable": false
+      },
+      "public/omit/excluded": {
+        "bytes": "6578636c75646564",
+        "executable": false
+      },
+      "public/short.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be00000008494441546060000000030001c0543f160000000049454e44ae426082",
+        "executable": false
+      },
+      "public/tail.wav": {
+        "bytes": "52494646100000005741564564617461030000006162630078",
+        "executable": false
+      },
+      "public/transparent.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000174524e530040e6d8660000000349444154789c63aa6782be0000000949444154606060000000040001d60044e30000000049454e44ae426082",
+        "executable": false
+      },
+      "public/truncated.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be00000008494441546060600000000400d98d7b870000000049454e44ae426082",
+        "executable": false
+      },
+      "public/two.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000349444154789c63aa6782be0000001549444154606060000000040001789c63606060000000040001f9f99bf30000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": ""
+  },
+  "binary_inventory_verifies_provenance_and_payloads#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",11,\"inventory: missing=0 pending=0 changed=0 metadata=11 unverified=0 stale=0 malformed=0\"]}\n"
+  },
+  "binary_inventory_verifies_provenance_and_payloads#4": {
+    "args": [
+      "inventory"
+    ],
+    "code": 0,
+    "files": {
+      "docs/proof/public-readiness-binaries.d/bad.tsv": {
+        "bytes": "74776f0963656c6c730a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/extra.tsv": {
+        "bytes": "746872656509627574096c696e65730a0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/bad-generator.tsv": {
+        "bytes": "67656e6572617465640937303965383063383834383761323431316531656534646662396632326138363134393264323063343736353135306330633739346162643730663831343763096d697373696e670a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/foreign.tsv": {
+        "bytes": "73796e7468657469630938616338653535653163616364396230633536353962383764636137316238653661323134643238633137616632616661306139616231646364336434323038092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/future.tsv": {
+        "bytes": "70656e64696e670937303965383063383834383761323431316531656534646662396632326138363134393264323063343736353135306330633739346162643730663831343763092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/media.tsv": {
+        "bytes": "73796e7468657469630938323466383361666561656162613837396534363962636562353665326136393665363461623161666430363930633765616135356333366261373362613537092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/old.tsv": {
+        "bytes": "73796e74686574696309646966666572656e74092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/removed.tsv": {
+        "bytes": "73796e7468657469630937303965383063383834383761323431316531656534646662396632326138363134393264323063343736353135306330633739346162643730663831343763092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/unknown.tsv": {
+        "bytes": "756e6b6e6f776e0937303965383063383834383761323431316531656534646662396632326138363134393264323063343736353135306330633739346162643730663831343763092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.d/public/wide.tsv": {
+        "bytes": "73796e7468657469630962343061396433363239343763373332383965633130323433393433326436306232383932663737396361346335343837653937646138636534366166613939092d0a",
+        "executable": false
+      },
+      "docs/proof/public-readiness-binaries.tsv": {
+        "bytes": "6f62736f6c657465",
+        "executable": false
+      },
+      "public/bad-generator": {
+        "bytes": "000000",
+        "executable": false
+      },
+      "public/foreign": {
+        "bytes": "524946466162636457454250",
+        "executable": false
+      },
+      "public/future": {
+        "bytes": "000000",
+        "executable": false
+      },
+      "public/media": {
+        "bytes": "47494638",
+        "executable": false
+      },
+      "public/no-row": {
+        "bytes": "000000",
+        "executable": false
+      },
+      "public/old": {
+        "bytes": "000000",
+        "executable": false
+      },
+      "public/omit/excluded": {
+        "bytes": "6578636c75646564",
+        "executable": false
+      },
+      "public/unknown": {
+        "bytes": "000000",
+        "executable": false
+      },
+      "public/wide": {
+        "bytes": "fffe57696465",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": ""
+  },
+  "binary_inventory_verifies_provenance_and_payloads#5": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",12,\"inventory: missing=3 pending=1 changed=1 metadata=0 unverified=3 stale=1 malformed=3\"]}\n"
+  },
+  "exclusions_and_exports#0": {
+    "args": [
+      "--tree",
+      "HEAD",
+      "--list-dangling",
+      "--list-binaries",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "2\tpublic/guide.md\n1\tpublic/link\npublic/one.gif\t982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1\npublic/three\te16fa5d9b51928755db85b917f0297babaf22c7a47e97d9212adab56e61ba04e\npublic/two\tabbcf79ff90cb9cacbd711362f928da8e71e36667c392ded90aac64449284141\n75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
+  },
+  "exclusions_and_exports#1": {
+    "args": [
+      "--released",
+      "--tree-hash"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the release commit holds files that the exclusion list leaves out (2)\n",
+    "stdout": ""
+  },
+  "exclusions_and_exports#2": {
+    "args": [
+      "--write-release-tree",
+      "reference"
+    ],
+    "code": 0,
+    "files": {
+      "reference/config/public-release-exclude.txt": {
+        "bytes": "23206578616d706c650a7075626c69632f6f6d69742f0a217075626c69632f6f6d69742f6b6565702e6d640a",
+        "executable": false
+      },
+      "reference/public/four": {
+        "bytes": "524946463132333457415645",
+        "executable": false
+      },
+      "reference/public/guide.md": {
+        "bytes": "5b6c696e6b5d286f6d69742f74776f253230776f7264732e6d64236829205b6b6565705d286f6d69742f6b6565702e6d6429205b75726c5d2868747470733a2f2f6578616d706c652e6f7267290a7075626c69632f6f6d69742f782e7478742e207075626c69632f6f6d69742f782e7478740a",
+        "executable": false
+      },
+      "reference/public/link": "symlink",
+      "reference/public/omit/keep.md": {
+        "bytes": "6b657074",
+        "executable": false
+      },
+      "reference/public/one.gif": {
+        "bytes": "74657874",
+        "executable": false
+      },
+      "reference/public/three": {
+        "bytes": "255044462d312e34",
+        "executable": false
+      },
+      "reference/public/tool": {
+        "bytes": "72756e",
+        "executable": true
+      },
+      "reference/public/two": {
+        "bytes": "780078",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "public-readiness: wrote 9 file(s), left out 2\n"
+  },
+  "exclusions_and_exports#3": {
+    "args": [
+      "--write-release-tree",
+      "native"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: the release tree folder must be new or empty\n",
+    "stdout": ""
+  },
+  "exclusions_and_exports#4": {
+    "args": [
+      "--released",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
+  },
+  "exclusions_and_exports#5": {
+    "args": [
+      "--released",
+      "--list-dangling"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
+  },
+  "exclusions_and_exports#6": {
+    "args": [
+      "--released",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
+  },
+  "exclusions_and_exports#7": {
+    "args": [
+      "--released",
+      "--list-dangling"
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#2": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#4": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#5": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_checks_every_project_link_and_refuses_ambiguous_rules#6": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_counts_committed_files_once_across_unicode_and_binary_boundaries#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",7,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
+  },
+  "identity_counts_committed_files_once_across_unicode_and_binary_boundaries#1": {
+    "args": [
+      "--audit",
+      "clean",
+      "case-account"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",8,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
+  },
+  "identity_requires_an_author_and_verifiable_markers#0": {
+    "args": [
+      "--audit",
+      "clean",
+      "xy"
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_requires_an_author_and_verifiable_markers#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_requires_an_author_and_verifiable_markers#2": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"no link names the owner's GitHub user\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "identity_requires_an_author_and_verifiable_markers#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",0,\"no author in pyproject.toml\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "invalid_lists_and_unknown_commits#0": {
+    "args": [
+      "--tree",
+      "unknown-ref",
+      "--tree-hash"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: the ref is not a commit\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#1": {
+    "args": [
+      "--tree",
+      "--help",
+      "--tree-hash"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "usage: scripts/public-readiness.sh [-h] [--release] [--tree <git-ref>]\n                                   [--tree-hash] [--release-tree-id]\n                                   [--write-release-tree <dir>]\n                                   [--list-dangling] [--list-binaries]\n                                   [--first-run] [--allow-home-override]\n                                   [--released]\nscripts/public-readiness.sh: error: argument --tree: expected one argument\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#10": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a path differs from a line of the exclusion list only by letter case (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#11": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a path differs from a line of the exclusion list only by letter case (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#12": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves no file out (0)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#13": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves no file out (0)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#14": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#15": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#16": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves every file out (3)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#17": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves every file out (3)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#2": {
+    "args": [
+      "--write-release-tree",
+      "--help",
+      "--tree-hash"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "usage: scripts/public-readiness.sh [-h] [--release] [--tree <git-ref>]\n                                   [--tree-hash] [--release-tree-id]\n                                   [--write-release-tree <dir>]\n                                   [--list-dangling] [--list-binaries]\n                                   [--first-run] [--allow-home-override]\n                                   [--released]\nscripts/public-readiness.sh: error: argument --write-release-tree: expected one argument\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#3": {
+    "args": [
+      "--tree-hash"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list is missing (0)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#4": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: no line of the exclusion list leaves a path out (0)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#5": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: no line of the exclusion list leaves a path out (0)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#6": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves itself out (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#7": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: the exclusion list leaves itself out (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#8": {
+    "args": [
+      "--release-tree-id"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
+    "stdout": ""
+  },
+  "invalid_lists_and_unknown_commits#9": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
+    "code": 2,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "public-readiness: config/public-release-exclude.txt: a line of the exclusion list matches no file (1)\n",
+    "stdout": ""
+  },
+  "machine_checks_only_report_counts_and_never_sign#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
+    "code": 0,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#1": {
+    "args": [
+      "--audit",
+      "error",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#2": {
+    "args": [
+      "--audit",
+      "absent",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#3": {
+    "args": [
+      "--audit",
+      "broken",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#4": {
+    "args": [
+      "--audit",
+      "hits",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"fail\",2,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#5": {
+    "args": [
+      "--audit",
+      "hits",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"error\",1,\"the tree holds a gitleaks config or ignore file\"],\"S13\":[\"fail\",1,\"\"],\"S21\":[\"fail\",1,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  },
+  "machine_checks_only_report_counts_and_never_sign#6": {
+    "args": [
+      "--audit",
+      "",
+      ""
+    ],
+    "code": 1,
+    "files": {},
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "{\"S11\":[\"error\",0,\"gitleaks is not installed\"],\"S13\":[\"error\",0,\"no project name in pyproject.toml\"],\"S21\":[\"fail\",1,\"\"],\"S3\":[\"fail\",0,\"no author in pyproject.toml\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
+  }
+}

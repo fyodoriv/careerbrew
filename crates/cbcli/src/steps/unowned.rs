@@ -1351,9 +1351,6 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     let context = vault_context(ctx)?;
-    if context.store().encryption_enabled() {
-        return None;
-    }
     let root = ctx.root.canonicalize().ok()?;
     let lock_path = root.join(".profile-set.lock");
     match std::fs::symlink_metadata(&lock_path) {
@@ -1368,7 +1365,7 @@ fn data_set(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(None),
             Err(_) => None,
             Ok(meta) if !meta.is_file() => None,
-            Ok(_) => std::fs::read(&target).ok().map(Some),
+            Ok(_) => context.store().read_bytes(&target, false).ok(),
         }
     };
     if let Some(raw) = read()? {
@@ -1458,7 +1455,7 @@ const REVIEW_DIRS: &[&str] = &[
 ];
 
 /// True when the data folder holds only `REVIEW_FILES` and `REVIEW_DIRS`
-/// (no symlink, no other entry), and the `.plaintext` marker.
+/// (no symlink, no other entry).
 fn fresh_review_home(root: &Path) -> bool {
     fn walk(root: &Path, dir: &Path) -> bool {
         let Ok(entries) = std::fs::read_dir(dir) else {
@@ -1488,9 +1485,7 @@ fn fresh_review_home(root: &Path) -> bool {
     let Ok(meta) = std::fs::symlink_metadata(root) else {
         return false;
     };
-    meta.is_dir()
-        && std::fs::symlink_metadata(root.join(".plaintext")).is_ok_and(|m| m.is_file())
-        && walk(root, root)
+    meta.is_dir() && walk(root, root)
 }
 
 fn canon_get<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
@@ -1915,48 +1910,18 @@ pub(super) fn canon_int(value: usize) -> Canon {
 }
 
 /// The `review.jsonl` row `review.run` appends (`sort_keys=True`).
-fn review_row(at: &str, goals: &[Goal]) -> String {
-    let mut row = String::from("{\"at\": ");
-    crate::render::py_string(at, &mut row);
-    row.push_str(", \"status\": {");
-    let mut names: Vec<&str> = goals.iter().map(|g| g.name.as_str()).collect();
-    names.sort_unstable();
-    for (i, name) in names.iter().enumerate() {
-        if i > 0 {
-            row.push_str(", ");
-        }
-        crate::render::py_string(name, &mut row);
-        row.push_str(": \"no-data\"");
-    }
-    row.push_str("}, \"values\": {");
-    let mut measured = MEASURED.to_vec();
-    measured.sort_unstable();
-    for (i, name) in measured.iter().enumerate() {
-        if i > 0 {
-            row.push_str(", ");
-        }
-        crate::render::py_string(name, &mut row);
-        row.push_str(": null");
-    }
-    row.push_str("}}\n");
-    row
-}
-
-/// `store.append_jsonl` on a plaintext file: append under the file's lock.
-fn append_locked(root: &Path, name: &str, row: &str) -> Option<()> {
-    use std::io::Write;
-    let lock = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(root.join(format!(".{name}.lock")))
-        .ok()?;
-    lock.lock().ok()?;
-    let mut file = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(root.join(name))
-        .ok()?;
-    file.write_all(row.as_bytes()).ok()
+fn review_row(at: &str, goals: &[Goal]) -> Canon {
+    let status = goals
+        .iter()
+        .map(|goal| (goal.name.clone(), "no-data"))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    let values = MEASURED
+        .iter()
+        .map(|name| (*name, serde_json::Value::Null))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    careerbrew_setup::value::to_canon(
+        &serde_json::json!({"at":at, "status":status, "values":values}),
+    )
 }
 
 /// `careerbrew review` (`cli.cmd_review`) in a data folder with no outcome
@@ -1967,8 +1932,9 @@ fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
+    let history = ctx.root.join("review.jsonl");
     if store.encryption_enabled() {
-        return None;
+        store.read_text(&history, None, false).ok()?;
     }
     let pages = review_settings(&store, &ctx.root)?;
     let goals = review_goals(&repo_root()?)?;
@@ -2049,7 +2015,9 @@ fn review(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     for dir in MEASURE_DIRS {
         std::fs::create_dir_all(ctx.root.join(dir)).ok()?;
     }
-    append_locked(&ctx.root, "review.jsonl", &review_row(&at, &goals))?;
+    store
+        .append_jsonl(&history, &[review_row(&at, &goals)])
+        .ok()?;
     emit_fields(
         &ctx.root,
         "review.run",

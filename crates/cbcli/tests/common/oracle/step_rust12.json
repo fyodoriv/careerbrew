@@ -351,7 +351,7 @@
         ],
         "stdout": "imported 3 concept(s) in 2 section(s); each is a card with spaced reviews\n"
       },
-      "served": false
+      "served": true
     },
     "learn_concepts_refuses_what_it_cannot_repeat#2": {
       "args": [
@@ -3379,5 +3379,5 @@
       "served": true
     }
   },
-  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

@@ -5,13 +5,12 @@
 //! `research stale`, `jobs interview-gaps`).
 //!
 //! The knowledge readers read the tracked `knowledge/` files of the checkout
-//! this binary was built from (`rust18::same_repo`). An installed plugin
-//! can add company files, so a run with a plugin lock refuses. A value
-//! Python would print, sort or compare differently (a non-ASCII name, a
-//! float outside the plain range, an odd shape) refuses.
+//! this binary was built from (`rust18::same_repo`), then company files
+//! provided by installed plugins. A value Python would print, sort or
+//! compare differently goes to Python.
 //!
 //! Python prints every line through `say`, which redacts the terms of
-//! `sensitive-terms.txt` and `profile.yaml`; the `--json` texts here are
+//! `sensitive-terms.txt`, `profile.yaml`, and installed plugins. The `--json` texts here are
 //! `say` texts too. `run` reads those terms before any write and redacts the
 //! same way (`steps::said`). `jobs strategy` and `prep check` print more
 //! than one text after a write, so they redact each text inside the
@@ -60,8 +59,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // A plugin can add company files.
-    if ctx.plugins_present() || !personal(ctx) {
+    if !personal(ctx) {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -726,8 +724,7 @@ fn sources(io: &Io) -> Option<Vec<(String, Pairs)>> {
     Some(out)
 }
 
-/// `interview._company_files()` without plugin files (a plugin makes the run
-/// refuse): every `*.yaml` in the company folders, in `Path` order.
+/// `interview._company_files()`: sorted base files, then plugin resources.
 fn company_files() -> Option<Vec<PathBuf>> {
     let base = knowledge();
     // `plugins.resources("knowledge")` also lists this base folder.
@@ -761,12 +758,22 @@ fn company_files() -> Option<Vec<PathBuf>> {
         }
     }
     found.sort();
-    Some(
-        found
-            .into_iter()
-            .map(|(dir, name)| base.join(dir).join(name))
-            .collect(),
-    )
+    let mut files: Vec<_> = found
+        .into_iter()
+        .map(|(dir, name)| base.join(dir).join(name))
+        .collect();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let knowledge = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    files.extend(knowledge.into_iter().map(|(_, path)| path).filter(|path| {
+        path.parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name == "companies")
+            || path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("company-"))
+    }));
+    Some(files)
 }
 
 /// `interview.companies()`: casefolded id to company mapping.
@@ -778,10 +785,7 @@ fn companies(io: &Io) -> Option<Vec<(String, Pairs)>> {
             continue;
         }
         let id = match get(&data, "id") {
-            None => {
-                let name = file.file_name()?.to_str()?;
-                name.strip_suffix(".yaml")?.to_owned()
-            }
+            None => file.file_stem()?.to_str()?.to_owned(),
             Some(Canon::Str(id)) => id.clone(),
             Some(Canon::Int(id)) => id.to_string(),
             _ => return None,
@@ -2067,6 +2071,32 @@ fn prep_slug(company: &str) -> String {
     }
 }
 
+/// Guard the native tutor reader's permissive defaults for plugin items.
+/// Python needs both keys before it can calculate mastery.
+fn plugin_tutor_knowledge() -> Option<Vec<(String, PathBuf)>> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let resources = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    for (_, path) in &resources {
+        if !matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            continue;
+        }
+        let data = careerbrew_tutor::read_yaml_abs(path, serde_json::json!({})).ok()?;
+        if data.is_null() {
+            continue;
+        }
+        if let Some(items) = data.as_object()?.get("items") {
+            for item in items.as_array()? {
+                item.get("id")?.as_str()?;
+                item.get("topic")?.as_str()?;
+            }
+        }
+    }
+    Some(resources)
+}
+
 /// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
 /// run whose stdin is not a terminal).
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
@@ -2080,12 +2110,10 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     if company.is_empty() {
         return None;
     }
+    plugin_tutor_knowledge()?;
     let level = args.int("level")?;
     let top = args.int("top")?;
     let json = args.flag("json");
-    if io.store().encryption_enabled() {
-        return None;
-    }
     let mut answers = load_answers(args)?;
     // `sys.stdin` is None when descriptor 0 is closed; a terminal with no
     // answers asks each item with `input()`. Both stay Python.

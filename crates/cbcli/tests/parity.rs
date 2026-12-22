@@ -488,16 +488,18 @@ fn repeatable_options_consume_the_same_words_as_argparse() {
 import argparse, json
 from careerbrew import actions, cli
 for path, leaf in actions._leaves(cli.build_parser()):
-    positional = [a.dest for a in leaf._actions if not a.option_strings]
+    # A positional with fixed choices takes its first choice; any other takes its own name.
+    positional = {a.dest: list(a.choices)[0] if a.choices else a.dest for a in leaf._actions if not a.option_strings}
+    given = list(positional.values())
     for a in leaf._actions:
         if not isinstance(a, argparse._AppendAction):
             continue
         flag = a.option_strings[0]
         words = [flag, "first", flag, "next"]
         if a.nargs == "+":
-            words = positional + words + ["last"]
+            words = given + words + ["last"]
         else:
-            words += positional
+            words += given
         parsed = vars(leaf.parse_args(words))
         print(json.dumps([".".join(path), words, a.dest, parsed[a.dest],
                           {k: parsed[k] for k in positional}]))

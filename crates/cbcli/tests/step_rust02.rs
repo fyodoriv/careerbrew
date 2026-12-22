@@ -1,9 +1,12 @@
 //! Parity cases for the `rust-02` native handlers (`src/steps/rust02.rs`):
 //! the test environment sets `DO_NOT_TRACK=1`, so both telemetry commands
-//! return at once on both sides. Plus cases native must refuse, and the
+//! return at once. Also cover fallback cases and the
 //! redaction of each printed line when the home has sensitive terms.
 mod common;
-use common::{assert_same, observe, prepare_setup, strict, Setup, Side};
+#[path = "common/oracle.rs"]
+mod oracle;
+use common::{observe, strict, Setup, Side};
+use oracle::{assert_same, prepare_setup};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const PLAIN: (&str, &str) = (".plaintext", "");
@@ -17,12 +20,9 @@ fn redacts(setup: &Setup, args: &[&str], line: &str, label: &str) {
     assert_eq!(observe(&home, args, &Side::Native).stdout, line, "{label}");
 }
 
-fn refuses(setup: &Setup, args: &[&str], label: &str) {
+fn may_refuse(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert!(
-        !assert_same(&home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    assert_same(&home, args, false, label);
 }
 
 #[test]
@@ -51,8 +51,8 @@ fn telemetry_send_matches_python() {
         cli: &[],
         files: &[PLAIN],
     };
-    refuses(&setup, &["telemetry", "send", "--dry-run"], "send dry run");
-    refuses(
+    may_refuse(&setup, &["telemetry", "send", "--dry-run"], "send dry run");
+    may_refuse(
         &setup,
         &["telemetry", "send", "--dry-run", "--json"],
         "send dry run json",
@@ -74,7 +74,7 @@ fn telemetry_send_matches_python() {
         );
     }
     // Python stops on a profile that is not a map: native refuses.
-    refuses(
+    may_refuse(
         &Setup {
             id: "send-odd-profile",
             cli: &[],

@@ -3472,7 +3472,7 @@
         "--file",
         "<root>/live/data/in/draft.txt"
       ],
-      "label": "draft.replace: encrypted data root",
+      "label": "draft.replace encrypted",
       "python": {
         "code": 0,
         "events": [
@@ -3486,7 +3486,7 @@
         ],
         "stdout": "draft saved and read back: 7 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1700000000.000100`\n"
       },
-      "served": false
+      "served": true
     },
     "wave4_commands_refuse_what_they_do_not_port#4": {
       "args": [
@@ -5247,5 +5247,5 @@
       }
     }
   },
-  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }
