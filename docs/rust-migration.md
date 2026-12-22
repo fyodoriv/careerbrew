@@ -262,7 +262,10 @@ A failed write of the files logs the same `cli.error` class and exit code as Pyt
 A reply Python crashes on ends the run with exit 1 and the same `cli.error` row, so the model is never asked a second time.
 A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
 
-Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
+Rust can use an installed plugin's terms for a local report. Python handles
+plugin ladders, relevant team defaults, remote business routes and goal or
+evidence formats the two readers could interpret differently. The report
+reads `pro_data_url` only from local settings.
 
 ### Native promotion evidence checks (#1505, #303)
 
@@ -369,6 +372,14 @@ The live tests compare output, events and saved files with synthetic terms.
 With a lock but no installation folder, the final handoff keeps the folder
 absent and prints only the command name. When an installed manifest names
 a missing terms file, the CLI still stops before handing off (#1290).
+
+### `work promo` and `work review-ask` (#1516)
+
+Promotion reports use the same sensitive terms as the CLI. A plugin
+ladder, team ranking or agent grant can change the result. Those cases
+stay with Python, as do remote model routes. Review asks check the URL
+and the GitHub connector policy before looking for sources. A configured
+source or a draft check still needs Python.
 
 ## Contents
 
@@ -7920,8 +7931,8 @@ plugin keep that refusal until their own change.
 priority commands now run natively: they use nothing from a plugin but its
 terms. The priority commands still refuse when a plugin or team defaults
 `project_priority`. `work feed pull` serves the no-source case with plugin
-terms. Python handles configured sources, connector policy for `work
-review-ask`, and policy and ladders for `backup create`, `sync export`
+terms. `work review-ask` checks connector denials before a network call.
+Python handles configured sources and policy and ladders for `backup create`, `sync export`
 and `import`. `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
