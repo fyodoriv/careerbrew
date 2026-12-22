@@ -574,11 +574,11 @@ test("Teach me: a drill: send your answer, then tick what it covered; or skip it
   const drill = { id: "ai-debug-loop-1", topic: "ai debugging", teach: "Read the trace first.", prompt: "An agent repeats one search. How do you fix it?", minutes: 15, criteria };
   const step = { kind: "drill", title: "Drill: ai debugging", why: "one AI drill a week", drill };
   await showStep(page, step);
-  const send = page.getByRole("button", { name: "Send answer" });
-  await expect(send).toBeDisabled();
+  const show = page.getByRole("button", { name: "Show checklist" });
+  await expect(show).toBeDisabled();
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await page.getByLabel("Your answer").fill("Find the first wrong step, then add a step limit.");
-  await send.click();
+  await show.click();
   await page.getByRole("checkbox", { name: criteria[0].text }).check();
   const scored = page.waitForRequest((r) => r.url().endsWith("/api/teach/complete"));
   await page.getByRole("button", { name: "Save score" }).click();

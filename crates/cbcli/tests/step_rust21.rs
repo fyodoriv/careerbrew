@@ -634,47 +634,67 @@ fn teach_complete_answers_like_python() {
     }
 }
 
-/// At work a due card outside the AI areas is not served. The text of a card
-/// step stays Python, so serving it here would exit 64.
+/// Indexing a const is allowed here, not inside a test: the files must be `'static`.
+const WORK_CARD: &[(&str, &str)] = &[
+    LESSON_FIRST[0],
+    LESSON_FIRST[1],
+    CORPORATE,
+    (
+        "tutor/card-state.json",
+        r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-19T09:00:00+00:00", "last_review": "2026-11-19T08:59:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#,
+    ),
+];
+
+/// At work a due card outside the AI areas is not served. The text form is
+/// Python there, so ask for the step itself.
 #[test]
 fn teach_next_at_work_skips_an_interview_card() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "next-work-cards",
         cli: &[],
-        files: &[
-            LESSON_FIRST[0],
-            LESSON_FIRST[1],
-            CORPORATE,
-            (
-                "tutor/card-state.json",
-                r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-19T09:00:00+00:00", "last_review": "2026-11-19T08:59:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#,
-            ),
-        ],
+        files: WORK_CARD,
     });
 
-    let seen = common::observe(&home, &["teach", "next"], &common::Side::Native);
+    let seen = common::observe(&home, &["teach", "next", "--json"], &common::Side::Native);
 
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
-    assert_eq!(
-        seen.stdout,
-        "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+    assert!(
+        seen.stdout.contains(r#""kind": "lesson""#),
+        "{}",
+        seen.stdout
     );
 }
+
+const DUE: &str = r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-20T06:30:00+00:00", "last_review": "2026-11-20T06:29:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#;
+const SKIPPED: &str = "{\"at\": \"2026-11-19T23:00:00+00:00\", \"kind\": \"lesson\", \"outcome\": \"skipped\", \"seconds\": 0, \"ref\": \"graphs\", \"rules\": \"x\"}\n";
+const SPENT: &str = "{\"at\": \"2026-11-20T08:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 600, \"ref\": \"x\", \"rules\": \"x\"}\n";
+const LONG_CARD: &[(&str, &str)] = &[
+    LESSON_FIRST[0],
+    LESSON_FIRST[1],
+    ("tutor/card-state.json", DUE),
+];
+const LONG_MIDNIGHT: &[(&str, &str)] = &[
+    LESSON_FIRST[0],
+    LESSON_FIRST[1],
+    ("teach/steps.jsonl", SKIPPED),
+];
+const LONG_SPENT: &[(&str, &str)] = &[
+    LESSON_FIRST[0],
+    LESSON_FIRST[1],
+    ("teach/steps.jsonl", SPENT),
+];
 
 /// A step is recognised as far back as the last saved step: a card that fell due
 /// during three hours of work, or a lesson that came back at midnight, does not
 /// refuse it. A claim after today's time is spent is still refused.
 #[test]
 fn teach_complete_recognises_a_long_step() {
-    const DUE: &str = r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-20T06:30:00+00:00", "last_review": "2026-11-20T06:29:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#;
-    const SKIPPED: &str = "{\"at\": \"2026-11-19T23:00:00+00:00\", \"kind\": \"lesson\", \"outcome\": \"skipped\", \"seconds\": 0, \"ref\": \"graphs\", \"rules\": \"x\"}\n";
-    const SPENT: &str = "{\"at\": \"2026-11-20T08:00:00+00:00\", \"kind\": \"card\", \"outcome\": \"good\", \"seconds\": 600, \"ref\": \"x\", \"rules\": \"x\"}\n";
-    let cases: [(&str, &str, (&str, &str), &str, &str, i32); 3] = [
+    let cases = [
         (
             "long-card",
             "2026-11-20T09:00:00",
-            ("tutor/card-state.json", DUE),
+            LONG_CARD,
             "lesson:graphs",
             "10800",
             0,
@@ -682,7 +702,7 @@ fn teach_complete_recognises_a_long_step() {
         (
             "long-midnight",
             "2026-11-20T00:02:00",
-            ("teach/steps.jsonl", SKIPPED),
+            LONG_MIDNIGHT,
             "lesson:arrays-and-hashing",
             "480",
             0,
@@ -690,18 +710,18 @@ fn teach_complete_recognises_a_long_step() {
         (
             "long-spent",
             "2026-11-20T09:00:00",
-            ("teach/steps.jsonl", SPENT),
+            LONG_SPENT,
             "lesson:graphs",
             "86400",
             2,
         ),
     ];
-    for (id, now, file, step, seconds, code) in cases {
+    for (id, now, files, step, seconds, code) in cases {
         strict(now);
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
-            files: &[LESSON_FIRST[0], LESSON_FIRST[1], file],
+            files,
         });
 
         let args = [

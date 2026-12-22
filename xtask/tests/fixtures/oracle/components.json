@@ -1,5 +1,5 @@
 {
-  "revision": "06dc61a5dc3d78192816f67ba9b383264dddf118",
+  "revision": "7363a3d4d85b62670c01dbb6e08377a82ee50a29",
   "cases": {
     "rust05": {
       "code": 0,
@@ -156,7 +156,7 @@
     "rust23": {
       "code": 0,
       "start": "0dc2e6feadaeb8a6d941f36a1829110b32f708d2e4d73079faae67433b105fef",
-      "stdout": "016de911f2761a6c7c1de5e55d788f5e7b1d1132ba4af85a9baded479f4294e2"
+      "stdout": "368c265a5c60efdd2d0c4a8d951b91aeddad0d0485cf4d372595147665e0f5ca"
     },
     "rust24": {
       "code": 0,
