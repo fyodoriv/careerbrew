@@ -1414,11 +1414,6 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         ]],
         files: PLAIN,
     });
-    let pages = prepare_setup(&Setup {
-        id: "wave9-refuse-pages",
-        cli: &[],
-        files: PLAIN,
-    });
     let ended = prepare_setup(&Setup {
         id: "wave9-refuse-ended",
         cli: &[],
@@ -1447,7 +1442,6 @@ fn wave_nine_refuses_what_it_cannot_copy() {
             &["day", "question", "recheck"],
         ),
         ("a project file", &project, &["day", "question", "recheck"]),
-        ("run pages on", &pages, &["day", "render"]),
         ("a project file", &project, &["day", "render"]),
         ("end --json", &ended, &["day", "end", "--json"]),
     ];

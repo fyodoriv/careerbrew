@@ -67,7 +67,7 @@ fn installed_plugin_is_removed_and_a_team_selected() {
         true,
         "plugin.update",
     );
-    let out = h._dir.path().join("snap/records/out");
+    let out = h._dir.path().join("snap/data/out");
     std::fs::create_dir_all(&out).unwrap();
     std::fs::write(out.join("doc.md"), "synthetic\n").unwrap();
     assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
@@ -145,4 +145,93 @@ fn removal_of_a_plugin_whose_terms_hold_its_name() {
         &[("terms.txt", "acme\n")],
     );
     assert_same(&h, &["plugin", "remove", "acme"], true, "plugin.remove");
+}
+
+/// A refused `plugin add` or `remove`: nothing printed, logged or deleted.
+fn refused(h: &Home, args: &[&str]) {
+    let got = observe(h, args, &Side::Native);
+    assert_eq!(got.code, Some(64), "{args:?}: {}", got.stdout);
+    let removed = got.events.iter().any(|row| row.contains("plugin.remove"));
+    assert!(!removed, "{args:?}: {:?}", got.events);
+}
+
+#[test]
+fn source_forms_that_are_not_a_missing_path_stay_with_python() {
+    let h = home();
+    for source in ["host:repo", "https://example.com/x.git", "~/nope"] {
+        refused(&h, &["plugin", "add", source]);
+    }
+    refused(&h, &["plugin", "add", "--", "-nope"]);
+    assert!(!h.data.join("plugins").exists());
+}
+
+#[test]
+fn a_missing_path_beside_a_git_folder_stays_with_python() {
+    let h = home();
+    let bare = h._dir.path().join("snap").join("home").join("foo.git");
+    let made = std::process::Command::new("/usr/bin/git")
+        .args(["init", "--quiet", "--bare"])
+        .arg(&bare)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let source = h.home.join("foo").to_str().unwrap().to_owned();
+    refused(&h, &["plugin", "add", &source]);
+    assert!(!h.data.join("plugins").exists());
+}
+
+#[test]
+fn removal_in_an_odd_data_root_stays_with_python() {
+    for folder in ["donn\u{e9}es", "x/.git/records"] {
+        let mut h = home();
+        let root = h.home.join(folder);
+        h.env
+            .push(("CAREERBREW_HOME".into(), root.to_str().unwrap().into()));
+        prepare(&h, &["init"]);
+        install_acme(&h, "", &[]);
+        refused(&h, &["plugin", "remove", "acme"]);
+        assert!(root.join("plugins/acme").is_dir(), "{folder}");
+    }
+}
+
+#[test]
+fn removal_of_a_linked_plugin_folder_stays_with_python() {
+    let h = home();
+    install_acme(&h, "", &[]);
+    let saved = h._dir.path().join("snap");
+    std::fs::rename(saved.join("data/plugins/acme"), saved.join("home/moved")).unwrap();
+    std::os::unix::fs::symlink(h.home.join("moved"), saved.join("data/plugins/acme")).unwrap();
+    refused(&h, &["plugin", "remove", "acme"]);
+    assert!(h.home.join("moved/careerbrew-plugin.yaml").is_file());
+    assert!(h.data.join("plugins/acme").exists());
+}
+
+/// Without the right key or a readable lock, `plugin remove` changes nothing.
+#[test]
+fn removal_refuses_before_a_write_when_the_lock_cannot_be_used() {
+    for case in ["missing key", "wrong key", "damaged lock"] {
+        let h = home();
+        install_acme(&h, "", &[]);
+        let saved = h._dir.path().join("snap");
+        let live = h.home.parent().unwrap();
+        let key = saved.join(std::path::Path::new(&h.key).strip_prefix(live).unwrap());
+        let lock = saved.join("data/plugins.lock.json");
+        assert!(sealed(&lock), "{case}");
+        match case {
+            "missing key" => std::fs::remove_file(&key).unwrap(),
+            "wrong key" => std::fs::write(&key, format!("{}=\n", "A".repeat(43))).unwrap(),
+            _ => {
+                let mut bytes = std::fs::read(&lock).unwrap();
+                bytes.truncate(bytes.len() / 2);
+                std::fs::write(&lock, bytes).unwrap();
+            }
+        }
+        let before = std::fs::read(&lock).unwrap();
+        refused(&h, &["plugin", "remove", "acme"]);
+        assert_eq!(
+            std::fs::read(h.data.join("plugins.lock.json")).unwrap(),
+            before
+        );
+        assert!(h.data.join("plugins/acme").is_dir(), "{case}");
+    }
 }

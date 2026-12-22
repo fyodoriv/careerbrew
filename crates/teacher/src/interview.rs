@@ -7,90 +7,16 @@
 
 use crate::seams::{InterviewLoop, Loops};
 use crate::{err, Result};
+pub use careerbrew_career::stored::{ascii_fold, float_repr, get, pairs, py_text, text_or, truthy};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use std::path::{Path, PathBuf};
 
 pub type Pairs = Vec<(Canon, Canon)>;
 
-/// Python truthiness of a stored value.
-pub fn truthy(value: &Canon) -> bool {
-    match value {
-        Canon::Null => false,
-        Canon::Bool(b) => *b,
-        Canon::Int(n) => n.to_string() != "0",
-        Canon::Float(f) => *f != 0.0,
-        Canon::Str(s) | Canon::Date(s) | Canon::DateTime(s) => !s.is_empty(),
-        Canon::List(items) => !items.is_empty(),
-        Canon::Map(items) => !items.is_empty(),
-    }
-}
-
-/// `value or {}` as mapping pairs, or None for a truthy non-mapping.
-pub fn pairs(value: Canon) -> Option<Vec<(Canon, Canon)>> {
-    match value {
-        Canon::Map(items) => Some(items),
-        other if !truthy(&other) => Some(Vec::new()),
-        _ => None,
-    }
-}
-
 /// `paths.extra_knowledge()`.
 pub fn extra_knowledge() -> bool {
     std::env::var("CAREERBREW_EXTRA_KNOWLEDGE").map_or(true, |value| value != "0")
-}
-
-/// A dict lookup by text key (the maps hold each key once, as a dict does).
-pub fn get<'a>(pairs: &'a [(Canon, Canon)], key: &str) -> Option<&'a Canon> {
-    pairs.iter().find_map(|(k, v)| match k {
-        Canon::Str(name) if name == key => Some(v),
-        _ => None,
-    })
-}
-
-/// `repr(float)` for a finite value Python prints without an exponent;
-/// None for any other value.
-pub fn float_repr(value: f64) -> Option<String> {
-    if value == 0.0 {
-        return Some(
-            if value.is_sign_negative() {
-                "-0.0"
-            } else {
-                "0.0"
-            }
-            .into(),
-        );
-    }
-    if !(1e-4..1e16).contains(&value.abs()) {
-        return None;
-    }
-    let text = format!("{value}");
-    Some(if text.contains('.') {
-        text
-    } else {
-        text + ".0"
-    })
-}
-
-/// `str(value)` in an f-string, for the scalars whose text is certain.
-pub fn py_text(value: &Canon) -> Option<String> {
-    Some(match value {
-        Canon::Null => "None".into(),
-        Canon::Bool(true) => "True".into(),
-        Canon::Bool(false) => "False".into(),
-        Canon::Int(n) => n.to_string(),
-        Canon::Float(f) => float_repr(*f)?,
-        Canon::Str(s) | Canon::Date(s) => s.clone(),
-        _ => return None,
-    })
-}
-
-/// `str(d.get(key, default))`.
-pub fn text_or(pairs: &[(Canon, Canon)], key: &str, default: &str) -> Option<String> {
-    match get(pairs, key) {
-        None => Some(default.to_owned()),
-        Some(value) => py_text(value),
-    }
 }
 
 /// A list of text items (`d.get(key, [])` iterated as text); a missing key is
@@ -130,11 +56,6 @@ pub fn map_or_empty(value: Option<&Canon>) -> Option<Pairs> {
         None => Some(Vec::new()),
         Some(value) => pairs(value.clone()),
     }
-}
-
-/// Text Python casefolds the same way as ASCII lowercase.
-pub fn ascii_fold(text: &str) -> Option<String> {
-    text.is_ascii().then(|| text.to_ascii_lowercase())
 }
 
 /// `store.read_yaml(path, {}) or {}` as a mapping (a knowledge file).

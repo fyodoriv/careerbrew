@@ -135,6 +135,57 @@ pub fn github_auth_header(server: &Value) -> Option<String> {
     }
 }
 
+fn local_endpoint(text: &str) -> Option<(&str, u16)> {
+    let url = parse_url(text)?;
+    if !matches!(url.host, "localhost" | "127.0.0.1" | "::1") {
+        return None;
+    }
+    let port = url
+        .port
+        .unwrap_or(if url.scheme == "https" { 443 } else { 80 });
+    Some((url.host, port))
+}
+
+/// Collect facts for check_rows with no repair host. Keep only the variable
+/// state (absent, empty or set). Credential comparison needs separate facts.
+pub fn probe_facts(
+    entries: &Value,
+    mut getenv: impl FnMut(&str) -> Option<String>,
+    mut port_open: impl FnMut(&str, u16) -> bool,
+    mut command_found: impl FnMut(&str, &str) -> bool,
+) -> Value {
+    let path = getenv("PATH")
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "/usr/bin:/bin:/usr/sbin:/sbin".to_owned());
+    let mut servers = Map::new();
+    for (name, server) in entries.as_object().into_iter().flatten() {
+        let mut vars = Map::new();
+        for key in vars_in(server) {
+            let state = match getenv(&key) {
+                None => Value::Null,
+                Some(text) if text.is_empty() => json!(""),
+                Some(_) => json!("set"),
+            };
+            vars.insert(key, state);
+        }
+        let empty = vars.values().any(|v| v == "");
+        let mut fact = json!({"vars": vars});
+        if !empty {
+            let url = value::text(value::get(server, "url"));
+            if let Some((host, port)) = local_endpoint(&url) {
+                fact["port_open"] = json!(port_open(host, port));
+            } else if url.is_empty() {
+                let command = value::text(value::get(server, "command"));
+                if !command.is_empty() {
+                    fact["command_found"] = json!(command_found(&command, &path));
+                }
+            }
+        }
+        servers.insert(name.clone(), fact);
+    }
+    json!({"servers": servers})
+}
+
 pub fn check_rows(servers: &Value, facts: &Value, repair_host: &str) -> Vec<Value> {
     let Some(servers) = servers.as_object() else {
         return Vec::new();
@@ -189,14 +240,9 @@ pub fn check_rows(servers: &Value, facts: &Value, repair_host: &str) -> Vec<Valu
         }
         let url_text = value::text(value::get(server, "url"));
         if !url_text.is_empty() {
-            if let Some(url) = parse_url(&url_text) {
-                if matches!(url.host, "localhost" | "127.0.0.1" | "::1") {
-                    let port = url
-                        .port
-                        .unwrap_or(if url.scheme == "https" { 443 } else { 80 });
-                    if !value::bool_value(value::get(fact, "port_open")) {
-                        rows.push(json!({"check": format!("mcp {name}"), "value": format!("port {port} closed"), "ok": false, "safe": format!("nothing answers on localhost:{port}: start the app that serves it (an IDE), or remove the server")}));
-                    }
+            if let Some((_, port)) = local_endpoint(&url_text) {
+                if !value::bool_value(value::get(fact, "port_open")) {
+                    rows.push(json!({"check": format!("mcp {name}"), "value": format!("port {port} closed"), "ok": false, "safe": format!("nothing answers on localhost:{port}: start the app that serves it (an IDE), or remove the server")}));
                 }
             }
             continue;
