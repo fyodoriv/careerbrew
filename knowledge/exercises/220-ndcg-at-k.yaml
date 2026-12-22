@@ -1,0 +1,49 @@
+id: ndcg-at-k
+order: 220
+pattern: search and retrieval
+difficulty: medium
+title: Score a ranking when some documents are better than others
+lesson: |
+  Relevance is often graded: one document answers the question and another only helps.
+  NDCG rewards putting the best documents first, because a gain counts less the further down it is.
+  Divide by the score of the perfect order, so the result is between 0 and 1.
+  Use it to compare rerankers, which are models that sort search results again.
+  The trap: with no relevant document the perfect score is 0, so handle that before you divide.
+statement: |
+  Write `ndcg(ranked, gains, k)`. `ranked` is a list of ids, best first. `gains` maps an id to how useful it is (a whole number of at least 0). An id not in `gains` has gain 0.
+
+  - `DCG` is the sum over the first `k` positions `i` (from 1) of `gain / log2(i + 1)`.
+  - An id that appears again gets gain 0 at its later positions.
+  - The ideal DCG is the same sum for all the gains in `gains`, sorted from high to low, cut to `k`.
+  - Return `DCG / ideal`, rounded to 4 decimals. If the ideal is 0, return `0.0`.
+function: ndcg
+signature: 'def ndcg(ranked: list[str], gains: dict[str, int], k: int) -> float:'
+starter: |
+  def ndcg(ranked: list[str], gains: dict[str, int], k: int) -> float:
+      pass
+tests:
+- {args: [[a, b], {b: 1}, 2], expected: 0.6309, note: 1 / log2(3)}
+- {args: [[], {a: 3}, 5], expected: 0.0, note: nothing returned}
+- {args: [[a], {}, 3], expected: 0.0, note: no relevant documents}
+- {args: [[a, b, c], {a: 3, b: 2, c: 1}, 3], expected: 1.0, note: the perfect order}
+- {args: [[c, b, a], {a: 3, b: 2, c: 1}, 3], expected: 0.79}
+- {args: [[a, a], {a: 1, b: 1}, 2], expected: 0.6131, note: a duplicate earns nothing}
+- {args: [[x, a], {a: 2}, 1], expected: 0.0, note: the good one is below the cut}
+hints:
+- math.log2(i + 1) is 1 for the first position.
+- Write a helper that turns a list of gains into a DCG and use it twice.
+- Keep a set of ids already seen in ranked.
+solution: |
+  import math
+
+
+  def ndcg(ranked: list[str], gains: dict[str, int], k: int) -> float:
+      def dcg(values: list) -> float:
+          return sum(g / math.log2(i + 1) for i, g in enumerate(values[:k], start=1))
+
+      seen, got = set(), []
+      for doc_id in ranked[:k]:
+          got.append(0 if doc_id in seen else gains.get(doc_id, 0))
+          seen.add(doc_id)
+      ideal = dcg(sorted(gains.values(), reverse=True))
+      return round(dcg(got) / ideal, 4) if ideal else 0.0

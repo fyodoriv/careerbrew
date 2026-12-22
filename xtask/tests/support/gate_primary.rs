@@ -28,6 +28,7 @@ const VECTORS: &[Vector] = &[
     ("cargo", "xtask learnings-table --check", "learnings"),
     ("cargo", "xtask check-sources", "sources"),
     ("cargo", "xtask handbook", "handbook"),
+    ("cargo", "xtask ai-coverage", "ai-coverage"),
     ("cargo", "xtask check-stories", "stories"),
     (
         "cargo",

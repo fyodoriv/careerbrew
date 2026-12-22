@@ -151,6 +151,9 @@ impl Gate {
         self.step("handbook", || {
             careerbrew_xtask::handbook::command(&[]) == ExitCode::SUCCESS
         })?;
+        self.step("ai-coverage", || {
+            careerbrew_xtask::ai_coverage::command(Path::new(".")) == ExitCode::SUCCESS
+        })?;
         self.step("stories", || {
             check_result(careerbrew_xtask::stories::check())
         })?;

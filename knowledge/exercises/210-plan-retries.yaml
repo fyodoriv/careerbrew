@@ -1,0 +1,61 @@
+id: plan-retries
+order: 210
+pattern: calling a model
+difficulty: medium
+title: Decide when to retry a failed model call
+lesson: |
+  Model APIs fail for short reasons: too many requests (429) or a busy server (5xx).
+  Retry those, wait longer each time, and obey the server's retry-after value.
+  Never retry an error that will fail again, such as a bad key or a bad request.
+  Cap both the wait and the number of retries.
+  The trap: a retry-after of 0 is a real value, so test for None.
+statement: |
+  Write `plan_retries(attempts, base, cap, max_retries)`.
+  `attempts` is a list of `[status, retry_after]`, one per try in order. `retry_after` is a number of seconds or `None`.
+
+  Return `{"delays": [...], "outcome": o}`. Walk the attempts in order:
+
+  - A status from 200 to 299: outcome `"ok"`, stop.
+  - A retryable status (408, 429, 500, 502, 503, 504, 529):
+    - if you already made `max_retries` retries: outcome `"gave up"`, stop;
+    - else add the wait before the next try to `delays`. The wait is `retry_after` if it is not `None`, else `base * 2 ** n`, where `n` is the number of retries already made (0 for the first). The wait is at most `cap`. Round to 4 decimals.
+  - Any other status: outcome `"failed"`, stop.
+
+  If the list ends and no rule stopped you, the outcome is `"pending"` (another try is waiting to happen).
+function: plan_retries
+signature: 'def plan_retries(attempts: list[list], base: float, cap: float, max_retries: int) -> dict:'
+starter: |
+  def plan_retries(attempts: list[list], base: float, cap: float, max_retries: int) -> dict:
+      pass
+tests:
+- {args: [[[429, null], [503, null], [200, null]], 1.0, 30.0, 5], expected: {delays: [1.0, 2.0], outcome: ok}}
+- {args: [[], 1.0, 30.0, 3], expected: {delays: [], outcome: pending}, note: no attempt yet}
+- {args: [[[401, null]], 1.0, 30.0, 3], expected: {delays: [], outcome: failed}, note: a bad key is never
+    retried}
+- {args: [[[429, 0], [429, 90]], 2.0, 60.0, 5], expected: {delays: [0, 60.0], outcome: pending}, note: 'retry-after
+    0 is used, a large one is capped'}
+- {args: [[[500, null], [500, null], [500, null]], 0.5, 10.0, 2], expected: {delays: [0.5, 1.0], outcome: gave
+      up}}
+- {args: [[[529, null]], 40.0, 30.0, 1], expected: {delays: [30.0], outcome: pending}, note: the first
+    wait is capped too}
+- {args: [[[429, null]], 1.0, 30.0, 0], expected: {delays: [], outcome: gave up}, note: no retries allowed}
+hints:
+- The number of retries made so far is just len(delays).
+- Use 'retry_after is None', not 'not retry_after'.
+- Return as soon as a rule decides the outcome.
+solution: |
+  def plan_retries(attempts: list[list], base: float, cap: float, max_retries: int) -> dict:
+      delays: list = []
+      for status, retry_after in attempts:
+          if 200 <= status < 300:
+              return {"delays": delays, "outcome": "ok"}
+          if status not in (408, 429, 500, 502, 503, 504, 529):
+              return {"delays": delays, "outcome": "failed"}
+          if len(delays) >= max_retries:
+              return {"delays": delays, "outcome": "gave up"}
+          wait = base * 2 ** len(delays) if retry_after is None else retry_after
+          delays.append(round(min(wait, cap), 4))
+      return {"delays": delays, "outcome": "pending"}
+guides:
+- title: OpenAI cookbook
+  url: https://github.com/openai/openai-cookbook
