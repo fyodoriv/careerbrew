@@ -10476,7 +10476,8 @@ The planner loader now takes the number of days, 1 to 14.
 
 These still hand over to Python:
 
-- a calendar that gives an error note, a remote calendar, or a plugin's Outlook connector;
+- a calendar that gives an error note, a remote calendar, or an Outlook source (the home's or a plugin's);
+- a clock change inside the working hours of a day the week covers;
 - a saved `selected_team`, a plugin with `team_settings`, or a plugin that replaces the `generic-swe` ladder;
 - a setting, task, project, goal or evidence field that the planner loader or the ladder port refuses;
 - a task link label over 80 characters or a link over 300;

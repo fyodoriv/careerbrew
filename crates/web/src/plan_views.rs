@@ -4,10 +4,10 @@
 //! The view returns None for any input it does not read as Python does, and
 //! the front then forwards the request. That includes a calendar that gives
 //! an error note: Python logs an event for it. Every input is checked before
-//! the first write (the `work/` folder).
+//! the first write (the `work/` and `day/` folders).
 
 use crate::json::{self, J};
-use crate::{focus_views, tutor_views};
+use crate::{focus_views, tutor_views, work_views};
 use careerbrew_day::loader::{self, DayPlan, Files, GOALS, PROJECTS};
 use careerbrew_day::planner::{self, Planner, WeekDay, WeekKind};
 use careerbrew_vault::canon::Canon;
@@ -233,10 +233,27 @@ fn day_parts(root: &Path, loaded: &Loaded, labels: &Labels, day: &WeekDay) -> Op
     Some((J::List(meetings), J::List(schedule)))
 }
 
+/// The week prints each block's offset. A clock change inside the working
+/// hours goes to Python here, before the planner, which makes `work/`.
+fn one_offset_each(ctx: &Context, at: &DateTime<FixedOffset>, days: i64) -> Option<()> {
+    const DAY_MINUTES: i64 = 24 * 60;
+    let inputs = loader::settings(&ctx.store(), &ctx.root, true)?.inputs;
+    let midnight = at.date_naive().and_hms_opt(0, 0, 0)?.and_utc();
+    for day in 0..days {
+        let minutes = (inputs.start_min..inputs.end_min).step_by(15);
+        for minute in minutes.chain([inputs.end_min]) {
+            let wall = midnight.timestamp_micros() + (day * DAY_MINUTES + minute) * 60_000_000;
+            loader::plan_time(&ctx.root, wall)?;
+        }
+    }
+    Some(())
+}
+
 /// The body of `GET /api/week`, or None to forward.
 pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
     let days = asked_days(target)?;
     let at = focus_views::clock(ctx)?;
+    one_offset_each(ctx, &at, days)?;
     let loaded = load(ctx, dist, &at, days)?;
     let labels = Labels::load(&ctx.root, &loaded.planner)?;
     let plan = loaded
@@ -285,6 +302,7 @@ pub fn week(ctx: &Context, dist: &Path, target: &str) -> Option<J> {
         row.push(("unplaced_titles", J::List(titles)));
         out.push(json::obj(row));
     }
-    focus_views::work_folder(ctx)?;
+    // Python's carry-over lookup makes `day/`.
+    work_views::make_dirs(ctx, &["work", "day"])?;
     Some(json::obj(vec![("days", J::List(out))]))
 }

@@ -101,6 +101,12 @@ fn timed(day: &str, start: &str, end: &str) -> String {
     )
 }
 
+/// A calendar source that only Python reads.
+const OUTLOOK: &str = "{kind: outlook, token: 'env:SYNTHETIC_OUTLOOK'}";
+/// A goal whose block, in `NIGHT` hours, starts at the doubled 01:00.
+const GOAL: &str = "queue:\n- {id: g, kind: learn, title: Synthetic graphs, topics: [graphs], \
+                    minutes_per_day: 30, date: '2026-11-01'}\n";
+
 fn cases() -> Vec<Case> {
     use Want::{Python, Same, WeekPython};
     let team = |case: Case| {
@@ -116,6 +122,9 @@ fn cases() -> Vec<Case> {
     let metrics = fs::read_to_string(here().join("home/metrics.jsonl")).unwrap();
     let selected = format!("{HOURS}selected_team: synthetic\n");
     let gone = "calendars:\n- {kind: ics, path: '~/none.ics'}\n";
+    let tasks = fs::read_to_string(here().join("home/work/tasks.yaml")).unwrap();
+    let linked = "- {id: t900, title: Synthetic link, impact: 5, urgency: 5, estimate_h: 1, \
+                  links: ['https://User@Docs.Example.com:8443/path?x=1#top']}\n";
     vec![
         case("base", Same),
         // Dates: before the March clock change, a window into the next year,
@@ -164,6 +173,15 @@ fn cases() -> Vec<Case> {
                 timed("20261120", "1100", "1400"),
             ]),
         ),
+        // A link with a user, a port and a query has Python's short label.
+        case("link-port", Same).file("work/tasks.yaml", tasks + linked),
+        // Calendar sources that only Python reads.
+        case("outlook-source", Python)
+            .file("work/sources.yaml", format!("sources:\n- {OUTLOOK}\n")),
+        case("outlook-connector", Python).file(
+            "work/connectors.yaml",
+            format!("connectors:\n- {OUTLOOK}\n"),
+        ),
         // Broken rows.
         case("plan-row", Python).file(
             "day/plan-2026-11-19.json",
@@ -198,6 +216,12 @@ fn cases() -> Vec<Case> {
             .bare()
             .file("settings.yaml", selected),
         team(case("bare-team-plugin", Python).bare()),
+        // Refused before the planner reads the gaps, which makes `work/`.
+        case("bare-doubled-goal", WeekPython)
+            .bare()
+            .pin("2026-11-01T00:30")
+            .file("settings.yaml", NIGHT)
+            .file("goals.yaml", GOAL),
         case("bare-skipped-pin", Python)
             .bare()
             .pin("2026-03-08T02:30"),
@@ -359,13 +383,23 @@ fn check(case: &Case, paths: &[&str]) {
     };
     let mut want = want.into_iter();
     let state = front(&vars(case, &ours));
+    let folders = || ["data/work", "data/day"].map(|dir| ours.join(dir).exists());
+    let mut answered = false;
     for path in paths {
         if !native(path) {
             assert_eq!(get(&state, path), None, "{name} {path}");
+            // A hand-over writes nothing. A case may hold a file under `day/`.
+            if case.bare && !answered {
+                assert!(!folders()[0], "{name} {path}: work/");
+                if !case.files.iter().any(|(file, _)| file.starts_with("day/")) {
+                    assert!(!folders()[1], "{name} {path}: day/");
+                }
+            }
             continue;
         }
         let (mark, body) =
             get(&state, path).unwrap_or_else(|| panic!("{name} {path} was forwarded"));
+        answered = true;
         assert_eq!(mark, "miss", "{name} {path}");
         assert_eq!(Some(&body), want.next().as_ref(), "{name} {path}");
         assert_eq!(
@@ -374,11 +408,10 @@ fn check(case: &Case, paths: &[&str]) {
             "{name} {path}"
         );
     }
-    if case.bare {
-        let made = ours.join("data/work").exists();
-        assert_eq!(made, !served.is_empty(), "{name}: work/");
-        if !served.is_empty() {
-            assert!(theirs.join("data/work").exists(), "{name}: Python work/");
+    if case.bare && !served.is_empty() {
+        for dir in ["data/work", "data/day"] {
+            assert!(ours.join(dir).exists(), "{name}: {dir}");
+            assert!(theirs.join(dir).exists(), "{name}: Python {dir}");
         }
     }
 }
