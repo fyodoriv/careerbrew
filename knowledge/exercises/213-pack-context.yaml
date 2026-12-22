@@ -1,0 +1,58 @@
+id: pack-context
+order: 213
+pattern: prompts and context
+difficulty: medium
+title: Choose what goes into the prompt when not everything fits
+lesson: |
+  The context window is all the text a model reads in one call, and it has a size limit.
+  Your app has more to say than fits: rules, documents, history and notes.
+  Put the required parts in first, then the rest by priority while room is left.
+  The trap: stopping at the first part that is too big wastes room that a smaller part could use.
+statement: |
+  Write `pack_context(parts, budget)`. Each part is `{"id", "tokens", "priority", "must"}`.
+  A larger `priority` means more important.
+
+  1. Include every part with `must` true, even if they alone exceed the budget.
+  2. Then look at the other parts, highest priority first (ties: input order). Include a part if the total tokens stays at most `budget`. Skip a part that does not fit and keep trying the next ones.
+
+  Return `{"included": ids, "used": total_tokens, "dropped": ids, "over_budget": bool}`.
+  `included` and `dropped` are in **input order**. `over_budget` is true when `used` is larger than `budget`.
+function: pack_context
+signature: 'def pack_context(parts: list[dict], budget: int) -> dict:'
+starter: |
+  def pack_context(parts: list[dict], budget: int) -> dict:
+      pass
+tests:
+- {args: [[{id: rules, tokens: 10, priority: 0, must: true}, {id: doc, tokens: 50, priority: 2, must: false},
+      {id: note, tokens: 30, priority: 1, must: false}], 70], expected: {included: [rules, doc], used: 60,
+    dropped: [note], over_budget: false}}
+- {args: [[], 100], expected: {included: [], used: 0, dropped: [], over_budget: false}, note: nothing
+    to pack}
+- {args: [[{id: big, tokens: 90, priority: 5, must: false}, {id: small, tokens: 20, priority: 1, must: false}],
+    40], expected: {included: [small], used: 20, dropped: [big], over_budget: false}, note: 'skip the
+    big one, keep the small one'}
+- {args: [[{id: rules, tokens: 120, priority: 0, must: true}, {id: doc, tokens: 1, priority: 9, must: false}],
+    100], expected: {included: [rules], used: 120, dropped: [doc], over_budget: true}, note: required
+    parts alone are too big}
+- {args: [[{id: a, tokens: 5, priority: 1, must: false}, {id: b, tokens: 5, priority: 3, must: false},
+      {id: c, tokens: 5, priority: 1, must: false}], 10], expected: {included: [a, b], used: 10, dropped: [
+      c], over_budget: false}, note: a tie keeps input order}
+hints:
+- Add up the required parts first.
+- Sort the optional positions by (-priority, position).
+- Build the two output lists by walking the input list once more.
+solution: |
+  def pack_context(parts: list[dict], budget: int) -> dict:
+      chosen = {i for i, p in enumerate(parts) if p["must"]}
+      used = sum(parts[i]["tokens"] for i in chosen)
+      optional = sorted((i for i in range(len(parts)) if i not in chosen), key=lambda i: (-parts[i]["priority"], i))
+      for i in optional:
+          if used + parts[i]["tokens"] <= budget:
+              chosen.add(i)
+              used += parts[i]["tokens"]
+      return {
+          "included": [p["id"] for i, p in enumerate(parts) if i in chosen],
+          "used": used,
+          "dropped": [p["id"] for i, p in enumerate(parts) if i not in chosen],
+          "over_budget": used > budget,
+      }

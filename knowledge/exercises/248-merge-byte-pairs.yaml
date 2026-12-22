@@ -1,0 +1,71 @@
+id: merge-byte-pairs
+order: 248
+pattern: how models work
+difficulty: medium
+title: Build tokens by merging common byte pairs
+lesson: |
+  Models read tokens, not letters. Byte pair encoding (BPE) makes them.
+  Start with the bytes of the text, find the most common neighbouring pair, give it a new number, and repeat.
+  This is why common words are one token and rare words are several, and why token counts differ by language.
+  The trap: one character can be several bytes, so work on bytes and not on characters.
+statement: |
+  Write `merge_pairs(text, n)`. Start with the list of UTF-8 bytes of `text` (numbers 0 to 255). Do at most `n` merges.
+
+  For each merge:
+
+  1. Count every neighbouring pair `(a, b)` (all positions, overlapping ones too).
+  2. Pick the pair with the highest count; on a tie the smallest `(a, b)`.
+  3. Stop if the highest count is below 2.
+  4. Replace the pair from left to right, without overlaps, with a new token. New tokens are numbered 256, 257, ...
+
+  Return `{"tokens": [...], "merges": [[a, b, new_id], ...]}`.
+function: merge_pairs
+signature: 'def merge_pairs(text: str, n: int) -> dict:'
+starter: |
+  def merge_pairs(text: str, n: int) -> dict:
+      pass
+tests:
+- {args: [aaabdaaabac, 1], expected: {tokens: [256, 97, 98, 100, 256, 97, 98, 97, 99], merges: [[97, 97,
+        256]]}, note: aa is the most common pair}
+- {args: ['', 5], expected: {tokens: [], merges: []}, note: empty text}
+- {args: [abab, 3], expected: {tokens: [256, 256], merges: [[97, 98, 256]]}, note: after one merge the
+    only pair appears once}
+- {args: [abcd, 2], expected: {tokens: [97, 98, 99, 100], merges: []}, note: no pair repeats}
+- {args: [xyxyxyxy, 5], expected: {tokens: [257, 257], merges: [[120, 121, 256], [256, 256, 257]]}}
+- {args: [é é, 1], expected: {tokens: [256, 32, 256], merges: [[195, 169, 256]]}, note: 'one letter, two
+    bytes'}
+- {args: [hello, 0], expected: {tokens: [104, 101, 108, 108, 111], merges: []}, note: no merges asked}
+hints:
+- list(text.encode('utf-8')) gives the starting tokens.
+- collections.Counter(zip(tokens, tokens[1:])) counts the pairs.
+- Walk with an index and jump by 2 when you merge.
+solution: |
+  from collections import Counter
+
+
+  def merge_pairs(text: str, n: int) -> dict:
+      tokens = list(text.encode("utf-8"))
+      merges = []
+      for step in range(n):
+          counts = Counter(zip(tokens, tokens[1:]))
+          if not counts:
+              break
+          pair = min(counts, key=lambda p: (-counts[p], p))
+          if counts[pair] < 2:
+              break
+          new, out, i = 256 + step, [], 0
+          while i < len(tokens):
+              if tuple(tokens[i : i + 2]) == pair:
+                  out.append(new)
+                  i += 2
+              else:
+                  out.append(tokens[i])
+                  i += 1
+          tokens = out
+          merges.append([pair[0], pair[1], new])
+      return {"tokens": tokens, "merges": merges}
+guides:
+- title: 'minbpe: a small byte pair tokenizer'
+  url: https://github.com/karpathy/minbpe
+- title: 'Hugging Face LLM Course: chapter 1'
+  url: https://huggingface.co/learn/llm-course/chapter1/1

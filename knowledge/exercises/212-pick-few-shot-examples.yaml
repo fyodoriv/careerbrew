@@ -1,0 +1,63 @@
+id: pick-few-shot-examples
+order: 212
+pattern: prompts and context
+difficulty: medium
+title: Pick the examples to show the model
+lesson: |
+  Showing a model a few worked examples, called few-shot prompting, often helps more than longer instructions.
+  Pick examples close to the question, but cover different labels, or the model copies the one label it saw.
+  You need this for classifiers and extractors built on a prompt.
+  The trap: taking only the closest matches can give five examples with the same answer.
+statement: |
+  Write `pick_examples(examples, query, k)`. Each example is `{"id", "text", "label"}`. Return a list of ids.
+
+  - Words are the runs of letters and digits in the lowercased text (`[a-z0-9]+`).
+  - The score of an example is the number of **different** words it shares with `query`.
+  - Rank the examples by score, highest first; ties keep the input order.
+  - Pass 1: walk the ranking and take an example if no example with its label is taken yet, until you have `k`.
+  - Pass 2: if you still have fewer than `k`, walk the ranking again and take the examples not taken yet.
+  - Return the taken ids **in ranking order**. A score of 0 still qualifies.
+function: pick_examples
+signature: 'def pick_examples(examples: list[dict], query: str, k: int) -> list[str]:'
+starter: |
+  def pick_examples(examples: list[dict], query: str, k: int) -> list[str]:
+      pass
+tests:
+- {args: [[{id: a, text: refund my order, label: refund}, {id: b, text: refund my order please, label: refund},
+      {id: c, text: where is it, label: track}], refund my order, 2], expected: [a, c], note: cover both
+    labels}
+- {args: [[], anything, 3], expected: [], note: no examples}
+- {args: [[{id: a, text: cat, label: x}, {id: b, text: dog, label: x}], dog, 5], expected: [b, a], note: k
+    is larger than the list}
+- {args: [[{id: a, text: hi, label: x}], hi, 0], expected: [], note: k is 0}
+- {args: [[{id: a, text: 'Red, RED red', label: x}, {id: b, text: red blue, label: y}], red blue, 1],
+  expected: [b], note: repeated words count once}
+- {args: [[{id: a, text: one two, label: x}, {id: b, text: one, label: x}, {id: c, text: zzz, label: y},
+      {id: d, text: two, label: x}], one two, 3], expected: [a, b, c], note: pass 2 fills up in ranking
+    order}
+hints:
+- 'Sets make the shared word count easy: len(words(query) & words(text)).'
+- sorted() is stable, so sorting by -score keeps the input order for ties.
+- Collect the taken positions, then output them in ranking order.
+solution: |
+  import re
+
+
+  def pick_examples(examples: list[dict], query: str, k: int) -> list[str]:
+      def words(text: str) -> set:
+          return set(re.findall(r"[a-z0-9]+", text.lower()))
+
+      wanted = words(query)
+      ranked = sorted(examples, key=lambda e: -len(words(e["text"]) & wanted))
+      taken, labels = set(), set()
+      for i, example in enumerate(ranked):
+          if len(taken) < k and example["label"] not in labels:
+              taken.add(i)
+              labels.add(example["label"])
+      for i in range(len(ranked)):
+          if len(taken) < k:
+              taken.add(i)
+      return [e["id"] for i, e in enumerate(ranked) if i in taken]
+guides:
+- title: Prompt Engineering Guide
+  url: https://www.promptingguide.ai

@@ -94,11 +94,8 @@ fn token(arg: &str) -> Token<'_> {
     }
 }
 
-/// Python's `say` prints through `privacy.redact`, which reads these files
-/// in the data root. `say_terms` reads them for `actions` and the `routed`
-/// commands; a step that does not redact yet refuses when one is present.
-pub(crate) const REDACT_INPUTS: &[&str] =
-    &["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
+/// Inputs that can supply terms for Python's `privacy.redact`.
+const REDACT_INPUTS: &[&str] = &["sensitive-terms.txt", "profile.yaml", "plugins.lock.json"];
 
 /// `privacy.sensitive_terms()` for the data root `root`: the terms Python's
 /// `say` redacts. Without a `REDACT_INPUTS` file the list is empty and

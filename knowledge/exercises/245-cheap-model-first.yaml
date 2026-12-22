@@ -1,0 +1,52 @@
+id: cheap-model-first
+order: 245
+pattern: cost speed and logs
+difficulty: medium
+title: Try a cheap model first and escalate when unsure
+lesson: |
+  A small model is often good enough and many times cheaper than a large one.
+  Ask the small one first, and send the request to the large one only when confidence is low. This is called a cascade.
+  Measure the saving, because escalated requests pay for both.
+  The trap: a confidence score you never checked against real errors tells you nothing.
+statement: |
+  Write `route(requests, cheap_price, strong_price, threshold)`. Each request is `{"id", "tokens", "confidence"}`;
+  `confidence` is the small model's score, or `None` when it has none. Prices are per 1,000,000 tokens.
+
+  - Every request goes to the small model and pays `tokens / 1e6 * cheap_price`.
+  - It is escalated when `confidence` is `None` or below `threshold`; it then also pays `tokens / 1e6 * strong_price`.
+
+  Return `{"escalated": [ids], "cost": c, "saved": s}`.
+
+  - `saved` is what sending **every** request only to the large model would cost, minus `cost`. It can be negative.
+  - Round `cost` and `saved` to 6 decimals.
+function: route
+signature: 'def route(requests: list[dict], cheap_price: float, strong_price: float, threshold: float)
+  -> dict:'
+starter: |
+  def route(requests: list[dict], cheap_price: float, strong_price: float, threshold: float) -> dict:
+      pass
+tests:
+- {args: [[{id: a, tokens: 1000000, confidence: 0.9}, {id: b, tokens: 1000000, confidence: 0.4}], 1.0,
+    10.0, 0.8], expected: {escalated: [b], cost: 12.0, saved: 8.0}}
+- {args: [[], 1.0, 10.0, 0.5], expected: {escalated: [], cost: 0.0, saved: 0.0}, note: no requests}
+- {args: [[{id: a, tokens: 500000, confidence: null}], 1.0, 10.0, 0.5], expected: {escalated: [a], cost: 5.5,
+    saved: -0.5}, note: no score means escalate}
+- {args: [[{id: a, tokens: 100, confidence: 0.8}], 1.0, 10.0, 0.8], expected: {escalated: [], cost: 0.0001,
+    saved: 0.0009}, note: exactly the threshold is enough}
+- {args: [[{id: a, tokens: 2000, confidence: 0.0}, {id: b, tokens: 2000, confidence: 0.0}], 0.5, 5.0,
+    0.1], expected: {escalated: [a, b], cost: 0.022, saved: -0.002}, note: a bad small model costs more}
+hints:
+- 'Keep two totals: the cost of the cascade and the cost of the large model alone.'
+- Test 'confidence is None' before comparing it.
+- Round at the end, not per request.
+solution: |
+  def route(requests: list[dict], cheap_price: float, strong_price: float, threshold: float) -> dict:
+      escalated, cost, baseline = [], 0.0, 0.0
+      for r in requests:
+          millions = r["tokens"] / 1e6
+          cost += millions * cheap_price
+          baseline += millions * strong_price
+          if r["confidence"] is None or r["confidence"] < threshold:
+              escalated.append(r["id"])
+              cost += millions * strong_price
+      return {"escalated": escalated, "cost": round(cost, 6), "saved": round(baseline - cost, 6) + 0.0}

@@ -23,8 +23,17 @@ fn language() -> runner::Language {
     }
 }
 
+/// The classic curriculum: the AI engineering track has Python references only.
 fn catalog() -> Vec<Value> {
-    catalog::load(&root().join("knowledge/exercises")).unwrap()
+    catalog::load(&root().join("knowledge/exercises"))
+        .unwrap()
+        .into_iter()
+        .filter(|row| {
+            !row["pattern"]
+                .as_str()
+                .is_some_and(|p| decide::AI_PATTERNS.contains(&p))
+        })
+        .collect()
 }
 
 #[test]
