@@ -2465,3 +2465,56 @@ fn terminal_reads_redact_private_terms_as_python_does() {
         assert_same_tty(&history, args, &format!("terms history {args:?}"));
     }
 }
+
+/// `work session list` and `work promise list` on a terminal (#1420).
+const TERMINAL_LIST_FILES: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: Etc/UTC\n"),
+    ("sensitive-terms.txt", "zeta\n"),
+    (
+        "work/sessions.json",
+        r#"{"claims": [], "sessions": [{"day": "2026-11-20", "ended": "", "handoff": "Synthetic zeta handoff", "id": "sess-7", "project": "synth-zeta", "started": "2026-11-20T08:00:00+00:00"}]}"#,
+    ),
+    (
+        "work/projects.yaml",
+        "projects:\n  promise-synth:\n    kind: promise\n    title: Synthetic zeta promise\n    promise:\n      to: Sam Example\n      due: '2026-11-19'\n      made_at: '2026-11-10T09:00:00+00:00'\n",
+    ),
+];
+
+const TERMINAL_LISTS: &[&[&str]] = &[
+    &["work", "session", "list"],
+    &["work", "promise", "list"],
+    &["work", "promise", "list", "--json"],
+];
+
+#[test]
+fn terminal_lists_print_pythons_full_form() {
+    strict(NOW);
+    let full = prepare_setup(&Setup {
+        id: "tty-lists",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    for args in TERMINAL_LISTS {
+        assert_same_tty(&full, args, &format!("lists {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-lists-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    let mut latin = prepare_setup(&Setup {
+        id: "tty-lists-latin",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_LIST_FILES,
+    });
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    for args in TERMINAL_LISTS {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+    }
+}

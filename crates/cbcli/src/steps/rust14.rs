@@ -1381,8 +1381,11 @@ fn work_day_files(root: &Path) -> bool {
 
 fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let root = &ctx.root;
-    // `run` ruled out a business grant. A terminal can still show names.
-    if ctx.terminal() {
+    // `run` ruled out a business grant. A terminal with no plugin shows
+    // projects and handoffs.
+    let show = ctx.shows_business()?;
+    // Python cannot print stored text where stdout is not UTF-8.
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     // Agent activity and open questions stay with Python.
@@ -1462,10 +1465,15 @@ fn session_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         args.flag("all"),
     )
     .ok()?;
+    // The full JSON keeps each row's stored key order; only the empty list
+    // is served there.
+    if show && args.flag("json") && !rows.is_empty() {
+        return None;
+    }
     let stdout = if args.flag("json") {
         session_json(cap, &rows)?
     } else {
-        careerbrew_workday::work_session::listing_text(&rows, cap, false)
+        careerbrew_workday::work_session::listing_text(&rows, cap, show)
     };
     Some(Outcome {
         stdout,

@@ -253,6 +253,9 @@ struct Row {
     steps: String,
     next: &'static str,
     closed: String,
+    /// Business text: printed only where business data shows.
+    title: String,
+    to: String,
 }
 
 /// A stored string field: absent gives `default`; anything but a string is
@@ -301,7 +304,8 @@ fn canon_json(value: &Canon, out: &mut String) -> Option<()> {
     Some(())
 }
 
-fn row_of(name: &str, project: &Canon, today: &str) -> Option<Option<Row>> {
+/// `show` reads the title and who it was made to; they stay empty without it.
+fn row_of(name: &str, project: &Canon, today: &str, show: bool) -> Option<Option<Row>> {
     let Canon::Map(p) = project else {
         return None;
     };
@@ -382,11 +386,23 @@ fn row_of(name: &str, project: &Canon, today: &str) -> Option<Option<Row>> {
         steps,
         next,
         closed,
+        title: if show {
+            string_of(get("title"))?
+        } else {
+            String::new()
+        },
+        to: if show {
+            string_of(pget("to"))?
+        } else {
+            String::new()
+        },
     }))
 }
 
 fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() {
+    let show = ctx.shows_business()?;
+    // Python cannot print stored text where stdout is not UTF-8.
+    if show && !super::unowned::utf8_stdout() {
         return None;
     }
     let root = ctx.root.as_path();
@@ -427,7 +443,7 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 }
             }
         }
-        if let Some(row) = row_of(name, project, &today)? {
+        if let Some(row) = row_of(name, project, &today, show)? {
             rows.push(row);
         }
     }
@@ -473,6 +489,12 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             crate::render::py_string(r.next, s);
             s.push_str(", \"closed\": ");
             crate::render::py_string(&r.closed, s);
+            if show {
+                s.push_str(", \"title\": ");
+                crate::render::py_string(&r.title, s);
+                s.push_str(", \"to\": ");
+                crate::render::py_string(&r.to, s);
+            }
             s.push('}');
         }
         stdout.push_str("], \"steps\": ");
@@ -506,7 +528,21 @@ fn promise_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             format!(" {}", r.url)
         };
-        stdout.push_str(&format!("- {}{when}: (text hidden){state}{url}\n", r.name));
+        let what = if show && !r.title.is_empty() {
+            r.title.as_str()
+        } else {
+            "(text hidden)"
+        };
+        let to = if show && !r.to.is_empty() {
+            format!(" to {}", r.to)
+        } else {
+            String::new()
+        };
+        // A stored line break would split one `say` text into two.
+        if show && [what, &to].iter().any(|t| t.chars().any(char::is_control)) {
+            return None;
+        }
+        stdout.push_str(&format!("- {}{when}: {what}{to}{state}{url}\n", r.name));
     }
     Some(out(stdout, 0))
 }
