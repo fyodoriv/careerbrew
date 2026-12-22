@@ -337,6 +337,15 @@ mean no plugins are installed. If the lock lacks a plugin map or has an
 entry with the wrong type, commands that read plugin terms or policy
 hand off before they print or write.
 
+### `work feed pull` and `work linkedin` (#1515)
+
+A feed pull with no sources can print its redacted hint and log zero
+sources. Any plugin evidence file or configured local source still goes
+to Python before the pull event. The LinkedIn draft uses shared terms
+and the local business route policy. A ban on public metrics, permission
+to show business text to agents or a remote model route still needs Python.
+The live tests compare output, events and saved files with synthetic terms.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
