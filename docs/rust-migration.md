@@ -8909,12 +8909,25 @@ before signing the report will let Linux and macOS share both records.
 The feed case clears `TZ`. The exercise case reports the address-space
 limit and the signal that ended the CPU probe.
 
+Recording first compares the full Python and Rust output byte for byte.
+For the digest, check the feed time against the system zone on the fixture
+date, then use UTC. Check all four copies of the memory result and the CPU
+signal. Linux expects a limited address space and SIGKILL. macOS expects
+the inherited address space limit and SIGXCPU. After those checks, use the Linux
+values in the digest. A single wrong copy fails replay.
+
 **Measurement.** Run `scripts/component-oracle.sh record` and
 `scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
 **Success.** Both records match in both zones, the other 17 stay unchanged
 and each of three wrong host values fails.
 **Pivot.** Keep a live comparison if even one wrong value passes.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The audit also found that rust-11 includes today's date in the unpinned
+memory header. Expect replay to survive a date change by checking the
+header against the run date in the system zone. A planted stale day must
+fail. Check the same comparisons with TZ unset and with a finite inherited
+address space limit. Expect 16 unchanged records after this extra check.
 
 ## Keep this page true
 
