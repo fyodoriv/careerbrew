@@ -153,6 +153,30 @@ fn sync_export_bundle_plaintext_matches_python() {
     assert_eq!(mode.permissions().mode() & 0o777, 0o600);
 }
 
+/// The bundle's `at` is UTC, also for a pinned local time outside UTC.
+#[test]
+fn sync_export_stamps_a_local_time_in_utc() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-zone",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    let path = bundle(&home);
+    let args = ["sync", "export", path.as_str()];
+    let tokyo = |cmd: &mut Command| {
+        cmd.env("TZ", "Asia/Tokyo")
+            .env("CAREERBREW_NOW", "2026-11-20T09:00:00");
+    };
+    observe_configured(&home, &args, &Side::Python, tokyo);
+    let want = open_bundle(&home, &path);
+    let native = observe_configured(&home, &args, &Side::Native, tokyo);
+    assert_eq!(native.code, Some(0), "{}", native.stdout);
+    let got = String::from_utf8(open_bundle(&home, &path)).unwrap();
+    assert!(got.contains("2026-11-20T00:00:00+00:00"), "{got}");
+    assert_eq!(got, String::from_utf8(want).unwrap());
+}
+
 /// Negative controls: the comparison sees a planted difference (two homes
 /// with different settings print different item counts), and an extra
 /// argument is refused by the argument reader.
