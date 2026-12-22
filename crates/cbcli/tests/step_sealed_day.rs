@@ -114,7 +114,7 @@ fn day_commands_match_python_in_an_init_home() {
 /// The shared comparison sees only the size of a sealed file. This opens each
 /// one and compares its text with what Python wrote.
 fn assert_sealed_texts(h: &Home, args: &[&str], key: &str) {
-    let want = oracle::answer(key, || {
+    let want = oracle::answer(key, oracle::start(h, args), || {
         common::observe(h, args, &Side::Python);
         sealed_texts(h)
     });
@@ -207,7 +207,7 @@ fn later_page_matches_python() {
 fn run_matches_python() {
     let h = home(true);
     let args = ["day", "run"];
-    let want = oracle::answer("day-run", || {
+    let want = oracle::answer("day-run", oracle::start(&h, &args), || {
         oracle::result(&common::observe(&h, &args, &Side::Python))
     });
     let mut got = oracle::result(&common::observe(&h, &args, &Side::Native));

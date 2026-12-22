@@ -31,6 +31,26 @@ accepted regressions and zero accepted wrong answers. Named recording must
 touch only the named suites. Both a missing test file and an empty replay
 must fail. Revisit discovery or comparison on any exception.
 
+### Startup flags in isolation (#303)
+
+**Hypothesis.** Setting the same clock in the startup flag test as in
+the rest of the suite prevents a different input digest under nextest.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust28h startup_flags_alone`
+and repeat without the filter.
+
+**Success.** One isolated test and all 13 suite tests pass with zero
+changes to the recorded answers.
+
+**Pivot.** If either run fails, compare the environment captured by the
+two launchers before changing the recording.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each test that signs the startup environment must call `strict(NOW)`
+before preparing its home. Nextest starts a fresh process for each test,
+so a clock set by another test is unavailable.
+
 ### Adding a recorded suite
 
 Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
@@ -40,31 +60,59 @@ Keep explicit refusal controls for cases without stable Python answers.
 Use only synthetic inputs. Keep keys, machine paths and real payloads out of
 the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
 the root, replacing the example with one or more Cargo test names. Each
-name needs a matching Rust test. Replay discovers every JSON file, and
-fails if there are none. With no names, `record` refreshes that same set.
+name needs a matching Rust test that declares `mod oracle;`. With no
+names, `record` discovers those tests even if a JSON file is missing.
+Replay requires exactly one JSON file per suite. It fails on a missing
+or extra file, an empty suite, zero passing tests or any unused answer.
 The script exports the pinned revision into scratch, then runs the current
 Rust binary and tests against the pinned Python and console entry points.
 It copies results back only after all selected tests pass.
 
+Before recording a suite, search the command's Python and Rust sources
+for `darwin`, `target_os` and `platform`. For each platform branch, test
+the result Linux must produce. For example, `step_rust29h` records MCP
+server checks on macOS. Linux must omit those rows and reduce the trap
+count by exactly the number of omitted rows. Both systems validate the
+same input digest and account for each answer they use.
+
 When Python on main changes the reference behavior after the pin, update
 `pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
-to the same reviewed full commit ID. Run `heavy-run scripts/step-oracle.sh record`
-to regenerate all suites. Review every changed answer and replay in a clean
-checkout before committing both pins and the regenerated records together.
+to the same reviewed full commit ID. Only that revision may record.
+Only add a previous full ID to `REPLAY_PINS` if a tracked suite still uses
+it and its Python behavior has not changed. Remove it when that suite moves.
+Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
+suite. Refresh all suites if the affected set is unclear or the file format
+changes. Review each changed answer and replay before committing.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
-holds `args`, `label`, `served` and `python`. The latter holds the exit
+holds `start`, `args`, `label`, `served` and `python`. The latter holds the exit
 `code`, exact `stdout`, sorted `files` and ordered `events`. As in live
 parity, file rows contain path, size and plaintext digest. Randomized
 ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
 entry holds the synthetic installation lock with the checkout path removed.
 
+The `start` field is a SHA-256 digest of the normalized setup, snapshot,
+environment and arguments. Auxiliary probes store `start` and `answer`.
+Pass the actual inputs to `oracle::answer`, including any synthetic files
+outside the home. Never add personal data. Use temporary paths and keys
+only in the synthetic checkout. If the harness says to record again, check
+the input change and regenerate the affected suites. A full replay rejects
+any answer that no test read, an empty suite or a binary that ran zero
+tests. A filtered Cargo test can run on its own.
+
+The start digest includes each fake tool's name, mode and script after
+temporary path normalization. The inbox retry also signs the mode it
+sets on the locked folder. The generic snapshot does not sign ambient
+permissions or stdin. Ordinary commands get EOF. The piped cards test
+checks live native refusal directly. Terminal probes use their own harness.
+
 In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
-Python answer. A refusal must return 64
+Python answer. Explicit refusal cases in the jobs and cards suites require
+both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
@@ -103,6 +151,9 @@ standard output. No home output goes into the table.
 The CLI integration test reads argument arrays from tracked `step_*.rs`
 tests. It prefers literal, short, parser-accepted cases and substitutes a
 synthetic value for test variables. The bare routes use the parity harness.
+The census runs in the America/New_York time zone on every machine. Most
+users are not in UTC, so a command that runs in Rust only in UTC counts as
+Python (#1278).
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
@@ -1514,6 +1565,34 @@ for a new executable. Run `heavy-run cargo test --locked -p careerbrew-xtask --t
 Require one shared executable, separate response directories and zero
 launch errors in ten parallel test runs. Revisit the launch protocol
 if a single run fails.
+
+#### Policy verification without Python (#303, #1236)
+
+**Hypothesis.** The policy verifier can compare all 11 sets against
+recorded Python outputs while running the real Rust candidate.
+
+**Measurement.** Run `heavy-run scripts/replay-source-guard.sh record-policy`
+in UTC and Asia/Tokyo. Compare the recordings with `cmp`. Then run
+`heavy-run scripts/replay-source-guard.sh` before environment setup.
+
+**Success.** Zero differing bytes, 11 sets, 24 vector hash checks, one
+planted wrong answer identified by case and one unsupported set refused.
+One changed input byte must invalidate the recording.
+
+**Pivot.** Keep the live test if either recording differs or any control
+is lost.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Run `heavy-run scripts/replay-source-guard.sh record-policy` to refresh
+the synthetic vectors and the responses to the Unicode probe and each
+set. Review `policy.json` before committing it. Keep the script revision
+and `PIN` in `rust04_verify.rs` in sync. The Rust test checks the vector
+digest and gives each test its own answers. The shared script compares
+the vector file before serving a set. Five synthetic scrub values are built
+at runtime as in the original generator. The input digest covers the
+complete generator output before substitution. The baseline and timing commands
+still run the live Python generator and driver.
 
 #### Oracle and generator (rust-04c)
 
@@ -6941,7 +7020,7 @@ stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
 Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
 by the Python handler: `GET /api/teach` (the step timer and the next-step
-seams), `GET /api/drill` (FSRS mastery of every drill item),
+seams),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
@@ -6950,6 +7029,15 @@ ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`,
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
 `web.view` and `web.act` rows. `forward-goals` now holds an interview goal
 with a company, so it still reaches the Python handler.
+
+**Drill routes (#1280):** the native front answers `GET /api/drill` and
+`POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
+engine and voice grader that the CLI uses. A confirmed attempt is recorded
+once: after the first write or speech-to-text run the request never goes to
+Python. Unlike the Python view, every text in an answer passes
+`privacy.redact`, so an answer that holds a private term shows
+`[REDACTED]`; ids stay. Cases: `drill-*` in
+`tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route
 `native` (`crates/cbcli/src/steps/rust28c_policy.rs`, cases in
@@ -7356,6 +7444,20 @@ and `import` (policy and ladders). `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
 
+**Settings files that `init` writes (#1279).** `drill next`, `drill session`,
+`ops status`, `review`, `work feed pull`, `work review-ask` and
+`work team feed` now serve a home where `init` wrote the settings and source
+files. Each reads the keys that Python reads and ignores the rest. They still
+exit 64, before any write, for a staff target level or a saved team (the two
+drills), `jobs_scan_daily` (`ops status`), a listed source or connector (`work
+feed pull`, `work review-ask`), and `project_priority` or a saved team (`work
+team feed`). `ops status` and `work team feed` also exit 64 for a `timezone`
+that is not a known zone name, and the two drills for a plugin with team
+settings, a `settings.yaml` that is not a map or a `goals.yaml` they cannot
+read, and `drill session` for an AI engineering goal. A zone with no file in
+`/usr/share/zoneinfo` also exits 64. The source check never makes a new
+encryption key.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;
@@ -7630,6 +7732,45 @@ live beside the home snapshot, so restoring the snapshot never deletes
 the sheet.
 
 
+## Replaying registry, CLI and server contracts (#1236 package 1)
+
+**Hypothesis.** Pinned records and isolated native fixtures let eight
+more suites run without Python. The registry, subprocess and HTTP
+checks should still detect changes in command behavior.
+
+**Measurement.** In a clean checkout, generate the records twice.
+Compare the bytes. Run replay with a restricted PATH and no virtual
+environment. Count test files that still use the live harness.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_registry step_rust05 step_rust19 step_rust19ops step_rust20 step_rust28a step_rust28e3 step_rust28j
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 91 original tests pass. Eight fewer suites require
+Python. No unstable records or lost refusal or disclosure checks.
+
+**Pivot.** Keep a suite live if any contract loses coverage, if a
+record differs across runs or if a test reaches a real service.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Choosing the comparison for a step
+
+- Use the common comparison for exact CLI output, files and event rows.
+  A newly served command must still match the pinned answer.
+- Job cases compare the SHA-256 digest of the output bytes and
+  arguments to keep identifying labels and amounts out of the records.
+  File changes, events and status remain separate assertions.
+- A registry probe can point to the committed catalog or registry by
+  digest. The hosted registry check still runs the generator against
+  the current code.
+- For startup tests, the test process provides a loopback health
+  endpoint and a child that holds the watch lock. The launcher rejects
+  unrelated commands. Each child has a bounded lifetime.
+
+
 ## Release and leak-check replay (#1236 package 1)
 
 **Hypothesis.** Five release and privacy suites can check native
@@ -7655,6 +7796,61 @@ to product dispatch.
 missing file coverage, a lost negative control or a real service call.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Replay completeness (#303, #1236)
+
+**Hypothesis.** Checking the list of tests as well as the answers catches
+a missing suite. Binding the receipt scripts to their answers catches
+a change to the reference even when the reports stay the same.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and
+`heavy-run scripts/release-oracle.sh replay` on CI. Check the release
+suites in UTC and Asia/Tokyo. Compare the used keys with the recorded keys.
+
+**Success.** Every selected binary runs at least one test and consumes
+every recorded case. Reject an empty suite, zero tests, a missing or
+extra suite, an unused key and a one-byte change in either receipt script.
+
+**Pivot.** If any planted fault passes or any unchanged answer differs,
+inspect the test selection and the pinned scripts before accepting new records.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Recorded browser receipt controls (#303, #1236)
+
+**Hypothesis.** Recording the browser report comparisons will let the
+receipt and wrapper suites run without an interpreter. Each run still
+executes the native command and checks the files it writes.
+
+**Measurement.** Use `heavy-run scripts/release-oracle.sh record` with
+the pinned reference. Run `heavy-run scripts/release-oracle.sh replay`
+in UTC and Asia/Tokyo without a virtual environment. Change one report
+byte and check for a stale input error.
+
+**Success.** All 28 original tests pass twice. Two fewer suites need
+Python. The changed report fails and no saved answer goes unused.
+
+**Pivot.** Keep live comparisons if any report, exit code, diagnostic,
+file content, access mode or failed-write cleanup differs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Both suites use the release recorder above. It captures the old
+wrapper result for relative arguments and the exact report diagnostics,
+receipt bytes and file permissions. Full replay checks every saved case.
+The native program still runs against each report and under the file
+size limit for the failed-write control.
+
+The shared check in `scripts/oracle-suite.sh` compares all recorded keys
+with those the test binary consumed. This includes direct probes such as
+the session records in `step_unported_answers`. Receipt records bind both
+`scripts/browser-test-receipts.sh` and `scripts/browser-test-receipts.py`
+by SHA-256. Recording reads the pinned copies. Replay reads the working
+tree. Review either script change before updating the pin and recording.
+
+Keep the runtime fallback for now. At depths 901 and 2,000 the pinned
+interpreter accepts the synthetic reports. The native parser rejects
+them to bound stack use. The tests check both outcomes.
 
 ## State of rust-00
 
@@ -8792,6 +8988,182 @@ home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
 
+### Offline checkup in the start suite (#303)
+
+**Hypothesis.** Giving the start suite the same CPU probe as the other
+checkup cases removes the extra macOS failure. Linux skips the probe.
+Before the web build, both hosts must report one failed check for the
+missing bundle. After the build, the checkup suites compare the remaining
+rows, report file names and event count. The start suite uses the same
+comparison after it removes the generated timestamps.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_rust28a`
+and replay that suite with and without a system CPU probe on the tool path.
+
+**Success.** Both runs pass the start suite. Before the build, offline checkup reports
+10 of 11 checks passed and one blocker. The exit code, event counts and
+report files still match the Python record.
+
+**Pivot.** If either run differs, inspect the failing check before
+changing the comparison.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Replay safeguards (#303)
+
+**Hypothesis.** A refusal contract must reject an unexpected success even
+when its output matches. A changed tool script must invalidate its case.
+An empty suite or unused answer must fail before CI can report success.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and the
+focused refusal, signature and socket tests. Review all changed answers.
+
+**Success.** Reject every planted fault. All registered suites run at
+least one test and use all answers. One transient port collision recovers.
+Both hosts start weekly sharing with zero review rows and add two.
+
+**Pivot.** Retain the live comparison if a required refusal can pass as
+served, a changed input goes undetected or the two hosts disagree.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Recorded component answers (#303, #1236)
+
+**Hypothesis.** For components with exact output comparisons, a digest
+of each pinned response preserves byte equality without starting Python.
+The Rust binary must still pass all value checks and leak controls.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` in
+UTC and Tokyo and compare the results. Run
+`heavy-run scripts/component-oracle.sh replay` with no virtual environment.
+
+**Success.** Seven components pass twice without Python. Both recordings
+are identical. One changed input and one changed response both fail.
+
+**Pivot.** Keep a live oracle for any case that needs different file,
+event or numeric comparisons or cannot reproduce its normalized output.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The component test records the exit code and SHA-256 of the complete
+normalized Python report after checking the live Rust answer. It signs
+the command arguments and the component specification, including the
+synthetic environment. The test still checks the native case IDs,
+individual values and file markers at replay. The MCP case supplies a
+fixed server map on Linux and macOS. Both expect the same rows.
+
+Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
+through rust-18 and rust-20 to rust-24. Review every
+change to `components.json`. Replay in a
+checkout without `.venv`. The live baseline and timing commands still
+use the Python scripts.
+
+### More exact component reports (#303, #1236)
+
+**Hypothesis.** The feed, live, workday, day and voice drivers can replay
+all 52 listed cases without starting Python or changing their checks.
+
+**Measurement.** Compare two runs of `heavy-run scripts/component-oracle.sh record`
+in UTC and Asia/Tokyo. Repeat `heavy-run scripts/component-oracle.sh replay`
+with no virtual environment.
+
+**Success.** Five more reports match exactly, all seven existing records
+stay unchanged and both runs use all 12 answers.
+
+**Pivot.** Leave a component live on the first host-specific mismatch or
+if replay would need to omit a value check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The replay path supplies Git, `shasum` and the programs for the
+workday checks. It uses `true`, `false` and `sh` for the
+workday rechecks. The signal case expects exit -15. The notification
+fixture supplies a fake notifier and selects the Darwin adapter on both
+platforms. Linux must produce the same synthetic notification log.
+The voice driver uses local test programs and a temporary certificate.
+
+### Replay with file, numeric and fault checks (#303, #1236)
+
+**Hypothesis.** Five more comparisons can replay without weakening the
+checks for generated files, ordered writes, float values and planted defects.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` and
+`heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare the two files and all prior entries.
+
+**Success.** The 40 listed cases agree in both zones. All five existing
+faults remain observable. One changed file, reordered write, missing float
+or out-of-range number fails. The first 12 records stay unchanged.
+
+**Pivot.** Keep a live comparison if any fault goes undetected or an
+unchanged report cannot replay on both runs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For rust-18 the record signs the sorted file tree and ordered write log.
+For rust-20 it signs the report with the float positions intact and keeps
+the typed values in order. Compare those with the original absolute and
+relative tolerances. Rust-16, rust-21 and rust-22 still run the faulty
+drivers. The standalone Python exercise result must match its full
+report during recording. Replay checks that full report before it
+compares the faulty result.
+
+### Learning and report replay (#303, #1236)
+
+**Hypothesis.** Capturing the nested pytest commands of rust-12 and
+checking the platform fields of rust-24 independently will let all 19
+component comparisons run without Python.
+
+**Measurement.** Repeat `heavy-run scripts/component-oracle.sh record`
+and `heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare all records and count Python starts on the replay path.
+
+**Success.** All 19 reports agree, zero comparisons launch Python,
+and one changed nested input or incorrect platform field fails.
+
+**Pivot.** Leave a comparison live if a changed input passes or a
+platform difference cannot be checked before normalization.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The pinned environment includes pytest for the learning exercise. The
+two engines must run the same five nested checks on the toy repository.
+Each call records its exit code and signs the arguments, test and source.
+Replay checks those inputs and the search path before returning the code.
+It still checks the clone and the edits to the exercise.
+
+The reports test checks each telemetry event against the machine's
+expected OS and architecture before replacing those two labels. Linux
+x86-64 expects `linux` and `x64`. An Apple silicon Mac expects `darwin`
+and `arm64`. Other fields, including the version, stay in the digest.
+
+#### Check the host before comparing feed and exercise reports
+
+**Hypothesis.** Checking the system offset and the two sandbox fields
+before signing the report will let Linux and macOS share both records.
+The feed case clears `TZ`. The exercise case reports the address-space
+limit and the signal that ended the CPU probe.
+
+Recording first compares the full Python and Rust output byte for byte.
+For the digest, check the feed time against the system zone on the fixture
+date, then use UTC. Check all four copies of the memory result and the CPU
+signal. Linux expects a limited address space and SIGKILL. macOS expects
+the inherited address space limit and SIGXCPU. After those checks, use the Linux
+values in the digest. A single wrong copy fails replay.
+
+**Measurement.** Run `scripts/component-oracle.sh record` and
+`scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+**Success.** Both records match in both zones, the other 17 stay unchanged
+and each of three wrong host values fails.
+**Pivot.** Keep a live comparison if even one wrong value passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The audit also found that rust-11 includes today's date in the unpinned
+memory header. Expect replay to survive a date change by checking the
+header against the run date in the system zone. A planted stale day must
+fail. Check the same comparisons with TZ unset and with a finite inherited
+address space limit. Expect 16 unchanged records after this extra check.
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
@@ -8963,15 +9335,60 @@ native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Answers for missing records and naive pinned times (#1278)
+
+**Hypothesis.** Many initialized-home rows need Python's answer text, not a new feature.
+**Measurement.** Run `scripts/step-oracle.sh record step_unported_answers` and `cargo xtask python-need --write`.
+**Success.** The 37 rows of #1278 become 5 or fewer. Each command keeps a recorded valid case where its output is repeatable.
+**Pivot.** More than 10 commands refuse their valid case.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A pinned `CAREERBREW_NOW` without a zone is local time.
+`rust16::pin_naive_clock` writes it back with the zone's offset.
+A value that is not a time stays with Python, which prints its own error.
+`Ctx::python_error` prints the answer of an error that `cli.main` catches.
+`backup verify` with a backup is not recorded: the backup name holds the wall clock.
+The second batch answers bad input files: `draft fit`, `draft route` and `draft judge` on text that is not JSON, `learn tour add`, `peer import`, `work proofs save` and `import`, `learn note` and an unpaired `sync export`.
+Each parser answer is given only when its text is certain, for example when `json.loads` stops at the first character.
+Other bad input still goes to Python.
+The web action `backup.verify` with no backup is answered natively too.
+A `--set` file that cannot be read, a `~` path and a folder without read permission stay with Python.
+
 **Narrower plugin guards, second part (#1248).** A plugin lock alone no longer
 sends these to Python: the `rust04` commands, `draft` and `work claim` /
 `work agent` commands, `notify list` and `status`, `work live stop`, the `work
 session` commands, `day question list` and `close`, `day handoff`, and closing
 or stepping a promise. They refuse when a plugin grants business reading.
 `rust04` uses only the plugin terms, so a grant does not matter there.
-`research page`, `mail scan`, the live feed, `notify check` and `act`, the day
-plan and the inbox still refuse any plugin lock. `backup restore` refuses a
+The live feed, `notify check` and `act`, the day plan and the inbox still
+refuse a plugin lock. `backup restore` refuses a
 destination inside the data folder.
+
+### Seven plugin guard modules (#1248)
+
+- **Hypothesis**: Replacing lock presence checks with checks of the inputs each command reads will move at least 25 of 57 plugin-only Python dependencies to native dispatch.
+- **Measurement**: Run `cargo xtask python-need --write` on train F2 and compare plugin rows with the branch point. Record `scripts/step-oracle.sh record step_plugin_inputs` against pinned Python with the signed census plugin. Compare status, output, files and events.
+- **Success**: At least 25 plugin rows improve with 0 parity differences, 0 forbidden actions and 0 writes before handoff.
+- **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The seven modules read installed terms before writing. A broken lock,
+manifest, policy or terms file hands the command to Python. The following
+checks cover the other inputs.
+
+| Commands | Plugin inputs and limits |
+|---|---|
+| `ops`, `jobs levels`, peer transfer, proof intake and edits, sync export | Only terms affect the supported paths. Proof writes report counts or ids. |
+| `work proofs list` and `view`, `data show` | Python renders a grant to show business text. Rust handles the restricted view. |
+| Reports and bulk data commands | Terms cover printed text and the public export scan. The fresh-home review still needs Python for plugin setup history. |
+| `mail scan` | Skip Outlook sources when the connector is forbidden. Python reads plugin evidence sources when Outlook is allowed. |
+| `research page` | Reject invalid URLs before network access. Python handles HTTPS and host policy. |
+| `sync import` | Read the team ladder when no incoming or saved ladder wins. Python validates plugin ladder files. |
+| `backup create` | Filter expanded destinations by policy before creating an archive. Python checks cloud paths on corporate machines. |
+
+The recorded tests use the signed census plugin and synthetic restrictions.
+Keep the redaction term inside the temporary report. If it appears in
+recorded arguments, the repository scan finds it in the fixture itself.
 
 ## The focus build in the day library (#1073)
 
@@ -9162,3 +9579,65 @@ On the opt-in native web front, `GET /api/daylog` is native.
 `web-component` cannot link the command crate, so it runs the `careerbrew-native` binary beside it (`__web-daylog`).
 Any refusal there forwards the request to Python.
 The narrow writer in `rust28c.rs` still serves `start`, `day pm-grade` and `day send`.
+
+### Pin and coverage checks (#303)
+
+**Hypothesis.** Checking each recorder against its Rust reader detects
+one-sided pin changes. Counting native answers per seed detects a new
+refusal even if another seed gains coverage.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records oracle_pin`
+and `heavy-run scripts/yaml-oracle.sh replay`. Count exact matches in
+each group of 8,000. Repeat the replay in UTC and Asia/Tokyo.
+
+**Success.** All three pin pairs agree. Each seed retains every count
+measured on the first run, with zero changed native answers. A one-case
+drop in any seed or a one-sided pin edit fails.
+
+**Pivot.** If a baseline count varies across runs, check the inputs
+before setting a minimum. Reject a guard that misses any planted error.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The three seeds currently require 7,906, 7,934 and 7,921 matching native
+answers out of 8,000 each, in `SEEDS` order. Raise a count when more
+cases pass. Regenerating Python answers leaves the counts unchanged.
+When changing a recorder pin, edit its Rust reader in the same commit.
+The pin check covers the step, release and YAML recorders.
+
+## Watcher port: the feed pull reads over HTTP (#1281)
+
+The native `feed.pull` library read only recorded fixtures.
+With no `CAREERBREW_HTTP_FIXTURES` it now reads Slack, PagerDuty and Outlook over HTTP
+(`crates/sources/src/transport.rs`).
+It sends the same token headers as Python, refreshes a device sign-in for Outlook,
+keeps the host and redirect rules, and gives each source 60 seconds.
+It differs from Python in two ways: it reads the sources one after another,
+and it reads nothing while a proxy is set, because it uses none.
+
+No command calls it yet. `work feed pull` belongs to #1279.
+Still open in #1281: `research.refresh`, the inbox steps, the lock, the re-exec,
+the loop around `run_cycle`, `start` and `serve`.
+
+**Hypothesis.** The loop can pull the feed without starting Python.
+
+**Measurement.** `cargo test --locked -p careerbrew-feed --test component a_pull_without_fixtures`
+and `cargo test --locked -p careerbrew-sources transport`.
+
+**Success.** 1 loopback pull stores 1 event with 0 Python processes, and all 6 tests pass.
+
+**Pivot.** More than 0 requests that carry a token to another address: remove the redirect support.
+
+**Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## The setup view in the web server (#1280)
+
+`GET /api/setup` is native.
+It reads the role, the plugins, the policy and each connector's state through the setup and sources libraries.
+`connectors::status_with` holds the whole Python rule: the token steps of all seven connector kinds, the Outlook reconnect and the Keychain check.
+The answer has private terms redacted, which the Python view did not do.
+`step_web_setup` compares it with the recorded Python answers on an empty, an `init`, a filled and a sealed home.
+
+A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
+A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
+The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.

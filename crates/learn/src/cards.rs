@@ -333,6 +333,7 @@ pub fn review(
     let card = cards
         .get(id)
         .ok_or_else(|| error("KeyError", format!("unknown card {id}")))?;
+    let _review = careerbrew_vault::lock::acquire_parent(&path(folder, "card-state.json"))?;
     if is_suspended(root, folder, id)? {
         return Err(error(
             "ValueError",

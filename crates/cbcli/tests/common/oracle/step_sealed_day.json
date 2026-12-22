@@ -1,20 +1,23 @@
 {
   "cases": {
     "day-run": {
-      "code": 0,
-      "events": [
-        "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-      ],
-      "files": [
-        "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
-        "day/calendars.yaml 105",
-        "day/work-2026-11-20.json 337",
-        "mail.yaml 105",
-        "settings.yaml 98 63cb0987bf5c49f8",
-        "work/feed/.lock 0 cbf29ce484222325",
-        "work/sources.yaml 105"
-      ],
-      "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/work-2026-11-20.json 337",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+      },
+      "start": "1f4dec94c23b8c7a1e0354990a9cd7fc211af35cb1079f23b5fcab375fac68c7"
     },
     "day_commands_match_python_in_an_init_home#0": {
       "args": [
@@ -38,7 +41,8 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": true
+      "served": true,
+      "start": "4aa38b92ea3a25a40bd1c8e761fd45dc279ba2b4a148f0f49505a9cef419d399"
     },
     "day_commands_match_python_in_an_init_home#1": {
       "args": [
@@ -63,7 +67,8 @@
         ],
         "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "df63f167baf417f43346afeb11894832f2d83aaf3917e727fcc9bccc5cd16364"
     },
     "day_commands_match_python_in_an_init_home#10": {
       "args": [
@@ -94,7 +99,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "67937ae27d3d743dc25ec6b32f73b4533bb76255e800af9c22fe6a84cbb193f5"
     },
     "day_commands_match_python_in_an_init_home#11": {
       "args": [
@@ -126,7 +132,8 @@
         ],
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "6d4f7de0c7d4ac9311538f2d7a437cdda25ec1dbde38959d450f8ad86face2af"
     },
     "day_commands_match_python_in_an_init_home#12": {
       "args": [
@@ -158,7 +165,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
-      "served": true
+      "served": true,
+      "start": "fb3ab8c380fb51b37d37c4eecff5ffd8b5deaebdb078cf01bfa2150afeb310ea"
     },
     "day_commands_match_python_in_an_init_home#13": {
       "args": [
@@ -188,7 +196,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ad986f514063979d1102eecb4eae77c8697a6b91cae1e6f03845140f1ed4766e"
     },
     "day_commands_match_python_in_an_init_home#14": {
       "args": [
@@ -220,7 +229,8 @@
         ],
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
-      "served": true
+      "served": true,
+      "start": "4ae3c47e2c5fdbb578d6fc7cdd722003c8eaf31a76acaf4d23080e432c9d37cb"
     },
     "day_commands_match_python_in_an_init_home#15": {
       "args": [
@@ -252,7 +262,8 @@
         ],
         "stdout": "question q-d352b835 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "d5fbe40eb3653f7b66437a45c19dde3b10061978d3376afd2f57c50eba87f97b"
     },
     "day_commands_match_python_in_an_init_home#16": {
       "args": [
@@ -276,7 +287,8 @@
         ],
         "stdout": "  q1  /careerbrew  1 h old [agent]  (text hidden)\n  check each [agent] item's link yourself, then: careerbrew day question close <id> (1 item(s))\nquestions: 1 to ask, 0 dropped as closed, 1 for an agent to check\n"
       },
-      "served": true
+      "served": true,
+      "start": "6afa342e885d350f35e098bd5cea981742e8dd543c976e1744dc3d7d24ef4d94"
     },
     "day_commands_match_python_in_an_init_home#17": {
       "args": [
@@ -301,7 +313,8 @@
         ],
         "stdout": "{\"checked\": 1, \"ask\": [{\"id\": \"q1\", \"step\": \"/careerbrew\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"day\": \"2026-11-20\", \"age\": \"1 h\", \"state\": \"agent\", \"why\": \"an agent checks the link, then closes the item when it is done\", \"recheck\": \"url\", \"options\": 0}], \"dropped\": [], \"agent\": [\"q1\"], \"deferred\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "44972794318c6c6d17a396d998b662577609e8da118fcd1b436016f7f6679b9b"
     },
     "day_commands_match_python_in_an_init_home#18": {
       "args": [
@@ -328,7 +341,8 @@
         ],
         "stdout": "live check recorded\n"
       },
-      "served": true
+      "served": true,
+      "start": "161cc690973e8dc6d214c1a2d1e18aa9c18f32b3a66f0555ec4844361ad3e029"
     },
     "day_commands_match_python_in_an_init_home#19": {
       "args": [
@@ -352,7 +366,8 @@
         ],
         "stdout": "error: question needs a fresh live stamp (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a7c2f276c72146110b60fdc0d806cded4c0d7092d6d8660198900ebf88f68a23"
     },
     "day_commands_match_python_in_an_init_home#2": {
       "args": [
@@ -395,7 +410,8 @@
         ],
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
-      "served": true
+      "served": true,
+      "start": "bd26eeaff55b63d427650dd159d9e73787bdd3f866e561a62a9407395ffb3940"
     },
     "day_commands_match_python_in_an_init_home#20": {
       "args": [
@@ -425,7 +441,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000-4.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "082276ff6bb7417c366d7a155b16c0b2b644a39b2fba4cb3531c543323f40697"
     },
     "day_commands_match_python_in_an_init_home#21": {
       "args": [
@@ -456,7 +473,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": false
+      "served": false,
+      "start": "f5ad2ed6e1fca4b07c4b6b28b5042eacdefddd9cde6ce0740757f6dce44f775d"
     },
     "day_commands_match_python_in_an_init_home#22": {
       "args": [
@@ -485,7 +503,8 @@
         ],
         "stdout": "page: <root>/live/data/out/[REDACTED]/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f6c82ed573c9b7e596701b5f206170d3dfce5ed8f1ef1aa4458360c6ca5fa4f4"
     },
     "day_commands_match_python_in_an_init_home#23": {
       "args": [
@@ -509,7 +528,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3e778c5fe3f6570ee9a0afda6988ecdfda7e89f67e982da8090948e94d7d08c5"
     },
     "day_commands_match_python_in_an_init_home#24": {
       "args": [
@@ -533,7 +553,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ce6bcb7e48bfeb4b1f96295f774407df2457de4011c6126da489f02aaa4353cf"
     },
     "day_commands_match_python_in_an_init_home#25": {
       "args": [
@@ -557,7 +578,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d10da1bb029e174a4c2b5f14874bfc66d96b92047bdfa0101059ccc75c41c40e"
     },
     "day_commands_match_python_in_an_init_home#26": {
       "args": [
@@ -581,7 +603,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a6dc10ffd7b267fc4d883b69ea655f05234880b86d2b96443c13f846eb02fe55"
     },
     "day_commands_match_python_in_an_init_home#27": {
       "args": [
@@ -612,7 +635,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "b1eb2f72f517beda51818f5e4e6f2280073ee56862159772b1e4349157d7d40b"
     },
     "day_commands_match_python_in_an_init_home#28": {
       "args": [
@@ -644,7 +668,8 @@
         ],
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "c716414aa0678a4322dc96475566ec32e3edc05af0a6895112603cd1b7c28632"
     },
     "day_commands_match_python_in_an_init_home#29": {
       "args": [
@@ -676,7 +701,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
-      "served": true
+      "served": true,
+      "start": "91ab8f20e6cd6158ca68e459a49c701d5cb0d5de092c8fcb25218387fdd86c70"
     },
     "day_commands_match_python_in_an_init_home#3": {
       "args": [
@@ -699,7 +725,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "3a66ce43c2092d58b5829a5275411e50a45b19f908259b2db6788635f336d565"
     },
     "day_commands_match_python_in_an_init_home#30": {
       "args": [
@@ -729,7 +756,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7f94bb73bcdfad5f34fae0ced384fc56eb80132029a17363d5dec7f77c14b975"
     },
     "day_commands_match_python_in_an_init_home#31": {
       "args": [
@@ -761,7 +789,8 @@
         ],
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
-      "served": true
+      "served": true,
+      "start": "f64804c047b5c41750c852e9263fbc226e944d05b8dbe8ba921cd1419fcf334f"
     },
     "day_commands_match_python_in_an_init_home#32": {
       "args": [
@@ -785,7 +814,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4999c30b6ee4890873ab8c4c032348b471e0eb15d1eb687846e1275f75d90fae"
     },
     "day_commands_match_python_in_an_init_home#33": {
       "args": [
@@ -816,7 +846,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "663c1c9d2c67e38352d0621e252839f9db9794d2e8593677b7c865b1b390ef57"
     },
     "day_commands_match_python_in_an_init_home#34": {
       "args": [
@@ -848,7 +879,8 @@
         ],
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "e579c7415144cb7194e683ff96094ee994290e1cc5e5eb98d929ad8d310e9fe3"
     },
     "day_commands_match_python_in_an_init_home#35": {
       "args": [
@@ -880,7 +912,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
-      "served": true
+      "served": true,
+      "start": "7f82e42712e1335987985c0eeaf88e621a2363e2f81bcde97788bdc24083f6d4"
     },
     "day_commands_match_python_in_an_init_home#36": {
       "args": [
@@ -910,7 +943,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "392e906cdd09e8a12477747ed28cbf8c108f09e56e3441b2599845f5334f0992"
     },
     "day_commands_match_python_in_an_init_home#37": {
       "args": [
@@ -942,7 +976,8 @@
         ],
         "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
-      "served": true
+      "served": true,
+      "start": "2d43a0e557f601e415e8b8d104aba490c2fd9a34ae7da55eecae82967e7e7bd9"
     },
     "day_commands_match_python_in_an_init_home#38": {
       "args": [
@@ -967,7 +1002,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0d8b568f8c30888c55bd66cfc7d78cd5711e578560359fc5b9fc285b22cf37cf"
     },
     "day_commands_match_python_in_an_init_home#39": {
       "args": [
@@ -990,7 +1026,8 @@
         ],
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
-      "served": true
+      "served": true,
+      "start": "c2c09dc92f29f67699979cadd27e016fc2b090e9de28ebe4102688bc712e575c"
     },
     "day_commands_match_python_in_an_init_home#4": {
       "args": [
@@ -1018,7 +1055,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "6521526e1e2e5bfb7b508729575f4397e7f0a948c7d69f7a4882392d3ec18079"
     },
     "day_commands_match_python_in_an_init_home#40": {
       "args": [
@@ -1042,7 +1080,8 @@
         ],
         "stdout": "{\"checked\": 0, \"retry\": [], \"failed\": [], \"ready\": [\"/careerbrew\"]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "605221de988cbb518e8c19138dc43313d4a330062bd1074f7fd3c837d7cf891e"
     },
     "day_commands_match_python_in_an_init_home#41": {
       "args": [
@@ -1085,7 +1124,8 @@
         ],
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
-      "served": true
+      "served": true,
+      "start": "51ee8703d52ae6547ee9769fa99dbc9d48f827d5bdc109a8b9be9a3fdb93184f"
     },
     "day_commands_match_python_in_an_init_home#42": {
       "args": [
@@ -1108,7 +1148,8 @@
         ],
         "stdout": "next: 510 min free and nothing fits: review a PR or clear your inbox.\n"
       },
-      "served": true
+      "served": true,
+      "start": "5cefddddbbd250d9a8ea9f37dfc207e52f3c3670d336c552d930f3d7ff3b1332"
     },
     "day_commands_match_python_in_an_init_home#43": {
       "args": [
@@ -1136,7 +1177,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261024-090000.html\nday-plan: ok: plan for 2026-10-24: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "910f55735e35b763c888a2dde2bbebe7c64f63c76d4922170496855ad9343a05"
     },
     "day_commands_match_python_in_an_init_home#44": {
       "args": [
@@ -1166,7 +1208,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261024-090000.html\nday-plan: ok: plan for 2026-11-23: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": false
+      "served": false,
+      "start": "619498fc2d84edda8972e7be3ee25593e970e208d21bb672d147aeee08d36b26"
     },
     "day_commands_match_python_in_an_init_home#45": {
       "args": [
@@ -1192,7 +1235,8 @@
         ],
         "stdout": "error: supply --recheck so the ask can be checked before it reaches the owner (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ced17c059035051ce83a53e7cf44c374cd97471547750d345fdc76db173479d7"
     },
     "day_commands_match_python_in_an_init_home#46": {
       "args": [
@@ -1215,7 +1259,8 @@
         ],
         "stdout": "work day history 2026-10-18 to 2026-10-24: 0 day(s), 0 step(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1e6ffafea74cafd5efe3cdc0fee0ae6aeeafdb23c65899b5db38953ab79c0bc7"
     },
     "day_commands_match_python_in_an_init_home#47": {
       "args": [
@@ -1241,7 +1286,8 @@
         ],
         "stdout": "{\"since\": \"2026-09-25\", \"until\": \"2026-10-24\", \"days\": [], \"steps\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "25262fb6ced2d290f2261a2f733282a53ac588af1f851fe23a1165d9ded8dacf"
     },
     "day_commands_match_python_in_an_init_home#48": {
       "args": [
@@ -1265,7 +1311,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a71447a59e2945a86a80eaf21a3b2adb71b10272609133a3a9e381fbc04dc86a"
     },
     "day_commands_match_python_in_an_init_home#49": {
       "args": [
@@ -1296,7 +1343,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "a5d5ee50a1294fd138e888eea0f7932644206af695cd807e17baddaabeec008d"
     },
     "day_commands_match_python_in_an_init_home#5": {
       "args": [
@@ -1326,7 +1374,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-23: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "70decad69b0a4e130367252763f956f00659f828c81f899a11f9c1393c315709"
     },
     "day_commands_match_python_in_an_init_home#50": {
       "args": [
@@ -1358,7 +1407,8 @@
         ],
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "81b46229ff59798e6466939ceb7f258040f13fb0bb8587b6052b742ef95d200d"
     },
     "day_commands_match_python_in_an_init_home#51": {
       "args": [
@@ -1390,7 +1440,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
-      "served": true
+      "served": true,
+      "start": "1c88cd12f2d1e4949433b9942c409039564be51286c807f0ca82ad5ff2051533"
     },
     "day_commands_match_python_in_an_init_home#52": {
       "args": [
@@ -1420,7 +1471,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4be2fc13461f5237bbfe0689d2384800f9e1ef73dd6ca3daef474bae84b6db6a"
     },
     "day_commands_match_python_in_an_init_home#53": {
       "args": [
@@ -1452,7 +1504,8 @@
         ],
         "stdout": "mailto:?subject=Daily%20update%202026-10-24&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
-      "served": true
+      "served": true,
+      "start": "93bbce8f4e9d036809a76c5b7e3c3748a9905e4e37389768f29b4921a3c53309"
     },
     "day_commands_match_python_in_an_init_home#54": {
       "args": [
@@ -1484,7 +1537,8 @@
         ],
         "stdout": "question q-d352b835 saved for /careerbrew (url recheck); ask it after the last step: careerbrew day question recheck\n"
       },
-      "served": true
+      "served": true,
+      "start": "4a8e8664b751172d00462a33a024c104c7e7a694183725f7d107adbd5e08a790"
     },
     "day_commands_match_python_in_an_init_home#55": {
       "args": [
@@ -1507,7 +1561,8 @@
         ],
         "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
       },
-      "served": true
+      "served": true,
+      "start": "96b7790fccb0381e28062af68cd6b72a1116c322b30f0a22ea8e0f32890ff82e"
     },
     "day_commands_match_python_in_an_init_home#56": {
       "args": [
@@ -1531,7 +1586,8 @@
         ],
         "stdout": "{\"checked\": 0, \"ask\": [], \"dropped\": [], \"agent\": [], \"deferred\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "d1c884a561fa9dda4a429704b2bd896bba80b77fdf0c5a855bf49d194949c05a"
     },
     "day_commands_match_python_in_an_init_home#57": {
       "args": [
@@ -1556,7 +1612,8 @@
         ],
         "stdout": "error: no matching question (breaks US-104)\n"
       },
-      "served": false
+      "served": false,
+      "start": "bb2f5885874cbf87d7e1db1628659bcbac2baa946ae4b266f05b9d20cb34ed96"
     },
     "day_commands_match_python_in_an_init_home#58": {
       "args": [
@@ -1579,7 +1636,8 @@
         ],
         "stdout": "error: ask needs exactly one matching question (breaks US-104)\n"
       },
-      "served": false
+      "served": false,
+      "start": "553c83779e787dc8966959b9de12ad346c924b20af0d77e7ddb69272625e7be8"
     },
     "day_commands_match_python_in_an_init_home#59": {
       "args": [
@@ -1603,7 +1661,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3da5fb56639ecb741f2e7f3df7a6d6b05095f3be0b734b90a3db0dab1ae3f792"
     },
     "day_commands_match_python_in_an_init_home#6": {
       "args": [
@@ -1630,7 +1689,8 @@
         ],
         "stdout": "error: supply --recheck so the ask can be checked before it reaches the owner (breaks US-104)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9beb34a5c4f0e425884cbe1f1fe38b0c5da46f8a25ab010c2678bd6ea7880366"
     },
     "day_commands_match_python_in_an_init_home#60": {
       "args": [
@@ -1661,7 +1721,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "5ee069ecde39e41200464360fd356e4e13d7d48acf0f267dd99ae8654d496d6f"
     },
     "day_commands_match_python_in_an_init_home#61": {
       "args": [
@@ -1693,7 +1754,8 @@
         ],
         "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
-      "served": true
+      "served": true,
+      "start": "60b280cd81166214fe5a96e3357b190bae1f49a78beda932c403d4230e640c71"
     },
     "day_commands_match_python_in_an_init_home#62": {
       "args": [
@@ -1725,7 +1787,8 @@
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
-      "served": true
+      "served": true,
+      "start": "8304fef51e83f07680635d823c03efd68c56ba02e2962089570288cef06a20cc"
     },
     "day_commands_match_python_in_an_init_home#63": {
       "args": [
@@ -1755,7 +1818,8 @@
         ],
         "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ff4306594b44a59710952dd652e4e49903bfdee04c3775a2119a6b79e51312f9"
     },
     "day_commands_match_python_in_an_init_home#64": {
       "args": [
@@ -1787,7 +1851,8 @@
         ],
         "stdout": "mailto:?subject=Daily%20update%202026-10-25&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
-      "served": true
+      "served": true,
+      "start": "6eb94f8e83ba885c27c9bfd68400e8bb26e8991c54a8049b664401bb6dfa8606"
     },
     "day_commands_match_python_in_an_init_home#7": {
       "args": [
@@ -1810,7 +1875,8 @@
         ],
         "stdout": "work day history 2026-11-14 to 2026-11-20: 0 day(s), 0 step(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "52e6ae62dafdec6855f7880afb6188b59acba12994539dbdda262cefa1365f82"
     },
     "day_commands_match_python_in_an_init_home#8": {
       "args": [
@@ -1836,7 +1902,8 @@
         ],
         "stdout": "{\"since\": \"2026-10-22\", \"until\": \"2026-11-20\", \"days\": [], \"steps\": []}\n"
       },
-      "served": true
+      "served": true,
+      "start": "c887cc0bf6a4b2c4df46d8effb60321b0814bd2344bd4adc7b449808011a59f7"
     },
     "day_commands_match_python_in_an_init_home#9": {
       "args": [
@@ -1860,240 +1927,352 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0245f47c8cf06881a4f54e9da0bf3617597f939b662320795c971da7214ebb1b"
     },
     "paris-0": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "3ffc567b674de73d2ed9d2d72bd18e27f0a5ac9039d4dfc4d44ccaf73b3a9ae2"
     },
     "paris-1": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "4b2949024670996957d1c5e0752f46748288a8fedf22f79d94c4d0b633606d73"
     },
     "paris-10": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "3e56bf8198da9b9457e31ca7d64c53964815a9bd70a8dca0ec9c919874dde5e1"
     },
     "paris-11": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "3d36a687b8c5fa1e16288f85ecca72edc4c3e71998b5ee269cec9a328e55c290"
     },
     "paris-12": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "4dcc4faf7748253a2ed18a97bb20465a04f2039d87c72520d76630edbbac6da3"
     },
     "paris-13": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "e141a21a02719325fc3163f3158b898866e51d080734fcaf8dc7f66f631f0546"
     },
     "paris-14": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-10-24.md": "# Work log 2026-10-24\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-10-26\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-10-24.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "ea9d83a2fb0ee1b6596bbeb647739a067ee89274137fc9df008911910e532540"
     },
     "paris-15": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-10-24T09:00:00+02:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-10-24T09:00:00+02:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "3349465009853ec593a2cb0c01170f72e5653cd8b3f1dd2984f445d69eb760d8"
     },
     "paris-16": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "a415444378daec1628dee1be452a064a679f05ce5523d6ae44e0452e4fc2722b"
     },
     "paris-17": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "1bb5df28f4a8d873b10db96b5b66b916d60a7d2dce0764510001d7aaf5fba060"
     },
     "paris-2": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-10-24T09:00:00+02:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-10-24T09:00:00+02:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-10-24.json": "{\n  \"day\": \"2026-10-24\",\n  \"handled\": {},\n  \"rows\": [\n    {\n      \"at\": \"2026-10-24T09:00:00+02:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-10-24T09:00:00+02:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "1a8d7f6cfc3afde468b29919e28410627d29fee8ed7a35408c199e8e621d2727"
     },
     "paris-3": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "29137f8ddb258eb5fa458cce998caf287ff0565f763e36b017a5f1c03f109a87"
     },
     "paris-4": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-10-24.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-10-24\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "66c2089a8dc00b2a5f24b7be43dab3cda5a933f4908ee261906a2dcfc810e0f0"
     },
     "paris-6": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "dc377f21721394c0ea34093d37ee8cbe771d5dff5d325833109cf1a80de660f3"
     },
     "paris-7": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "f678030777d3771fbf77293125a4293361d6489391d8665b15ad188f9d54c636"
     },
     "paris-8": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "76f24b2fe1187e359ea79879facd4421ba052f35515903fe4e9bbd880b62b90b"
     },
     "paris-9": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-24T09:00:00+02:00\",\n      \"data\": {\n        \"date\": \"2027-01-22\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-22 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-10-24T09:00:00+02:00\",\n      \"data\": {\n        \"date\": \"2027-01-22\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-01-22 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "e52a0b3bbb1c83ae12f30ff2bb0c2cbcf8fbe82fe5f6d2ce6b1efb71c9630872"
     },
     "text-0": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "f9e053ba1479c32ed4b87d746cb2c089d9b205453e559a9a0151c1b7ac8f8818"
     },
     "text-1": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "ff5b60d17b9d73b683918d79c38debe882177a1afd1c4d6c60cc0ce1eae9c8be"
     },
     "text-10": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "ecbedc333a014a5ba0f66b71b0989247cd0827487a379716d61f85ab057521c0"
     },
     "text-11": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "abb6cf239e02dacb9a7563955e6b0fa450e8250e6f6748cb02f8fca25f7babe0"
     },
     "text-12": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "6a94842df5b74d796d8227a446b75b13f36545286030e7d48e93441c6a514d3b"
     },
     "text-13": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "0f77cc2dddb3771f68ae99c5a97dcf50117824341ec2b8672dfb8177018055ee"
     },
     "text-14": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/log-2026-11-20.md": "# Work log 2026-11-20\n\n## Done today\n\n- Nothing recorded yet. Add what tools miss: `careerbrew work note \"...\"`.\n\n## Plan for 2026-11-23\n\n- No task fits yet: add one with `careerbrew work task`.\n\n## Focus\n\n- This quarter: Delivery and execution: Ship scoped work every sprint; link each launch to its ticket and PR.\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "day/pm-shown-2026-11-20.json": "{\n  \"raw\": \"Nothing recorded yet.\",\n  \"shown\": \"Nothing recorded yet.\"\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "fd2629566b47e5368b71a710607de459b21a479ea21a358b04977e4ffa010c41"
     },
     "text-15": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"closed\": \"\",\n      \"closedAt\": \"\",\n      \"createdAt\": \"2026-11-20T09:00:00+00:00\",\n      \"id\": \"q-d352b835\",\n      \"options\": [],\n      \"pick\": \"\",\n      \"recheck\": \"https://example.org/banner\",\n      \"source\": \"agent\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"approve the synthetic banner colour\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "92b57f493eeef1a8c61135331a147e1d76cf885d30c50b7eb01bdd0e0e15c288"
     },
     "text-16": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "dc141110e0c0a4132b7404cbd14e3e942ef5fe5fe791e7b8576d2a71af498cb5"
     },
     "text-17": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "cf43a5f4e928a73fbcf6e88dc7d79e2dacb632ea30262362a20e054dcba029f1"
     },
     "text-18": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-11-20T09:00:00+00:00\",\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"evidence\": \"https://example.com/e\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"checkedAt\": \"2026-11-20T09:00:00+00:00\",\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"evidence\": \"https://example.com/e\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "223bffef9b761d596e38ce6820c34822b9e01a07098a6876cdeaba4875420172"
     },
     "text-19": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "da5f39ce65f0d9dc7505cf6578e324f9c6e13caf2d0c9c43819cb60e14c67464"
     },
     "text-2": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-20T09:00:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-20T09:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\n  \"day\": \"2026-11-20\",\n  \"handled\": {},\n  \"questions\": [\n    {\n      \"createdAt\": \"2026-11-20T08:00:00+00:00\",\n      \"id\": \"q1\",\n      \"recheck\": \"https://example.com/x\",\n      \"step\": \"/careerbrew\",\n      \"text\": \"is the page up?\"\n    }\n  ],\n  \"rows\": [\n    {\n      \"at\": \"2026-11-20T09:00:00+00:00\",\n      \"attempt\": 1,\n      \"ended\": \"\",\n      \"error_class\": \"\",\n      \"link\": \"\",\n      \"needs_you\": \"\",\n      \"next\": \"\",\n      \"retry\": false,\n      \"seconds\": null,\n      \"started\": \"2026-11-20T09:00:00+00:00\",\n      \"status\": \"running\",\n      \"step\": \"/careerbrew\",\n      \"summary\": \"\",\n      \"timed_out\": false,\n      \"verify\": \"\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "e77a0881902a941b423218cc678038c1f0a5317b50fe61c3f65818c196da96a6"
     },
     "text-3": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "793ddc4325ee19376f1e1a829b9adc45c013e67f49a190bd11a66fcc00717bdc"
     },
     "text-4": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-20.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-20\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "2a5783d3756dc8b2a1886ae6fce5b4cd80e220641bbe16bf8a59c5645dd95e46"
     },
     "text-5": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/plan-2026-11-23.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-23\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/plan-2026-11-23.json": "{\n  \"calendar_connected\": false,\n  \"calendar_errors\": [],\n  \"calibration\": 1.0,\n  \"day\": \"2026-11-23\",\n  \"focus_minutes\": 408,\n  \"free_minutes\": 510,\n  \"meetings\": [],\n  \"schedule\": [],\n  \"unplaced\": []\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "06df72daa43727570c3adf0fdf092aa15b7eb76fb43985bcf80ed6593099fad5"
     },
     "text-6": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/work-2026-11-20.json": "{\"day\":\"2026-11-20\",\"handled\":{},\"rows\":[],\"questions\":[{\"id\":\"q1\",\"step\":\"/careerbrew\",\"text\":\"is the page up?\",\"recheck\":\"https://example.com/x\",\"createdAt\":\"2026-11-20T08:00:00+00:00\"}]}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "cb75ec625176f515c90ec7966529ffb05d3ff65ffbd62137d1a21ce2a4fafa5a"
     },
     "text-7": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "3717ca0641b4b58ae4998015e2d0af05e7b80b4e76d6d53b911df3960e41c227"
     },
     "text-8": {
-      "day/calendars.yaml": "calendars: []\n",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "d22edaad7aab9249521dbd84daf724a90100426b1ce599f80fd9464924e23457"
     },
     "text-9": {
-      "day/calendars.yaml": "calendars: []\n",
-      "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
-      "mail.yaml": "accounts: []\n",
-      "work/sources.yaml": "sources: []\n"
+      "answer": {
+        "day/calendars.yaml": "calendars: []\n",
+        "day/inbox.json": "{\n  \"items\": [\n    {\n      \"created_at\": \"2026-11-20T09:00:00+00:00\",\n      \"data\": {\n        \"date\": \"2027-02-18\",\n        \"kind\": \"promotion\",\n        \"minutes_per_day\": 30,\n        \"title\": \"Close the Delivery and execution gap\"\n      },\n      \"id\": \"goal-c0a5abd6\",\n      \"kind\": \"goal\",\n      \"status\": \"open\",\n      \"text\": \"New goal: close the Delivery and execution gap by 2027-02-18 (top promotion gap, 0% covered)\",\n      \"type\": \"proposal\",\n      \"why\": \"Delivery and execution is your top promotion gap: your evidence covers 0% of it, and you have no upcoming goal\"\n    }\n  ]\n}",
+        "mail.yaml": "accounts: []\n",
+        "work/sources.yaml": "sources: []\n"
+      },
+      "start": "5515bb13b9205c1e78198c6a055b452a8a6a5125af9f72226c0d9f5364fe3624"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

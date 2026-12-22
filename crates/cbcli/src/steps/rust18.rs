@@ -114,6 +114,12 @@ pub(super) fn read_map_yaml(path: &Path) -> Option<Map> {
     as_map(&value)
 }
 
+/// `read_map_yaml` for a check before a refusal: it never creates a key.
+pub(super) fn peek_map_yaml(path: &Path) -> Option<Map> {
+    let value = careerbrew_career::peek_yaml(path, Map::new().into()).ok()?;
+    as_map(&value)
+}
+
 /// `value or {}` as a mapping (None for a truthy non-mapping).
 pub(super) fn as_map(value: &Value) -> Option<Map> {
     if let Some(map) = value.as_object() {
@@ -149,6 +155,13 @@ pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
         return None;
     }
     Some(name)
+}
+
+/// `zone_name` for a zone this machine also has a file for, so Python's
+/// `ZoneInfo` loads it.
+pub(super) fn zone_file_name(ctx: &Ctx) -> Option<String> {
+    let name = zone_name(ctx)?;
+    super::rust20::zone_ok(&name, &name).then_some(name)
 }
 
 /// `calendar.now()`, truncated to whole seconds (every caller here prints

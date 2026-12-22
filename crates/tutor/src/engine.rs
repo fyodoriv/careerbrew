@@ -457,24 +457,7 @@ pub fn record(
     });
     append_jsonl(root, attempts_path(), std::slice::from_ref(&row))?;
     let settings = read_yaml(root, "settings.yaml", json!({}))?;
-    let mut topics = vec![
-        "data structures".into(),
-        "system design".into(),
-        "behavioral".into(),
-    ];
-    let level = text(field(&settings, "target_level")).to_lowercase();
-    if level.split([' ', '-', '_']).any(|part| {
-        matches!(
-            part,
-            "staff" | "staff+" | "principal" | "distinguished" | "fellow"
-        )
-    }) {
-        topics.extend([
-            "staff system design".to_owned(),
-            "staff behavioral".to_owned(),
-            "project deep-dive".to_owned(),
-        ]);
-    }
+    let topics = target_topics(&text(field(&settings, "target_level")));
     let readiness = readiness(
         root,
         repo_root,
@@ -497,6 +480,32 @@ pub fn record(
         ],
     )?;
     Ok(row)
+}
+
+/// `engine.target_topics`: the core topics, plus the staff ones at staff level.
+pub fn target_topics(level: &str) -> Vec<String> {
+    let mut topics: Vec<String> = ["data structures", "system design", "behavioral"]
+        .map(str::to_owned)
+        .into();
+    let level = level.to_lowercase();
+    // `str.split()` also splits on the four information separators.
+    let gap = |c: char| c.is_whitespace() || matches!(c, '-' | '_' | '\u{1c}'..='\u{1f}');
+    if level.split(gap).any(|part| {
+        matches!(
+            part,
+            "staff" | "staff+" | "principal" | "distinguished" | "fellow"
+        )
+    }) {
+        topics.extend(
+            [
+                "staff system design",
+                "staff behavioral",
+                "project deep-dive",
+            ]
+            .map(str::to_owned),
+        );
+    }
+    topics
 }
 
 pub fn mastery(

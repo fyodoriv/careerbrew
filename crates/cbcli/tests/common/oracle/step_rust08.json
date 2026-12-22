@@ -1,14 +1,17 @@
 {
   "cases": {
     "pair/corporate": {
-      "code": 0,
-      "events": [
-        "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-      ],
-      "files": [
-        "machine.yaml 145"
-      ],
-      "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      "answer": {
+        "code": 0,
+        "events": [
+          "command\": \"pair.init\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 145"
+        ],
+        "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
+      },
+      "start": "0a586a4181d0a0024cb0a5f0797da80088fb23a8683fc19de074893122832ffc"
     },
     "pair_commands_refuse_what_python_must_run#0": {
       "args": [
@@ -25,7 +28,8 @@
         "files": [],
         "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
       },
-      "served": false
+      "served": false,
+      "start": "53e9d0b825a4e220e419a093322eb1aba44140ff03d173cedae7d4a407b9d053"
     },
     "pair_commands_refuse_what_python_must_run#1": {
       "args": [
@@ -41,7 +45,8 @@
         "files": [],
         "stdout": "error: not a valid pairing key (fix: copy it exactly from `pair init`)\n"
       },
-      "served": false
+      "served": false,
+      "start": "4e0db885b0a7c4238ffb2c46fa61874415b1a1a1262a251be7390f0e44bbbfee"
     },
     "pair_commands_refuse_what_python_must_run#2": {
       "args": [
@@ -59,7 +64,8 @@
         ],
         "stdout": ""
       },
-      "served": false
+      "served": false,
+      "start": "19e77551400bf7a89707ee1d6babc5c27ead557af5890ab27174a37bd4546b1e"
     },
     "pair_init_matches_python_in_a_personal_home#0": {
       "args": [
@@ -75,7 +81,8 @@
         "files": [],
         "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
       },
-      "served": true
+      "served": true,
+      "start": "29bbc1ddc03c1993b74a2c5acde8c048ebd33a6163efb63dd8c0839a50aec22c"
     },
     "pair_init_overwrites_an_existing_key#0": {
       "args": [
@@ -91,7 +98,8 @@
         "files": [],
         "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
       },
-      "served": true
+      "served": true,
+      "start": "ed3da207bbdd025be6652589f44389b9ee37bb8020cd84b2a5367c42c5c58787"
     },
     "pair_init_prints_the_corporate_line_first#0": {
       "args": [
@@ -109,7 +117,8 @@
         ],
         "stdout": "export level: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your password manager yourself.\n"
       },
-      "served": true
+      "served": true,
+      "start": "e0b0ad92ee406534acbbb88d0a5f1ce16a82ac0dec6d73aec88485fed0e40911"
     },
     "pair_join_matches_python_with_a_key_argument#0": {
       "args": [
@@ -126,7 +135,8 @@
         "files": [],
         "stdout": "paired\n"
       },
-      "served": true
+      "served": true,
+      "start": "fe2546b993aa46d34854620927137f3f5ac8cf42914edccf6a41f3454bfc6e97"
     },
     "pair_join_replaces_an_existing_key#0": {
       "args": [
@@ -145,7 +155,8 @@
         ],
         "stdout": "paired\n"
       },
-      "served": true
+      "served": true,
+      "start": "ac65a64a6b68859927dd3cab38067a331b6a5c1a7b6de09a1409d4a0f6eed09e"
     },
     "pair_lines_are_redacted_as_say_does#0": {
       "args": [
@@ -164,7 +175,8 @@
         ],
         "stdout": "[REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "7c534ae41d9351732eed5eb5d9598b0929b8b64bc1ff2f4ea6aa4d8144e05179"
     },
     "pair_lines_are_redacted_as_say_does#1": {
       "args": [
@@ -182,7 +194,8 @@
         ],
         "stdout": "pairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your [REDACTED] yourself.\n"
       },
-      "served": true
+      "served": true,
+      "start": "8d4b0eb2f54172d29c9477a16019fe3520bfe4820620c405918e899d5c862113"
     },
     "pair_lines_are_redacted_as_say_does#2": {
       "args": [
@@ -201,7 +214,8 @@
         ],
         "stdout": "[REDACTED]: none. careerbrew never copies corporate data to your personal machine; pairing only receives settings (ladder, target level) from your personal machine.\npairing key written to <home>/.config/careerbrew/pair.key (not printed: stdout is not a terminal). Copy it to your [REDACTED] yourself.\n"
       },
-      "served": true
+      "served": true,
+      "start": "ef297f991e3654215efc89e909bfef78e19c23568ae1364419db301941f05cf6"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
