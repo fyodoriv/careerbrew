@@ -783,29 +783,28 @@ pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<St
     }
     let stamp = decide_stamp(&store, &ctx.root)?;
     let loaded = Receipts::new(&store, &ReadRuntime).load().ok()?;
-    approvals::guidance(&Rules::python(), &loaded, 5).ok()?;
-    store.prepare_write_key().ok()?;
-    let runtime = RequestRuntime {
-        stamp,
-        id: random_id()?,
-        ctx,
-    };
-    let receipts = Receipts::new(&store, &runtime);
-    let item = receipts.request(title, detail, by).ok()?;
-    let id = text(&item, "id")?;
-    let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
-    let rules = receipts.guidance(5).ok()?;
-    if !rules.is_empty() {
-        lines.push("the owner's notes on past requests (follow them):".to_owned());
-        for rule in &rules {
-            lines.push(format!(
-                "  - {}: {} · {}",
-                text(rule, "status")?,
-                text(rule, "title")?,
-                text(rule, "note")?
-            ));
-        }
+    // A new request is pending, so it adds no note: the notes read now are
+    // the notes after the write. A note that is not text goes to Python.
+    let mut notes = Vec::new();
+    for rule in &approvals::guidance(&Rules::python(), &loaded, 5).ok()? {
+        notes.push(format!(
+            "  - {}: {} · {}",
+            text(rule, "status")?,
+            text(rule, "title")?,
+            text(rule, "note")?
+        ));
     }
+    store.prepare_write_key().ok()?;
+    let id = random_id()?;
+    let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
+    if !notes.is_empty() {
+        lines.push("the owner's notes on past requests (follow them):".to_owned());
+        lines.append(&mut notes);
+    }
+    let runtime = RequestRuntime { stamp, id, ctx };
+    Receipts::new(&store, &runtime)
+        .request(title, detail, by)
+        .ok()?;
     Some(lines)
 }
 

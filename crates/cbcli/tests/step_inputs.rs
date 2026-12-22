@@ -82,6 +82,20 @@ fn approvals_request_matches_python() {
     );
 }
 
+/// A note that is not text stops the command before the write: no second
+/// request, no event.
+#[test]
+fn approvals_request_with_an_odd_note_writes_nothing() {
+    let odd = home(
+        "inputs-approvals-odd",
+        &[(
+            "approvals.json",
+            r#"[{"id":"aaaaaaaa","title":"Synthetic deploy","detail":"","by":"agent","at":"2026-11-01T09:00:00+00:00","status":"rejected","note":5,"decided_at":"2026-11-02T09:00:00+00:00"}]"#,
+        )],
+    );
+    assert_refused_unwritten(&odd, &["approvals", "request", "sample"], "odd note");
+}
+
 #[test]
 fn concepts_with_no_mapping_matches_python() {
     let home = home(
@@ -91,9 +105,28 @@ fn concepts_with_no_mapping_matches_python() {
             ("in/text.yaml", "synthetic\n"),
             ("in/number.yaml", "7\n"),
             ("in/list.yaml", "- synthetic\n"),
+            ("in/true.yaml", "true\n"),
+            ("in/zero.yaml", "0\n"),
+            ("in/empty.yaml", "[]\n"),
+            ("in/false.yaml", "false\n"),
         ],
     );
-    for name in ["in/text.yaml", "in/number.yaml", "in/list.yaml"] {
+    // A falsy document reads as `{}`: the project is not there.
+    for name in ["in/zero.yaml", "in/empty.yaml", "in/false.yaml"] {
+        let file = path(&home, name);
+        assert_same(
+            &home,
+            &["learn", "concepts", "alpha", &file, "--check"],
+            false,
+            "learn.concepts falsy",
+        );
+    }
+    for name in [
+        "in/text.yaml",
+        "in/number.yaml",
+        "in/list.yaml",
+        "in/true.yaml",
+    ] {
         let file = path(&home, name);
         assert_same(
             &home,
@@ -115,6 +148,9 @@ fn cards_with_no_card_list_matches_python() {
             ("in/number.yaml", "7\n"),
             ("in/words.yaml", "- synthetic\n"),
             ("in/null.yaml", "cards:\n"),
+            ("in/ones.yaml", "- 1\n"),
+            ("in/cards-text.yaml", "cards: x\n"),
+            ("in/cards-number.yaml", "cards: 7\n"),
         ],
     );
     for name in [
@@ -122,6 +158,9 @@ fn cards_with_no_card_list_matches_python() {
         "in/number.yaml",
         "in/words.yaml",
         "in/null.yaml",
+        "in/ones.yaml",
+        "in/cards-text.yaml",
+        "in/cards-number.yaml",
     ] {
         let file = path(&home, name);
         assert_same(
@@ -173,6 +212,10 @@ fn analyze_refuses_bad_json_as_python_does() {
         "null",
         "\"text\"",
         "[NaN, -Infinity, 1.5e+3]",
+        "\u{feff}{}",
+        "1.",
+        "\"\\x\"",
+        "\"a\u{1}b\"",
     ] {
         assert_same(
             &home,
@@ -248,6 +291,107 @@ fn research_matches_python() {
             &["work", "feed", "research", id, &file],
             true,
             "work.feed.research",
+        );
+    }
+}
+
+/// A card that passes the bar: five sections and 150 words or more.
+fn card() -> String {
+    let words = "synthetic ".repeat(32);
+    let mut explanation = String::new();
+    for section in careerbrew_tutor::public::SECTIONS {
+        explanation.push_str(&format!("    {section}\n\n    {words}\n\n"));
+    }
+    format!(
+        "  - question: What does a synthetic queue widget do?\n    answer: It holds synthetic items until a synthetic worker takes them.\n    topic: Backend Dev\n    tags: [Queues]\n    source_id: 0123456789ab\n    explanation: |\n{}",
+        explanation
+            .lines()
+            .map(|line| format!("  {line}\n"))
+            .collect::<String>()
+    )
+}
+
+/// One publish on one side, into a deck folder of its own: what it printed,
+/// the deck files and whether the input is gone.
+fn published(home: &Home, file: &str, side: &Side) -> serde_json::Value {
+    restore(home);
+    let deck = home.home.join("deck");
+    std::fs::create_dir_all(&deck).unwrap();
+    let got = observe_configured(home, &["cards", "publish", file], side, |command| {
+        command.env("CAREERBREW_PUBLIC_CARDS", &deck);
+    });
+    let mut files: Vec<_> = std::fs::read_dir(&deck)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    files.sort();
+    let files: Vec<_> = files
+        .iter()
+        .map(|path| {
+            (
+                path.file_name().unwrap().to_str().unwrap().to_owned(),
+                std::fs::read_to_string(path).unwrap(),
+            )
+        })
+        .collect();
+    let skips = std::fs::read_to_string(home.data.join("tutor/public-skipped.json")).ok();
+    serde_json::json!({
+        "result": oracle::result(&got),
+        "deck": files,
+        "skips": skips,
+        "input": std::path::Path::new(file).exists(),
+    })
+}
+
+#[test]
+fn cards_publish_of_good_cards_matches_python() {
+    let home = home(
+        "inputs-publish",
+        &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    let skip = "  - {skip: true, source_id: ffff00000000}\n  - {skip: true, source_id: aaaa00000000, reason: a story}\n";
+    let text = format!("cards:\n{skip}{}", card());
+    let file = path(&home, "in/cards.yaml");
+    plant(&home, "in/cards.yaml", &text);
+    let want = oracle::answer(
+        "publish",
+        oracle::start(&home, &["cards", "publish", &file]),
+        || published(&home, &file, &Side::Python),
+    );
+    let got = published(&home, &file, &Side::Native);
+    assert_eq!(got, want);
+    assert_eq!(got["result"]["code"], 0, "{got}");
+}
+
+fn plant(home: &Home, rel: &str, text: &str) {
+    let live = home.home.parent().unwrap();
+    for root in [live.to_path_buf(), live.with_file_name("snap")] {
+        let path = root.join("data").join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+}
+
+/// A `git` that fails: its error text is the answer, for a folder that is
+/// there and one that is not.
+#[test]
+fn replay_with_a_failing_git_matches_python() {
+    let mut home = home(
+        "inputs-replay-git",
+        &[PLAIN, ("settings.yaml", "timezone: Etc/UTC\n")],
+    );
+    fake_tools(
+        &mut home,
+        &[("git", "echo 'fatal: not a git repository' >&2; exit 128")],
+    );
+    let repo = home.home.display().to_string();
+    let gone = format!("{repo}/no-such-folder");
+    for repo in [repo, gone] {
+        assert_same(
+            &home,
+            &["learn", "replay", "measure", "--repo", &repo],
+            true,
+            "learn.replay.measure failing git",
         );
     }
 }
