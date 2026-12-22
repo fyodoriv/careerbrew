@@ -1457,6 +1457,56 @@
       "args": [
         "learn",
         "status",
+        "nobody"
+      ],
+      "label": "learn.status/next unknown project",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#4": {
+      "args": [
+        "learn",
+        "next",
+        "nobody"
+      ],
+      "label": "learn.status/next unknown project",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
+          "learn/alpha/concepts.yaml 849",
+          "learn/alpha/inputs/file/readme.md 125",
+          "learn/alpha/log.jsonl 657",
+          "learn/alpha/manifest.json 637",
+          "learn/alpha/model.json 125",
+          "learn/alpha/srs/decks/concepts.yaml 553"
+        ],
+        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
+      },
+      "served": true
+    },
+    "learn_status_and_next_refuse_what_they_cannot_repeat#5": {
+      "args": [
+        "learn",
+        "status",
         "alpha",
         "--json"
       ],
@@ -1479,7 +1529,7 @@
       },
       "served": false
     },
-    "learn_status_and_next_refuse_what_they_cannot_repeat#4": {
+    "learn_status_and_next_refuse_what_they_cannot_repeat#6": {
       "args": [
         "learn",
         "next",
@@ -1502,56 +1552,6 @@
           "learn/alpha/srs/decks/concepts.yaml 553"
         ],
         "stdout": "{\n  \"mode\": \"teach\",\n  \"why\": \"weakest section first, prerequisites done\",\n  \"concept\": \"queue\",\n  \"section\": \"core\",\n  \"title\": \"The queue\",\n  \"level\": \"understand\",\n  \"question\": {\n    \"bloom\": \"understand\",\n    \"prompt\": \"Why a queue?\",\n    \"answer\": \"Decoupling.\"\n  },\n  \"cites\": [\n    \"file:readme\"\n  ]\n}\n"
-      },
-      "served": false
-    },
-    "learn_status_and_next_refuse_what_they_cannot_repeat#5": {
-      "args": [
-        "learn",
-        "status",
-        "nobody"
-      ],
-      "label": "learn.status/next refusal",
-      "python": {
-        "code": 2,
-        "events": [
-          "command\": \"learn.status\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/concepts.yaml 849",
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 657",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 125",
-          "learn/alpha/srs/decks/concepts.yaml 553"
-        ],
-        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
-      },
-      "served": false
-    },
-    "learn_status_and_next_refuse_what_they_cannot_repeat#6": {
-      "args": [
-        "learn",
-        "next",
-        "nobody"
-      ],
-      "label": "learn.status/next refusal",
-      "python": {
-        "code": 0,
-        "events": [
-          "command\": \"learn.next\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "learn/alpha/.log.jsonl.lock 0 cbf29ce484222325",
-          "learn/alpha/concepts.yaml 849",
-          "learn/alpha/inputs/file/readme.md 125",
-          "learn/alpha/log.jsonl 657",
-          "learn/alpha/manifest.json 637",
-          "learn/alpha/model.json 125",
-          "learn/alpha/srs/decks/concepts.yaml 553"
-        ],
-        "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
       },
       "served": false
     },
