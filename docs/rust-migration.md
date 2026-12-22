@@ -345,6 +345,9 @@ to Python before the pull event. The LinkedIn draft uses shared terms
 and the local business route policy. A ban on public metrics, permission
 to show business text to agents or a remote model route still needs Python.
 The live tests compare output, events and saved files with synthetic terms.
+With a lock but no installation folder, the final handoff keeps the folder
+absent and prints only the command name. When an installed manifest names
+a missing terms file, the CLI still stops before handing off (#1290).
 
 ## Contents
 
