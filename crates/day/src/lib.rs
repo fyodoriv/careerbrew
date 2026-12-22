@@ -13,6 +13,7 @@ pub mod inbox;
 pub mod log_detail;
 pub mod log_parts;
 pub mod log_view;
+pub mod meetings;
 pub mod page;
 pub mod planner;
 pub mod pm_checks;
