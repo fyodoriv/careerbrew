@@ -49,8 +49,8 @@ pub fn zone_name(root: &Path) -> Option<String> {
     Some(name)
 }
 
-/// `calendar.now()`, truncated to whole seconds (every caller here prints
-/// `isoformat(timespec="seconds")` or a date).
+/// `calendar.now()`. An unpinned clock keeps its microseconds, so a caller
+/// that prints `isoformat()` or compares times agrees with Python.
 pub fn py_now(root: &Path) -> Option<when::At> {
     let pinned = std::env::var("CAREERBREW_NOW")
         .ok()
@@ -62,13 +62,33 @@ pub fn py_now(root: &Path) -> Option<when::At> {
             None => when::attach(naive, when::zone(&zone_name(root)?).ok()?),
         });
     }
-    let stamp = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    let (naive, offset) = when::parse(&stamp).ok()?;
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let (naive, offset) = when::parse(&format!("{}+00:00", utc_stamp(since)?)).ok()?;
     let utc = when::fixed(naive, offset?);
     Some(when::into(&utc, when::zone(&zone_name(root)?).ok()?))
+}
+
+fn utc_stamp(since: std::time::Duration) -> Option<String> {
+    let secs = i64::try_from(since.as_secs()).ok()?;
+    let at = chrono::DateTime::from_timestamp(secs, since.subsec_nanos())?;
+    Some(at.format("%Y-%m-%dT%H:%M:%S%.6f").to_string())
 }
 
 /// `calendar.now_utc()`.
 pub fn py_now_utc(root: &Path) -> Option<when::At> {
     Some(when::into(&py_now(root)?, when::zone("UTC").ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_unpinned_clock_keeps_microseconds() {
+        let since = std::time::Duration::new(1_795_168_800, 123_456_789);
+        assert_eq!(
+            super::utc_stamp(since).as_deref(),
+            Some("2026-11-20T10:00:00.123456")
+        );
+    }
 }

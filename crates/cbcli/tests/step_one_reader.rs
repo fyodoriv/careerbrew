@@ -306,7 +306,7 @@ const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     ),
     (
         "crates/cbcli/src/steps/rust28c.rs",
-        [1, 0, 0, 4, 1],
+        [1, 0, 0, 5, 1],
         "list of redaction inputs",
     ),
     (

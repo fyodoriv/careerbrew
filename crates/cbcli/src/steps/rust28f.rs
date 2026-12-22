@@ -5,9 +5,12 @@
 //! log; `jobs metric` and `jobs week --json` read every search number;
 //! `jobs plan --json` writes the dated week plan.
 //!
+//! Without `--json`, `jobs week` and `jobs plan` end with a run page
+//! (`super::run_page`).
+//!
 //! Refused (exit 64, Python runs them):
-//! - `jobs week` and `jobs plan` without `--json`: they end with a run page
-//!   (`report.finish`), which stays Python.
+//! - without `--json`: a team settings layer, or a zone the page clock could
+//!   read differently.
 //! - a folder with any `tutor/` file or a teach log: card reviews, drill and
 //!   exercise attempts and lessons add hours and practice numbers through the
 //!   tutor modules, which stay Python. With neither, every clock is empty and
@@ -17,9 +20,8 @@
 //!   a corporate machine, and any value Python would read or print in a way
 //!   this module does not copy byte for byte (a non-ISO date Python still
 //!   parses, a non-ASCII company, a float outside the plain `repr` range).
-//! - `jobs plan` with no start set and no `--start` (a preview that writes
-//!   nothing, issue 764), and `jobs hours` for a day before a set start (a
-//!   note says no total counts it, issue 767).
+//! - `jobs hours` for a day before a set start (a note says no total counts
+//!   it, issue 767).
 //! - a folder with a saved job-switch plan (`out/reports/job-switch-*.json`):
 //!   its weeks set the hours and weeks target (issue 534), and reading that
 //!   plan stays Python (`center.switch`). Without one the target is 3x the
@@ -33,7 +35,7 @@
 use careerbrew_career::career_ops::{company_key, tracker_paths};
 pub(super) use careerbrew_career::stored::py_round;
 use super::rust18::{ok, py_now, py_now_utc, read_map_yaml, zone_name};
-use super::Ctx;
+use super::{run_page, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::when;
@@ -270,8 +272,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "jobs.search-start" => super::said(search_start(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.hours" => super::said(hours(args, ctx, &io)?, &terms, super::Said::One),
         "jobs.metric" => metric(args, ctx, &io, &terms),
-        "jobs.week" if args.flag("json") => week(ctx, &io),
-        "jobs.plan" if args.flag("json") => plan(args, ctx, &io),
+        "jobs.week" => week(args, ctx, &io, &terms),
+        "jobs.plan" => plan(args, ctx, &io, &terms),
         _ => None,
     }
 }
@@ -1372,9 +1374,293 @@ fn metric(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome
     ok(format!("{label}{}\n", fmt_g(value)?), 0)
 }
 
-fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
+/// Ends a command with its run page (`report.finish`); `steps` are the
+/// lines printed when `run_pages` is off (`cli.run_say`).
+fn finish_page(
+    ctx: &Ctx,
+    pages: run_page::Pages,
+    run: &run_page::Run,
+    mut stdout: String,
+    steps: &[String],
+    terms: &[String],
+) -> Option<Outcome> {
+    if !pages.on() {
+        stdout.extend(steps.iter().map(|line| super::say_text(line, terms)));
+    }
+    let done = pages.finish(run, terms)?;
+    stdout.push_str(&done.stdout);
+    if let Some(e) = done.event {
+        emit(
+            ctx,
+            "report.write",
+            vec![
+                ("command", J::str(e.command)),
+                ("status", J::str(e.status)),
+                ("done", J::Int(e.done)),
+                ("blockers", J::Int(e.blockers)),
+                ("next", J::Int(e.next)),
+            ],
+        )?;
+    }
+    ok(stdout, 0)
+}
+
+/// `f"{x}"` of a number Python holds as an int or a float.
+fn py_str(value: &J) -> Option<String> {
+    match value {
+        J::Int(n) => Some(n.to_string()),
+        J::Float(x) => float_repr(*x),
+        J::Str(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+/// The value at `data[a][b]`; None refuses.
+fn at<'a>(data: &'a J, path: &[&str]) -> Option<&'a J> {
+    path.iter().try_fold(data, |value, key| value.get(key))
+}
+
+/// `jobs.search.RATIO_LIMITS`, in order.
+const RATIOS: [&str; 5] = [
+    "applied-to-screen",
+    "screen-to-onsite",
+    "onsite-to-offer",
+    "drill-score",
+    "card-retention",
+];
+
+/// `jobs.search.comparison_text`.
+fn comparison_text(name: &str, data: &J) -> Option<String> {
+    let row = at(data, &["comparisons", name])?;
+    let number = |key: &str| fmt_g(row.get(key)?.num());
+    let baseline = match row.get("baseline")? {
+        J::Null => "unknown".to_owned(),
+        value => fmt_g(value.num())?,
+    };
+    let mut value = if matches!(row.get("samples"), Some(J::Int(0))) {
+        "no observations".to_owned()
+    } else {
+        fmt_g(at(data, &["values", name])?.num())?
+    };
+    if name == "hours-week" && matches!(at(data, &["change_pct", name])?, J::Null) {
+        value.push_str(" so far (weekly comparison starts on day seven)");
+    }
+    Some(format!(
+        "{name:<18} {value} (baseline {baseline}, target {}, pivot {})",
+        number("target")?,
+        number("pivot")?
+    ))
+}
+
+/// `runs.search_week`.
+fn week_page(data: &J) -> Option<run_page::Run> {
+    let value = |name: &str| at(data, &["values", name]);
+    let shown = |name: &str| py_str(value(name)?);
+    let percent = |name: &str| Some(format!("{:.0}%", value(name)?.num() * 100.0));
+    let base = |name: &str| fmt_g(at(data, &["baseline", name])?.num());
+    let change = |name: &str| match at(data, &["change_pct", name])? {
+        J::Null => Some(None),
+        v => Some(Some(fmt_signed(v.num()))),
+    };
+    let used = |name: &str| fmt_g(at(data, &["used_pct", name])?.num());
+    let versus = |metric: &str, key: &str| {
+        Some(match change(metric)? {
+            Some(pct) => format!("{pct}% against the baseline"),
+            None => format!("no offer yet: {}% of the baseline's {key} used", used(key)?),
+        })
+    };
+    let hours_vs = versus("hours-per-offer", "hours")?;
+    let weeks_vs = versus("weeks-to-offer", "weeks")?;
+    let offers = py_str(data.get("offers")?)?;
+    let item = |label: String, id: &str, evidence: String| run_page::Item {
+        label,
+        id: id.into(),
+        evidence,
+        ..Default::default()
+    };
+    let mut done = vec![
+        item(
+            format!(
+                "Hours so far: {} (baseline {} per offer, target {}, pivot over {})",
+                shown("hours-total")?,
+                base("hours")?,
+                base("target_hours")?,
+                base("pivot_hours")?
+            ),
+            "hours",
+            format!(
+                "hours per offer {} ({hours_vs}); {offers} offer(s)",
+                shown("hours-per-offer")?
+            ),
+        ),
+        item(
+            format!(
+                "Weeks so far: {} (baseline {}, target {}, pivot over {})",
+                shown("weeks-to-offer")?,
+                base("weeks")?,
+                base("target_weeks")?,
+                base("pivot_weeks")?
+            ),
+            "weeks",
+            weeks_vs.clone(),
+        ),
+    ];
+    let per_week =
+        at(data, &["baseline", "hours"])?.num() / at(data, &["baseline", "weeks"])?.num();
+    done.push(item(
+        format!(
+            "This week: {} h (plan {}, cap {})",
+            shown("hours-week")?,
+            fmt_g(at(data, &["pace", "plan"])?.num())?,
+            fmt_g(at(data, &["pace", "cap"])?.num())?
+        ),
+        "pace",
+        match change("hours-week")? {
+            None => "Weekly comparison starts after seven search days".into(),
+            Some(pct) => format!("{pct}% against the baseline's {per_week:.1} h a week"),
+        },
+    ));
+    let funnel = |key: &str| py_str(at(data, &["funnel", key])?);
+    done.push(item(
+        format!(
+            "Funnel: {} applied, {} screen, {} onsite, {} offer",
+            funnel("applied")?,
+            funnel("screen")?,
+            funnel("onsite")?,
+            funnel("offer")?
+        ),
+        "funnel",
+        format!(
+            "applied to screen {}, screen to onsite {}, onsite to offer {}",
+            percent("applied-to-screen")?,
+            percent("screen-to-onsite")?,
+            percent("onsite-to-offer")?
+        ),
+    ));
+    done.push(run_page::Item {
+        label: format!(
+            "Practice: drill score {} (14 days), card retention {} (30 days)",
+            percent("drill-score")?,
+            percent("card-retention")?
+        ),
+        id: "practice".into(),
+        command: "careerbrew drill progress".into(),
+        ..Default::default()
+    });
+    for name in RATIOS {
+        done.push(item(comparison_text(name, data)?, name, String::new()));
+    }
+    let (J::List(weeks), J::List(lines)) = (data.get("weeks")?, data.get("lines")?) else {
+        return None;
+    };
+    let columns = [
+        "week", "from", "hours", "applied", "screen", "onsite", "offer",
+    ];
+    let rows = weeks
+        .iter()
+        .map(|w| columns.iter().map(|k| py_str(w.get(k)?)).collect())
+        .collect::<Option<Vec<Vec<String>>>>()?;
+    let mut blockers = Vec::new();
+    for line in lines {
+        if matches!(line.get("tripped")?, J::Bool(true)) {
+            let id = py_str(line.get("id")?)?;
+            blockers.push(run_page::Item {
+                label: format!("Pivot line crossed: {id}"),
+                id: format!("line-{id}"),
+                why: py_str(line.get("rule")?)?,
+                command: "careerbrew jobs plan".into(),
+                ..Default::default()
+            });
+        }
+    }
+    let next_item = |label: &str, id: &str, command: &str| run_page::Item {
+        label: label.into(),
+        id: id.into(),
+        command: command.into(),
+        ..Default::default()
+    };
+    let mut next = Vec::new();
+    if matches!(data.get("set")?, J::Bool(false)) {
+        next.push(next_item(
+            "Start the search clock (it sets week 1)",
+            "start",
+            "careerbrew jobs search-start --date YYYY-MM-DD",
+        ));
+    }
+    next.push(next_item(
+        "Log hours careerbrew did not time",
+        "log-hours",
+        "careerbrew jobs hours <hours> --kind apply",
+    ));
+    next.push(next_item(
+        "Log each application stage",
+        "log-stage",
+        "careerbrew jobs log <company> <tier> <stage>",
+    ));
+    let total = value("hours-total")?;
+    let count =
+        |name: &'static str, shown: String, json: String| run_page::Count { name, shown, json };
+    let whole = |name: &'static str, n: usize| count(name, n.to_string(), n.to_string());
+    let counts = vec![
+        whole("weeks", weeks.len()),
+        count(
+            "hours",
+            match total {
+                J::Float(x) => fmt_g(*x)?,
+                other => py_str(other)?,
+            },
+            py_str(total)?,
+        ),
+        count("offers", offers.clone(), offers.clone()),
+        whole("lines_crossed", blockers.len()),
+    ];
+    let headline = format!(
+        "job search week {}: {} h, {offers} offer(s); {hours_vs}; {weeks_vs}; status {}",
+        weeks.len(),
+        py_str(total)?,
+        py_str(data.get("status")?)?
+    );
+    Some(run_page::Run {
+        run: "job-search-week",
+        title: "Job search: this week against the last search",
+        done,
+        blockers,
+        next,
+        counts,
+        commands: &["careerbrew jobs week"],
+        tables: vec![run_page::Table {
+            title: "Weekly activity",
+            headers: &[
+                "Week",
+                "From",
+                "Logged hours",
+                "Applied",
+                "Screens",
+                "Onsites",
+                "Offers",
+            ],
+            rows,
+        }],
+        page_headline: headline.clone(),
+        headline,
+    })
+}
+
+fn week(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     let data = compute(ctx, io)?;
-    let text = dumps(&data, Some(1))? + "\n";
+    let (text, page) = if args.flag("json") {
+        (dumps(&data, Some(1))? + "\n", None)
+    } else {
+        let J::Map(values) = data.get("values")? else {
+            return None;
+        };
+        let steps = values
+            .iter()
+            .map(|(name, _)| comparison_text(name, &data))
+            .collect::<Option<Vec<_>>>()?;
+        let page = (run_page::open(ctx)?, week_page(&data)?, steps);
+        (String::new(), Some(page))
+    };
     let f = data.get("funnel")?;
     let count = |k: &str| f.get(k).cloned().unwrap_or(J::Int(0));
     let weeks = match data.get("weeks")? {
@@ -1402,10 +1688,113 @@ fn week(ctx: &Ctx, io: &Io) -> Option<Outcome> {
             ("lines", J::Int(crossed)),
         ],
     )?;
-    ok(text, 0)
+    match page {
+        Some((pages, run, steps)) => finish_page(ctx, pages, &run, text, &steps, terms),
+        None => ok(text, 0),
+    }
 }
 
-fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+/// One planned week as `runs.search_plan` and the step lines read it.
+struct Week {
+    n: i64,
+    from: String,
+    to: String,
+    phase: &'static str,
+    outcome: &'static str,
+    hours: f64,
+    steps: Vec<&'static Block>,
+}
+
+/// `runs.search_plan` (`started` is the week-1 day; a preview saves nothing).
+fn plan_page(
+    weeks: &[Week],
+    started: i64,
+    total: f64,
+    max: f64,
+    change: (f64, f64),
+    preview: bool,
+) -> Option<run_page::Run> {
+    let mut rows = Vec::new();
+    for w in weeks {
+        let steps = w
+            .steps
+            .iter()
+            .map(|(h, d, c)| Some(format!("{d} ({} h: {c})", fmt_g(*h)?)))
+            .collect::<Option<Vec<_>>>()?;
+        rows.push(vec![
+            w.n.to_string(),
+            format!("{} to {}", w.from, w.to),
+            w.phase.to_owned(),
+            fmt_g(w.hours)?,
+            w.outcome.to_owned(),
+            steps.join("; "),
+        ]);
+    }
+    let mut next: Vec<run_page::Item> = weeks
+        .first()?
+        .steps
+        .iter()
+        .enumerate()
+        .map(|(i, (_, d, c))| run_page::Item {
+            label: (*d).into(),
+            id: format!("step-{}", i + 1),
+            command: (*c).into(),
+            ..Default::default()
+        })
+        .collect();
+    next.truncate(12);
+    let (hours_pct, weeks_pct) = change;
+    let day = civil(started);
+    let tail = format!(
+        ": {} weeks ({}%), {} h ({}%) against the baseline; at most {} h a week",
+        weeks.len(),
+        fmt_signed(weeks_pct),
+        fmt_g(total)?,
+        fmt_signed(hours_pct),
+        fmt_g(max)?
+    );
+    let date = chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()?;
+    let words = format!("{} {}", date.format("%a %b"), date.format("%-d"));
+    let mut headline = format!("job search plan from {day}{tail}");
+    let mut page_headline = format!("job search plan from {words}{tail}");
+    if preview {
+        headline = format!("preview, nothing saved: {headline}");
+        page_headline = format!("preview, nothing saved: {page_headline}");
+        next.insert(
+            0,
+            run_page::Item {
+                label: "Save the plan and start the search clock on week 1's Monday".into(),
+                id: "start".into(),
+                command: "careerbrew jobs plan --start <YYYY-MM-DD>".into(),
+                ..Default::default()
+            },
+        );
+    }
+    let count =
+        |name: &'static str, shown: String, json: String| run_page::Count { name, shown, json };
+    Some(run_page::Run {
+        run: "job-search-plan",
+        title: "Job search plan",
+        done: Vec::new(),
+        blockers: Vec::new(),
+        next,
+        counts: vec![
+            count("weeks", weeks.len().to_string(), weeks.len().to_string()),
+            count("hours", fmt_g(total)?, float_repr(total)?),
+            count("max_week_hours", fmt_g(max)?, float_repr(max)?),
+        ],
+        commands: &["careerbrew jobs plan", "careerbrew jobs week"],
+        tables: vec![run_page::Table {
+            title: "Planned weeks",
+            headers: &["Week", "Dates", "Phase", "Planned hours", "Goal", "Steps"],
+            rows,
+        }],
+        headline,
+        page_headline,
+    })
+}
+
+fn plan(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     switch_blank(ctx)?;
     if io.jobs("preferences-2027.yaml")?.try_exists().ok()? {
         return None;
@@ -1418,17 +1807,21 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     }
     let cur = settings(io)?;
     // `start()` runs with `--start`. With no start day set yet the plan is a
-    // preview that writes nothing (issue 764), which stays Python.
+    // preview that saves nothing (issue 764) and begins today.
     let start = match args.text("start") {
         Some(day) => Some(start_values(ctx, io, Some(day), None, None, None)?),
-        None if cur.started.is_none() => return None,
         None => None,
     };
+    let preview = start.is_none() && cur.started.is_none();
     let s = start.as_ref().map_or(&cur, |st| &st.settings);
     let since = match &start {
         Some(st) => st.started,
-        None => cur.started?,
+        None => match cur.started {
+            Some(day) => day,
+            None => today(ctx)?,
+        },
     };
+    let mut planned = Vec::new();
     let mut weeks = Vec::new();
     let mut week_hours = Vec::new();
     for (lo_week, hi_week, phase, outcome, steps) in PHASES {
@@ -1437,6 +1830,15 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             let hours = py_round(blocks.iter().fold(0.0, |a, b| a + b.0), 2);
             week_hours.push(hours);
             let lo = since + 7 * (n - 1);
+            planned.push(Week {
+                n,
+                from: civil(lo),
+                to: civil(lo + 6),
+                phase,
+                outcome,
+                hours,
+                steps: blocks.clone(),
+            });
             weeks.push(J::map(vec![
                 ("week", J::Int(n)),
                 ("from", J::Str(civil(lo))),
@@ -1467,7 +1869,11 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
     if max > s.cap_hours_week {
         return None;
     }
-    let value = J::map(vec![
+    let change = (
+        pct(total, s.baseline_hours),
+        pct(week_hours.len() as f64, s.baseline_weeks),
+    );
+    let mut fields = vec![
         ("started", J::Str(civil(since))),
         ("weeks", J::List(weeks)),
         ("total_hours", J::Float(total)),
@@ -1483,15 +1889,46 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         (
             "change_pct",
             J::map(vec![
-                ("hours", J::Float(pct(total, s.baseline_hours))),
-                (
-                    "weeks",
-                    J::Float(pct(week_hours.len() as f64, s.baseline_weeks)),
-                ),
+                ("hours", J::Float(change.0)),
+                ("weeks", J::Float(change.1)),
             ]),
         ),
-    ]);
-    let text = dumps(&value, Some(1))? + "\n";
+    ];
+    let value = J::map(fields.clone());
+    if preview {
+        fields.push(("preview", J::Bool(true)));
+    }
+    let (text, page) = if args.flag("json") {
+        (dumps(&J::map(fields), Some(1))? + "\n", None)
+    } else {
+        let steps = planned
+            .iter()
+            .map(|w| {
+                Some(format!(
+                    "week {:>2} {}  {:<26} {:>4} h  {}",
+                    w.n,
+                    w.from,
+                    w.phase,
+                    fmt_g(w.hours)?,
+                    w.outcome
+                ))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let run = plan_page(&planned, since, total, max, change, preview)?;
+        let head = if preview {
+            super::say_text("preview: the search has no start yet, so nothing was saved; save it with careerbrew jobs plan --start YYYY-MM-DD", terms)
+        } else {
+            String::new()
+        };
+        (head, Some((run_page::open(ctx)?, run, steps)))
+    };
+    let end = |text: String| match page {
+        Some((pages, run, steps)) => finish_page(ctx, pages, &run, text, &steps, terms),
+        None => ok(text, 0),
+    };
+    if preview {
+        return end(text);
+    }
     if let Some(st) = &start {
         write_start(ctx, io, st)?;
     }
@@ -1507,5 +1944,5 @@ fn plan(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
             ("hours", J::Float(total)),
         ],
     )?;
-    ok(text, 0)
+    end(text)
 }

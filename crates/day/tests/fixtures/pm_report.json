@@ -1,4 +1,340 @@
 {
+ "alike": {
+  "d": {
+   "blockers": [],
+   "day": "2026-11-05",
+   "details": {
+    "blockers": [
+     {
+      "due": "2026-11-01",
+      "priority": "",
+      "project": "",
+      "task": "t004",
+      "title": "Publish the report"
+     }
+    ],
+    "done": {
+     "Meetings": [
+      {
+       "kind": "meeting",
+       "led": true,
+       "meeting_summary": "goal: pick a cache",
+       "priority": "atlas",
+       "title": "Hosted: Design review"
+      },
+      {
+       "kind": "meeting",
+       "led": true,
+       "title": "Daily stand-up"
+      },
+      {
+       "kind": "zoom",
+       "title": "Planning"
+      },
+      {
+       "kind": "outlook",
+       "led": true,
+       "recurring": true,
+       "title": "Weekly sync"
+      }
+     ],
+     "Notes": [
+      {
+       "kind": "note",
+       "title": "a private note"
+      }
+     ],
+     "Other work": [
+      {
+       "kind": "slack",
+       "title": "Shout-out for the release"
+      },
+      {
+       "kind": "gdocs",
+       "project": "ledger",
+       "title": "Draft: Ledger notes"
+      }
+     ],
+     "Shipped": [
+      {
+       "kind": "pr",
+       "repo": "acme/atlas",
+       "state": "open",
+       "title": "feat: Add atlas export (#3)",
+       "url": "https://github.com/acme/atlas/pull/3"
+      },
+      {
+       "kind": "commit",
+       "repo": "acme/ledger",
+       "title": "chore: bump lint"
+      },
+      {
+       "kind": "github",
+       "title": "Reviewed 2 pull requests"
+      },
+      {
+       "isDraft": true,
+       "kind": "jira",
+       "project": "atlas",
+       "title": "DEMO-4 cache guide"
+      },
+      {
+       "kind": "jira",
+       "title": "Status: no action needed."
+      }
+     ]
+    },
+    "later_today": [
+     {
+      "project": "ledger",
+      "task": "t003",
+      "title": "Ship DEMO-9 ledger fix",
+      "url": "https://tracker.example.com/browse/OPS-1"
+     }
+    ],
+    "planned": [
+     {
+      "priority": "atlas",
+      "task": "t001",
+      "title": "Write the export guide"
+     },
+     {
+      "priority": "atlas",
+      "task": "t009",
+      "title": "review PRs"
+     }
+    ],
+    "signals": [
+     {
+      "channel": "launches",
+      "project": "atlas",
+      "signal": "launch",
+      "url": "https://example.com/l"
+     },
+     {
+      "channel": "infra",
+      "project": "",
+      "signal": "check-in",
+      "url": ""
+     }
+    ]
+   },
+   "done": {
+    "Meetings": [
+     "Hosted: Design review",
+     "Daily stand-up",
+     "Planning",
+     "Weekly sync"
+    ],
+    "Notes": [
+     "a private note"
+    ],
+    "Other work": [
+     "Shout-out for the release",
+     "Draft: Ledger notes"
+    ],
+    "Shipped": [
+     "feat: Add atlas export (#3)",
+     "chore: bump lint",
+     "Reviewed 2 pull requests",
+     "DEMO-4 cache guide",
+     "Status: no action needed."
+    ]
+   },
+   "planned": [],
+   "tomorrow": "2026-11-06"
+  },
+  "files": {
+   "day/pm-edits.jsonl": "{\"day\": \"2026-11-02\", \"saved\": \"2026-11-02T17:00:00-05:00\", \"raw\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"draft\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"shown\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"body\": \"Core: shipped the export guide.\\nCore: fixed the monthly totals.\"}\n{\"day\": \"2026-11-03\", \"saved\": \"2026-11-03T17:00:00-05:00\", \"raw\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"draft\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"shown\": \"atlas: shipped the export guide.\\nledger: fixed the monthly totals.\", \"body\": \"Core: shipped the export guide.\\nCore: fixed the monthly totals.\"}\n",
+   "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+   "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+   "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+  },
+  "lines": [
+   "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+   "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+   "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+   "Yesterday's promise: Finish atlas export \u2014 still open."
+  ],
+  "mtimes": {},
+  "ranked": [
+   {
+    "match": [
+     "acme/atlas",
+     "DEMO-*"
+    ],
+    "name": "atlas",
+    "rank": 1
+   },
+   {
+    "match": [
+     "ledger"
+    ],
+    "name": "ledger",
+    "rank": 2
+   }
+  ],
+  "settings": {
+   "title": "Daily update",
+   "to": "#team",
+   "via": "slack"
+  },
+  "shown": {
+   "raw": "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft\nledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+   "shown": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nCore: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open."
+  },
+  "slack": true,
+  "want": {
+   "body": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nCore: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+   "checks": [
+    {
+     "fix": "a big number needs its evidence: add a link, or say it plainly",
+     "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+     "rule": "number-without-evidence"
+    }
+   ],
+   "cut_context": {
+    "candidates": [],
+    "schema": 1
+   },
+   "draft": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.\nCore: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft.\nOther: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.\nYesterday's promise: Finish atlas export \u2014 still open.",
+   "edited": false,
+   "ladder": {
+    "coverage": [
+     {
+      "coverage": "strong",
+      "id": "delivery",
+      "lines": [
+       "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft.",
+       "Core: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft."
+      ],
+      "name": "Delivery and execution"
+     },
+     {
+      "coverage": "some",
+      "id": "quality",
+      "lines": [
+       "Core: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft."
+      ],
+      "name": "Code quality and reliability"
+     },
+     {
+      "coverage": "none",
+      "id": "impact",
+      "lines": [],
+      "name": "Measurable impact"
+     },
+     {
+      "coverage": "some",
+      "id": "design",
+      "lines": [
+       "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      ],
+      "name": "Technical design"
+     },
+     {
+      "coverage": "none",
+      "id": "ownership",
+      "lines": [],
+      "name": "Ownership and operations"
+     },
+     {
+      "coverage": "none",
+      "id": "leadership",
+      "lines": [],
+      "name": "Leadership and mentoring"
+     },
+     {
+      "coverage": "some",
+      "id": "collaboration",
+      "lines": [
+       "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+      ],
+      "name": "Collaboration and communication"
+     }
+    ],
+    "ladder": "generic-swe",
+    "level": "senior",
+    "lines": [
+     {
+      "dims": [
+       "delivery",
+       "design",
+       "collaboration"
+      ],
+      "line": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+     },
+     {
+      "dims": [
+       "delivery",
+       "quality"
+      ],
+      "line": "Core: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft."
+     },
+     {
+      "dims": [],
+      "line": "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster."
+     },
+     {
+      "dims": [],
+      "line": "Yesterday's promise: Finish atlas export \u2014 still open."
+     }
+    ],
+    "suggestions": [
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: code quality and reliability)",
+      "id": "quality",
+      "line": "Core: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft."
+     },
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Pick one metric the business tracks (latency, cost, conversion) and move it; write the result with numbers.",
+      "id": "impact",
+      "line": ""
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: technical design)",
+      "id": "design",
+      "line": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+     },
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Lead an incident review or own a service's alerts and runbook for a quarter.",
+      "id": "ownership",
+      "line": ""
+     },
+     {
+      "hint": "no line shows it, and no true fact fits; work that would create one: Mentor one engineer with a written goal; run onboarding or interviews and log each one.",
+      "id": "leadership",
+      "line": ""
+     },
+     {
+      "hint": "say the senior-level part of this line with true facts only (the bar: collaboration and communication)",
+      "id": "collaboration",
+      "line": "Core: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft."
+     }
+    ]
+   },
+   "left_out": [],
+   "slack_configured": true,
+   "subject": "Daily update 2026-11-05",
+   "to": "#team",
+   "updated_at": "",
+   "via": "slack",
+   "why": [
+    {
+     "label": "Core",
+     "note": "Not sure: project 2 of 2 in your priority."
+    },
+    {
+     "label": "Core",
+     "note": "Not sure: project 2 of 2 in your priority."
+    },
+    {
+     "label": "Other",
+     "note": "Checked: 2x faster (1 evidence link)."
+    }
+   ]
+  }
+ },
  "cases": [
   {
    "d": {
@@ -1460,5 +1796,1444 @@
    "slack": true
   }
  ],
- "pin": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+ "pin": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c",
+ "raises": [
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": null
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": 0
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": null,
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "want": [
+     "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+     "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+     "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+     "Yesterday's promise: Finish atlas export \u2014 still open."
+    ]
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": false,
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "want": [
+     "atlas: launched ([announced in #launches](https://example.com/l)), led design review (goal: pick a cache), add atlas export and cache guide (1 PR and 1 ticket); next: write the export guide and review PRs. Open PR. In draft",
+     "ledger: draft: Ledger notes and bump lint (1 commit and 1 doc); next: ship ledger fix. In draft",
+     "Other: led planning, 1 meeting, 1 hosted meeting, 1 shout-out in Slack, checked in on #infra, reviewed 2 PRs; overdue: publish the report (due 2026-11-01); impact: 2x faster.",
+     "Yesterday's promise: Finish atlas export \u2014 still open."
+    ]
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Shipped": null
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Shipped": 0
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Notes": false
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [
+      {
+       "due": "2026-11-01",
+       "priority": "",
+       "project": "",
+       "task": "t004",
+       "title": "Publish the report"
+      }
+     ],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "KeyError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "KeyError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": [],
+    "day": "2026-11-05",
+    "details": [
+     1
+    ],
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "AttributeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "AttributeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  },
+  {
+   "d": {
+    "blockers": null,
+    "day": "2026-11-05",
+    "details": {
+     "blockers": [],
+     "done": {
+      "Meetings": [
+       {
+        "kind": "meeting",
+        "led": true,
+        "meeting_summary": "goal: pick a cache",
+        "priority": "atlas",
+        "title": "Hosted: Design review"
+       },
+       {
+        "kind": "meeting",
+        "led": true,
+        "title": "Daily stand-up"
+       },
+       {
+        "kind": "zoom",
+        "title": "Planning"
+       },
+       {
+        "kind": "outlook",
+        "led": true,
+        "recurring": true,
+        "title": "Weekly sync"
+       }
+      ],
+      "Notes": [
+       {
+        "kind": "note",
+        "title": "a private note"
+       }
+      ],
+      "Other work": [
+       {
+        "kind": "slack",
+        "title": "Shout-out for the release"
+       },
+       {
+        "kind": "gdocs",
+        "project": "ledger",
+        "title": "Draft: Ledger notes"
+       }
+      ],
+      "Shipped": [
+       {
+        "kind": "pr",
+        "repo": "acme/atlas",
+        "state": "open",
+        "title": "feat: Add atlas export (#3)",
+        "url": "https://github.com/acme/atlas/pull/3"
+       },
+       {
+        "kind": "commit",
+        "repo": "acme/ledger",
+        "title": "chore: bump lint"
+       },
+       {
+        "kind": "github",
+        "title": "Reviewed 2 pull requests"
+       },
+       {
+        "isDraft": true,
+        "kind": "jira",
+        "project": "atlas",
+        "title": "DEMO-4 cache guide"
+       },
+       {
+        "kind": "jira",
+        "title": "Status: no action needed."
+       }
+      ]
+     },
+     "later_today": [
+      {
+       "project": "ledger",
+       "task": "t003",
+       "title": "Ship DEMO-9 ledger fix",
+       "url": "https://tracker.example.com/browse/OPS-1"
+      }
+     ],
+     "planned": [
+      {
+       "priority": "atlas",
+       "task": "t001",
+       "title": "Write the export guide"
+      },
+      {
+       "priority": "atlas",
+       "task": "t009",
+       "title": "review PRs"
+      }
+     ],
+     "signals": [
+      {
+       "channel": "launches",
+       "project": "atlas",
+       "signal": "launch",
+       "url": "https://example.com/l"
+      },
+      {
+       "channel": "infra",
+       "project": "",
+       "signal": "check-in",
+       "url": ""
+      }
+     ]
+    },
+    "done": {
+     "Meetings": [
+      "Hosted: Design review",
+      "Daily stand-up",
+      "Planning",
+      "Weekly sync"
+     ],
+     "Notes": [
+      "a private note"
+     ],
+     "Other work": [
+      "Shout-out for the release",
+      "Draft: Ledger notes"
+     ],
+     "Shipped": [
+      "feat: Add atlas export (#3)",
+      "chore: bump lint",
+      "Reviewed 2 pull requests",
+      "DEMO-4 cache guide",
+      "Status: no action needed."
+     ]
+    },
+    "planned": [],
+    "tomorrow": "2026-11-06"
+   },
+   "error": "TypeError",
+   "files": {
+    "settings.yaml": "{\"timezone\": \"America/Toronto\", \"pm_report_title\": \"Daily update\", \"pm_send_via\": \"slack\", \"pm_slack\": \"#team\"}",
+    "work/projects.yaml": "{\"projects\": {\"promise-done\": {\"kind\": \"promise\", \"title\": \"Atlas export\", \"archived_at\": \"2026-11-04\", \"sources\": [{\"kind\": \"url\", \"ref\": \"https://github.com/acme/atlas/pull/3\"}], \"promise\": {\"closed\": \"done\"}}, \"promise-open\": {\"kind\": \"promise\", \"title\": \"Finish atlas export\", \"sources\": [], \"promise\": {\"source\": \"pm-update\", \"pm_day\": \"2026-11-04\", \"identity_digest\": \"921d8289c9429bdaf7a71e81\", \"due\": \"2026-11-05\", \"weight\": 100}}}}",
+    "work/tasks.yaml": "{\"tasks\": [{\"id\": \"t001\", \"title\": \"Write the export guide\", \"status\": \"open\", \"expected_impact\": {\"who\": \"users\", \"metric\": \"p95\"}}, {\"id\": \"t002\", \"title\": \"Speed up ledger\", \"status\": \"done\", \"project\": \"ledger\", \"measured_impact\": {\"at\": \"2026-11-05T10:00:00-05:00\", \"result\": \"2x faster\", \"evidence\": [\"x\"]}}]}"
+   },
+   "mtimes": {},
+   "plain": {
+    "error": "TypeError"
+   },
+   "ranked": [
+    {
+     "match": [
+      "acme/atlas",
+      "DEMO-*"
+     ],
+     "name": "atlas",
+     "rank": 1
+    },
+    {
+     "match": [
+      "ledger"
+     ],
+     "name": "ledger",
+     "rank": 2
+    }
+   ],
+   "settings": {
+    "title": "Daily update",
+    "to": "#team",
+    "via": "slack"
+   },
+   "slack": true
+  }
+ ]
 }

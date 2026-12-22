@@ -29,10 +29,13 @@ use careerbrew_career::career_ops::company_key;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_reports::review::{
+    get, goals, learning, need_number, number, or_empty_map, plain_map, py_sum, round, small_int,
+    status, story_iso, str_of, upkeep, Clock, Metrics, Num, Pairs, Reader,
+};
 use careerbrew_vault::canon::Canon;
-use careerbrew_vault::store::Store;
 use careerbrew_vault::transfer::Context;
-use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate, NaiveDateTime, TimeZone};
+use chrono::{Datelike, Duration, NaiveDate};
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -47,9 +50,6 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
-/// `tutor.engine.CORE_TOPICS`.
-const CORE_TOPICS: &[&str] = &["data structures", "system design", "behavioral"];
-
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Redaction inputs are read below (`redaction_terms`): the only
@@ -61,77 +61,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "metrics.weekly" => weekly(args, ctx),
         _ => None,
     }
-}
-
-type Pairs = Vec<(Canon, Canon)>;
-
-/// A Python number: an int and a float print differently.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Num {
-    Int(i64),
-    Float(f64),
-}
-
-impl Num {
-    fn f(self) -> f64 {
-        match self {
-            Num::Int(n) => n as f64,
-            Num::Float(x) => x,
-        }
-    }
-
-    fn text(self) -> String {
-        match self {
-            Num::Int(n) => n.to_string(),
-            Num::Float(x) => careerbrew_reports::py_repr(x),
-        }
-    }
-
-    fn canon(self) -> Canon {
-        match self {
-            Num::Int(n) => Canon::Int(n.into()),
-            Num::Float(x) => Canon::Float(x),
-        }
-    }
-}
-
-fn round(x: f64, digits: i32) -> f64 {
-    careerbrew_projects::python_round(x, digits)
-}
-
-/// Python 3.12 `sum` over ints and floats: exact ints until the first
-/// float, then Neumaier-compensated floats.
-fn py_sum(values: &[Num]) -> Num {
-    let mut int: i64 = 0;
-    let mut rest = values.iter();
-    let mut first_float = None;
-    for value in rest.by_ref() {
-        match value {
-            Num::Int(n) => int += n,
-            Num::Float(x) => {
-                first_float = Some(*x);
-                break;
-            }
-        }
-    }
-    let Some(first) = first_float else {
-        return Num::Int(int);
-    };
-    let mut total = int as f64;
-    let mut c = 0.0_f64;
-    for x in std::iter::once(first).chain(rest.map(|v| v.f())) {
-        let t = total + x;
-        if total.abs() >= x.abs() {
-            c += (total - t) + x;
-        } else {
-            c += (x - t) + total;
-        }
-        total = t;
-    }
-    if c != 0.0 && c.is_finite() {
-        total += c;
-    }
-    Num::Float(total)
 }
 
 fn vault_context() -> Option<Context> {
@@ -156,277 +85,9 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-fn plain_map(value: &Canon) -> Option<&Pairs> {
-    match value {
-        Canon::Map(pairs)
-            if pairs.iter().enumerate().all(|(i, (key, _))| {
-                matches!(key, Canon::Str(_)) && pairs[..i].iter().all(|(other, _)| other != key)
-            }) =>
-        {
-            Some(pairs)
-        }
-        _ => None,
-    }
-}
-
-fn get<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a Canon> {
-    pairs
-        .iter()
-        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
-        .map(|(_, v)| v)
-}
-
-fn str_of<'a>(pairs: &'a Pairs, key: &str) -> Option<&'a str> {
-    match get(pairs, key)? {
-        Canon::Str(text) => Some(text),
-        _ => None,
-    }
-}
-
-fn small_int(value: &Canon) -> Option<i64> {
-    let Canon::Int(n) = value else {
-        return None;
-    };
-    let n: i64 = n.to_string().parse().ok()?;
-    (n.abs() < (1_i64 << 53)).then_some(n)
-}
-
-/// A finite int or float; Err for a bool, a big int or a non-finite float
-/// (refused), Ok(None) for anything else.
-fn number(value: &Canon) -> Result<Option<Num>, ()> {
-    match value {
-        Canon::Bool(_) => Err(()),
-        Canon::Int(_) => small_int(value).map(|n| Some(Num::Int(n))).ok_or(()),
-        Canon::Float(x) if x.is_finite() => Ok(Some(Num::Float(*x))),
-        Canon::Float(_) => Err(()),
-        _ => Ok(None),
-    }
-}
-
-/// A number or a refusal.
-fn need_number(value: Option<&Canon>) -> Option<Num> {
-    number(value?).ok()?
-}
-
-/// A stamp as `datetime.fromisoformat` reads it.
-#[derive(Clone, Copy)]
-enum Iso {
-    Aware(DateTime<FixedOffset>),
-    Naive(NaiveDateTime),
-}
-
-/// Python 3.12 `datetime.fromisoformat` for the plain forms served:
-/// `YYYY-MM-DD`, then `T` or a space, `HH:MM[:SS[.fff|.ffffff]]`, then no
-/// offset, `Z` or `+HH:MM`. Ok(None) where Python raises (empty text);
-/// Err for any other text (refused: Python may read it another way).
-fn iso(text: &str) -> Result<Option<Iso>, ()> {
-    if text.is_empty() {
-        return Ok(None);
-    }
-    if !text.is_ascii() || text.len() < 10 {
-        return Err(());
-    }
-    let (date, rest) = text.split_at(10);
-    let b = date.as_bytes();
-    if !(b[4] == b'-'
-        && b[7] == b'-'
-        && date
-            .bytes()
-            .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()))
-    {
-        return Err(());
-    }
-    let day = NaiveDate::parse_from_str(date, "%Y-%m-%d").map_err(|_| ())?;
-    if rest.is_empty() {
-        return Ok(Some(Iso::Naive(day.and_hms_opt(0, 0, 0).ok_or(())?)));
-    }
-    let rest = rest
-        .strip_prefix('T')
-        .or_else(|| rest.strip_prefix(' '))
-        .ok_or(())?;
-    let (clock, offset) = if let Some(clock) = rest.strip_suffix('Z') {
-        (clock, Some(0))
-    } else if rest.len() > 6 && matches!(rest.as_bytes()[rest.len() - 6], b'+' | b'-') {
-        let (clock, tail) = rest.split_at(rest.len() - 6);
-        let t = tail.as_bytes();
-        if !(t[3] == b':' && [1, 2, 4, 5].iter().all(|&i| t[i].is_ascii_digit())) {
-            return Err(());
-        }
-        let hours: i32 = tail[1..3].parse().map_err(|_| ())?;
-        let minutes: i32 = tail[4..6].parse().map_err(|_| ())?;
-        if hours > 23 || minutes > 59 {
-            return Err(());
-        }
-        let secs = hours * 3600 + minutes * 60;
-        (clock, Some(if t[0] == b'-' { -secs } else { secs }))
-    } else {
-        (rest, None)
-    };
-    let digits = |part: &str, n: usize| part.len() == n && part.bytes().all(|c| c.is_ascii_digit());
-    let (main, frac) = match clock.split_once('.') {
-        Some((main, frac)) if digits(frac, 3) || digits(frac, 6) => (main, frac),
-        Some(_) => return Err(()),
-        None => (clock, ""),
-    };
-    let parts: Vec<&str> = main.split(':').collect();
-    if !(parts.len() == 2 || parts.len() == 3) || !parts.iter().all(|p| digits(p, 2)) {
-        return Err(());
-    }
-    if parts.len() == 2 && !frac.is_empty() {
-        return Err(());
-    }
-    let hour: u32 = parts[0].parse().map_err(|_| ())?;
-    let minute: u32 = parts[1].parse().map_err(|_| ())?;
-    let second: u32 = parts.get(2).map_or(Ok(0), |p| p.parse()).map_err(|_| ())?;
-    let micro: u32 = if frac.is_empty() {
-        0
-    } else {
-        format!("{frac:0<6}").parse().map_err(|_| ())?
-    };
-    let naive = day
-        .and_hms_micro_opt(hour, minute, second, micro)
-        .ok_or(())?;
-    Ok(Some(match offset {
-        None => Iso::Naive(naive),
-        Some(secs) => {
-            let zone = FixedOffset::east_opt(secs).ok_or(())?;
-            Iso::Aware(zone.from_local_datetime(&naive).single().ok_or(())?)
-        }
-    }))
-}
-
-/// `datetime.fromisoformat(text)` that must be aware (Python compares it
-/// with an aware clock); None refuses.
-fn aware(text: &str) -> Option<DateTime<FixedOffset>> {
-    match iso(text) {
-        Ok(Some(Iso::Aware(at))) => Some(at),
-        _ => None,
-    }
-}
-
-/// `review._iso`: a naive stamp is UTC; Ok(None) for empty text; Err
-/// refuses (Python's email-date fallback may read it).
-fn story_iso(text: &str) -> Result<Option<DateTime<FixedOffset>>, ()> {
-    match iso(text)? {
-        None => Ok(None),
-        Some(Iso::Aware(at)) => Ok(Some(at)),
-        Some(Iso::Naive(naive)) => Ok(Some(naive.and_utc().fixed_offset())),
-    }
-}
-
-/// The run clock: `calendar.now()`, an aware time whose zone is either a
-/// fixed offset (a pinned offset) or the owner's zone.
-struct Clock {
-    at: DateTime<FixedOffset>,
-    zone: Option<chrono_tz::Tz>,
-    local: chrono_tz::Tz,
-}
-
-impl Clock {
-    fn now(root: &Path) -> Option<Clock> {
-        let local = careerbrew_tutor::local_zone(root);
-        match std::env::var("CAREERBREW_NOW") {
-            Ok(pinned) if !pinned.is_empty() => match iso(&pinned) {
-                Ok(Some(Iso::Aware(at))) => Some(Clock {
-                    at,
-                    zone: None,
-                    local,
-                }),
-                Ok(Some(Iso::Naive(naive))) => Some(Clock {
-                    at: local.from_local_datetime(&naive).single()?.fixed_offset(),
-                    zone: Some(local),
-                    local,
-                }),
-                _ => None,
-            },
-            _ => Some(Clock {
-                at: chrono::Utc::now().with_timezone(&local).fixed_offset(),
-                zone: Some(local),
-                local,
-            }),
-        }
-    }
-
-    /// `at - timedelta(days=n)`: wall-clock arithmetic in the clock's zone.
-    fn minus_days(&self, days: i64) -> Option<DateTime<FixedOffset>> {
-        match self.zone {
-            None => Some(self.at - Duration::days(days)),
-            Some(zone) => {
-                let wall = self.at.naive_local() - Duration::days(days);
-                Some(zone.from_local_datetime(&wall).earliest()?.fixed_offset())
-            }
-        }
-    }
-
-    fn date(&self) -> NaiveDate {
-        self.at.date_naive()
-    }
-
-    /// `metrics_share._local_day`: Ok(None) where Python's parse fails.
-    fn local_day(&self, text: &str) -> Result<Option<NaiveDate>, ()> {
-        let text = text.replace('Z', "+00:00");
-        Ok(match iso(&text)? {
-            None => None,
-            Some(Iso::Aware(at)) => Some(at.with_timezone(&self.local).date_naive()),
-            Some(Iso::Naive(naive)) => Some(naive.date()),
-        })
-    }
-
-    /// The local day that `story_metrics` in `review` stamps: an ISO date or "".
-    fn story_day(&self, text: &str) -> Option<String> {
-        Some(match story_iso(text).ok()? {
-            None => String::new(),
-            Some(at) => at.with_timezone(&self.local).date_naive().to_string(),
-        })
-    }
-}
-
-struct Reader<'a> {
-    store: Store<'a>,
-    root: PathBuf,
-}
-
-impl Reader<'_> {
-    fn path(&self, rel: &str) -> PathBuf {
-        self.root.join(rel)
-    }
-
-    fn json(&self, path: &Path, default: Canon) -> Option<Canon> {
-        self.store.read_json(path, default, true).ok()
-    }
-
-    fn yaml(&self, path: &Path) -> Option<Canon> {
-        self.store
-            .read_yaml(path, Canon::Map(Vec::new()), true)
-            .ok()
-    }
-
-    /// Every row must be a map (Python calls `.get` on it).
-    fn rows(&self, path: &Path) -> Option<Vec<Pairs>> {
-        self.store
-            .read_jsonl(path, true)
-            .ok()?
-            .iter()
-            .map(|row| plain_map(row).cloned())
-            .collect()
-    }
-}
-
-/// `x or default` for a JSON or YAML document.
-fn or_empty_map(value: Canon) -> Option<Pairs> {
-    match value {
-        Canon::Null => Some(Vec::new()),
-        Canon::Map(ref pairs) if pairs.is_empty() => Some(Vec::new()),
-        other => plain_map(&other).cloned(),
-    }
-}
-
 /// `review.measure(at)`: every metric in measure order, None for no data.
-fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, Option<Num>)>> {
-    let root = &r.root;
-    let at = clock.at;
-    let mut out: Vec<(&'static str, Option<Num>)> = Vec::new();
+fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Metrics> {
+    let mut out = Metrics::new();
     // `career_ops.score_separation(career_ops.calibrate())` runs Node on
     // career-ops data, so a data folder that holds it goes to Python; with
     // no career-ops folder the value is None (no data).
@@ -434,140 +95,14 @@ fn measure(r: &Reader, clock: &Clock, repo: &Path) -> Option<Vec<(&'static str, 
         return None;
     }
     out.push(("score_separation", None));
-
-    if r.path("tutor/gap-items.yaml").exists() {
-        return None;
-    }
-    let attempts = r.rows(&r.path("tutor/attempts.jsonl"))?;
-    for attempt in &attempts {
-        str_of(attempt, "item")?;
-        need_number(get(attempt, "score"))?;
-    }
-    // Check every stamp and rating before readiness runs, so a refusal
-    // comes before any work the tutor engine does.
-    let reviews = r.rows(&r.path("tutor/card-reviews.jsonl"))?;
-    for row in attempts.iter().chain(&reviews) {
-        aware(str_of(row, "at")?)?;
-        get(row, "rating")?;
-    }
-    let readiness = if attempts.is_empty() {
-        None
-    } else {
-        let settings = or_empty_map(r.yaml(&r.path("settings.yaml"))?)?;
-        if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
-            return None;
-        }
-        let topics: Vec<String> = CORE_TOPICS.iter().map(|t| (*t).to_owned()).collect();
-        Some(Num::Float(
-            careerbrew_tutor::engine::readiness(root, repo, &[], &[], &topics, at).ok()?,
-        ))
-    };
-    out.push(("readiness", readiness));
-
-    let since = clock.minus_days(30)?;
-    let mut recent = 0_i64;
-    let mut kept = 0_i64;
-    for row in attempts.iter().chain(&reviews) {
-        if aware(str_of(row, "at")?)? >= since {
-            recent += 1;
-            if get(row, "rating")? != &Canon::Str("again".into()) {
-                kept += 1;
-            }
-        }
-    }
-    out.push((
-        "retention",
-        (recent > 0).then(|| Num::Float(round(kept as f64 / recent as f64, 3))),
-    ));
+    out.extend(learning(r, clock, repo)?);
 
     let applications = r.rows(&r.path("jobs/applications.jsonl"))?;
     out.push(("practice_pass_rate", practice_pass_rate(&applications)?));
 
-    let metric_rows = r.rows(&r.path("metrics.jsonl"))?;
-    let of = |name: &str| {
-        metric_rows
-            .iter()
-            .filter(|row| matches!(get(row, "metric"), Some(Canon::Str(m)) if m == name))
-            .collect::<Vec<_>>()
-    };
-    let promo = of("promo_coverage");
-    let mut promo_values = Vec::new();
-    let six = clock.minus_days(6)?;
-    let mut week_ago = None;
-    for row in &promo {
-        let value = need_number(get(row, "value"))?;
-        promo_values.push(value);
-        if aware(str_of(row, "at")?)? <= six {
-            week_ago = Some(value);
-        }
-    }
-    let last = promo_values.last().copied();
-    out.push(("promo_coverage", last));
-    out.push((
-        "gap_closure",
-        match (last, week_ago) {
-            (Some(Num::Int(a)), Some(Num::Int(b))) => Some(Num::Int(a - b)),
-            (Some(a), Some(b)) => Some(Num::Float(round(a.f() - b.f(), 3))),
-            _ => None,
-        },
-    ));
-    let mut ratios = Vec::new();
-    for row in of("estimate_ratio") {
-        if let Some(value) = get(row, "value") {
-            match number(value) {
-                Err(()) if matches!(value, Canon::Bool(_)) => return None,
-                Err(()) => {
-                    // A non-finite float is left out, as `math.isfinite` does.
-                    if !matches!(value, Canon::Float(_)) {
-                        return None;
-                    }
-                }
-                Ok(Some(n)) if n.f() > 0.0 => ratios.push(n),
-                Ok(_) => {}
-            }
-        }
-    }
-    out.push(("estimate_ratio", median(&mut ratios)));
-
-    let evidence = r.rows(&r.path("work/evidence.jsonl"))?;
-    let freshness = if evidence.is_empty() {
-        None
-    } else {
-        let mut latest: Option<DateTime<FixedOffset>> = None;
-        for row in &evidence {
-            match get(row, "at") {
-                None | Some(Canon::Null) => {}
-                Some(Canon::Str(text)) if text.is_empty() => {}
-                Some(Canon::Str(text)) => {
-                    let when = aware(&text.replace('Z', "+00:00"))?;
-                    latest = Some(latest.map_or(when, |l| l.max(when)));
-                }
-                Some(_) => return None,
-            }
-        }
-        let micros = (at - latest?).num_microseconds()?;
-        Some(Num::Float(round(micros as f64 / 1e6 / 86400.0, 1)))
-    };
-    out.push(("evidence_freshness_days", freshness));
+    out.extend(upkeep(r, clock)?);
     out.extend(story_metrics(r, clock)?);
     Some(out)
-}
-
-/// `statistics.median`, then `round(_, 3)`.
-fn median(values: &mut [Num]) -> Option<Num> {
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_by(|a, b| a.f().total_cmp(&b.f()));
-    let n = values.len();
-    Some(if n % 2 == 1 {
-        match values[n / 2] {
-            Num::Int(v) => Num::Int(v),
-            Num::Float(v) => Num::Float(round(v, 3)),
-        }
-    } else {
-        Num::Float(round((values[n / 2 - 1].f() + values[n / 2].f()) / 2.0, 3))
-    })
 }
 
 /// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
@@ -854,63 +389,6 @@ fn watch_history(r: &Reader) -> Option<Vec<Num>> {
         Some(Canon::List(items)) => items.iter().map(|x| need_number(Some(x))).collect(),
         Some(_) => None,
     }
-}
-
-/// `review.goals()`: each metric's merged goal, base order first.
-fn goals(r: &Reader, repo: &Path) -> Option<Vec<(String, Pairs)>> {
-    let metrics = |doc: Canon| -> Option<Pairs> {
-        let doc = or_empty_map(doc)?;
-        match get(&doc, "metrics") {
-            None => Some(Vec::new()),
-            Some(value) => plain_map(value).cloned(),
-        }
-    };
-    let base = metrics(r.yaml(&repo.join("config/goals.yaml"))?)?;
-    let mine = metrics(r.yaml(&r.path("goals.yaml"))?)?;
-    let mut out: Vec<(String, Pairs)> = Vec::new();
-    for (key, _) in base.iter().chain(&mine) {
-        let Canon::Str(name) = key else { return None };
-        if out.iter().any(|(n, _)| n == name) {
-            continue;
-        }
-        let mut goal: Pairs = Vec::new();
-        for source in [&base, &mine] {
-            if let Some(value) = get(source, name) {
-                for (k, v) in plain_map(value)? {
-                    match goal.iter_mut().find(|(other, _)| other == k) {
-                        Some(slot) => slot.1 = v.clone(),
-                        None => goal.push((k.clone(), v.clone())),
-                    }
-                }
-            }
-        }
-        out.push((name.clone(), goal));
-    }
-    Some(out)
-}
-
-/// `review.status(value, goal)`.
-fn status(value: Option<Num>, goal: &Pairs) -> Option<&'static str> {
-    let Some(value) = value else {
-        return Some("no-data");
-    };
-    let higher = match get(goal, "higher_is_better") {
-        None => true,
-        Some(Canon::Bool(b)) => *b,
-        Some(_) => return None,
-    };
-    let success = need_number(get(goal, "success"))?.f();
-    let pivot = need_number(get(goal, "pivot"))?.f();
-    let v = value.f();
-    let ok = if higher { v >= success } else { v <= success };
-    let bad = if higher { v < pivot } else { v > pivot };
-    Some(if ok {
-        "KEEP"
-    } else if bad {
-        "PIVOT"
-    } else {
-        "WATCH"
-    })
 }
 
 fn sorted_map(mut pairs: Vec<(String, Canon)>) -> Canon {

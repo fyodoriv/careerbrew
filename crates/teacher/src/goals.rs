@@ -419,7 +419,11 @@ fn focus_by_kind(ctx: &Ctx, goal: &Value) -> Result<Value> {
         .collect::<Vec<_>>();
     match kind.as_str() {
         "interview" => {
-            let company = or(field(goal, "company")).map(|value| text(Some(value)));
+            let company = match or(field(goal, "company")) {
+                None => None,
+                Some(Value::String(name)) if !name.trim().is_empty() => Some(name.clone()),
+                Some(_) => return Err(err("ValueError", "the goal's company is not a name")),
+            };
             let interview = match &company {
                 Some(company) => ctx.seams.loops.loop_steps(company)?,
                 None => seams::InterviewLoop::default(),

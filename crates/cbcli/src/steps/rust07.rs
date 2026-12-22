@@ -21,13 +21,15 @@
 //! `work/connectors.yaml`. Any plugin, base evidence folder or entry shape
 //! Python could fail on goes to Python.
 //!
-//! `plugin add <folder> [--allow-exec]` and `plugin remove <name>` are
-//! served in a plaintext home with no `profile.yaml` or
-//! `sensitive-terms.txt`, no agent command fragment, and at most this one
-//! plugin in the lock (owning no command). `add` takes only a local folder
-//! of plain files whose manifest holds just `name` and `version`, under a
-//! pinned UTC clock (`installed_at`); `remove` refuses `--purge-data`.
-//! Git URLs, sealed homes, richer manifests and other plugins go to Python.
+//! `plugin add <folder> [--allow-exec]` takes the narrow path below in a
+//! plaintext home with no `profile.yaml`, else `plugin_install`. A missing
+//! local path prints git's clone error. `plugin remove <name>` serves the
+//! "not installed" error, and removes the only installed plugin when it
+//! owns no command and there is no agent command fragment; it refuses
+//! `--purge-data`. `plugin update` serves the "no signed release" error
+//! (Python verifies signatures) and `settings team <name>` is served whole.
+//! Their lines are redacted as `cli.say` does. Git URLs, `--signer` and
+//! other plugins go to Python.
 use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -65,9 +67,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "plugin.refresh" => plugin_refresh(ctx),
         "machine.split-plugin-evidence" => split_plugin_evidence(args.flag("dry_run"), ctx),
         "plugin.add" if args.text("signer").is_some() => None,
-        "plugin.add" => {
-            plugin_add(args, ctx).or_else(|| super::plugin_install::serve_add(args, ctx))
-        }
+        "plugin.add" => plugin_add(args, ctx)
+            .or_else(|| super::plugin_install::serve_add(args, ctx))
+            .or_else(|| missing_source(args, ctx)),
         "plugin.remove" => plugin_remove(args, ctx),
         _ => None,
     }
@@ -791,6 +793,17 @@ fn plugin_event(root: &Path, event: &str, fields: &[(&str, &str)]) {
     }
 }
 
+/// An absolute ASCII data root that pathlib prints unchanged, outside a
+/// `.git` folder.
+fn plain_root(ctx: &Ctx) -> bool {
+    ctx.root.to_str().is_some_and(|text| {
+        text.starts_with('/')
+            && plain_path(text)
+            && text.is_ascii()
+            && !ctx.root.components().any(|part| part.as_os_str() == ".git")
+    })
+}
+
 /// A plaintext data root (no sealed write can be made identical) that the
 /// vault context reads as Python does, with no redaction input but the
 /// plugin lock: `privacy.sensitive_terms` then reads only plugin terms.
@@ -803,12 +816,7 @@ fn plain_plugin_home(ctx: &Ctx) -> Option<careerbrew_vault::transfer::Context> {
             return None;
         }
     }
-    let root_text = ctx.root.to_str()?;
-    if !root_text.starts_with('/')
-        || !plain_path(root_text)
-        || !root_text.is_ascii()
-        || ctx.root.components().any(|part| part.as_os_str() == ".git")
-    {
+    if !plain_root(ctx) {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1069,22 +1077,37 @@ fn plugin_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     })
 }
 
-/// `plugins.remove(name)` without `--purge-data`, when `name` is the only
-/// plugin installed and owns no command: its folder goes, the lock keeps
-/// no plugin, and the derived outputs (`out/`, `cache/`,
-/// `jobs/strategy.json`) are deleted.
+/// `plugins.remove(name)` without `--purge-data`: the error for a plugin
+/// that is not installed, or the removal when `name` is the only plugin
+/// and owns no command. Its folder goes, the lock keeps no plugin, and the
+/// derived outputs (`out/`, `cache/`, `jobs/strategy.json`) are deleted.
 fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if args.flag("purge_data") {
+    if args.flag("purge_data") || !env_is_plain() {
         return None;
     }
     let name = args.text("name")?;
-    if !plugin_name(name) {
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let installed = checked_plugins(ctx, &vault)?;
+    if !installed.iter().any(|p| p.name == name) {
+        let message = format!("plugin {name} is not installed (see `careerbrew plugin list`)");
+        return plugin_error(ctx, "plugin.remove", "pluginerror", &installed, &message);
+    }
+    // Python's `plugins._sync_command_sources` rewrites an existing agent
+    // fragment and runs agentbrew.
+    if !plugin_name(name)
+        || !plain_root(ctx)
+        || !absent(&ctx.root.join("agentbrew/Agentfile.yaml"))?
+    {
         return None;
     }
-    let vault = plain_plugin_home(ctx)?;
     let store = vault.store();
-    // Not installed: Python prints its error.
     plugin_lock(&store, &ctx.root, name)??;
+    // Printed once the plugin is gone, so without its terms.
+    let line = said(
+        ctx,
+        &[],
+        &format!("removed plugin {name}; purged 0 record(s)"),
+    )?;
     let plugins = ctx.root.join("plugins");
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
@@ -1149,34 +1172,91 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let _ = std::fs::remove_file(&strategy);
     plugin_event(&ctx.root, "plugin.remove", &[("purged", "0")]);
     Some(Outcome {
-        stdout: format!("removed plugin {name}; purged 0 record(s)\n"),
+        stdout: line,
         stderr: String::new(),
         code: 0,
         emit_event: true,
     })
 }
 
-fn plugin_error(ctx: &Ctx, command: &str, class: &str, message: &str) -> Outcome {
+/// A line as `cli.say` prints it: redacted with the terms Python reads from
+/// the data root, the profile and the installed plugins. None refuses.
+fn said(
+    ctx: &Ctx,
+    installed: &[careerbrew_setup::plugins::Installed],
+    line: &str,
+) -> Option<String> {
+    let terms = super::machine_facts::terms_for(ctx, installed)?;
+    super::unowned::printable(careerbrew_policy::outputs::redact(line, &terms) + "\n")
+}
+
+fn plugin_error(
+    ctx: &Ctx,
+    command: &str,
+    class: &str,
+    installed: &[careerbrew_setup::plugins::Installed],
+    message: &str,
+) -> Option<Outcome> {
+    let stdout = said(ctx, installed, &format!("error: {message}"))?;
     super::rust04::error_row(ctx, command, class);
-    Outcome {
-        stdout: format!("error: {message}\n"),
+    Some(Outcome {
+        stdout,
         stderr: String::new(),
         code: 2,
         emit_event: false,
-    }
+    })
 }
 
-/// Both commands print through the redactor. Only handle manifests with
-/// no sensitive terms, after rechecking each installed plugin.
+/// `plugin add <source>` for a local path that does not exist: Python hands
+/// it to `git clone`, which fails, and prints git's words. A URL or an
+/// `scp` address goes to Python.
+fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if args.text("signer").is_some() || !env_is_plain() {
+        return None;
+    }
+    let source = args.text("source")?;
+    // Python reads an empty source as the current folder.
+    if source.is_empty()
+        || source.contains(':')
+        || source.starts_with(['-', '~'])
+        || !absent(Path::new(source))?
+    {
+        return None;
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let installed = checked_plugins(ctx, &vault)?;
+    let plugins = ctx.root.join("plugins");
+    std::fs::create_dir_all(&plugins).ok()?;
+    let scratch = plugins.join(format!(".clone-{}", std::process::id()));
+    std::fs::create_dir(&scratch).ok()?;
+    let cloned = std::process::Command::new("git")
+        .args(["clone", "--depth", "1", source])
+        .arg(scratch.join("plugin"))
+        .output();
+    let _ = std::fs::remove_dir_all(&scratch);
+    let cloned = cloned.ok()?;
+    if cloned.status.success() {
+        return None;
+    }
+    let stderr = String::from_utf8(cloned.stderr).ok()?;
+    let detail: String = stderr
+        .trim_matches(careerbrew_setup::redaction::py_space)
+        .chars()
+        .take(200)
+        .collect();
+    let message =
+        format!("could not clone plugin source (fix: check the URL and your git access): {detail}");
+    plugin_error(ctx, "plugin.add", "pluginerror", &installed, &message)
+}
+
+/// The installed plugins, each re-checked, for the commands that print
+/// through the redactor.
 fn checked_plugins(
     ctx: &Ctx,
     vault: &careerbrew_vault::transfer::Context,
 ) -> Option<Vec<careerbrew_setup::plugins::Installed>> {
     use careerbrew_setup::plugins;
-    if vault.root != ctx.root
-        || !absent(&ctx.root.join("profile.yaml"))?
-        || !absent(&ctx.root.join("sensitive-terms.txt"))?
-    {
+    if vault.root != ctx.root {
         return None;
     }
     let lock = plugins::lock(vault).ok()?;
@@ -1187,8 +1267,7 @@ fn checked_plugins(
     }
     let installed = plugins::installed().ok()?;
     for p in &installed {
-        if p.manifest.get("sensitive_terms").is_some() || p.entry["name"].as_str() != Some(&p.name)
-        {
+        if p.entry["name"].as_str() != Some(&p.name) {
             return None;
         }
     }
@@ -1205,12 +1284,13 @@ fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
         // Python verifies the release signature and the pinned object id.
         return None;
     }
-    Some(plugin_error(
+    plugin_error(
         ctx,
         "plugin.update",
         "pluginerror",
+        &installed,
         "plugin has no signed release (fix: install it with --signer first)",
-    ))
+    )
 }
 
 fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
@@ -1219,7 +1299,7 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let settings = ctx.root.join("settings.yaml");
     careerbrew_vault::lock::with_lock(&settings, || {
         use careerbrew_setup::team_settings::{layers, LayerError};
-        checked_plugins(ctx, &vault)?;
+        let installed = checked_plugins(ctx, &vault)?;
         let team = Canon::Str(name.into());
         match layers(&vault, Some(&team), true) {
             Ok(_) => {}
@@ -1228,7 +1308,7 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
                     "team name must match exactly one installed plugin ",
                     "(fix: choose a unique team from the plugin's team settings file)"
                 );
-                return Some(plugin_error(ctx, "settings", "valueerror", message));
+                return plugin_error(ctx, "settings", "valueerror", &installed, message);
             }
             Err(LayerError::Unsupported) => return None,
         }
@@ -1236,20 +1316,12 @@ fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
         let mut fields = super::rust24::read_map(&store, &settings)?;
         super::rust24::put(&mut fields, "selected_team", Canon::Str(name.into()));
         let yaml = crate::pyyaml::safe_dump(&Canon::Map(fields))?;
+        let line = said(ctx, &installed, "Team settings selected.")?;
         if store.write_text(&settings, &yaml).is_err() {
-            return Some(plugin_error(
-                ctx,
-                "settings",
-                "oserror",
-                "could not save the selected team",
-            ));
+            let message = "could not save the selected team";
+            return plugin_error(ctx, "settings", "oserror", &installed, message);
         }
-        Some(super::rust14::written(
-            ctx,
-            "settings",
-            started,
-            "Team settings selected.\n".into(),
-        ))
+        Some(super::rust14::written(ctx, "settings", started, line))
     })
     .ok()?
 }
