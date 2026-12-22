@@ -310,6 +310,14 @@ each piece of advice. **Open loop** checks alternate names even when
 the list filter has no matching display name.
 Link numbers follow the order of the Sources list. Hover over a number for the source title.
 
+### Browser shard and native readiness coverage (#303, #1225)
+
+- **Hypothesis**: Two shard lists cover the full Playwright list once. The launcher chooses the requested backend and signals readiness only for its own port after the handler responds.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test story_controls --test browser_fixtures --test repair_fixture`. Compare the controls with `test_e2e_lib.py` and `test_playwright_server.py` at `1568e3797`. Count `git ls-files '*.py' | wc -l`.
+- **Success**: More than 60 distinct discovered identities, 100% coverage, zero duplicates, both backends selected correctly, zero false ready signals and four fewer Python files.
+- **Pivot**: Keep the affected tests on any lost assertion, missing identity, duplicate, backend mismatch or premature signal.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ### Native visual picture transport (#303)
 
 - **Hypothesis**: Rust can preserve hosted screenshot transfer, failure logs and inventory rows while rejecting bad checksums and untrusted paths before writing pictures. The metric is agreement with the current scripts.
