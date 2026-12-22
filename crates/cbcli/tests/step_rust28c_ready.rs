@@ -3,6 +3,9 @@
 //! both sides, so the file count in the last row is compared too. A plugin
 //! case scans with the plugin's terms.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 
@@ -13,7 +16,9 @@ fn home(
     cli: &'static [&'static [&'static str]],
     files: &'static [(&'static str, &'static str)],
 ) -> Home {
-    prepare_setup(&Setup { id, cli, files })
+    let mut h = prepare_setup(&Setup { id, cli, files });
+    synthetic_index(&mut h);
+    h
 }
 
 /// A fresh home: every failed row, the run page, its summary and the

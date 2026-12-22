@@ -288,8 +288,8 @@ build the release CLI.
 
 Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
 It requires a checkout without `.venv`. Cargo builds the selected tests, then
-each test executable and its CLI children run with only `cat` and `dirname`
-on PATH for the speech fixtures. The ordinary nextest run still follows.
+each test executable and its CLI children run with only `cat`, `dirname` and
+`git` on PATH for speech and repository fixtures. The ordinary nextest run still follows.
 See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
 for the pinned recorder.
 
