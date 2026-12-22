@@ -6963,6 +6963,29 @@ step has a registered Rust candidate yet, so no real record exists.
 - `docs/proof/` holds no Rust migration result. Its only Rust content is the
   crate licence list.
 
+## Replaying terminal and file controls (#1236 package 1)
+
+**Hypothesis.** A native pseudoterminal paired with saved Python
+observations lets six suites run without an interpreter. The terminal
+and pipe cases must keep their different disclosure checks.
+
+**Measurement.** Record twice, compare the JSON bytes and run the
+tests with no Python on PATH or local virtual environment.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust13 step_rust17 step_rust28absorb step_rust28b2 step_rust28ework step_unowned
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 129 original tests pass. Six fewer step files start
+Python. Zero unstable records and zero runtime refusal changes.
+
+**Pivot.** Keep live comparison for any lost disclosure control, changed
+answer, unstable fixture, real service call or missing terminal check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## State of rust-00
 
 **rust-00 is done (signed off 2026-11-18).** Its gate holds: the harness
