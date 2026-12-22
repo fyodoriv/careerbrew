@@ -82,12 +82,21 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
     } else {
         Judge::from_config(None, None)?
     };
-    if args[0] == "agreement" {
+    if args[0] == "agreement" && !list.is_empty() {
+        // No verdict reaches the person before the last grade.
+        let rows = frozen::counted(&list, &labels, cases);
+        if rows.len() < list.len() {
+            let (n, all) = (rows.len(), list.len());
+            println!("frozen set: {n} of {all} graded; judge agreement: not measured yet");
+            return Ok(0);
+        }
+        let mut j = Judge::frozen_from_config()?;
+        let agreement = judge::agreement(&mut j, &rows, cases)?;
+        println!("{}", frozen::stats_lines(&agreement, &list).join("\n"));
+        println!("{}", frozen::trust_line(&agreement, &list));
+    } else if args[0] == "agreement" {
         let agreement = judge::agreement(&mut j, &labels, cases)?;
         println!("{}", judge::agreement_lines(&agreement, &j).join("\n"));
-        if !list.is_empty() {
-            println!("{}", frozen::stats_lines(&agreement, &list).join("\n"));
-        }
     } else if args[0] == "show" {
         if let Some(case) = selected {
             let answer = j.answer(&case)?;
@@ -106,12 +115,12 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
             println!("FAIL  no answer shown yet for {name}; run \x60evals/run.sh show {name}\x60 first, read it, then label it");
             return Ok(1);
         };
-        let model = if in_list {
-            Some(j.cached_model(&case)?)
+        let extra = if in_list {
+            frozen::extras(&case, &j.cached_model(&case)?)?
         } else {
-            None
+            Vec::new()
         };
-        let n = judge::add_label_by(&case, &answer, label, None, model.as_deref())?;
+        let n = judge::add_label_by(&case, &answer, label, None, &extra)?;
         println!(
             "labeled {name} {label} in {} ({n}/{} labels); commit the file",
             judge::labels_path().display(),
@@ -119,7 +128,7 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
         );
         if in_list {
             let (labels, _) = judge::read_labels(None, None)?;
-            let done = frozen::done(&list, &labels, cases);
+            let done = frozen::counted(&list, &labels, cases).len();
             println!("frozen set: {done} of {} labeled", list.len());
         }
     }
@@ -128,7 +137,7 @@ fn owner(args: &[String], cases: &[Value]) -> Result<u8> {
 
 /// The frozen case on screen, counting the labeled ones before it.
 fn progress(list: &[frozen::Entry], labels: &[judge::Label], cases: &[Value]) -> String {
-    let done = frozen::done(list, labels, cases);
+    let done = frozen::counted(list, labels, cases).len();
     format!(
         "frozen case {} of {}",
         (done + 1).min(list.len()),
@@ -179,10 +188,10 @@ fn grade(verdict: Option<&str>, cases: &[Value]) -> Result<u8> {
             println!("FAIL  no case is on screen; run `evals/run.sh grade` first");
             return Ok(1);
         };
-        let model = j.cached_model(&case)?;
-        judge::add_label_by(&case, &answer, verdict, None, Some(&model))?;
+        let extra = frozen::extras(&case, &j.cached_model(&case)?)?;
+        judge::add_label_by(&case, &answer, verdict, None, &extra)?;
         std::fs::remove_file(&shown)?;
-        println!("recorded {verdict}\n");
+        println!("recorded {verdict} for {}\n", id.trim());
         labels = judge::read_labels(None, None)?.0;
     }
     let Some(case) = frozen::next(&list, &labels, cases) else {
@@ -206,40 +215,39 @@ fn report(cases: &[Value]) -> Result<u8> {
     let Some((list, labels, mut j)) = frozen_state(cases)? else {
         return Ok(1);
     };
-    let current = judge::current_labels(&labels, cases);
+    let rows = frozen::counted(&list, &labels, cases);
+    if rows.len() < list.len() {
+        let (n, all) = (rows.len(), list.len());
+        println!("FAIL  report: {n} of {all} graded; it runs after the last grade (`evals/run.sh grade`)");
+        return Ok(1);
+    }
     let llm = judge::llm_cases(cases);
     let mut verdicts = Vec::new();
     let mut models = std::collections::BTreeSet::new();
     for (i, entry) in list.iter().enumerate() {
-        let Some(case) = llm.iter().find(|c| c["id"] == entry.id) else {
+        let case = llm.iter().find(|c| c["id"] == entry.id);
+        let row = rows
+            .iter()
+            .find(|r| r.get("case").is_some_and(|c| *c == entry.id));
+        let (Some(case), Some(row)) = (case, row) else {
             println!("FAIL  frozen case {} is not in evals/cases/", entry.id);
             return Ok(1);
         };
-        let answer = match current.iter().find(|(id, _)| *id == entry.id) {
-            Some((_, row)) => {
-                models.extend(row.get("model").and_then(Value::as_str).map(str::to_owned));
-                py_str(row.get("answer").unwrap_or(&Value::Null))
-            }
-            None => {
-                let answer = j.answer(case)?;
-                models.insert(j.cached_model(case)?);
-                answer
-            }
-        };
+        models.extend(row.get("model").and_then(Value::as_str).map(str::to_owned));
+        let answer = py_str(row.get("answer").unwrap_or(&Value::Null));
         let verdict = judge::case_verdict(&j.grade(case, &answer)?);
         verdicts.push((case.clone(), verdict));
         eprintln!("report: {}/{} {}", i + 1, list.len(), entry.id);
     }
-    let labels: Vec<_> = current.into_iter().map(|(_, row)| row).collect();
-    let agreement = judge::agreement(&mut j, &labels, cases)?;
+    let agreement = judge::agreement(&mut j, &rows, cases)?;
     let answered = models.into_iter().collect::<Vec<_>>().join(", ");
-    let answered = format!("{answered} ({})", j.answer_route.provider);
     let graded = format!("{} ({})", j.judge_route.model, j.judge_route.provider);
     let page = frozen::report_page(
         (&answered, &graded),
         &list,
         &verdicts,
         &agreement,
+        &rows,
         frozen::pick(cases).left_out.len(),
         &judge::today()?,
     );

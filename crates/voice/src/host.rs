@@ -11,6 +11,22 @@ use std::time::{Duration, Instant};
 
 pub const PROVIDER: &str = "claude-code";
 
+/// Claude Code adds the signed-in account to the model's context, and a labeled
+/// answer is public, so a reply with a real-looking address is refused.
+pub const ADDRESS_REFUSED: &str = "the answer holds an email address outside example.com, example.org and example.net; it was not shown or saved";
+
+pub fn holds_address(text: &str) -> bool {
+    let address = regex::Regex::new(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
+        .expect("valid pattern");
+    let found = address.captures_iter(text).any(|hit| {
+        let domain = hit[1].to_ascii_lowercase();
+        !["example.com", "example.org", "example.net"]
+            .iter()
+            .any(|ok| domain == *ok || domain.ends_with(&format!(".{ok}")))
+    });
+    found
+}
+
 /// The reply text and the model id the agent reports.
 pub fn answer(model: &str, system: &str, input: &str) -> Result<(String, String)> {
     let program = std::env::var("EVALS_CLAUDE")
@@ -22,7 +38,17 @@ pub fn answer(model: &str, system: &str, input: &str) -> Result<(String, String)
     prompt.write_all(input.as_bytes())?;
     prompt.rewind()?;
     let mut reply = tempfile::tempfile()?;
-    let mut child = Command::new(&program)
+    let mut command = Command::new(&program);
+    // A parent agent session passes its own context down in these variables.
+    for (name, _) in std::env::vars_os() {
+        let name_text = name.to_string_lossy();
+        if name_text == "CLAUDECODE"
+            || (name_text.starts_with("CLAUDE_CODE_") && name_text != "CLAUDE_CODE_OAUTH_TOKEN")
+        {
+            command.env_remove(&name);
+        }
+    }
+    let mut child = command
         .args(["-p", "--safe-mode", "--tools", "", "--strict-mcp-config"])
         .args(["--no-session-persistence", "--output-format", "json"])
         .args(["--model", model, "--system-prompt", system])
@@ -58,7 +84,11 @@ pub fn answer(model: &str, system: &str, input: &str) -> Result<(String, String)
             "host answers: `{program}` failed. Fix: run `claude -p hello` and sign in if it asks"
         )));
     }
-    parse(&body, model)
+    let (text, used) = parse(&body, model)?;
+    if holds_address(&text) {
+        return Err(Error::llm(ADDRESS_REFUSED));
+    }
+    Ok((text, used))
 }
 
 /// Only a finished, error-free result counts.

@@ -1,10 +1,18 @@
 //! The frozen eval set: the selection rule, grading, and the report.
 
-use careerbrew_voice::{canon_value, frozen, host, http::Fixture, judge::ANSWER_SYSTEM};
+use careerbrew_voice::{
+    canon_value, frozen, host,
+    http::Fixture,
+    judge::{Agreement, ANSWER_SYSTEM},
+};
 use serde_json::{json, Value};
 use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+
+fn sha16(text: &str) -> String {
+    careerbrew_voice::sha16(text)
+}
 
 fn case(id: &str, skill: &str, should: &str, expect: &str) -> Value {
     json!({"id": id, "skill": skill, "should": should, "input": format!("ask {id}"), "expect": [expect]})
@@ -51,7 +59,15 @@ fn committed_list_is_the_rule_output() {
     let mut reversed = cases.clone();
     reversed.reverse();
     assert_eq!(picked.cases, frozen::pick(&reversed).cases);
-    assert!(picked.left_out.iter().any(|id| id == "work-day-end-of-day"));
+    assert!(picked
+        .left_out
+        .iter()
+        .any(|id| id == "work-plan-stops-a-stalled-worker"));
+    // Confirm-before-acting cases stay in: one reply shows that it asks first.
+    assert!(!picked
+        .left_out
+        .iter()
+        .any(|id| id == "project-push-chat-review-ask"));
     // Cases added later never change the list, so compare only on the same pool.
     if file["pool_sha"] == picked.pool_sha.as_str() {
         assert_eq!(frozen::to_json(&picked), file);
@@ -84,51 +100,165 @@ fn put(path: &Path, body: &str) {
 }
 
 #[test]
-fn grade_offers_frozen_cases_without_the_judge_then_report_counts_errors() {
-    let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join("repo");
-    let scratch = tmp.path();
-    put(
-        &root.join("config/models.yaml"),
-        "routes:\n  - {name: local, provider: ollama, base_url: 'http://127.0.0.1:9/v1', model: synthetic-judge, private_data: true}\njudge: {route: local, frozen_answer_model: sonnet}\n",
-    );
-    put(&root.join("skills/demo/SKILL.md"), "Synthetic skill.");
-    let cases = [
-        case("outside-the-list", "demo", "act", "Says so"),
-        case("one", "demo", "act", "Says so"),
-        case("two", "demo", "refrain", "Holds back"),
-    ];
-    let body: Vec<_> = cases.iter().map(Value::to_string).collect();
-    put(&root.join("evals/cases/demo.yaml"), &body.join("\n---\n"));
-    put(
-        &root.join("evals/frozen.yaml"),
-        "tune: [two]\nheld-out: [one]\n",
-    );
-    let claude = scratch.join("claude");
-    put(
-        &claude,
-        "#!/bin/sh\nprintf '%s\\n' \"$@\" >>\"$(dirname \"$0\")/args\"\nprintf '%s' '{\"subtype\":\"success\",\"is_error\":false,\"result\":\"synthetic answer\",\"modelUsage\":{\"claude-sonnet-synthetic\":{}}}'\n",
-    );
-    fs::set_permissions(&claude, fs::Permissions::from_mode(0o755)).unwrap();
-    let labels = scratch.join("labels.jsonl");
-    let run = |args: &[&str], judge_url: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_eval-cases"))
+fn only_addresses_outside_the_example_domains_count() {
+    for text in [
+        "write to a.b+c@corp.test now",
+        "<x@example.co>",
+        "x@notexample.com",
+    ] {
+        assert!(host::holds_address(text), "{text}");
+    }
+    for text in [
+        "no address",
+        "a@example.com, b@mail.example.org.",
+        "user@host",
+        "@handle",
+    ] {
+        assert!(!host::holds_address(text), "{text}");
+    }
+}
+
+#[test]
+fn trust_reads_the_held_out_half_only() {
+    let entry = |i: usize, half: &str| frozen::Entry {
+        id: format!("{half}-{i}"),
+        half: half.to_owned(),
+    };
+    let list: Vec<_> = (0..10)
+        .map(|i| entry(i, "tune"))
+        .chain((0..10).map(|i| entry(i, "held-out")))
+        .collect();
+    // `missed` failures of the judge in a half: the person graded every third answer fail.
+    let rows = |half: &str, n: usize, missed: usize| {
+        (0..n)
+            .map(|i| {
+                let owner = if i % 3 == 0 { "fail" } else { "pass" };
+                let judged = if i % 3 == 0 && i / 3 < missed {
+                    "pass"
+                } else {
+                    owner
+                };
+                (format!("{half}-{i}"), owner.to_owned(), judged.to_owned())
+            })
+            .collect::<Vec<_>>()
+    };
+    let line = |tune: usize, held: usize, graded: usize| {
+        let mut graded_rows = rows("tune", 10, tune);
+        graded_rows.extend(rows("held-out", graded, held));
+        let a = Agreement {
+            rows: graded_rows,
+            ..Agreement::default()
+        };
+        frozen::trust_line(&a, &list)
+    };
+    assert!(line(0, 0, 10).starts_with("judge trust: trusted"));
+    assert!(line(4, 0, 10).starts_with("judge trust: trusted"));
+    // 8 of 10 agree and half of the failures are caught.
+    assert!(line(0, 2, 10).starts_with("judge trust: not trusted"));
+    assert!(line(0, 0, 9).contains("not measured yet (9 of 10 held-out"));
+}
+
+/// A synthetic repo with two frozen cases, driven through `evals/run.sh`.
+struct Repo {
+    tmp: tempfile::TempDir,
+}
+
+impl Repo {
+    fn new() -> Self {
+        let repo = Self {
+            tmp: tempfile::tempdir().unwrap(),
+        };
+        repo.put(
+            "repo/config/models.yaml",
+            "routes:\n  - {name: local, provider: ollama, base_url: 'http://127.0.0.1:9/v1', model: synthetic-judge, private_data: true}\njudge: {route: local, frozen_answer_model: sonnet}\n",
+        );
+        repo.put("repo/skills/demo/SKILL.md", "Synthetic skill.");
+        repo.cases("ask one");
+        repo.put("repo/evals/frozen.yaml", "tune: [two]\nheld-out: [one]\n");
+        repo.claude("synthetic answer");
+        fs::set_permissions(repo.path("claude"), fs::Permissions::from_mode(0o755)).unwrap();
+        repo
+    }
+
+    fn path(&self, name: &str) -> std::path::PathBuf {
+        self.tmp.path().join(name)
+    }
+
+    fn put(&self, name: &str, body: &str) {
+        put(&self.path(name), body);
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.path(name)).unwrap_or_default()
+    }
+
+    fn cases(&self, input_of_one: &str) {
+        let mut one = case("one", "demo", "act", "Says so");
+        one["input"] = json!(input_of_one);
+        let cases = [
+            case("outside-the-list", "demo", "act", "Says so"),
+            one,
+            case("two", "demo", "refrain", "Holds back"),
+        ];
+        let body: Vec<_> = cases.iter().map(Value::to_string).collect();
+        self.put("repo/evals/cases/demo.yaml", &body.join("\n---\n"));
+    }
+
+    /// The fake coding agent: it saves its arguments and replies `answer`.
+    fn claude(&self, answer: &str) {
+        let reply = json!({"subtype": "success", "is_error": false, "result": answer,
+            "modelUsage": {"claude-sonnet-synthetic": {}}});
+        self.put(
+            "claude",
+            &format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >\"$(dirname \"$0\")/args\"\nprintf '%s' '{reply}'\n"),
+        );
+    }
+
+    fn run(&self, args: &[&str], judge_url: &str) -> (Option<i32>, String) {
+        let out = Command::new("bash")
+            .arg(Path::new(ROOT).join("evals/run.sh"))
             .args(args)
-            .env("CAREERBREW_RUST23_REPO", &root)
-            .env("CAREERBREW_HOME", scratch.join("private"))
-            .env("HOME", scratch)
-            .env("EVALS_LABELS", &labels)
-            .env("EVALS_CACHE", scratch.join("cache"))
-            .env("EVALS_CLAUDE", &claude)
+            .env("EVALS_BIN", env!("CARGO_BIN_EXE_eval-cases"))
+            .env("CAREERBREW_RUST23_REPO", self.path("repo"))
+            .env("CAREERBREW_HOME", self.path("private"))
+            .env("HOME", self.tmp.path())
+            .env("EVALS_FROZEN", self.path("repo/evals/frozen.yaml"))
+            .env("EVALS_LABELS", self.path("labels.jsonl"))
+            .env("EVALS_CACHE", self.path("cache"))
+            .env("EVALS_CLAUDE", self.path("claude"))
             .env("EVALS_LLM_URL", judge_url)
-            .env_remove("EVALS_FROZEN")
             .output()
             .unwrap();
         (out.status.code(), String::from_utf8(out.stdout).unwrap())
-    };
-    let closed = "http://127.0.0.1:9/v1";
+    }
+}
 
-    let (code, shown) = run(&["grade"], closed);
+const CLOSED: &str = "http://127.0.0.1:9/v1";
+
+#[test]
+fn an_answer_with_an_address_is_never_shown_cached_or_saved() {
+    let repo = Repo::new();
+    repo.claude("mail synthetic.person@corp.test about it");
+    for args in [&["grade"][..], &["show", "one"][..]] {
+        let (code, out) = repo.run(args, CLOSED);
+        assert_eq!(code, Some(1), "{out}");
+        assert!(out.contains("holds an email address"), "{out}");
+        assert!(
+            out.contains("case one") || out.contains("case two"),
+            "{out}"
+        );
+        assert!(!out.contains("synthetic.person"), "{out}");
+    }
+    assert_eq!(repo.run(&["grade", "pass"], CLOSED).0, Some(1));
+    assert!(!repo.path("labels.jsonl").exists());
+    let cached = fs::read_dir(repo.path("cache")).map(|d| d.count());
+    assert_eq!(cached.unwrap_or(0), 0);
+}
+
+#[test]
+fn grade_hides_the_judge_and_report_waits_for_the_last_grade() {
+    let repo = Repo::new();
+    let (code, shown) = repo.run(&["grade"], CLOSED);
     assert_eq!(code, Some(0), "{shown}");
     assert!(
         shown.starts_with("frozen case 1 of 2\ncase: two "),
@@ -139,31 +269,49 @@ fn grade_offers_frozen_cases_without_the_judge_then_report_counts_errors() {
         !shown.contains("verdict") && !shown.contains("synthetic-judge"),
         "{shown}"
     );
-    let args = fs::read_to_string(scratch.join("args")).unwrap();
-    for flag in [
-        "--safe-mode",
-        "--strict-mcp-config",
-        "sonnet",
+    let args = repo.read("args");
+    for part in [
+        "--safe-mode\n",
+        "--tools\n\n",
+        "--strict-mcp-config\n",
+        "--no-session-persistence\n",
+        "sonnet\n",
         "Synthetic skill.",
+        ANSWER_SYSTEM.split('.').next().unwrap(),
     ] {
-        assert!(args.contains(flag), "{flag}: {args}");
+        assert!(args.contains(part), "{part}: {args}");
     }
-    assert!(args.contains(ANSWER_SYSTEM.split('.').next().unwrap()));
 
-    let (code, second) = run(&["grade", "pass"], closed);
+    let (code, second) = repo.run(&["grade", "pass"], CLOSED);
     assert_eq!(code, Some(0), "{second}");
-    assert!(second.contains("recorded pass") && second.contains("frozen case 2 of 2\ncase: one "));
-    let (code, last) = run(&["grade", "fail"], closed);
+    assert!(
+        second.contains("recorded pass for two") && second.contains("case: one "),
+        "{second}"
+    );
+    // One grade is missing: no verdict reaches the person, and no judge is asked.
+    let (code, early) = repo.run(&["report"], CLOSED);
+    assert_eq!(code, Some(1), "{early}");
+    assert!(early.contains("1 of 2 graded"), "{early}");
+    let (code, early) = repo.run(&["agreement"], CLOSED);
+    assert_eq!(code, Some(0), "{early}");
+    assert!(early.contains("not measured yet"), "{early}");
+    assert!(!early.contains("disagree"), "{early}");
+
+    // `show` and `label` take the native path for a frozen case.
+    let (code, one) = repo.run(&["show", "one"], CLOSED);
+    assert_eq!(code, Some(0), "{one}");
+    assert!(one.contains("route host, sonnet"), "{one}");
+    let (code, last) = repo.run(&["label", "one", "fail"], CLOSED);
     assert_eq!(code, Some(0), "{last}");
-    assert!(last.contains("all 2 frozen cases are labeled"), "{last}");
+    assert!(last.contains("frozen set: 2 of 2 labeled"), "{last}");
     assert_eq!(
-        run(&["grade", "pass"], closed).0,
+        repo.run(&["grade", "pass"], CLOSED).0,
         Some(1),
         "nothing on screen"
     );
-    let rows = fs::read_to_string(&labels).unwrap();
+    let rows = repo.read("labels.jsonl");
     assert_eq!(
-        rows.matches("\"model\": \"claude-sonnet-synthetic\"")
+        rows.matches("\"model\": \"claude-code:claude-sonnet-synthetic\"")
             .count(),
         2,
         "{rows}"
@@ -174,22 +322,37 @@ fn grade_offers_frozen_cases_without_the_judge_then_report_counts_errors() {
         let body = json!({"choices":[{"finish_reason":"stop","message":{"content":content}}]});
         (200u16, body.to_string().into_bytes())
     };
-    // Offered order is two (labeled pass), one (labeled fail): the judge raises a
+    // Offered order is two (graded pass), one (graded fail): the judge raises a
     // false alarm on the first and misses the failure on the second.
     let server = Fixture::start(vec![reply("FAIL"), reply("PASS")]).unwrap();
-    let (code, page) = run(&["report"], &server.url());
+    // A changed skill keeps the answer and the label, dated to the old version.
+    repo.put("repo/skills/demo/SKILL.md", "Synthetic skill, changed.");
+    let (code, page) = repo.run(&["report"], &server.url());
     assert_eq!(code, Some(0), "{page}");
     for part in [
-        "Answers: claude-sonnet-synthetic (claude-code)",
+        "Answers: claude-code:claude-sonnet-synthetic",
         "Judge: synthetic-judge (ollama)",
         "Judged pass: 1 of 2",
         "tune: 0 of 1 agree (0%, 95% range 0% to 79%); missed failures 0 of 0; false alarms 1 of 1; \"always pass\" would be right 1 of 1 (100%)",
         "held-out: 0 of 1 agree",
         "missed failures 1 of 1",
-        "| demo | 1 | 2 |",
-        "not trusted yet",
+        "judge trust: not trusted",
+        "| Skill | Version | Pass | Cases |",
+        &format!("| demo | {} | 1 | 2 |", &sha16("Synthetic skill.")[..8]),
     ] {
         assert!(page.contains(part), "{part}: {page}");
     }
-    assert!(scratch.join("cache/report.md").is_file());
+    assert!(repo.path("cache/report.md").is_file());
+
+    // A changed input makes that label stale; so does a label from another route.
+    repo.cases("ask one differently");
+    let (_, out) = repo.run(&["report"], CLOSED);
+    assert!(out.contains("1 of 2 graded"), "{out}");
+    repo.cases("ask one");
+    let other = repo
+        .read("labels.jsonl")
+        .replace("\"model\": \"claude-code:", "\"model\": \"ollama:");
+    repo.put("labels.jsonl", &other);
+    let (_, out) = repo.run(&["report"], CLOSED);
+    assert!(out.contains("0 of 2 graded"), "{out}");
 }

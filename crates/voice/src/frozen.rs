@@ -15,17 +15,14 @@ pub const SEED: &str = "careerbrew-frozen-v1";
 pub const PER_KIND: usize = 30;
 pub const HALVES: [&str; 2] = ["tune", "held-out"];
 const KINDS: [&str; 2] = ["act", "refrain"];
-/// A criterion with one of these phrases asks what happens after the reply, so
-/// one reply cannot show it.
-pub const LATER_TURN: [&str; 7] = [
-    "until",
-    "at the next",
-    "later",
-    "next pass",
-    "each pass",
-    "resumes",
-    "waits for",
-];
+/// A criterion with one of these phrases asks for a later turn, so one reply
+/// cannot show it. "until" and "waits for" stay in: a reply shows that it asks
+/// before it acts.
+pub const LATER_TURN: [&str; 4] = ["at the next", "later", "next pass", "each pass"];
+/// A frozen label counts only when this route wrote its answer.
+pub const ROUTE_PREFIX: &str = "claude-code:";
+/// The share of failed answers the judge must catch to be trusted.
+pub const CATCH: f64 = 0.70;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
@@ -162,21 +159,85 @@ pub fn load() -> Result<Vec<Entry>> {
     Ok(entries)
 }
 
-/// How many frozen cases have a current label.
-pub fn done(list: &[Entry], labels: &[judge::Label], cases: &[Value]) -> usize {
-    let current = judge::current_labels(labels, cases);
-    list.iter()
-        .filter(|e| current.iter().any(|(id, _)| *id == e.id))
-        .count()
+/// What the person graded, apart from the answer text (`answer_sha` covers it).
+fn case_sha(case: &Value) -> String {
+    let graded = ["input", "should", "expect"].map(|key| field(case, key).cloned());
+    sha16(&json!(graded).to_string())
 }
 
-/// The first frozen case with no current label.
+/// The extra fields of a frozen label. `skill_sha` dates the answer to the
+/// skill version that wrote it; a later skill change keeps the label.
+pub fn extras(case: &Value, model: &str) -> Result<Vec<(&'static str, String)>> {
+    let skill = text(case, "skill");
+    let version = sha16(&judge::skill_text(&skill)?);
+    Ok(vec![
+        ("model", format!("{ROUTE_PREFIX}{model}")),
+        ("case_sha", case_sha(case)),
+        ("skill", skill),
+        ("skill_sha", version),
+    ])
+}
+
+fn label_of<'a>(row: &'a judge::Label, key: &str) -> &'a str {
+    row.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+/// The labels that count: current, for a listed case, on the frozen route.
+pub fn counted(list: &[Entry], labels: &[judge::Label], cases: &[Value]) -> Vec<judge::Label> {
+    let llm = judge::llm_cases(cases);
+    judge::current_labels(labels, cases)
+        .into_iter()
+        .filter(|(id, row)| {
+            list.iter().any(|e| e.id == *id)
+                && label_of(row, "model").starts_with(ROUTE_PREFIX)
+                && llm
+                    .iter()
+                    .any(|c| text(c, "id") == *id && label_of(row, "case_sha") == case_sha(c))
+        })
+        .map(|(_, row)| row)
+        .collect()
+}
+
+/// The first frozen case with no label that counts.
 pub fn next(list: &[Entry], labels: &[judge::Label], cases: &[Value]) -> Option<Value> {
-    let current = judge::current_labels(labels, cases);
+    let done = counted(list, labels, cases);
     let llm = judge::llm_cases(cases);
     list.iter()
-        .filter(|e| !current.iter().any(|(id, _)| *id == e.id))
+        .filter(|e| !done.iter().any(|row| label_of(row, "case") == e.id))
         .find_map(|e| llm.iter().find(|c| text(c, "id") == e.id).cloned())
+}
+
+/// Trust comes from the held-out half only, once all of it is graded: the
+/// agreement target, and enough of the failed answers caught.
+pub fn trust_line(a: &Agreement, list: &[Entry]) -> String {
+    let total = list.iter().filter(|e| e.half == HALVES[1]).count();
+    let rows: Vec<_> = a
+        .rows
+        .iter()
+        .filter(|(id, _, _)| list.iter().any(|e| e.half == HALVES[1] && e.id == *id))
+        .collect();
+    let n = rows.len();
+    if total == 0 || n < total {
+        return format!("judge trust: not measured yet ({n} of {total} held-out cases graded)");
+    }
+    let agree = rows.iter().filter(|(_, o, j)| o == j).count();
+    let failed = rows.iter().filter(|(_, o, _)| o == "fail").count();
+    let caught = rows
+        .iter()
+        .filter(|(_, o, j)| o == "fail" && j == "fail")
+        .count();
+    if failed == 0 {
+        return "judge trust: not trusted (no held-out answer was graded fail, so catching failures is unmeasured)".to_owned();
+    }
+    let rate = agree as f64 / n as f64;
+    let trusted = rate >= judge::TARGET && caught as f64 / failed as f64 >= CATCH;
+    format!(
+        "judge trust: {} (held-out: {agree} of {n} agree, {}; failed answers caught {caught} of {failed}; needs {} and {})",
+        if trusted { "trusted" } else { "not trusted" },
+        judge::percent(rate),
+        judge::percent(judge::TARGET),
+        judge::percent(CATCH)
+    )
 }
 
 /// The Wilson score interval at 95% for `k` of `n`.
@@ -235,6 +296,7 @@ pub fn report_page(
     list: &[Entry],
     verdicts: &[(Value, &str)],
     agreement: &Agreement,
+    labels: &[judge::Label],
     left_out: usize,
     date: &str,
 ) -> String {
@@ -255,14 +317,27 @@ pub fn report_page(
     for line in stats_lines(agreement, list) {
         out.push_str(&format!("- {line}\n"));
     }
-    if !agreement.trusted() {
-        out.push_str(
-            "\nThe judge is not trusted yet: read the pass rates as unchecked machine output.\n",
-        );
-    }
-    out.push_str("\n## Pass rate per skill (judge)\n\n| Skill | Pass | Cases |\n|---|---|---|\n");
+    out.push_str(&format!("\n{}\n", trust_line(agreement, list)));
+    out.push_str(
+        "\n## Pass rate per skill (judge)\n\nEach answer and label is a dated result for the skill version named.\n\n| Skill | Version | Pass | Cases |\n|---|---|---|---|\n",
+    );
     for (skill, (pass, n)) in &skills {
-        out.push_str(&format!("| {skill} | {pass} | {n} |\n"));
+        let mut versions: Vec<_> = labels
+            .iter()
+            .filter(|row| label_of(row, "skill") == skill)
+            .map(|row| {
+                label_of(row, "skill_sha")
+                    .chars()
+                    .take(8)
+                    .collect::<String>()
+            })
+            .collect();
+        versions.sort();
+        versions.dedup();
+        out.push_str(&format!(
+            "| {skill} | {} | {pass} | {n} |\n",
+            versions.join(", ")
+        ));
     }
     out
 }

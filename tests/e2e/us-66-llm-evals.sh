@@ -4,6 +4,8 @@
 source "$(dirname "$0")/lib.sh"
 export EVALS_CACHE="$SCRATCH/evals-cache" EVALS_LABELS="$SCRATCH/labels.jsonl" CAREERBREW_NOW=2026-10-22T10:00
 unset EVALS_LLM
+# The frozen set has its own tests (crates/voice/tests/frozen.rs); this story labels unfrozen cases.
+export EVALS_FROZEN=off
 # Build before starting the readiness timer. The story owns the server process.
 judge="$(cd "$ROOT" && cargo build --locked -q -p careerbrew-voice --bin fake-judge --message-format=json-render-diagnostics |
   jq -r 'select(.reason == "compiler-artifact" and .target.name == "fake-judge") | .executable')"

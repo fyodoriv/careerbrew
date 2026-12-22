@@ -542,18 +542,30 @@ impl Judge {
 
     pub fn cached_answer(&self, case: &Value) -> Result<Option<String>> {
         let payload = Self::payload(&self.answer_route, &answer_messages(case)?, ANSWER_TOKENS);
-        Ok(self
-            .cached(&self.answer_route, &payload)?
-            .map(|hit| unthink(&hit)))
+        let hit = self.cached(&self.answer_route, &payload)?;
+        hit.map(|hit| self.safe(case, unthink(&hit))).transpose()
+    }
+
+    /// A host answer with an address is an error that names the case.
+    fn safe(&self, case: &Value, answer: String) -> Result<String> {
+        if self.answer_route.provider == host::PROVIDER && host::holds_address(&answer) {
+            let id = required(case, "id")?;
+            return Err(Error::llm(format!("case {id}: {}", host::ADDRESS_REFUSED)));
+        }
+        Ok(answer)
     }
 
     pub fn answer(&mut self, case: &Value) -> Result<String> {
         let route = self.answer_route.clone();
-        Ok(unthink(&self.call(
-            &route,
-            &answer_messages(case)?,
-            ANSWER_TOKENS,
-        )?))
+        let reply = self.call(&route, &answer_messages(case)?, ANSWER_TOKENS);
+        let reply = reply.map_err(|mut error| {
+            if route.provider == host::PROVIDER {
+                let id = required(case, "id").unwrap_or_default();
+                error.message = format!("case {id}: {}", error.message);
+            }
+            error
+        })?;
+        self.safe(case, unthink(&reply))
     }
 
     pub fn grade(&mut self, case: &Value, answer: &str) -> Result<Vec<Verdict>> {
@@ -674,16 +686,16 @@ pub fn today() -> Result<String> {
 }
 
 pub fn add_label(case: &Value, answer: &str, label: &str, path: Option<&Path>) -> Result<usize> {
-    add_label_by(case, answer, label, path, None)
+    add_label_by(case, answer, label, path, &[])
 }
 
-/// [`add_label`], also keeping which model wrote the answer.
+/// [`add_label`], also keeping `extra` text fields (the frozen set's).
 pub fn add_label_by(
     case: &Value,
     answer: &str,
     label: &str,
     path: Option<&Path>,
-    model: Option<&str>,
+    extra: &[(&str, String)],
 ) -> Result<usize> {
     if !LABELS.contains(&label) {
         return Err(Error::value("label must be pass or fail"));
@@ -709,8 +721,8 @@ pub fn add_label_by(
     let Value::Object(mut row) = row else {
         unreachable!("a JSON object literal")
     };
-    if let Some(model) = model {
-        row.insert("model".into(), json!(model));
+    for (key, value) in extra {
+        row.insert((*key).into(), json!(value));
     }
     match rows.iter().position(|r| label_text(r, "case") == id) {
         Some(at) => rows[at] = row,
