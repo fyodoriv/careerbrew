@@ -249,8 +249,9 @@ also hand over before writing if a plugin item has no ID or topic.
 
 The census uses a signed synthetic plugin. The planner parity case records
 Python's answers for native work focus and the Python handoff for day next
-and day plan with that plugin. The connector and telemetry cases check each denial reason before
-the CLI can resolve a token, make a request, or write a connector.
+and day plan with that plugin. The connector and telemetry cases check
+each denial reason before the CLI can resolve a token, make a request, or
+write a connector.
 
 ## Contents
 
