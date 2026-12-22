@@ -607,14 +607,14 @@ work.promise.outcomes,plugin,native,handled
 work.promise.scan,plugin,native,handled
 work.promise.stats,plugin,native,handled
 work.promise.step,plugin,native,handled
-work.promo,plugin,python,exit-64
+work.promo,plugin,native,handled
 work.proofs.correct,plugin,native,handled
 work.proofs.import,plugin,native,handled
 work.proofs.list,plugin,native,handled
 work.proofs.retire,plugin,native,handled
 work.proofs.save,plugin,native,handled
 work.proofs.view,plugin,native,handled
-work.review-ask,plugin,python,exit-64
+work.review-ask,plugin,native,handled
 work.session.ask,plugin,native,handled
 work.session.end,plugin,native,handled
 work.session.handoff,plugin,native,handled

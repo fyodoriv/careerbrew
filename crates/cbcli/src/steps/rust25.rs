@@ -1857,20 +1857,16 @@ fn goal_words(files: &Files) -> Option<std::collections::BTreeSet<String>> {
     careerbrew_career::promo::long_term_words().ok()
 }
 
-/// `work promo` for a known ladder and level with no plugin installed
+/// `work promo` for a known local ladder and level
 /// (`cli.cmd_work_promo`): the document, its metrics row, the chart page
 /// and the printed lines. Every input and output is checked before the
 /// model is asked for the summary. None leaves the run to the caller.
-pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     use careerbrew_career::{promo, py};
     use careerbrew_reports::charts::{Fmt, Report};
 
     let started = std::time::Instant::now();
-    if !ctx.root.is_absolute()
-        || !same_knowledge()
-        || ctx.team_defaults_present()
-        || !super::machine_facts::plugins()?.is_empty()
-    {
+    if !ctx.root.is_absolute() || !same_knowledge() || ctx.team_defaults_present() {
         return None;
     }
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
@@ -1934,11 +1930,10 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     files.jsonl("metrics.jsonl")?;
     let words = goal_words(&files)?;
-    let terms = super::machine_facts::terms_for(ctx, &[])?;
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
     // Every refusal comes before this line: once the model is asked, a
     // refusal would make Python ask it again.
-    let (summary, route) = match promo_summary(&assessment)? {
+    let (summary, route) = match promo_summary(&assessment, ctx.plugins_present())? {
         Ok(summary) => summary,
         // Python crashes here: a traceback, exit 1 and a `cli.error` row.
         Err(class) => {
@@ -1974,7 +1969,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         );
     }
     let said = |line: String| {
-        careerbrew_policy::outputs::redact(&line, &terms)
+        careerbrew_policy::outputs::redact(&line, terms)
             + "
 "
     };
@@ -1993,7 +1988,7 @@ chart: {}",
     )));
     let mut code = 0;
     if args.flag("show") {
-        // With no plugin no policy allows it: only the owner's terminal does.
+        // The caller already handed agent grants to Python.
         if ctx.terminal() {
             stdout.push_str(&said(text.clone()));
         } else {
@@ -2144,11 +2139,15 @@ impl careerbrew_voice::models::Transport for Asked {
 /// the exception Python raises on the reply.
 fn promo_summary(
     a: &careerbrew_career::promo::Assessment,
+    local_only: bool,
 ) -> Option<std::result::Result<(String, String), String>> {
     let fixed = careerbrew_career::promo::fallback_summary(a);
     let prompt = careerbrew_career::promo::summary_prompt(a)?;
     careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
-    careerbrew_voice::models::allowed_routes("business").ok()?;
+    let routes = careerbrew_voice::models::allowed_routes("business").ok()?;
+    if local_only && !routes.iter().all(careerbrew_voice::models::on_this_machine) {
+        return None;
+    }
     let mut transport = Asked::default();
     let reply =
         careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport);

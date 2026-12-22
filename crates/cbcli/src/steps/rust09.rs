@@ -48,11 +48,11 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "work.review-ask" && ctx.plugins_present() {
-        return None;
-    }
     // The installer would create a missing plugin folder while reading the lock.
-    if name == "work.feed.pull" && ctx.plugins_present() && !ctx.root.join("plugins").is_dir() {
+    if matches!(name, "work.feed.pull" | "work.review-ask")
+        && ctx.plugins_present()
+        && !ctx.root.join("plugins").is_dir()
+    {
         return None;
     }
     // `project_priority` is a workflow setting a plugin or team can default.
@@ -1142,9 +1142,16 @@ mod no_sources {
         if !plain(url) {
             return None;
         }
-        nothing(ctx)?;
         let message = if is_pr_url(url) {
-            "no github connector (fix: careerbrew connect github)".to_owned()
+            // _connector checks policy before reading files or resolving a token.
+            let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+            let allowed = policy.get("allowed_connectors")?;
+            if !allowed.is_null() && !allowed.as_array()?.iter().any(|v| v == "github") {
+                "github is not in the plugin policy allowed_connectors".to_owned()
+            } else {
+                nothing(ctx)?;
+                "no github connector (fix: careerbrew connect github)".to_owned()
+            }
         } else {
             let head: String = url.chars().take(80).collect();
             format!(

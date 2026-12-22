@@ -946,10 +946,74 @@ fn work_commands_match_python_in_a_plugin_home() {
     );
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
     assert_same(&home, &["work", "feed", "pull"], true, "terms only");
-    assert_refused(
+    assert_same(
         &home,
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
-        "plugin home",
+        true,
+        "plugin with no connector",
+    );
+}
+
+#[test]
+fn promotion_and_review_policy_redact_their_reports() {
+    strict(NOW);
+    let mut h = empty_home(
+        "plugin-promo-review",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  allowed_connectors: []\n  agent_may_read_business: false\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "overall coverage\nplugin policy\n"),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    for (args, term, code) in [
+        (&["work", "promo"][..], "overall coverage", 0),
+        (&["work", "promo", "--show"], "overall coverage", 3),
+        (
+            &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+            "plugin policy",
+            2,
+        ),
+    ] {
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(code));
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
+    }
+    assert_same(
+        &h,
+        &["work", "review-ask", "bad link"],
+        true,
+        "parse before policy",
+    );
+}
+
+#[test]
+fn plugin_ladder_and_review_source_defer_without_writes() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-ladder-review",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nprovides:\n  ladders: ladder.yaml\n  evidence_sources: inputs.yaml\n",
+            ),
+            ("plugins/example-plugin/ladder.yaml", "id: demo\n"),
+            ("plugins/example-plugin/inputs.yaml", "sources: []\n"),
+        ],
+    );
+    assert_refused_unwritten(&h, &["work", "promo"], "plugin ladder");
+    assert_refused_unwritten(
+        &h,
+        &["work", "review-ask", "https://example.com/test/repo/pull/1"],
+        "plugin source",
     );
 }
 
