@@ -344,3 +344,38 @@ fn sessions_page_is_served_with_a_plugin() {
         "save a session URL with a plugin",
     );
 }
+
+#[test]
+fn session_page_defers_when_a_plugin_declares_team_settings() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "session-page-team",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-team"]],
+        files: &[
+            PLAIN,
+            (
+                "settings.yaml",
+                "timezone: Etc/UTC\nselected_team: sample\n",
+            ),
+        ],
+    });
+    refused_in(&h, HOST, "session page uses team settings");
+}
+
+#[test]
+fn session_summary_redacts_a_plugin_term_in_the_headline() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "session-page-headline",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[SETTINGS, PLAIN],
+    });
+    same_in(&h, HOST, "plugin term in the session summary headline");
+    let got = observe_in(&h, ARGS, &Side::Native, HOST);
+    assert_eq!(got.code, Some(0));
+    let latest = std::fs::read_to_string(h.data.join("out/reports/latest.json")).unwrap();
+    let summary: serde_json::Value = serde_json::from_str(&latest).unwrap();
+    let headline = summary["headline"].as_str().unwrap();
+    assert!(headline.contains("[REDACTED]"));
+    assert!(!headline.contains("working"));
+}

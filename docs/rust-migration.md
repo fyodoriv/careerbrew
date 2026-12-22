@@ -94,6 +94,9 @@ still use their existing routes. Field metrics and job plan keep the
 team-settings check because team defaults can change time baselines or
 weekly drill blocks.
 
+The session page applies the same terms to its plaintext JSON summary.
+It collapses whitespace, redacts, then limits summary fields to 300 characters.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
