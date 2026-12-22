@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [dependencies]
+careerbrew-career = { path = "../career" }
 careerbrew-policy = { path = "../policy" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }

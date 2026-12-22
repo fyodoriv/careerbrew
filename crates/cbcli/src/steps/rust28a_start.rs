@@ -534,7 +534,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         run.done[watch_at].evidence = format!("state {state}");
     }
     if let Some(first) = new_token {
-        if first && write_first_token(&vault, &root).is_none() {
+        if first && super::write_first_token(&vault, &root).is_none() {
             return crash(ctx, "web");
         }
         match super::start_url(ctx) {
@@ -957,26 +957,6 @@ fn web_ready(vault: &Context, ctx: &Ctx, port: i64) -> Option<bool> {
     }
     super::background_serve_command(vault, ctx, port16)?;
     Some(first)
-}
-
-/// `server._write_token(token_urlsafe(32), "first")`.
-fn write_first_token(vault: &Context, root: &Path) -> Option<()> {
-    let tok = careerbrew_web::server::token_urlsafe();
-    let created = token::local_now(vault)
-        .format("%Y-%m-%dT%H:%M:%S%:z")
-        .to_string();
-    vault
-        .store()
-        .write_json(
-            &token::web_token_path(root),
-            &Canon::Map(vec![
-                (key("created"), Canon::Str(created)),
-                (key("token"), Canon::Str(tok)),
-            ]),
-        )
-        .ok()?;
-    emit_fields(root, "web.token", &[("status", key("first"))]);
-    Some(())
 }
 
 /// A write that failed after the start began writing: `cli.main` on an

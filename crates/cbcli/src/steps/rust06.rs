@@ -19,8 +19,10 @@
 //! the write.
 //!
 //! `backup restore <file> <dest>` extracts a backup into a folder on a
-//! personal machine, as Python's `backup.restore` does. It is served only
-//! when both paths are absolute and plain, the folder is outside the data
+//! personal machine, as Python's `backup.restore` does. A file that cannot
+//! be a token gets Python's `error:` line. Otherwise it is served only
+//! when both paths are plain (a relative path starts at the working folder,
+//! and `~` expands in the folder), the folder is outside the data
 //! root and not above it, and a trial extraction into a private scratch folder shows
 //! that every member lands on a missing path or on an owner-writable
 //! regular file. A corporate machine, every error Python would print, and
@@ -35,7 +37,7 @@
 //! decrypts both sides' bundles and compares the archived files, and checks
 //! the name pattern. It is served only on a personal machine with policy-approved
 //! targets, no iCloud target, targets that are
-//! plain absolute paths outside the data root, and a data root that holds
+//! plain absolute paths (after `~` expands) outside the data root, and a data root that holds
 //! only regular files and folders (Python's `rglob` and the native walk
 //! then pick the same files). The member order and gzip header may differ
 //! from Python's; `backup verify` and `backup restore` read either.
@@ -761,6 +763,17 @@ fn member_target_ok(dest: &Path, target: &Path, me: u32) -> bool {
     false
 }
 
+/// True when Python's `verify` fails on the bytes alone, before it reads a
+/// key: empty, a length that is not a multiple of 4, or a byte that is not
+/// base64.
+fn not_a_token(bytes: &[u8]) -> bool {
+    bytes.is_empty()
+        || !bytes.len().is_multiple_of(4)
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || b"+/-_=".contains(b))
+}
+
 /// The `backup.restore` row Python's `events.emit` appends, keys sorted.
 fn restore_row(files: usize) -> String {
     let mut out = format!(
@@ -775,12 +788,27 @@ fn restore_row(files: usize) -> String {
 
 fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::fs::MetadataExt;
-    // The output lines go through `privacy.redact`. Relative or `~` paths
-    // depend on the working folder or the home, and go to Python.
+    // The output lines go through `privacy.redact`.
     if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
+    // A relative path starts at the working folder. Python expands a `~` in
+    // the destination only.
+    let cwd = std::env::current_dir().ok()?;
+    let absolute = |path: &str| match path {
+        "" => None,
+        path if path.starts_with('/') => Some(path.to_owned()),
+        path => Some(format!("{}/{path}", cwd.to_str()?)),
+    };
+    let shown = dest;
+    let file = absolute(file)?;
+    let file = file.as_str();
+    let dest = absolute(&crate::events::expand_user(
+        dest,
+        std::env::var("HOME").ok(),
+    )?)?;
+    let dest = dest.as_str();
     if !plain_absolute(file) || !plain_absolute(dest) {
         return None;
     }
@@ -798,6 +826,16 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     if !personal(&store, &ctx.root)? {
         return None;
     }
+    let backup = Path::new(file);
+    // Python checks the backup before it looks at the destination.
+    if not_a_token(&std::fs::read(backup).ok()?) {
+        let name = backup.file_name()?.to_str()?;
+        return ctx.python_error(
+            "backup.restore",
+            "runtimeerror",
+            &format!("backup {name} failed verification: wrong key or corrupted file"),
+        );
+    }
     let resolved = resolve_plain(Path::new(dest))?;
     let root = std::fs::canonicalize(&ctx.root).ok()?;
     // Restoring into the data root, a folder in it or a folder above it can
@@ -811,7 +849,6 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return None,
     }
-    let backup = Path::new(file);
     careerbrew_vault::backup::verify(backup, &vault.key_file, &ctx.root, None).ok()?;
     // A trial extraction proves the archive's names, member types and
     // layout (no file where another member needs a folder) before the
@@ -871,7 +908,7 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     Some(Outcome {
-        stdout: say_text(&format!("restored {count} file(s) to {dest}"), &terms)
+        stdout: say_text(&format!("restored {count} file(s) to {shown}"), &terms)
             + &say_text(
                 "the machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`",
                 &terms,
@@ -896,8 +933,9 @@ fn create_row(targets: usize) -> String {
 
 /// `backup.configured_targets()` for the forms this port reads: the
 /// `CAREERBREW_BACKUP_DIRS` list, else `settings.yaml`'s `backup_targets`
-/// (a list of text), else `~/Backups/careerbrew`. Every target must be a
-/// plain absolute path; `backup_icloud: true` refuses.
+/// (a list of text), else `~/Backups/careerbrew`, with a leading `~`
+/// expanded. Every target must then be a plain absolute path;
+/// `backup_icloud: true` refuses.
 fn backup_targets(store: &careerbrew_vault::store::Store, root: &Path) -> Option<Vec<String>> {
     let settings = store
         .read_yaml(&root.join("settings.yaml"), Canon::Null, true)
@@ -941,6 +979,12 @@ fn backup_targets(store: &careerbrew_vault::store::Store, root: &Path) -> Option
         Ok(_) | Err(std::env::VarError::NotPresent) => {}
         Err(_) => return None,
     }
+    // `os.path.expanduser`. A `~user` path goes to Python.
+    let home = std::env::var("HOME").ok();
+    let out: Vec<String> = out
+        .iter()
+        .map(|target| crate::events::expand_user(target, home.clone()))
+        .collect::<Option<_>>()?;
     for (at, target) in out.iter().enumerate() {
         if !plain_absolute(target) || out[..at].contains(target) {
             return None;

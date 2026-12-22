@@ -31,6 +31,9 @@ tests:
       74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97,
       98, 99, 100], [7, 95]], expected: {'7': 7, '95': 95}, note: 0.07 * 100 is not exactly 7 in floats}
 - {args: [[5, 1, 3], []], expected: {}, note: nothing asked}
+- {args: [[0, 10], [50]], expected: {'50': 0}, note: zero is a real time}
+- {args: [[-1, 5], [50]], expected: {'50': 5}, note: minus one is ignored}
+- {args: [[10, 20, 30], [67]], expected: {'67': 30}, note: just past the second of three}
 hints:
 - Sort a filtered copy.
 - -(-p * n // 100) rounds up with whole numbers only.

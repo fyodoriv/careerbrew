@@ -158,7 +158,7 @@
         "day",
         "next"
       ],
-      "label": "signed plugin planner handoff",
+      "label": "signed plugin planner",
       "python": {
         "code": 0,
         "events": [
@@ -178,7 +178,7 @@
         ],
         "stdout": "next: Work on [REDACTED] now (450 min free).\nwhy: impact 3\n"
       },
-      "served": false,
+      "served": true,
       "start": "9f32978e94736b8fa229c5de016ff9c2f5488f57aa0dea47a46839212346891b"
     },
     "signed_plugin_planner_parity#2": {
@@ -186,7 +186,7 @@
         "day",
         "plan"
       ],
-      "label": "signed plugin planner handoff",
+      "label": "signed plugin planner",
       "python": {
         "code": 0,
         "events": [
@@ -204,7 +204,7 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-11:00  [REDACTED]  (title hidden; run in your terminal)  (impact 3)\n"
       },
-      "served": false,
+      "served": true,
       "start": "afbab7c481b82c8ca6f6e323e6ef52e42cb4ee05673f1a5341face3f3c7085b1"
     }
   },

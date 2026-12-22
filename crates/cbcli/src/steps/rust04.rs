@@ -68,7 +68,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         },
         "draft.judge" => one(draft_judge(args)?),
         "privacy.scan" => privacy_scan(args, ctx, &terms),
-        "approvals.request" => one(approvals_request(args, ctx)?),
+        "approvals.request" => approvals_request(args, ctx, &terms),
         "data.edit" => one(data_edit(args, ctx)?),
         "secret.set" => one(secret_set()?),
         _ => None,
@@ -602,14 +602,17 @@ pub(super) fn error_row(ctx: &Ctx, command: &str, error: &str) {
     }
 }
 
-fn approvals_request(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn approvals_request(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let title = args.text("title")?;
     if !blank_title(title) {
-        return None;
+        // Each line is one Python `say`.
+        let lines = super::rust05::approvals_request_lines(args, ctx)?;
+        let stdout: String = lines.iter().map(|line| say_text(line, terms)).collect();
+        return served(stdout, 0);
     }
     error_row(ctx, "approvals.request", "valueerror");
     Some(Outcome {
-        stdout: "error: an approval request needs a title\n".to_owned(),
+        stdout: say_text("error: an approval request needs a title", terms),
         stderr: String::new(),
         code: 2,
         emit_event: false,

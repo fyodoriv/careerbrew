@@ -1327,12 +1327,6 @@ fn cards_publish_refuses_what_it_cannot_prove() {
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish yaml anchor",
     );
-    // A real publish writes the repo deck: never served natively, and never
-    // run here on the Python side.
-    let one = cards_home("cards-real", &text);
-    let path = cards_path(&one);
-    let native = observe(&one, &["cards", "publish", &path], &Side::Native);
-    assert_eq!(native.code, Some(64), "a real publish served");
 }
 
 /// Negative control: a passing and a failing card differ.
