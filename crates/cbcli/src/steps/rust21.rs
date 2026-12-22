@@ -412,6 +412,7 @@ fn owner_goal(
             vault,
             args.text("text")?,
             args.text("by"),
+            || {},
         )? {
             Ok(count) => ok(format!("long-term goals: {count}\n"), 0),
             Err(_) => ok("error: could not save long-term goals\n".to_owned(), 1),

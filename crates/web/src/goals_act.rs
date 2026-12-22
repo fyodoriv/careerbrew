@@ -375,9 +375,17 @@ pub fn append_owner_goal(
     ctx: &Context,
     text: &str,
     by: Option<&str>,
+    before_lock: impl FnOnce(),
 ) -> Option<Result<usize, (u16, String)>> {
     let today = careerbrew_teacher::today(&ctx.root);
     let path = ctx.root.join("goals.yaml");
+    // Validate the list before taking the lock, then use only the
+    // locked snapshot. Another writer may replace any of the three lists.
+    if !matches!(load(ctx, &path, today)?.long_term, Canon::List(_)) {
+        return None;
+    }
+    before_lock();
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, today)?;
     let Canon::List(saved) = &data.long_term else {
         return None;

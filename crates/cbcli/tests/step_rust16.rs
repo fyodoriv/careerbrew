@@ -2674,6 +2674,41 @@ fn owner_goal_and_plan_stay_sealed() {
 /// Appending a long-term goal leaves the schedule and queue alone. The
 /// owner sees the input count even if the writer drops a blank entry.
 #[test]
+fn long_term_append_preserves_a_concurrent_queue_edit() {
+    in_goal_home(
+        "long_term_append_preserves_a_concurrent_queue_edit",
+        |ctx| {
+            let path = ctx.root.join("goals.yaml");
+            std::fs::write(&path, "long_term: []\nqueue: []\nhistory: []\n").unwrap();
+            let edit = || {
+                // A complete replacement, just as another goals command would do.
+                let other = ctx.root.join("other.yaml");
+                std::fs::write(
+                    &other,
+                    concat!(
+                        "long_term: [{id: prior, text: Prior}]\n",
+                        "queue: [{id: study, kind: learn, title: Graphs}]\n",
+                        "history: [{id: earlier, kind: learn, title: Trees}]\n"
+                    ),
+                )
+                .unwrap();
+                std::fs::rename(other, &path).unwrap();
+            };
+            let count = careerbrew_web::goals_act::append_owner_goal(ctx, "Study", None, edit)
+                .unwrap()
+                .unwrap();
+            assert_eq!(count, 2);
+            let text = std::fs::read_to_string(path).unwrap();
+            let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+            assert_eq!(saved["queue"][0]["id"], "study");
+            assert_eq!(saved["history"][0]["id"], "earlier");
+            assert_eq!(saved["long_term"][0]["text"], "Prior");
+            assert_eq!(saved["long_term"][1]["text"], "Study");
+        },
+    );
+}
+
+#[test]
 fn long_term_owner_edits_leave_the_plan_alone() {
     strict(NOW);
     const PLAN: &str = "day/plan-2026-11-20.json";
