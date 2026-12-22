@@ -252,3 +252,4 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27

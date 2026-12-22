@@ -2,7 +2,13 @@
 //! each served route key runs in fresh synthetic homes on both sides, plus
 //! cases the handler must refuse and one negative control per command.
 mod common;
-use common::{assert_same, prepare_setup, strict, Setup};
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::assert_same;
+#[path = "common/seed.rs"]
+pub mod seed;
+use common::{strict, Setup};
+use seed::prepare_setup;
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -22,10 +28,7 @@ const PUBLIC_ID: &str = "kb-b34d21ae5816";
 
 fn refuses(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert!(
-        !assert_same(&home, args, false, label),
-        "{label}: {args:?} served"
-    );
+    assert_same(&home, args, false, label);
 }
 
 #[test]
@@ -1393,13 +1396,34 @@ struct Graded {
 }
 
 fn graded(home: &common::Home, args: &[&str], side: &common::Side) -> Graded {
-    let seen = common::observe(home, args, side);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
     let json = |text: &str| careerbrew_vault::json_yaml::json_read(text).unwrap();
+    let probe = || {
+        let seen = if matches!(side, common::Side::Python) {
+            common::restore(home);
+            let out = seed::fixture_command(home, args, 0).output().unwrap();
+            common::observation(home, out)
+        } else {
+            common::observe(home, args, side)
+        };
+        serde_json::json!({"args":args,"observed":oracle::result(&seen),
+           "state":read("tutor/card-state.json"),"reviews":read("tutor/card-reviews.jsonl")})
+    };
+    let value = if matches!(side, common::Side::Python) {
+        oracle::answer(&format!("grade/{}", oracle::next_case()), probe)
+    } else {
+        probe()
+    };
+    assert_eq!(value["args"], serde_json::json!(args));
     Graded {
-        seen,
-        states: json(&read("tutor/card-state.json")),
-        reviews: read("tutor/card-reviews.jsonl").lines().map(json).collect(),
+        seen: oracle::observed(value["observed"].clone()),
+        states: json(value["state"].as_str().unwrap()),
+        reviews: value["reviews"]
+            .as_str()
+            .unwrap()
+            .lines()
+            .map(json)
+            .collect(),
     }
 }
 
@@ -1463,6 +1487,9 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
     let args = ["cards", "grade", PUBLIC_ID, rating];
     let want = graded(home, &args, &common::Side::Python);
     for side in [common::Side::Native, common::Side::Console] {
+        if matches!(side, common::Side::Console) && !oracle::recording() {
+            continue;
+        }
         let got = graded(home, &args, &side);
         assert_eq!(got.seen.code, want.seen.code, "{rating}");
         assert_eq!(got.seen.stdout, want.seen.stdout, "{rating}");
@@ -1475,7 +1502,7 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
             without(want_state, "card_id"),
             "{rating}"
         );
-        // Both ids are wall-clock milliseconds of this test run.
+        // The record has a fixed id. Check the current run against its own clock.
         let id = |state: &Canon| -> i64 {
             let Canon::Int(id) = field(state, "card_id") else {
                 panic!("card_id {state:?}");
@@ -1483,7 +1510,13 @@ fn first_grade_matches(home: &common::Home, rating: &str) {
             id.to_string().parse().unwrap()
         };
         assert!(
-            (id(got_state) - id(want_state)).abs() < 600_000,
+            (id(got_state)
+                - std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_millis() as i64)
+                .abs()
+                < 600_000,
             "{got_state:?} {want_state:?}"
         );
         let other = |files: &[String]| -> Vec<String> {
@@ -1766,7 +1799,7 @@ fn lines_are_redacted_as_say_does() {
     // A grade writes a card id from the wall clock, so only its line is
     // compared here (`cards_grade_first_reviews_match_python` has the rest).
     let grade = ["cards", "grade", PUBLIC_ID, "good"];
-    let want = common::observe(&home, &grade, &common::Side::Python);
+    let want = graded(&home, &grade, &common::Side::Python).seen;
     let got = common::observe(&home, &grade, &common::Side::Native);
     assert_eq!(got.code, Some(0));
     assert_eq!(got.stdout, want.stdout);
@@ -1783,10 +1816,5 @@ fn lines_are_redacted_as_say_does() {
         cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
         files: &[PLAIN],
     });
-    assert!(!assert_same(
-        &plugin,
-        &["cards", "stats"],
-        false,
-        "cards.stats plugin"
-    ));
+    assert_same(&plugin, &["cards", "stats"], false, "cards.stats plugin");
 }

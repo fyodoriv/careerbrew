@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=75c94762b77ba1e2d16a9cf10c5387bf71d2f06c
+pin=ef2375a11e52777c4610d95a2a34db77ccded8bb
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
@@ -30,7 +30,8 @@ done
 
 case "$mode" in
 record)
-    git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+    # Later pins also contain old answers. Start each recording with an empty suite.
+    git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     mkdir -p "$scratch/$fixtures"
     uv sync --directory "$scratch" --locked --no-dev --quiet
     for suite in "${suites[@]}"; do
@@ -45,8 +46,8 @@ record)
 replay)
     [[ ! -e .venv ]] || { echo 'Run replay before environment setup in a clean checkout.' >&2; exit 1; }
     mkdir "$scratch/bin"
-    # Only the synthetic speech scripts need these tools.
-    for tool in cat dirname; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
+    # Speech fixtures use cat and dirname. Plugin and readiness cases use Git.
+    for tool in cat dirname git; do ln -s "$(command -v "$tool")" "$scratch/bin/$tool"; done
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"

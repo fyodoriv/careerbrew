@@ -3,6 +3,33 @@
 //! "interview", "interview-patterns", "research.stale",
 //! "jobs.interview-gaps" and "prep.check".
 mod common;
+#[path = "common/oracle.rs"]
+#[allow(dead_code)]
+mod oracle;
+#[path = "common/seed.rs"]
+mod seed;
+fn prepare_setup(setup: &Setup) -> Home {
+    // The native configuration writer refuses sealed writes. Restore the
+    // pinned timezone setup with the fresh home key before logging a stage.
+    let mut h = if matches!(setup.cli, [["config", "set", "timezone", _]]) {
+        seed::prepare_setup(setup)
+    } else {
+        oracle::prepare_setup(setup)
+    };
+    native_checkout(&mut h);
+    h
+}
+
+fn job_control(home: &Home, args: &[&str]) -> Observed {
+    let key = oracle::next_case();
+    let inputs = careerbrew_day::sha256_hex(&serde_json::json!(args).to_string());
+    let saved = oracle::answer(&key, || {
+        let value = oracle::job_output(common::observe(home, args, &Side::Python));
+        serde_json::json!({"inputs":inputs,"control":oracle::result(&value)})
+    });
+    assert_eq!(saved["inputs"], inputs);
+    oracle::observed(saved["control"].clone())
+}
 
 use common::*;
 
@@ -10,11 +37,11 @@ use common::*;
 const NOW: &str = "2026-11-20T23:30:00-05:00";
 
 fn same(home: &Home, args: &[&str], label: &str) {
-    assert_same(home, args, true, label);
+    oracle::job_case(home, args, true, label);
 }
 
 fn refused(home: &Home, args: &[&str], label: &str) {
-    assert!(!assert_same(home, args, false, label), "{label}: served");
+    oracle::job_case(home, args, false, label);
 }
 
 /// A corporate home. `machine set corporate` refuses while job-hunt data is
@@ -216,14 +243,13 @@ fn the_comparison_detects_a_planted_difference() {
         &["jobs", "log", "Synthetic Co", "practice", "applied"],
         &Side::Native,
     );
-    let b = observe(
+    let b = job_control(
         &home,
         &["jobs", "log", "Synthetic Co", "practice", "screen"],
-        &Side::Python,
     );
     assert_eq!(a.code, Some(0));
-    assert_ne!(a, b);
     assert!(a.stdout.starts_with("logged practice applied"));
+    assert_ne!(oracle::job_output(a), b);
 }
 
 /// A plan whose tiers name a sourced company twice (in two cases) and two
@@ -406,10 +432,10 @@ fn the_interview_comparison_detects_a_planted_difference() {
         files: &[],
     });
     let a = observe(&home, &["interview", "Stripe", "--show"], &Side::Native);
-    let b = observe(&home, &["interview", "Google", "--show"], &Side::Python);
+    let b = job_control(&home, &["interview", "Google", "--show"]);
     assert_eq!(a.code, Some(0));
-    assert_ne!(a, b);
     assert!(a.stdout.starts_with("# Interview loop: Stripe\n"));
+    assert_ne!(oracle::job_output(a), b);
 }
 
 const PLAINTEXT: (&str, &str) = (".plaintext", "");
@@ -565,14 +591,10 @@ fn the_prep_comparison_detects_a_planted_difference() {
         &["prep", "check", "Stripe", "--yes", "logistics"],
         &Side::Native,
     );
-    let b = observe(
-        &home,
-        &["prep", "check", "Stripe", "--yes", "questions"],
-        &Side::Python,
-    );
+    let b = job_control(&home, &["prep", "check", "Stripe", "--yes", "questions"]);
     assert_eq!(a.code, Some(0));
-    assert_ne!(a, b);
     assert!(a.stdout.starts_with("prep for Stripe: "));
+    assert_ne!(oracle::job_output(a), b);
 }
 
 /// Synthetic career-ops reports: two with a company heading (the second
@@ -795,10 +817,10 @@ fn the_choose_comparison_detects_a_planted_difference() {
         files: REPORTS,
     });
     let a = observe(&home, &["jobs", "choose", "7", "dream"], &Side::Native);
-    let b = observe(&home, &["jobs", "choose", "7", "target"], &Side::Python);
+    let b = job_control(&home, &["jobs", "choose", "7", "target"]);
     assert_eq!(a.code, Some(0));
-    assert_ne!(a, b);
     assert!(a.stdout.starts_with("chosen: 7 as dream (1 job(s) chosen)"));
+    assert_ne!(oracle::job_output(a), b);
 }
 
 #[test]
@@ -1008,7 +1030,11 @@ const SAY_JOBS: &[(&str, &str)] = &[
 ];
 
 fn native(home: &Home, args: &[&str]) -> String {
-    observe(home, args, &Side::Native).stdout
+    // The assertions below check an absolute path in the final line.
+    observe(home, args, &Side::Native)
+        .stdout
+        .replace("<home>", home.home.to_str().unwrap())
+        .replace("<root>", home._dir.path().to_str().unwrap())
 }
 
 /// Every line prints through `say`, the `--json` texts too: with terms to

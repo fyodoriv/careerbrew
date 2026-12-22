@@ -5,7 +5,8 @@
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
-during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+during recording. The reference is `ef2375a11e52777c4610d95a2a34db77ccded8bb`.
+The reference includes the new teaching catalog and the updated action registry.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
 compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
@@ -7277,6 +7278,20 @@ Python. No unstable records or lost refusal or disclosure checks.
 record differs across runs or if a test reaches a real service.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Choosing the comparison for a step
+
+- Use the common comparison for exact CLI output, files and event rows.
+  A newly served command must still match the pinned answer.
+- Job cases compare the SHA-256 digest of the output bytes and
+  arguments to keep identifying labels and amounts out of the records.
+  File changes, events and status remain separate assertions.
+- A registry probe can point to the committed catalog or registry by
+  digest. The hosted registry check still runs the generator against
+  the current code.
+- For startup tests, the test process provides a loopback health
+  endpoint and a child that holds the watch lock. The launcher rejects
+  unrelated commands. Each child has a bounded lifetime.
 
 ## State of rust-00
 
