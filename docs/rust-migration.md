@@ -7061,7 +7061,7 @@ plugin sources), and a record shape Python would read another way. Cases:
 `checklist-*` (with `checklist-connected` and `checklist-legacy-goal`) and
 `time-saved-*` in `tests/fixtures/web/rust25-cases.json`, checked with no
 Python at all in `test_work_views_answer_like_python_with_no_python_at_all`.
-Still answered by the Python handler: `/api/focus` and every
+Still answered by the Python handler at that step (four focus blocks are native since #1256): `/api/focus` and every
 `/api/focus/<block>`, `/api/setup` (the plugin list, merged policy and
 connector status), `/api/work`, `/api/standup`, `/api/feed/asks`,
 `/api/jobs`, `/api/jobs/search`, `/api/interviews` and
@@ -9571,13 +9571,12 @@ The recorded tests use the signed census plugin and synthetic restrictions.
 Keep the redaction term inside the temporary report. If it appears in
 recorded arguments, the repository scan finds it in the fixture itself.
 
-## The focus build in the day library (#1256)
 ## The focus build in the day library (#1073)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
 The day log's advice now comes from this build, not from a fixed ladder line.
 It returns ids and titles only.
-The `why` texts, `tomorrow`, `stale` and the ladder line of `/api/focus` stay in Python.
+The `why` texts and `tomorrow` stay in Python.
 `work focus` refuses, before the first write, when a ladder horizon has no item.
 An unassessable ladder also refuses.
 
@@ -9631,29 +9630,6 @@ includes the arguments to the simulated pop-up. Linux replay expects no
 pop-up. Pairing records contain argument markers. The native tests still
 check the written key and file mode.
 
-## Local calendar files in the planner (#1256)
-
-`day plan`, `day next` and `work focus` now read the local `.ics` files of `day/calendars.yaml` (`crates/day/src/meetings.rs`, over the parser in `crates/sources`).
-Meetings split the free time, `day next` answers "in a meeting" and "meeting in N min", and a missing file is the `ics: FileNotFoundError` note.
-
-These still hand over to Python before the first write:
-
-- a `graph` calendar, an `ics` link (so every `keychain:`, `op:` or `env:` reference), and a plugin that adds an Outlook connector;
-- an unreadable or relative path, and a file with `DURATION`, `RDATE`, `EXRULE`, `RANGE=`, an escaped title, a floating time or an unknown time zone;
-- a lower-case property name, and a repeated event with more instances than the expansion returns;
-- `work focus` with no workday (`work_days: []`);
-- `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
-- as before, `day next` when no planned task fits.
-
-The web routes of #1256 (`/api/today`, `/api/week`, `/api/focus`) still use Python.
-No census row changes: the three commands were already native, for fewer homes.
-
-- **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
-- **Measurement**: `heavy-run scripts/step-oracle.sh record step_rust28c_calendar`, then the suite on hosted Linux.
-- **Success**: 100% of the recorded cases match and 0 writes happen before a refusal.
-- **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
-- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
-
 #### Day rows in an initialized home (#1277)
 
 - **Hypothesis**: The nine `day` rows refuse a home made by `init` mostly because the guards do not know the files and settings that `init` writes. Accepting them unchanged will let at least seven run natively.
@@ -9701,7 +9677,7 @@ These still hand over to Python before the first write:
 - `day pm-grade`, `day send` and the day log in a home with a calendar file (the day log port is #1073);
 - as before, `day next` when no planned task fits.
 
-The web routes of #1256 (`/api/today`, `/api/week`, `/api/focus`) still use Python.
+`/api/today`, `/api/week`, `/api/focus` and the planner blocks still use Python.
 No census row changes: the three commands were already native, for fewer homes.
 
 - **Hypothesis**: the shared planner reads local calendar files as Python does, so the three plan commands stay native in a home with a calendar.
@@ -10058,3 +10034,26 @@ being treated as a missing directory. Preserve parent steps and links.
 and the full refusal for a reason outside the sign-in end list.
 **Pivot.** Defer to Python if any corporate marker still goes undetected.
 **Anchor.** [Python 3.12 path components](https://docs.python.org/3.12/library/pathlib.html#pure-paths) (2023).
+
+## Dashboard blocks with no planner (#1256)
+
+The native web server now answers `GET /api/focus/quarter`, `year`, `company` and `stale` (`crates/web/src/focus_views.rs`).
+The bytes are Python's. The ladder maths is `careerbrew_career::promo`.
+
+These still hand over to Python:
+
+- `GET /api/focus` and the blocks `now`, `today`, `week`, `month` and `tomorrow`: they need the day planner with its `why` texts;
+- a saved `selected_team`, or a plugin with `team_settings`;
+- an unknown ladder or level, and ladder, evidence, goal or task fields of an unexpected type;
+- a ladder item whose id is also a task id;
+- in `stale`, a link that is not a plain lower-case `http` or `https` address, and a stamp with no offset;
+- a pinned time that a clock change skips.
+
+The census moves `GET /api/focus/*` to native in the three homes (3 rows).
+The row is for the route prefix: five of its nine blocks still forward.
+
+- **Hypothesis**: the four blocks can be answered without the planner, with Python's bytes and writes.
+- **Measurement**: `heavy-run scripts/step-oracle.sh record step_web_focus`, then the suite on hosted Linux.
+- **Success**: 100% of the recorded answers match byte for byte.
+- **Pivot**: more than 3 input groups that need a new refusal after one fix round. Then stop and report the list.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

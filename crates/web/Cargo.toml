@@ -23,6 +23,7 @@ careerbrew-teacher = { path = "../teacher" }
 careerbrew-exercises = { path = "../exercises" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-setup = { path = "../setup" }
+careerbrew-career = { path = "../career" }
 careerbrew-voice = { path = "../voice" }
 careerbrew-sources = { path = "../sources" }
 serde_json = { version = "=1.0.154", features = ["arbitrary_precision"] }

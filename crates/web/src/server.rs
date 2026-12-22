@@ -126,7 +126,8 @@ pub const ROUTES: &[Route] = &[
     get("/api/standup", Ported("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
-    get_prefix("/api/focus/", Python("rust-09")),
+    // The blocks of `focus_views`; the planner blocks forward.
+    get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Ported("rust-13")),
@@ -1240,7 +1241,7 @@ mod tests {
     #[test]
     fn every_route_has_one_owner_and_unknown_get_stays_native() {
         assert_eq!(owner("GET", "/api/changes"), Some(Native));
-        assert_eq!(owner("GET", "/api/focus/now"), Some(Python("rust-09")));
+        assert_eq!(owner("GET", "/api/focus/now"), Some(Ported("rust-09")));
         assert_eq!(owner("GET", "/api/focus"), Some(Python("rust-09")));
         assert_eq!(
             owner("GET", "/api/teach/improvements"),
@@ -1253,6 +1254,16 @@ mod tests {
         assert_eq!(owner("POST", "/api/config"), Some(Ported("rust-02")));
         assert_eq!(owner("GET", "/api/agents"), Some(Ported("rust-10")));
         assert_eq!(owner("GET", "/api/feed/health"), Some(Ported("rust-14")));
+        for block in crate::focus_views::BLOCKS {
+            let path = format!("/api/focus/{block}");
+            assert_eq!(owner("GET", &path), Some(Ported("rust-09")));
+            assert!(crate::response_cache::View::from_path(&path).is_some());
+        }
+        // The planner blocks have no native view, so the front forwards them.
+        for block in ["now", "today", "week", "month", "tomorrow"] {
+            let path = format!("/api/focus/{block}");
+            assert!(crate::response_cache::View::from_path(&path).is_none());
+        }
         assert_eq!(owner("GET", "/api/notifications"), Some(Ported("rust-14")));
         assert_eq!(owner("GET", "/api/actions"), Some(Ported("rust-26")));
         assert_eq!(owner("POST", "/api/actions/x"), Some(Ported("rust-26")));
