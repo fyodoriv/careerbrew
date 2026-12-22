@@ -245,6 +245,25 @@ def _interleave(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return out
 
 
+def next_new(tags: list[str], at: datetime | None = None) -> dict[str, Any] | None:
+    """The first unseen card with one of `tags`, in the order of `tags`, or None when today's share of new cards is used."""
+    at = at or now()
+    if _new_slots(at, _new_per_day()) < 1:
+        return None
+    seen, sus, cs = _states(), _suspended(), all_cards()
+    for tag in tags:
+        for i in sorted(cs):
+            if i not in seen and i not in sus and tag in (cs[i].get("tags") or []):
+                return with_explanation({**cs[i], "mode": "new"})
+    return None
+
+
+def _new_slots(at: datetime, cap: int) -> int:
+    """How many new cards may still start on the day of `at`."""
+    introduced = {r["card"] for r in reviews() if r.get("first") and _day(r["at"]) == _day(at)}
+    return max(0, cap - len(introduced))
+
+
 def queue(at: datetime | None = None, new_per_day: int | None = None, limit: int = 50, topics: list[str] | None = None) -> list[dict[str, Any]]:
     """Due reviews first (oldest due first), then today's share of new cards, interleaved by topic. New cards on the
     goal's `topics` come first (issue #185: the owner's goal steers practice); due reviews keep their order."""
@@ -253,9 +272,7 @@ def queue(at: datetime | None = None, new_per_day: int | None = None, limit: int
     cs, st, sus = all_cards(), _states(), _suspended()
     due = sorted((st[i].due, i) for i in cs if i in st and i not in sus and st[i].due <= at)
     due_rows = _interleave([{**cs[i], "mode": "review"} for _, i in due])
-    today = _day(at)
-    introduced = {r["card"] for r in reviews() if r.get("first") and _day(r["at"]) == today}
-    slots = max(0, cap - len(introduced))
+    slots = _new_slots(at, cap)
     fresh = [{**cs[i], "mode": "new"} for i in sorted(cs) if i not in st and i not in sus]
     wanted = {t.casefold() for t in topics or []}
     on_goal = [c for c in fresh if str(c["topic"]).casefold() in wanted or wanted & {str(t).casefold() for t in c.get("tags") or []}]

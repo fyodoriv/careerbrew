@@ -16,7 +16,7 @@ Leading numbers: the funnel (applied -> screen -> onsite -> offer, by company), 
 over time, and card retention. Hours come from two clocks, added together:
 
 - the owner's log (`careerbrew jobs hours`): work outside careerbrew (applications, calls, research);
-- careerbrew's own clocks: seconds recorded on card reviews and drill attempts.
+- careerbrew's own clocks: seconds recorded on card reviews, drill attempts, exercise attempts and lessons.
 
 So log only work careerbrew did not time. Every number here is a count, a duration, or a ratio:
 no company name or text leaves this module (the run page shows only careerbrew's own words).
@@ -33,7 +33,7 @@ from typing import Any
 import yaml
 
 from .. import calendar, config, events, indie, paths, store
-from ..tutor import cards
+from ..tutor import cards, exercises
 from ..tutor import engine as tutor
 from . import strategy
 
@@ -224,8 +224,12 @@ def hour_rows(since: date | None = None, through: date | None = None) -> list[di
     """Logged and timed hours between two inclusive local dates."""
     through = through or _today()
     since = since or _started(through)
+    from .. import teacher  # the teacher reads goals, so the import waits until a call
+
     out = [{"day": day, "hours": hours, "source": "log"} for day, hours in _logged_hours() if since <= day <= through]
-    for source, rows in (("cards", cards.reviews()), ("drills", tutor.attempts())):
+    # The teach log also holds cards and exercises; those keep their own logs, so only its lessons count here.
+    lessons = [r for r in teacher.log() if r.get("kind") == "lesson"]
+    for source, rows in (("cards", cards.reviews()), ("drills", tutor.attempts()), ("exercises", exercises.attempts()), ("lessons", lessons)):
         for r in rows:
             sec = r.get("seconds")
             d = _local_day(str(r.get("at") or ""))
@@ -349,6 +353,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
     bh, bw = s["baseline_hours"], s["baseline_weeks"]
     target = plan_target(today) or {"hours": round(bh / TARGET_FACTOR, 1), "weeks": round(bw / TARGET_FACTOR, 1), "source": "factor"}
     pivot_hours, pivot_weeks = _pivot(target, bh, bw)
+    pace = min(target.get("pace", s["hours_per_week"]), s["cap_hours_week"])  # Command center names a plan week over the limit
     lines = _lines(weeks, f, offer_day is not None, s["cap_hours_week"], target, total, bh, bw, weeks_elapsed, _plan_weeks(target, since, today))
 
     def comparison(base: float | None, goal: float, pivot: float, line: str) -> dict[str, Any]:
@@ -359,7 +364,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "hours-total": hours_limit,
         "hours-per-offer": hours_limit,
         "weeks-to-offer": comparison(bw, target["weeks"], pivot_weeks, "past-pivot"),
-        "hours-week": comparison(round(bh / bw, 3), s["hours_per_week"], s["cap_hours_week"], "over-cap"),
+        "hours-week": comparison(round(bh / bw, 3), pace, s["cap_hours_week"], "over-cap"),
     }
     history = {}
     samples = {}
@@ -380,7 +385,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         "set": s["started"] is not None,
         "today": today.isoformat(),
         "weeks_elapsed": weeks_elapsed,
-        "pace": {"plan": s["hours_per_week"], "cap": s["cap_hours_week"]},
+        "pace": {"plan": pace, "cap": s["cap_hours_week"]},
         "offers": f["offer"],
         "funnel": f,
         "baseline_funnel": prior,
@@ -390,7 +395,7 @@ def compute(at: date | None = None) -> dict[str, Any]:
         # With no offer yet the primary numbers are lower bounds, so a % change would flatter them: show the share used instead.
         "change_pct": {"hours-per-offer": _pct(hours_per_offer, bh) if offer_day else None, "weeks-to-offer": _pct(weeks_to_offer, bw) if offer_day else None, "hours-week": _pct(week, bh / bw) if (today - since).days >= 6 else None},
         "used_pct": {"hours": round(total / bh * 100, 1), "weeks": round(weeks_elapsed / bw * 100, 1)},
-        "sources": {src: round(sum(r["hours"] for r in rows if r["source"] == src), 2) for src in ("log", "cards", "drills")},
+        "sources": {src: round(sum(r["hours"] for r in rows if r["source"] == src), 2) for src in ("log", "cards", "drills", "exercises", "lessons")},
         "weeks": weeks,
         "lines": lines,
         "status": "offer" if offer_day else ("pivot" if any(x["tripped"] and x["id"] in PIVOT_LINES for x in lines) else "on-track" if not any(x["tripped"] for x in lines) else "watch"),
@@ -410,6 +415,8 @@ def plan_target(today: date) -> dict[str, Any] | None:
     """The saved job-switch plan's own target (issue 534): the sum of its weeks' hours and its week count.
 
     One target, one source (Basili et al. 1994): the tool then shows the target the plan page shows.
+    `pace` is the planned hours of the week that holds `today` (the first week before the plan starts, the last
+    one after it ends), so a plan that grows from 5 to 8 hours has the right weekly target in each week.
     None with no plan, or when the plan's weeks do not add up to one target (a week with no hours or a broken week row).
     """
     from . import center  # center imports this module, so the import waits until a call
@@ -418,7 +425,8 @@ def plan_target(today: date) -> dict[str, Any] | None:
     weeks = sw.get("weeks") or []
     if not weeks or any(w["hours"] is None for w in weeks) or any(p.startswith("weeks[") for p in sw["plan_problems"]):
         return None
-    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"]}
+    begun = [w for w in weeks if str(w["date"]) <= today.isoformat()]
+    return {"hours": round(float(sum(w["hours"] for w in weeks)), 1), "weeks": float(len(weeks)), "source": "plan", "from": weeks[0]["date"], "pace": float((begun or weeks[:1])[-1]["hours"])}
 
 
 def _pivot(target: dict[str, Any], base_hours: float, base_weeks: float) -> tuple[float, float]:

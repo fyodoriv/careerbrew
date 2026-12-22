@@ -40,7 +40,7 @@
         },
         "projects:\n  checkout-analytics:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources:\n    - kind: tracker\n      ref: PROJ-1\n      checked_at: null\n      status: ''\n    - kind: tracker\n      ref: PROJ-2\n      checked_at: null\n      status: ''\n    tasks: []\n    title: Checkout numbers\n    group: Growth\n  search:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    group: Growth\n    parent: checkout-analytics\n    links:\n    - checkout-analytics\n  root-one:\n    incarnation_id: <id>\n    created_at: '2026-11-30T09:00:00+00:00'\n    memory: ''\n    stale_after_days: 7\n    sources: []\n    tasks: []\n    title: \"x\\ry\""
       ],
-      "start": "147dddd7175b864c7b1f24e74740a171036d0dd06e2cc86af3a59a4e33b7069e"
+      "start": "2d56aa44c3f0cbfcb0bab1069ecb1f9325700813459baa625c82bffd60e5520d"
     },
     "import/work_project_import_adds_json_and_quoted_records_natively#0": {
       "answer": [
@@ -1300,7 +1300,7 @@
         "stdout": "dry run: 1 row(s): 1 added, 0 updated, 0 unchanged, 0 tracker source(s) added\n  added: root-one\nnothing written: run it again without --dry-run to save\n"
       },
       "served": true,
-      "start": "69632edb4a9216187ded2925591a6ce7031b2ceeb7010c607061fdf8b6654a3e"
+      "start": "6a5462c1f71ba0a8525ddd94999a0bd6417f676c49c514331c22ca257fe3dceb"
     },
     "work_project_import_adds_records_to_a_sealed_folder#1": {
       "args": [

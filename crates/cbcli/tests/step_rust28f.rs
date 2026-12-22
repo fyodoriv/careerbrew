@@ -299,6 +299,15 @@ fn tutor_data_and_odd_rows_refuse() {
     );
     refused(&tutor, &["jobs", "metric", "drill-score"], "metric tutor");
     refused(&tutor, &["jobs", "week", "--json"], "week tutor");
+    let lessons = home(
+        "rust28f-lessons",
+        &[ZONE, PLAIN, SETTINGS, ("teach/steps.jsonl", "")],
+    );
+    refused(
+        &lessons,
+        &["jobs", "metric", "hours-week"],
+        "metric lesson clock",
+    );
     let odd = home(
         "rust28f-odd",
         &[

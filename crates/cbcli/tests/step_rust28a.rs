@@ -184,6 +184,8 @@ fn open_and_notify_open_reuse_the_running_web_app() {
         cli: &[],
         files,
     });
+    h.aliases
+        .push((format!("serve_port: {port}"), "serve_port: <port>"));
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());
@@ -547,6 +549,8 @@ fn open_and_notify_open_start_the_web_app_when_it_is_not_running() {
         cli: &[],
         files,
     });
+    h.aliases
+        .push((format!("serve_port: {port_n}"), "serve_port: <port>"));
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
     let child = server::launcher(&h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", child.to_str().unwrap());

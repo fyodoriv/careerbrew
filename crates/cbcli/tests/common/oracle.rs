@@ -117,23 +117,6 @@ fn snapshot(
                     };
                 let bytes = plain.as_deref().unwrap_or(&raw);
                 let content = match std::str::from_utf8(bytes) {
-                    Ok(text) if name == "logs/events.jsonl" && text.ends_with("\n") => {
-                        // A command may take a new snapshot after a prior run.
-                        // Match the event comparison for generated rows only.
-                        let rows: Vec<_> = text
-                            .lines()
-                            .map(|line| {
-                                if serde_json::from_str::<Value>(line)
-                                    .is_ok_and(|v| v.get("ts").is_some())
-                                {
-                                    common::normalize(line)
-                                } else {
-                                    line.to_owned()
-                                }
-                            })
-                            .collect();
-                        json!(rows)
-                    }
                     Ok(text) => json!(mask(&name, normalize(text))),
                     Err(_) => json!(bytes),
                 };
@@ -167,11 +150,11 @@ pub fn start_with(home: &Home, args: &[&str], mask: fn(&str, String) -> String) 
             .replace(home._dir.path().to_str().unwrap(), "<root>")
             .replace(root.to_str().unwrap(), "<repo>")
     };
-    // Only the recording launcher uses these two variables. The native
+    // Only the recording launcher uses these variables. The native
     // checkout override is part of the signature on both sides.
     let env: Vec<_> = cmd
         .get_envs()
-        .filter(|(key, _)| !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN")))
+        .filter(|(key, _)| !matches!(key.to_str(), Some("BUILD_ROOT" | "STEP_BIN" | "STEP_EXEC")))
         .map(|(key, value)| {
             let value = value.unwrap().to_str().unwrap();
             let value = if key == "PATH" {

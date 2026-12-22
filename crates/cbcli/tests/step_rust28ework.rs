@@ -839,6 +839,18 @@ fn seal(h: &Home, rel: &str, text: &str) {
     let snap = live.with_file_name("snap");
     std::fs::remove_dir_all(&snap).unwrap();
     copy_tree(live, &snap);
+    // This snapshot carries one event from the previous failed import.
+    // Fix only its generated timing fields. Keep the rest byte for byte.
+    let log = snap.join("data/logs/events.jsonl");
+    let mut text = std::fs::read_to_string(&log).unwrap();
+    let row: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for (field, value) in [("ts", serde_json::json!(NOW)), ("ms", serde_json::json!(0))] {
+        if let Some(old) = row.get(field) {
+            let key = format!(r#""{field}": "#);
+            text = text.replacen(&format!("{key}{old}"), &format!("{key}{value}"), 1);
+        }
+    }
+    std::fs::write(log, text).unwrap();
 }
 
 /// rust-29n: an initialized home (the example `profile.yaml` with a
