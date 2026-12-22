@@ -4781,6 +4781,10 @@ It selects the public fields of each row and source. The [command
 tests](../crates/cbcli/tests/step_rust24.rs) also repair a watch list and
 absorb a Pages URL that looks like an issue. The terminal, plugin,
 all-project and inactive listings still use Python for populated homes.
+The deletion target changed after review. Keep the Python Pages reader
+check while Python can still select a reader. With a GitHub plugin or an
+inactive filter, require exit 64 with zero native changes and compare the
+launcher with Python. A wrong reader or project blocks the port.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
