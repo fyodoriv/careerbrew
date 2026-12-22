@@ -19,7 +19,7 @@ sources=(crates Cargo.toml Cargo.lock rust-toolchain.toml pyproject.toml config/
   tests/fixtures/web tests/fixtures/pm-promise-outcomes)
 
 fresh() { # fresh <program>
-  [ -x "$1" ] && [ -z "$(find "${sources[@]}" -newer "$1" -print -quit 2>/dev/null)" ]
+  [ -x "$1" ] && [ -z "$(find "${sources[@]}" -type f ! -name '.*' -newer "$1" -print -quit 2>/dev/null)" ]
 }
 
 if [ "${1:-}" = --check ]; then
