@@ -12,6 +12,7 @@ import { useSession } from "./session";
 import { SignInPage } from "./signin";
 import { StandupView } from "./standup";
 import { GoalsView, TeachView } from "./teach";
+import { ProfessionSwitchBlock } from "./profession";
 import { DashboardView, InterviewsView, JobsView, LibraryView, Loading, PracticeView, ReviewView, SetupView, TodayView, WeekView, WorkView } from "./views";
 
 captureToken();
@@ -47,7 +48,7 @@ export default function App() {
     notifications: <NotificationsView focus={route.param} />,
     week: <WeekView />,
     search: <JobSearchView />,
-    jobs: <JobsView />,
+    jobs: <div className="stack"><JobsView /><ProfessionSwitchBlock /></div>,
     interviews: <InterviewsView company={route.param} />,
     practice: <PracticeView />,
     library: <LibraryView pageId={route.param} />,
