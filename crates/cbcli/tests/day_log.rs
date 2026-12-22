@@ -1,6 +1,6 @@
 //! `day log` and `GET /api/daylog` without Python against what the pinned Python prints, writes and
 //! logs for the same synthetic home (#1368). Record `fixtures/day_log.json`
-//! again: `uv run python scripts/record-day-log.py`.
+//! again: `uv run python tests/oracles/record_day_log.py`.
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -153,6 +153,35 @@ fn api_daylog_is_native_and_matches_python() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// A refusal raised inside the save's `check()`, after the home check and the
+/// planner: the PM edit history is a folder, which only the draft finds out.
+/// Reading may leave empty lock files, which hold no data.
+#[test]
+fn a_refusal_inside_the_check_writes_no_data() {
+    let temp = tempfile::tempdir().unwrap();
+    let base = temp.path().canonicalize().unwrap();
+    let files = json!({ "settings.yaml": "timezone: America/New_York\n" });
+    let (root, _) = home_of(&json!({ "files": files }), &base);
+    std::fs::create_dir_all(root.join("day/pm-edits.jsonl")).unwrap();
+    let before = data_of(&root);
+    let out = native(&root, &base, "2026-11-05T09:30:00", &["__web-daylog"])
+        .env("CAREERBREW_ENCRYPT", "off")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    assert_eq!(data_of(&root), before);
+}
+
+/// Every file under `root` with data: no folder and no empty lock file.
+fn data_of(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = folder(root);
+    out.retain(|(path, bytes)| {
+        !path.is_dir() && !(bytes.is_empty() && path.to_string_lossy().ends_with(".lock"))
+    });
+    out
 }
 
 /// Every file under `root` with its bytes.

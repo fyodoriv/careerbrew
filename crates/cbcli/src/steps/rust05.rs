@@ -14,8 +14,9 @@
 //! Refusals (exit 64, Python runs the command), always before any write:
 //! a redaction source that could read differently from Python
 //! (`Ctx::say_terms`), a data root or key path the vault context cannot
-//! resolve the way Python does, any read or record error, a printed value
-//! that is not a string, or settings outside the shared YAML reader.
+//! resolve the way Python does, read errors, a non-string printed value
+//! or settings outside the shared YAML reader. Only `approvals show`
+//! reports queue validation errors directly.
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::{events, Outcome};
@@ -610,31 +611,35 @@ fn simple_id(id: &str) -> bool {
 
 fn approvals_show(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let id = args.text("id")?;
-    let items = records(store)?;
-    let Some(item) = items.iter().find(|a| text(a, "id") == Some(id)) else {
-        if !simple_id(id) {
-            return None;
+    let item = match Receipts::new(store, &ReadRuntime).get(id) {
+        Ok(item) => item,
+        Err(ReceiptError::Store(_)) => return None,
+        Err(ReceiptError::Policy(error)) => {
+            let class = match error.class {
+                "ApprovalRecordError" => "approvalrecorderror",
+                "KeyError" if simple_id(id) => "keyerror",
+                _ => return None,
+            };
+            append_row(
+                ctx,
+                &row(
+                    &[
+                        ("command", "approvals.show"),
+                        ("error", class),
+                        ("event", "cli.error"),
+                    ],
+                    &[("via", ctx.env.caps.via)],
+                ),
+            );
+            return Some(Outcome {
+                stdout: format!("error: {}\n", error.message),
+                stderr: String::new(),
+                code: 2,
+                emit_event: false,
+            });
         }
-        // `cli.main`: a KeyError prints `error: <repr>`, logs `cli.error`
-        // and exits 2 with no `cli.run` row.
-        append_row(
-            ctx,
-            &row(
-                &[
-                    ("command", "approvals.show"),
-                    ("error", "keyerror"),
-                    ("event", "cli.error"),
-                ],
-                &[("via", ctx.env.caps.via)],
-            ),
-        );
-        return Some(Outcome {
-            stdout: format!("error: 'unknown approval {id}'\n"),
-            stderr: String::new(),
-            code: 2,
-            emit_event: false,
-        });
     };
+    let item = &item;
     let (status, title) = (text(item, "status")?, text(item, "title")?);
     let mut out = format!("{id} {status}: {title}");
     match field(item, "note") {
@@ -729,6 +734,83 @@ impl Runtime for DecideRuntime<'_> {
         append_row(self.ctx, &row(&[("event", event), ("status", status)], &[]));
         Ok(())
     }
+}
+
+/// The request runtime: a fresh id, the stamp read before the lock, and
+/// the `approvals.request` row appended after the lock is released.
+struct RequestRuntime<'a> {
+    stamp: String,
+    id: String,
+    ctx: &'a Ctx<'a>,
+}
+
+impl Runtime for RequestRuntime<'_> {
+    fn now(&self) -> String {
+        self.stamp.clone()
+    }
+    fn new_id(&self) -> String {
+        self.id.clone()
+    }
+    fn emit(&self, event: &str, status: &str) -> Result<(), ReceiptError> {
+        append_row(self.ctx, &row(&[("event", event), ("status", status)], &[]));
+        Ok(())
+    }
+}
+
+/// Eight random hex digits, as `uuid.uuid4().hex[:8]`.
+fn random_id() -> Option<String> {
+    use std::io::Read;
+    let mut bytes = [0u8; 4];
+    std::fs::File::open("/dev/urandom")
+        .ok()?
+        .read_exact(&mut bytes)
+        .ok()?;
+    Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// `approvals request` with a title: the lines `cmd_approvals_request`
+/// says, before redaction. Refuses before any write when the stored
+/// requests or the clock are not ones this handler reads as Python does.
+pub(super) fn approvals_request_lines(args: &Parsed, ctx: &Ctx) -> Option<Vec<String>> {
+    let title = args.text("title")?;
+    let detail = args.text("detail")?;
+    let by = args.text("by")?;
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root {
+        return None;
+    }
+    let store = vault.store();
+    let path = ctx.root.join("approvals.json");
+    // Receipts::load may create a key. Verify a sealed record first so
+    // a missing or incorrect key cannot change the home before refusal.
+    if store.encryption_enabled() && std::fs::symlink_metadata(&path).is_ok() {
+        store.read_bytes(&path, false).ok()?;
+    }
+    let stamp = decide_stamp(&store, &ctx.root)?;
+    let loaded = Receipts::new(&store, &ReadRuntime).load().ok()?;
+    // A new request is pending, so it adds no note: the notes read now are
+    // the notes after the write. A note that is not text goes to Python.
+    let mut notes = Vec::new();
+    for rule in &approvals::guidance(&Rules::python(), &loaded, 5).ok()? {
+        notes.push(format!(
+            "  - {}: {} · {}",
+            text(rule, "status")?,
+            text(rule, "title")?,
+            text(rule, "note")?
+        ));
+    }
+    store.prepare_write_key().ok()?;
+    let id = random_id()?;
+    let mut lines = vec![format!("approval {id} is waiting for the owner (teacher mode or `careerbrew approvals decide`). Check it with `careerbrew approvals show {id}` and act only if approved.")];
+    if !notes.is_empty() {
+        lines.push("the owner's notes on past requests (follow them):".to_owned());
+        lines.append(&mut notes);
+    }
+    let runtime = RequestRuntime { stamp, id, ctx };
+    Receipts::new(&store, &runtime)
+        .request(title, detail, by)
+        .ok()?;
+    Some(lines)
 }
 
 fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {

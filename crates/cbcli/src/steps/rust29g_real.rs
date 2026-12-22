@@ -31,15 +31,6 @@ pub(super) const UNREAD: &[&str] = &[
     "day/signal-resets.json",
 ];
 
-/// The `timezone` setting `calendar.local_tz()` reads the same way here:
-/// empty (the machine's zone) or a zone name `chrono_tz` spells alike.
-pub(super) fn zone_ok(name: &str) -> bool {
-    name.is_empty()
-        || name
-            .parse::<chrono_tz::Tz>()
-            .is_ok_and(|tz| tz.name() == name)
-}
-
 /// A field as Python's `str(x or "")` reads a string: None when it is
 /// missing, null, false or empty; refuses (outer None) any other value.
 fn text(value: Option<&Canon>) -> Option<Option<&str>> {
@@ -361,6 +352,5 @@ mod tests {
         assert_eq!(iso_utc("1970-01-01T01:00:00+01:00"), Some(0));
         assert_eq!(iso_utc("1970-01-01T00:00:00.000001"), Some(1));
         assert_eq!(iso_utc("1970-01-01 00:00:00"), None);
-        assert!(zone_ok("America/New_York") && zone_ok("") && !zone_ok("nowhere"));
     }
 }

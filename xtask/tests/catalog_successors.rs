@@ -1056,3 +1056,24 @@ fn indie_confirm_rejects_misplaced_yes() {
     args.swap(last, last - 1);
     check_indie_confirm(&actions("study-hours"), &new);
 }
+
+#[test]
+fn work_indie_only_changes_two_command_pointers() {
+    let mut expected = actions("refresh-v21");
+    for (name, field, old, new) in [
+        (
+            "day.sessions-page",
+            "terminal_only",
+            "/work or /indie",
+            "/work",
+        ),
+        ("indie.decide", "agent_note", "/indie", "/work indie"),
+    ] {
+        let row = expected.iter_mut().find(|row| row["name"] == name).unwrap();
+        let text = row[field].as_str().unwrap();
+        assert!(text.contains(old));
+        row[field] = Value::String(text.replace(old, new));
+    }
+    assert_eq!(actions("work-indie-v22"), expected);
+    assert_http_delta("refresh-v21", "work-indie-v22", &expected);
+}

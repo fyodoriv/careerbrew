@@ -684,11 +684,51 @@
           "files": [],
           "stdout": "sha256:e9ee46e682253a7a77275142c7b64a9a1368e0c21f99841ecf482d8f8a76e8df"
         },
-        "served": false
+        "served": true
       },
-      "start": "538c08c8ca0afb43cc0dd3937fcd5bcc84c096047e7a59c69ac329398262954a"
+      "start": "f6fe4f62f4f340d469d47d5946390c13d7a94dc268a511f292070d8bee1daf5b"
     },
     "jobs_interview_gaps_matches_python#3": {
+      "answer": {
+        "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.interview-gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "career-ops/reports/1-stripe.md 52 f95202989a7d9e7b",
+            "career-ops/reports/10-example.md 57 e25f582ab268a0fa",
+            "career-ops/reports/11-unscored.md 39 92bd355d0f840cf0",
+            "career-ops/reports/2-synthetic.md 58 30cda2a620ce6785"
+          ],
+          "stdout": "sha256:f06d73c82da0a54f0b227f1b884feb7044df9e8080a803d63f29391b733d987e"
+        },
+        "served": true
+      },
+      "start": "ec64e55ad294b018e2116e7183c5446f2d113cad58aef618acc7d76bca6463b0"
+    },
+    "jobs_interview_gaps_matches_python#4": {
+      "answer": {
+        "inputs": "8c1c235076d39d45dfff3c5ea08676aee5edfe3f778b2c33c874eac62f2a1636",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.interview-gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "career-ops/reports/1-stripe.md 52 f95202989a7d9e7b",
+            "career-ops/reports/10-example.md 57 e25f582ab268a0fa",
+            "career-ops/reports/11-unscored.md 39 92bd355d0f840cf0",
+            "career-ops/reports/2-synthetic.md 58 30cda2a620ce6785"
+          ],
+          "stdout": "sha256:a14775d73d97a6d146488df76e54f5b5d19d5d31ab5942ec1f5704cdfad2bf50"
+        },
+        "served": true
+      },
+      "start": "819d9b9b4358b25f19feb00bac6535609c6aecf306ec42e80acc22aa7b196681"
+    },
+    "jobs_interview_gaps_matches_python#5": {
       "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {
@@ -705,7 +745,7 @@
       },
       "start": "c0c06937b9492250e8bd3c9c9dec64bae5de94d6c0e573eeaca1719e721b8823"
     },
-    "jobs_interview_gaps_matches_python#4": {
+    "jobs_interview_gaps_matches_python#6": {
       "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {

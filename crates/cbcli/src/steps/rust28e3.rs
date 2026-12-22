@@ -28,14 +28,11 @@
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_career::career_ops::company_key;
 use careerbrew_reports::review::{
-    get, goals, learning, number, or_empty_map, plain_map, py_sum, round, status, str_of, upkeep,
-    Clock, Metrics, Num, Pairs, Reader,
+    get, number, or_empty_map, plain_map, py_sum, round, str_of, Clock, Num, Pairs, Reader,
 };
-use careerbrew_reports::stories::{
-    done_tasks, plan_files, story_metrics, top_companies, watch_history,
-};
+use careerbrew_reports::run::{evaluate, record};
+use careerbrew_reports::stories::{done_tasks, plan_files, top_companies, watch_history};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{Datelike, Duration, NaiveDate};
@@ -88,101 +85,9 @@ fn repo_root() -> Option<PathBuf> {
     }
 }
 
-/// `review.measure(at)`: every metric in measure order, None for no data.
-fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
-    let mut out = Metrics::new();
-    // `career_ops.score_separation(career_ops.calibrate())` runs Node on
-    // career-ops data, so a data folder that holds it goes to Python; with
-    // no career-ops folder the value is None (no data).
-    if r.path("career-ops").exists() {
-        return None;
-    }
-    out.push(("score_separation", None));
-    out.extend(learning(r, clock, repo)?);
-
-    let applications = r.rows(&r.path("jobs/applications.jsonl"))?;
-    out.push(("practice_pass_rate", practice_pass_rate(&applications)?));
-
-    out.extend(upkeep(r, clock)?);
-    // Company loops are read for the web view; here such a run stays Python's.
-    if !top_companies(r)?.is_empty() {
-        return None;
-    }
-    out.extend(story_metrics(r, vault, clock, repo)?);
-    Some(out)
-}
-
-/// `strategy._interviewed`: a screen or a later stage, or a `rejected` row
-/// from the Notion import (issue 835).
-fn interviewed(row: &Pairs, stage: &str) -> bool {
-    matches!(stage, "screen" | "onsite" | "offer")
-        || (stage == "rejected"
-            && matches!(get(row, "origin"), Some(Canon::Str(origin)) if origin == "notion"))
-}
-
-/// `strategy._sets_tier`: a newer row sets its company's tier when it has
-/// one, and a Notion import's `history` row never replaces a tier the owner
-/// chose (issue 838).
-fn sets_tier(tier: &str, held: &str) -> bool {
-    !tier.is_empty() && (tier != "history" || held.is_empty() || held == "history")
-}
-
-/// `strategy.pass_rates()["practice"]`, None when no loop. A company
-/// rejected or withdrawn before any interview is no loop (issue 835). Rows
-/// count in date order, not file order (issue 838), and join by
-/// `company_key`, so `Acme` and `acme Inc.` are one company (issue 875).
-fn practice_pass_rate(rows: &[Pairs]) -> Option<Option<Num>> {
-    let mut dated: Vec<(&str, &Pairs)> = Vec::new();
-    for row in rows {
-        let at = match get(row, "at") {
-            None | Some(Canon::Null) => "",
-            Some(Canon::Str(at)) => at.as_str(),
-            Some(_) => return None,
-        };
-        dated.push((at, row));
-    }
-    dated.sort_by(|a, b| a.0.cmp(b.0)); // stable, like Python's `sorted`
-    let mut latest: Vec<(String, String, Vec<String>, bool)> = Vec::new();
-    for (_, row) in dated {
-        // `strategy.company_key` joins every spelling of a company (issue
-        // 875); Python casefolds a non-ASCII name, so that run is refused.
-        let company = str_of(row, "company")?;
-        if !company.is_ascii() {
-            return None;
-        }
-        let company = company_key(company);
-        let stage = str_of(row, "stage")?.to_owned();
-        let tier = str_of(row, "tier")?.to_owned();
-        let looped = interviewed(row, &stage);
-        match latest.iter_mut().find(|(c, _, _, _)| *c == company) {
-            Some(slot) => {
-                if sets_tier(&tier, &slot.1) {
-                    slot.1 = tier;
-                }
-                slot.2.push(stage);
-                slot.3 |= looped;
-            }
-            None => latest.push((company, tier, vec![stage], looped)),
-        }
-    }
-    let comps: Vec<_> = latest
-        .iter()
-        .filter(|(_, tier, _, looped)| tier == "practice" && *looped)
-        .collect();
-    let passed = comps
-        .iter()
-        .filter(|(_, _, reached, _)| reached.iter().any(|s| s == "onsite" || s == "offer"))
-        .count();
-    Some((!comps.is_empty()).then(|| Num::Float(round(passed as f64 / comps.len() as f64, 3))))
-}
-
-fn sorted_map(mut pairs: Vec<(String, Canon)>) -> Canon {
-    pairs.sort_by(|a, b| a.0.cmp(&b.0));
-    Canon::Map(pairs.into_iter().map(|(k, v)| (Canon::Str(k), v)).collect())
-}
-
 /// `review.run()`: the KEEP share of rows with a value, after appending the
-/// review row and emitting `review.run`.
+/// review row and emitting `review.run`. A data folder with career-ops and a
+/// strategy with top companies stay Python's here; the web view reads them.
 fn review(
     r: &Reader,
     vault: &Context,
@@ -190,51 +95,20 @@ fn review(
     repo: &Path,
     effects: bool,
 ) -> Option<Option<Num>> {
-    let goals = goals(r, repo)?;
-    let values = measure(r, vault, clock, repo)?;
-    let mut statuses = Vec::new();
-    let mut with_value = 0_i64;
-    let mut keep = 0_i64;
-    let mut pivots = 0_i64;
-    for (name, goal) in &goals {
-        let value = values.iter().find(|(n, _)| n == name).and_then(|(_, v)| *v);
-        let st = status(value, goal)?;
-        if value.is_some() {
-            with_value += 1;
-            keep += i64::from(st == "KEEP");
-        }
-        pivots += i64::from(st == "PIVOT");
-        statuses.push((name.clone(), Canon::Str(st.into())));
+    if r.path("career-ops").exists() || !top_companies(r)?.is_empty() {
+        return None;
     }
-    let row = sorted_map(vec![
-        (
-            "at".into(),
-            Canon::Str(clock.at.format("%Y-%m-%dT%H:%M:%S%:z").to_string()),
-        ),
-        (
-            "values".into(),
-            sorted_map(
-                values
-                    .iter()
-                    .map(|(n, v)| ((*n).to_owned(), v.map_or(Canon::Null, Num::canon)))
-                    .collect(),
-            ),
-        ),
-        ("status".into(), sorted_map(statuses)),
-    ]);
+    let review = evaluate(r, vault, clock, repo)?;
     if effects {
-        r.store.append_jsonl(&r.path("review.jsonl"), &[row]).ok()?;
-        careerbrew_tutor::emit(
-            &r.root,
-            "review.run",
-            vec![
-                ("status", Canon::Str("ok".into())),
-                ("pivots", Canon::Int(pivots.into())),
-            ],
-        )
-        .ok()?;
+        record(r, clock, &review)?;
     }
-    Some((with_value > 0).then(|| Num::Float(round(keep as f64 / with_value as f64, 3))))
+    let with_value = review.rows.iter().filter(|row| row.value.is_some());
+    let keep = with_value
+        .clone()
+        .filter(|row| row.status == "KEEP")
+        .count();
+    let all = with_value.count();
+    Some((all > 0).then(|| Num::Float(round(keep as f64 / all as f64, 3))))
 }
 
 /// `metrics_share._machine_id()`: Python makes 16 random hex digits.

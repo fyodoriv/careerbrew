@@ -1,5 +1,6 @@
 //! rust-28e native handlers: parity with the Python CLI in synthetic homes
-//! for "metrics.field" (`metrics weekly` is in `step_rust28e3.rs`).
+//! for "metrics.field" (`metrics weekly` is in `step_rust28e3.rs`). These tests
+//! start Python. The recorded test of a new salt is in `step_rust28e_salt.rs`.
 mod common;
 
 use common::*;
@@ -93,16 +94,44 @@ fn metrics_field_matches_python() {
     same(&stale, &["metrics", "field"], "metrics.field stale");
 }
 
+/// Real run times seldom add up exactly. Python 3.12 corrects the rounding
+/// error of `sum`: these four give a mean of 0.2 s, a plain sum gives 0.21.
+#[test]
+fn metrics_field_adds_run_times_as_python_does() {
+    strict(NOW);
+    let home = field_home("field-inexact-sum", false);
+    let log: String = [350, 15, 144, 311]
+        .map(|ms| {
+            format!(
+                "{{\"event\": \"cli.run\", \"status\": \"ok\", \"ms\": {ms}, \"ts\": \"2026-11-17T10:00:00Z\"}}\n"
+            )
+        })
+        .concat();
+    plant(&home, "logs/events.jsonl", &log);
+    same(&home, &["metrics", "field"], "metrics.field inexact sum");
+    same(
+        &home,
+        &["metrics", "field", "--json"],
+        "metrics.field inexact sum json",
+    );
+}
+
 #[test]
 fn metrics_field_refuses_what_it_cannot_prove() {
     strict(NOW);
-    // No salt yet: Python writes a random one.
+    // A refusal comes before the first write, so no salt is made.
     let home = prepare_setup(&Setup {
-        id: "field-no-salt",
+        id: "field-no-salt-nan",
         cli: &[],
         files: &[SETTINGS, PLAIN],
     });
-    assert_refused(&home, &["metrics", "field"], "metrics.field no salt");
+    plant(
+        &home,
+        "logs/events.jsonl",
+        "{\"event\": \"cli.run\", \"status\": \"ok\", \"ms\": NaN, \"ts\": \"2026-11-17T10:00:00Z\"}\n",
+    );
+    refused_with_log(&home, "metrics.field NaN without a salt");
+    assert!(!home.data.join("field-salt").exists());
     // Unreadable terms must stop the report before it writes.
     let home = prepare_setup(&Setup {
         id: "field-redact",

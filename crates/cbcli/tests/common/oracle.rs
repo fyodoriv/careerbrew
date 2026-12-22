@@ -733,6 +733,7 @@ fn replay_signs_files_arguments_and_environment() {
             files,
         });
         common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+        common::with_env(&mut home, "TZ", ZONE);
         home
     };
     let mut home = scenario(&[("fixture.txt", "a")]);
@@ -745,6 +746,10 @@ fn replay_signs_files_arguments_and_environment() {
     fs::write(&planted, "b").unwrap();
     assert_ne!(expected, start(&home, args));
     fs::write(planted, "a").unwrap();
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:01:00+00:00");
+    assert_ne!(expected, start(&home, args));
+    common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+    assert_eq!(expected, start(&home, args));
     common::with_env(&mut home, "SYNTHETIC_FLAG", "1");
     assert_ne!(expected, start(&home, args));
     common::fake_tools(&mut home, &[("tool", "exit 0")]);

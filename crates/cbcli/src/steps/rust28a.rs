@@ -6,8 +6,9 @@
 //! the selected backend in the background and records its pid in `day/web.json`.
 //! Then it hands the signed-in link to the browser
 //! (`BROWSER`, then the platform opener). Rare cases refuse (exit 64) and
-//! Python runs them: no token yet or an expired one, a program on the port,
-//! a slow tracked server, a missing native build, a server that does not answer
+//! With no web token yet, it writes the first one as Python does, after
+//! every refusal it can know. Python runs the rare cases: an expired,
+//! unreadable or per-run token, a program on the port, a slow tracked server, a missing native build, a server that does not answer
 //! in time, a notification id (marked read first), and a run page.
 //!
 //! `checkup --offline` runs natively for the usual personal run
@@ -25,6 +26,7 @@
 //! `serve` replaces the CLI process with the configured native front when
 //! it is built. Otherwise it hands over to Python. In both cases the pid
 //! recorded by `server.start_background` stays the pid that listens.
+use super::unowned::emit_fields;
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -43,6 +45,7 @@ mod start;
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;
+pub(super) use checkup::decode_error;
 
 /// The route keys this module serves. Each one must be routed `native` in
 /// `config/native-routes.txt` and have a parity case in
@@ -126,7 +129,7 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// token, and otherwise starts one as `server.start_background` does: the
 /// chosen front or Python server, detached, with stderr in `logs/web.log`
 /// and its pid stored in `day/web.json` before the wait. None refuses when
-/// Python must create or refresh a token, handle a slow tracked process or
+/// Python must refresh or adopt a token, handle a slow tracked process or
 /// find who owns the port. It also refuses an unavailable launcher or a
 /// server that did not answer within the wait (the
 /// child is stopped and `day/web.json` cleared first, as Python does).
@@ -154,10 +157,17 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         .open(&lock)
         .ok()?;
     let _held = Held::exclusive(fh)?;
-    let (tok, created) = token::stored_token(&vault)?;
-    if token::now(&vault) >= token::expires(&vault, created) {
-        return None;
-    }
+    let stored = match token::stored_token(&vault) {
+        Some((tok, created)) => {
+            if token::now(&vault) >= token::expires(&vault, created) {
+                return None;
+            }
+            Some(tok)
+        }
+        // A token file that does not read is never overwritten here.
+        None if std::fs::symlink_metadata(token::web_token_path(&ctx.root)).is_ok() => return None,
+        None => None,
+    };
     let state_path = day.join("web.json");
     let state = vault
         .store()
@@ -173,7 +183,15 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         Some(Canon::Int(n)) => n.to_string().parse::<i64>().ok()?,
         Some(_) => return None,
     };
-    let mut url = if sport != 0 && ping(sport, &tok, 2) {
+    // With no token yet, a tracked server or an old per-run token in
+    // `day/web.json` (Python adopts it) stays Python's.
+    if stored.is_none() && (sport != 0 || field(&state, "token").is_some()) {
+        return None;
+    }
+    let reused = stored
+        .as_ref()
+        .filter(|tok| sport != 0 && ping(sport, tok, 2));
+    let mut url = if let Some(tok) = reused {
         format!("http://127.0.0.1:{sport}/#token={tok}")
     } else {
         // Python waits longer for a slow tracked pid, or stops what it
@@ -185,6 +203,14 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         if !listening_pids(port16).is_empty() {
             return None;
         }
+        let tok = match stored {
+            Some(tok) => tok,
+            None => {
+                // Every refusal that can be known comes before the write.
+                background_serve_command(&vault, ctx, port16)?;
+                write_first_token(&vault, &ctx.root)?
+            }
+        };
         start_server(&vault, ctx, &state_path, port16, &tok, timed_out)?
     };
     if !view.is_empty() {
@@ -192,6 +218,27 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
         url = format!("{base}#/{}&{frag}", view.trim_matches('/'));
     }
     Some((port, url))
+}
+
+/// `server._write_token(token_urlsafe(32), "first")`; never printed.
+fn write_first_token(vault: &Context, root: &std::path::Path) -> Option<String> {
+    let tok = server::token_urlsafe();
+    let created = token::local_now(vault)
+        .format("%Y-%m-%dT%H:%M:%S%:z")
+        .to_string();
+    let text = |value: &str| Canon::Str(value.to_owned());
+    vault
+        .store()
+        .write_json(
+            &token::web_token_path(root),
+            &Canon::Map(vec![
+                (text("token"), text(&tok)),
+                (text("created"), text(&created)),
+            ]),
+        )
+        .ok()?;
+    emit_fields(root, "web.token", &[("status", text("first"))]);
+    Some(tok)
 }
 
 /// `server.START_WAIT_SECONDS`.
