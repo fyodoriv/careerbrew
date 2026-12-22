@@ -1425,6 +1425,26 @@ frozen file with the Python output.
 
 ### rust-04: Port privacy, policy and approval enforcement
 
+**Hypothesis.** Native policy tests can protect public text and refuse
+malformed approvals without leaking any record contents.
+The native `approvals show` reader can report a validation error directly.
+
+**Measurement.** Compare the Python public scrub and approval validation
+suites with `cargo test --locked -p careerbrew-policy --test controls` and
+`cargo test --locked -p careerbrew-vault --lib receipts`.
+Replay `step_rust05` in UTC and Asia/Tokyo without Python.
+
+**Success.** Keep every public text example and all eight malformed queue
+cases. Refuse a non-list, keep valid records readable and leave rejected
+writes byte identical. Match exit 2, the fixed error and the single error
+event for the recorded malformed lookup. Retire two Python suites.
+
+**Pivot.** Keep the affected suite on one missing check, text mismatch,
+leaked value, file change or replay difference.
+
+**Anchor.** [Python 3.11 exception handling](https://docs.python.org/3.11/tutorial/errors.html#handling-exceptions)
+(2022) describes how an exception subclass reaches its parent handler.
+
 - **Depends on:** `rust-02`, `rust-03`.
 - **Boundary:** all data exits and permission decisions.
 - **Change:**
