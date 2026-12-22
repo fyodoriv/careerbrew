@@ -238,6 +238,7 @@ export interface Teach { step: Step; summary: TeachSummary; rules_version: strin
 export interface Goal { id?: string; kind: string; title: string; date?: string | null; company?: string | null; topics?: string[]; minutes_per_day?: number }
 export interface Goals { queue: Goal[]; long_term: { id?: string; text: string; by?: string | null }[]; upcoming: Goal | null; history: Goal[]; focus: { why: string; activities: string[] }; days_left: number | null; kinds: string[]; plan?: Plan }
 export interface GrowthReport {
+  error?: string;
   goal: { title: string; minutes_per_day?: number } | null;
   share?: { now: number | null; now_why: string | null; open: number | null; open_why: string | null; target: number };
   tasks?: { id: string; title?: string; area: string }[];

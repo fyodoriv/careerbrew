@@ -242,14 +242,6 @@ fn mode(role: &O, argument: &str) -> O {
             "work-day",
             "corporate machine: the work day runs the plugin's steps".to_owned(),
         ));
-        skipped.push((
-            "indie",
-            "corporate machine: personal projects never run here",
-        ));
-        skipped.push((
-            "job-switch",
-            "corporate machine: job-hunt data never goes on employer hardware",
-        ));
     } else {
         skipped.push(("corporate-setup", "personal machine"));
         skipped.push(("work-day", "personal machine: no company steps"));
@@ -263,7 +255,9 @@ fn mode(role: &O, argument: &str) -> O {
         ));
     }
     skipped.push(("learn", "runs only when asked: `/work learn <topic>`"));
-    skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
+    if !corporate {
+        skipped.push(("plan", "runs only when asked: `/work plan <plan>`"));
+    }
     let stripped = argument.trim_matches(py_space);
     let lower = stripped.to_lowercase();
     let first = lower
@@ -281,7 +275,7 @@ fn mode(role: &O, argument: &str) -> O {
     };
     let mut refused = String::new();
     if let Some(asked) = asked {
-        if matches!(asked, "job-switch" | "indie" | "plan") && corporate {
+        if PERSONAL_ONLY.contains(&asked) && corporate {
             refused = format!("`{first}` is personal-only and this machine's role is corporate");
         } else {
             chosen = vec![(asked, format!("asked for: `/work {stripped}`"))];
@@ -316,6 +310,7 @@ fn mode(role: &O, argument: &str) -> O {
             O::M(
                 ARGUMENTS
                     .iter()
+                    .filter(|(_, v)| !(corporate && PERSONAL_ONLY.contains(v)))
                     .map(|(k, v)| ((*k).to_owned(), st(*v)))
                     .collect(),
             ),
@@ -1208,5 +1203,7 @@ const ARGUMENTS: &[(&str, &str)] = &[
     ("learn", "learn"),
     ("plan", "plan"),
 ];
+/// Tracks a corporate machine never runs or names.
+const PERSONAL_ONLY: &[&str] = &["job-switch", "indie", "plan"];
 const PASS_THROUGH: &[&str] = &["end of day", "review", "teach", "lesson"];
 const PM_RULE: &str = "If needs_recording is true, run day start then read the plan again. For decision-needs-review, ask the owner to review work promise outcomes; do not start a session for that item. Cover other open PM promises before ranked or stale projects and count these first against work_session_cap. For an unmatched promise, use its session_project as the project. If sent text is missing, read the sent update with an authorized chat tool and record it with day pm-sent first.";

@@ -488,6 +488,8 @@ impl Planner {
             }
         };
         let mut ranked = Vec::new();
+        // (score without the growth bonus, due soon), for `growth::capped`.
+        let mut soon = Vec::new();
         for (i, t) in tasks.iter().enumerate() {
             if !t.open {
                 continue;
@@ -498,7 +500,10 @@ impl Planner {
                     urgency += 3.0;
                 }
             }
-            let tags = careerbrew_projects::growth::ladder_tags(t.competencies.iter().cloned());
+            let tags = careerbrew_projects::growth::ladder_tags(
+                t.competencies.iter().cloned(),
+                inputs.growth.is_some(),
+            );
             let dims: Vec<String> = if tags.is_empty() {
                 careerbrew_career::ladder_grade::dims_of(&t.title, Some("generic-swe"))
                     .ok()?
@@ -523,11 +528,26 @@ impl Planner {
             let bonus = 3.0 * best / top;
             let size = t.est.max(0.25);
             let s = (t.impact_n + urgency + bonus + grown) / size.sqrt();
+            let base = (t.impact_n + urgency + bonus) / size.sqrt();
+            let due = t.due.as_ref().and_then(|due| due_days(due, day));
+            soon.push((
+                careerbrew_projects::python_round(base, 2),
+                due.is_some_and(|d| d <= 2),
+            ));
             ranked.push(Ranked {
                 task: i,
                 score: careerbrew_projects::python_round(s, 2),
                 promo_bonus: careerbrew_projects::python_round(bonus, 2),
             });
+        }
+        let seen = ranked
+            .iter()
+            .zip(&soon)
+            .map(|(r, (base, due))| (tasks[r.task].id.as_str(), *base, r.score, *due))
+            .collect::<Vec<_>>();
+        let scores = careerbrew_projects::growth::capped(&seen);
+        for (r, score) in ranked.iter_mut().zip(scores) {
+            r.score = score;
         }
         ranked.sort_by(|a, b| {
             b.score

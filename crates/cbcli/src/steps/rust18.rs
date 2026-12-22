@@ -761,6 +761,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         Some(value) => value.as_array()?.clone(),
     };
     let mut out = Vec::new();
+    let mut soon = Vec::new();
     for task in &tasks {
         let task = task.as_object()?;
         // `_migrate` rewrites an old `link`; that path stays Python.
@@ -791,6 +792,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             }
         }
         let mut urgency = py_num(task.get("urgency"), 3.0)?;
+        let mut due_soon = false;
         if let Some(due) = task.get("due") {
             if careerbrew_career::truthy(Some(due)) {
                 let days = match due.as_str() {
@@ -801,6 +803,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 };
                 if days.is_some_and(|d| d - today <= 2) {
                     urgency += 3.0;
+                    due_soon = true;
                 }
             }
         }
@@ -816,7 +819,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             .as_ref()
             .filter(|push| push.area(&title, &tags).is_some())
             .map_or(0.0, |push| push.bonus);
-        let mut dims = careerbrew_projects::growth::ladder_tags(tags);
+        let mut dims = careerbrew_projects::growth::ladder_tags(tags, push.is_some());
         if dims.is_empty() {
             dims = ladder_grade::dims_of(&title, Some(&lid))
                 .ok()?
@@ -838,12 +841,25 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
         if !score.is_finite() || !bonus.is_finite() {
             return None;
         }
+        soon.push((
+            py::round((impact + urgency + bonus) / size.sqrt(), 2),
+            due_soon,
+        ));
         out.push(Ranked {
             id,
             score: py::round(score, 2),
             bonus: py::round(bonus, 2),
             estimate,
         });
+    }
+    let seen = out
+        .iter()
+        .zip(&soon)
+        .map(|(r, (base, due))| (r.id.as_str(), *base, r.score, *due))
+        .collect::<Vec<_>>();
+    let scores = careerbrew_projects::growth::capped(&seen);
+    for (r, score) in out.iter_mut().zip(scores) {
+        r.score = score;
     }
     out.sort_by(|a, b| {
         b.score

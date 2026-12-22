@@ -60,17 +60,24 @@ ORDINARY = (
     "Embed the chart in the report email",
     "Store vectors of the map tiles",
     "Loop over the retries with backoff",
+    "Add structured output to the backup CLI",
+    "Fix the CLI prompt template",
+    "Label answers in the survey export",
+    "Add token cost to the payment gateway report",
+    "Fix type inference in the compiler",
+    "Resize the context window of the desktop app",
+    "Save the agent state in the monitoring daemon",
 )
 
 AI = (
     ("Write an eval script for the summary feature", "python"),
     ("LLM test cases in Python for the router", "python"),
     ("Add LLM timeouts and retries", "model-calls"),
-    ("Return structured output from the classifier", "model-calls"),
+    ("Return structured output from the LLM classifier", "model-calls"),
     ("Cap each LLM call at ten seconds", "model-calls"),
     ("Move the system prompt into the repo", "context"),
-    ("Version the prompt templates", "context"),
-    ("Trim the context window for long threads", "context"),
+    ("Version the LLM prompt templates", "context"),
+    ("Trim the LLM context window for long threads", "context"),
     ("Try prompt caching on the docs bot", "context"),
     ("Build a RAG pipeline for the help center", "retrieval"),
     ("Add vector search to the docs", "retrieval"),
@@ -88,13 +95,19 @@ AI = (
     ("Test prompt injection on the support bot", "safety"),
     ("Add LLM guardrails to replies", "safety"),
     ("Put LLM costs on a dashboard", "production"),
-    ("Cut token cost of the summarizer", "production"),
+    ("Cut the LLM token cost of the summarizer", "production"),
     ("Set up LLM tracing", "production"),
     ("Compare LLMs on the triage cases", "models"),
     ("Try a local LLM for tagging", "models"),
     ("Fine-tune the model on our labels", "models"),
     ("AI system design for the inbox", "system-design"),
     ("Write the AI design doc for drafts", "system-design"),
+    ("Integrate OpenAI chat completions", "model-calls"),
+    ("Build a chat assistant with GPT", "model-calls"),
+    ("Move the summary job to Claude", "model-calls"),
+    ("Try Gemini for the ticket digest", "model-calls"),
+    ("Put an LLM gateway in front of the services", "model-calls"),
+    ("Keep LLM agent state across restarts", "context"),
 )
 
 
@@ -190,3 +203,70 @@ def test_an_ai_task_ranks_up_only_with_a_goal_and_never_past_a_due_task(home, mo
     assert after[ai["id"]]["parts"]["growth_area"] == "retrieval"
     due = priorities.add("Fix the login redirect", 3, 3, 2.0, [], due=(DAY + timedelta(days=1)).isoformat())
     assert priorities.rank({}, today=DAY)[0]["id"] == due["id"]
+
+
+def test_a_task_due_soon_stays_above_an_ai_task_of_another_size(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    due = priorities.add("Fix the login redirect", 3, 3, 1.2, [], due="2026-11-03")
+    ai = priorities.add("Add vector search to the docs", 3, 3, 1.0, [])
+    _grow(monkeypatch)
+    ranked = priorities.rank({}, today=DAY)
+    assert [(t["id"], t["score"]) for t in ranked] == [(due["id"], 8.22), (ai["id"], 8.21)]
+    assert ranked[1]["parts"]["growth_bonus"] == 2.21, "the shown bonus is the one applied"
+
+
+def test_without_a_goal_an_ai_tag_stays_a_ladder_dimension(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    priorities.add("Rename a table", 3, 3, 1.0, ["ai-evals"])
+    assert priorities.rank({"ai-evals": 1.0}, today=DAY)[0]["parts"]["ladder_dims"] == ["ai-evals"]
+    _grow(monkeypatch)
+    assert "ai-evals" not in priorities.rank({"ai-evals": 1.0}, today=DAY)[0]["parts"]["ladder_dims"]
+
+
+@pytest.mark.parametrize("stored", [0, 101, "a lot"])
+def test_a_stored_ceiling_out_of_range_is_the_default(home, stored):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "settings.yaml").write_text(yaml.safe_dump({"growth_share_max": stored}))
+    ramp = growth.work_file()["ramp"]
+    assert growth.target({"set_at": "2026-01-15"}, date(2027, 1, 15), ramp) == ramp["max"]
+
+
+def test_an_evening_task_counts_on_the_local_day(home):
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "settings.yaml").write_text("timezone: America/Toronto\n")
+    done = {"title": "Add vector search", "status": "done", "actual_h": 1.0, "done_at": "2026-11-03T00:30:00+00:00"}
+    assert growth.share_now(DAY, [done], growth.work_file()) == 100
+
+
+@pytest.mark.parametrize("by", ["clock", "owner"])
+def test_every_end_of_day_saves_the_counts(home, monkeypatch, by):
+    from datetime import datetime
+
+    from careerbrew.workday import end
+
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T23:00")
+    _grow_queue = [{"kind": "grow", "title": "Grow", "topics": ["ai engineering"]}]
+    goals.set_queue(_grow_queue)
+    saved: list[str] = []
+    monkeypatch.setattr(growth, "keep", saved.append)
+    at = datetime.fromisoformat("2026-11-02T23:00").astimezone()
+    end.finish(by=by, at=at)
+    end.finish(by=by, at=at)  # a second end refreshes the row
+    assert saved == ["--record-day", "--record-day"]
+
+
+def test_editing_the_minutes_keeps_the_day_the_goal_was_set(home, monkeypatch):
+    _grow(monkeypatch)
+    first = goals.load()["queue"][0]["set_at"]
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-05T09:00")
+    assert cli.main(["goals", "set", "Grow into AI engineering", "--kind", "grow", "--minutes", "45"]) == 0
+    assert goals.load()["queue"][0]["set_at"] == first
+    goals.set_queue([{"kind": "grow", "title": "Grow into AI engineering", "minutes_per_day": 60}])
+    assert goals.load()["queue"][0]["set_at"] == first
+
+
+@pytest.mark.parametrize("answer", ["null", "[1]", "not json"])
+def test_an_answer_that_is_not_a_report_is_an_error(home, monkeypatch, answer):
+    _grow(monkeypatch)
+    monkeypatch.setattr(growth, "native", lambda *_a, **_k: answer)
+    assert growth.summary(show=False) == {"error": growth.NO_NATIVE}

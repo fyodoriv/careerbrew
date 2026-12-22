@@ -2,7 +2,10 @@
 //! and the evening counts live only in Rust, so these cases check the native
 //! output, not a Python twin. Route key: "work.growth".
 mod common;
-use common::{observe, observe_current, prepare_setup, strict, Home, Observed, Setup, Side};
+use common::{
+    observe, observe_configured, observe_current, prepare_setup, strict, Home, Observed, Setup,
+    Side,
+};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const CORPORATE: (&str, &str) = ("machine.yaml", "role: corporate\n");
@@ -109,7 +112,9 @@ fn one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts() {
 fn the_keys_the_agent_docs_name_are_in_the_report() {
     let home = home("growth-keys", &[CORPORATE, GOAL, TASKS]);
     let report: serde_json::Value = serde_json::from_str(&json(&home)).unwrap();
-    let roots = ["share.", "tasks[", "moves[", "push.", "lane."];
+    let roots = [
+        "share.", "tasks[", "moves[", "push.", "lane.", "idea.", "order",
+    ];
     let mut named = 0;
     for doc in ["commands/work.md", "skills/careerbrew-work-day/SKILL.md"] {
         let text = std::fs::read_to_string(common::repo().join(doc)).unwrap();
@@ -123,4 +128,82 @@ fn the_keys_the_agent_docs_name_are_in_the_report() {
         }
     }
     assert!(named >= 8, "the docs name the growth keys: {named}");
+}
+
+const DUE: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: t001, title: Fix the login redirect, status: open, impact: 5, estimate_h: 1.2, due: '2026-11-21'}\n- {id: t002, title: Add vector search to the docs, status: open, estimate_h: 1.0}\n",
+);
+const LOW_CEILING: (&str, &str) = ("settings.yaml", "growth_share_max: 0\n");
+const TORONTO: (&str, &str) = ("settings.yaml", "timezone: America/Toronto\n");
+const EVENING: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: t001, title: Add LLM retries, status: done, actual_h: 1.0, done_at: '2026-11-21T00:30:00+00:00'}\n",
+);
+const WAITING: (&str, &str) = (
+    "work/tasks.yaml",
+    "tasks:\n- {id: t001, title: 'Write the script that runs our AI feature''s test cases in Python', status: proposed, source: agent, competencies: [ai-python], added_at: '2026-11-20T08:00:00+00:00', why: kept}\n",
+);
+
+fn report(home: &Home) -> serde_json::Value {
+    serde_json::from_str(&json(home)).unwrap()
+}
+
+#[test]
+fn a_task_due_soon_stays_first_and_one_order_is_printed() {
+    let home = home("growth-due", &[CORPORATE, GOAL, DUE]);
+    let got = report(&home);
+    assert_eq!(got["order"][0]["id"], "t001", "{got}");
+    assert_eq!(got["order"][1]["id"], "t002", "{got}");
+    // Python's `day run` passes the order its own planner uses.
+    let given = observe_configured(&home, &["work", "growth", "--json"], &Side::Native, |cmd| {
+        cmd.env("CAREERBREW_GROWTH_RANKED", "t002,t001");
+    });
+    has(
+        &given.stdout,
+        &["\"order\": [{\"id\": \"t002\"}, {\"id\": \"t001\"}]"],
+    );
+}
+
+#[test]
+fn a_stored_ceiling_of_zero_is_the_default() {
+    let home = home("growth-ceiling", &[CORPORATE, GOAL, TASKS, LOW_CEILING]);
+    assert_eq!(report(&home)["share"]["target"], 20);
+}
+
+#[test]
+fn an_evening_task_counts_on_the_local_day() {
+    let home = home("growth-zone", &[CORPORATE, GOAL, EVENING, TORONTO]);
+    // 7:30 p.m. on November 20 in Toronto, stored in UTC on November 21.
+    assert_eq!(report(&home)["share"]["now"], 100);
+}
+
+#[test]
+fn todays_idea_is_the_real_one_and_a_lost_inbox_entry_comes_back() {
+    let home = home("growth-idea", &[CORPORATE, GOAL, WAITING]);
+    let got = report(&home);
+    assert_eq!(got["idea"]["state"], "proposed today", "{got}");
+    assert_eq!(got["idea"]["id"], "t001");
+    let repaired = served(&home, &["work", "growth", "--propose"]);
+    has(&repaired.stdout, &["no new growth idea today"]);
+    assert!(repaired
+        .files
+        .iter()
+        .any(|f| f.starts_with("day/inbox.json ")));
+    has(&repaired.events.join("\n"), &["day.inbox.suggest"]);
+}
+
+#[test]
+fn an_area_offers_its_next_move_when_the_first_one_waits() {
+    let home = home("growth-more", &[CORPORATE, GOAL, WAITING]);
+    let got = report(&home);
+    let moves = got["moves"].as_array().unwrap();
+    assert!(moves
+        .iter()
+        .all(|m| m["move"] != "Write the script that runs our AI feature's test cases in Python"));
+    let work = std::fs::read_to_string(
+        common::repo().join("knowledge/curricula/ai-engineering/work.yaml"),
+    )
+    .unwrap();
+    assert_eq!(work.matches("      - move: ").count(), 4);
 }

@@ -3951,9 +3951,6 @@ def cmd_day_end(a: argparse.Namespace) -> int:
         got = workday_end.finish()
     except StepError as e:
         return _workday_fail(str(e), "US-106")
-    from .work import growth
-
-    growth.keep("--record-day")  # counts only, for the report's four weeks (US-133)
     pm, h, loops = got["pm"], got["handoff"], got["loops"]
     if not may_show_business():  # a plugin's step name may name the company (#260)
         from .workday import plan as workday_plan

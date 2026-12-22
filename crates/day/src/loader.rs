@@ -500,6 +500,8 @@ pub fn planner(
     };
     let mut inputs = inputs(store, root, day_plan.day, files, cfg_inputs)?;
     inputs.calendar = calendar(root, store, day_plan.day.0)?;
+    inputs.growth =
+        careerbrew_projects::growth::push(root, careerbrew_teacher::today(root)).ok()?;
     // Only the plan commands accept this file (`home`).
     if root.join(PROJECTS).exists() {
         let day = day_plan.day.0;

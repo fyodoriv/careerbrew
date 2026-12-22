@@ -336,6 +336,13 @@ const GROW_GOAL: Goal = { kind: "grow", title: "Grow into AI engineering", date:
 // US-133: the offer on a corporate machine with no grow goal, else the growth report. Saving stays the owner's click.
 function Growth({ report, corporate, fill }: { report: GrowthReport; corporate: boolean; fill: () => void }) {
   const s = report.share;
+  if (report.error) {
+    return (
+      <Section title="Growing into AI engineering" block="growth">
+        <p className="muted small" role="alert">{report.error}</p>
+      </Section>
+    );
+  }
   if (!report.goal || !s) {
     return corporate ? (
       <Section title="Growing into AI engineering" block="growth">
@@ -394,10 +401,12 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
   const ltAct = useAct();
   const overview = useData(api.overview);
   const growth = useData(api.growth);
+  const titleInput = useRef<HTMLInputElement>(null);
   const fillGrowth = () => {
     setG(GROW_GOAL);
     setTopics(GROW_GOAL.topics?.join(", ") ?? "");
     setEditing(-1);
+    setTimeout(() => titleInput.current?.focus()); // after the form is on screen
   };
   const saveQueue = async (next: Goal[]) => {
     setMsg("");
@@ -437,7 +446,7 @@ function GoalsForm({ data, reload }: { data: Goals; reload: () => void }) {
           <form className="goal-form" onSubmit={(e) => { e.preventDefault(); submit(); }}>
             <h3>{editing >= 0 ? "Edit goal" : "New goal"}</h3>
             <label className="field-block">What is it?<select aria-label="Goal kind" value={g.kind} onChange={(e) => setG({ ...g, kind: e.target.value })}>{data.kinds.map((k) => <option key={k} value={k}>{KIND_LABELS[k] ?? k}</option>)}</select></label>
-            <label className="field-block">Title<input aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
+            <label className="field-block">Title<input ref={titleInput} aria-label="Goal title" value={g.title} onChange={(e) => setG({ ...g, title: e.target.value })} placeholder="e.g. Onsite at Datadog" /></label>
             <label className="field-block">Date<input aria-label="Goal date" type="date" value={g.date ?? ""} onChange={(e) => setG({ ...g, date: e.target.value })} /></label>
             {g.kind === "interview" && <label className="field-block">Company<input aria-label="Company" value={g.company ?? ""} onChange={(e) => setG({ ...g, company: e.target.value })} /></label>}
             <label className="field-block">Topics (comma separated)<input aria-label="Topics" value={topics} onChange={(e) => setTopics(e.target.value)} placeholder="e.g. graphs, system design" /></label>

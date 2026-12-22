@@ -40,16 +40,18 @@ def ids(result: dict) -> list[str]:
 def test_the_machine_and_settings_pick_the_tracks_in_order(facts, want):
     got = mode.decide(**facts)
     assert ids(got) == want
-    every = set(mode.TRACKS)
+    every = set(mode.TRACKS) - (set(mode.PERSONAL_ONLY) if facts["role"] == "corporate" else set())
     assert set(ids(got)) | {s["track"] for s in got["skipped"]} == every, "each track is either run or skipped with a reason"
     assert all(s["why"] for s in got["skipped"]) and all(t["why"] for t in got["tracks"])
 
 
-def test_a_corporate_machine_says_why_job_switch_and_indie_never_run():
+def test_a_corporate_machine_names_no_personal_only_track():
     got = mode.decide(role="corporate", plugins=1, plugin_problem=False, job_search=True)
-    why = {s["track"]: s["why"] for s in got["skipped"]}
-    assert "employer hardware" in why["job-switch"]
-    assert "personal projects" in why["indie"]
+    assert not {s["track"] for s in got["skipped"]} & set(mode.PERSONAL_ONLY)
+    assert not set(got["arguments"].values()) & set(mode.PERSONAL_ONLY)
+    for word in ("job", "interview", "indie"):
+        assert word not in json.dumps(got), word
+    assert "interview" in mode.decide(role="personal", plugins=0, plugin_problem=False, job_search=False)["arguments"]
 
 
 @pytest.mark.parametrize(

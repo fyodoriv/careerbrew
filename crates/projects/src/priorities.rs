@@ -207,6 +207,7 @@ pub fn rank_with(
     let entries = project_priority::entries(root)?;
     let linked = projects::task_projects(root)?;
     let mut out = Vec::new();
+    let mut bases = Vec::new();
     for task in load(root)? {
         if !is_open(&task) {
             continue;
@@ -247,6 +248,7 @@ pub fn rank_with(
                 .into_iter()
                 .flatten()
                 .map(|tag| text(Some(tag))),
+            push.is_some(),
         );
         let promo_bonus = promo(&text(field(&task, "title")), &tags);
         let area = push.as_ref().and_then(|p| p.area_of(&task));
@@ -272,12 +274,17 @@ pub fn rank_with(
             "projects": entries.len(),
             "project_bonus": project_bonus,
         });
+        bases.push(crate::python_round(
+            (impact + urgency + promo_bonus + project_bonus) / size.sqrt(),
+            2,
+        ));
         if let Some(area) = area {
             row["parts"]["growth_bonus"] = json!(growth_bonus);
             row["parts"]["growth_area"] = json!(area);
         }
         out.push(row);
     }
+    cap(&mut out, &bases);
     out.sort_by(|a, b| {
         b["score"]
             .as_f64()
@@ -286,6 +293,31 @@ pub fn rank_with(
             .then_with(|| text(field(a, "id")).cmp(&text(field(b, "id"))))
     });
     Ok(out)
+}
+
+/// `growth::capped` over ranked rows; a lowered bonus is shown as lowered.
+fn cap(rows: &mut [Value], bases: &[f64]) {
+    let ids = rows
+        .iter()
+        .map(|row| text(field(row, "id")))
+        .collect::<Vec<_>>();
+    let score = |row: &Value| row["score"].as_f64().unwrap_or(0.0);
+    let seen = rows
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let due = row["parts"]["due_days"].as_i64().is_some_and(|d| d <= 2);
+            (ids[i].as_str(), bases[i], score(row), due)
+        })
+        .collect::<Vec<_>>();
+    for (i, new) in crate::growth::capped(&seen).into_iter().enumerate() {
+        if new != score(&rows[i]) {
+            let size = rows[i]["parts"]["size_h"].as_f64().unwrap_or(1.0);
+            let bonus = crate::python_round((new - bases[i]) * size.sqrt(), 2);
+            rows[i]["score"] = json!(new);
+            rows[i]["parts"]["growth_bonus"] = json!(bonus);
+        }
+    }
 }
 
 pub fn regrade(

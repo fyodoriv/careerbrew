@@ -215,7 +215,7 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
     from . import growth  # local: growth imports this module
 
     pushed = growth.push(today, load())
-    out = []
+    out, bases = [], []
     for t in load():
         if not is_open(t):
             continue
@@ -229,7 +229,7 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
             due_days = days
             if days is not None and days <= 2:
                 urgency += 3
-        tags = [c for c in t.get("competencies") or [] if not str(c).startswith("ai-")]  # an ai-* tag names an AI area, not a ladder dimension (US-133)
+        tags = [c for c in t.get("competencies") or [] if not (pushed and str(c).startswith("ai-"))]  # while a goal pushes, an ai-* tag names an AI area, not a ladder dimension (US-133)
         dims = tags or ladder_grade.dims_of(str(t.get("title", "")), lid)  # untagged tasks: the ladder reads the title (issue #216)
         bonus = 3 * max((gap_priorities.get(c, 0.0) for c in dims), default=0.0) / top
         impact, size = _num(t.get("impact", 3), 3.0), max(0.25, estimate(t))
@@ -243,7 +243,9 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
         parts |= {"project": pp["name"] if pp else None, "project_rank": pp["rank"] if pp else None, "projects": len(ranked_projects), "project_bonus": pbonus}
         if area:
             parts |= {"growth_bonus": gbonus, "growth_area": area}
+        bases.append(round((impact + urgency + bonus + pbonus) / math.sqrt(size), 2))
         out.append({**t, "score": round(s, 2), "promo_bonus": round(bonus, 2), "parts": parts})
+    growth.cap(list(zip(bases, out, strict=True)))
     return sorted(out, key=lambda t: (-t["score"], t["id"]))
 
 

@@ -66,7 +66,12 @@ pub(super) fn dumps(value: &Canon, out: &mut String) -> Option<()> {
 /// read (a plugin's own ladder), the tasks rank without the promotion bonus.
 pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Canon> {
     let now = careerbrew_teacher::now_local(&ctx.root);
+    // Python's `day run` passes the order its own planner uses (a plugin ladder).
+    let given = std::env::var("CAREERBREW_GROWTH_RANKED").unwrap_or_default();
     let ranked = || {
+        if !given.is_empty() {
+            return Some(given.split(',').map(str::to_owned).collect());
+        }
         careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
             let rows = priorities::rank(&ctx.root, now.date_naive()).ok()?;
             let ids = rows.iter().filter_map(|r| r["id"].as_str());
@@ -87,18 +92,39 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
     let _lock = careerbrew_vault::lock::acquire_exact(&ctx.root.join("day/inbox.lock")).ok()?;
     let (_, stored) = inbox_items(&store, &path)?;
     let now = careerbrew_teacher::now_local(&ctx.root);
+    let mut stored = stored;
+    // Puts a task's inbox entry there when it has none: (id, title, status).
+    let mut offer = |task: &Value| -> Option<(String, String, &'static str)> {
+        let word = |key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default();
+        let (id, title) = (word("id").to_owned(), word("title").to_owned());
+        let (iid, item) = inbox::agent_task_item(&id, &title, word("why")).ok()?;
+        let at = word("added_at").to_owned();
+        let (items, status) = inbox::offer(&stored, &item, &iid, at).ok()?;
+        if status == "new" {
+            stored = items;
+            store
+                .write_text(&path, &inbox::inbox_json(&stored).ok()?)
+                .ok()?;
+            emit(
+                ctx,
+                "day.inbox.suggest",
+                &[
+                    ("source_kind", Field::Id("agent")),
+                    ("status", Field::Id(status)),
+                ],
+            );
+        }
+        Some((id, title, status))
+    };
+    // A saved idea whose inbox write failed is repaired before the daily limit.
+    for task in growth::waiting_ideas(&ctx.root).ok()? {
+        offer(&task)?;
+    }
     let Some(task) = growth::idea(&ctx.root, repo, now).ok()? else {
         return Some(None);
     };
     let task = priorities::insert_task(&ctx.root, task).ok()?;
-    let word = |key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default();
-    let (id, title) = (word("id").to_owned(), word("title").to_owned());
-    let (iid, item) = inbox::agent_task_item(&id, &title, word("why")).ok()?;
-    let at = word("added_at").to_owned();
-    let (items, status) = inbox::offer(&stored, &item, &iid, at).ok()?;
-    store
-        .write_text(&path, &inbox::inbox_json(&items).ok()?)
-        .ok()?;
+    let (id, title, _) = offer(&task)?;
     emit(
         ctx,
         "work.task",
@@ -110,16 +136,27 @@ fn propose(ctx: &Ctx, repo: &std::path::Path) -> Option<Option<(String, String)>
             ("web_links", Field::Int(0)),
         ],
     );
-    emit(
-        ctx,
-        "day.inbox.suggest",
-        &[
-            ("source_kind", Field::Id("agent")),
-            ("status", Field::Id(status)),
-        ],
-    );
     emit(ctx, "growth.idea", &[("status", Field::Id("proposed"))]);
     Some(Some((id, title)))
+}
+
+/// Saves today's counts while a `grow` goal exists; `day end` calls it too.
+pub(super) fn record_day(ctx: &Ctx) -> Option<()> {
+    let now = careerbrew_teacher::now_local(&ctx.root);
+    if let Some(row) = growth::record_day(&ctx.root, now).ok()? {
+        let number = |key: &str| Field::Num(row[key].as_f64().unwrap_or(0.0));
+        let target = row["target"].as_u64().unwrap_or(0) as usize;
+        emit(
+            ctx,
+            "growth.day",
+            &[
+                ("ai_h", number("ai_h")),
+                ("hours", number("hours")),
+                ("target", Field::Int(target)),
+            ],
+        );
+    }
+    Some(())
 }
 
 fn done(stdout: String) -> Outcome {
@@ -137,20 +174,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     if args.flag("record_day") {
-        let now = careerbrew_teacher::now_local(&ctx.root);
-        if let Some(row) = growth::record_day(&ctx.root, now).ok()? {
-            let number = |key: &str| Field::Num(row[key].as_f64().unwrap_or(0.0));
-            let target = row["target"].as_u64().unwrap_or(0) as usize;
-            emit(
-                ctx,
-                "growth.day",
-                &[
-                    ("ai_h", number("ai_h")),
-                    ("hours", number("hours")),
-                    ("target", Field::Int(target)),
-                ],
-            );
-        }
+        record_day(ctx)?;
         return Some(done(String::new()));
     }
     let json = args.flag("json");

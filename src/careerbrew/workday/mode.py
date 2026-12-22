@@ -76,6 +76,8 @@ ARGUMENTS: dict[str, str] = {
     "learn": "learn",
     "plan": "plan",
 }
+# Tracks a corporate machine never runs or names.
+PERSONAL_ONLY = ("job-switch", "indie", "plan")
 # Words that pass through to the running track (the skill reads `$ARGUMENTS`), never pick one.
 PASS_THROUGH = ("end of day", "review", "teach", "lesson")
 
@@ -96,8 +98,6 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
         else:
             skipped.append({"track": "corporate-setup", "why": "a company plugin is installed"})
         chosen.append(("work-day", "corporate machine: the work day runs the plugin's steps"))
-        skipped.append({"track": "indie", "why": "corporate machine: personal projects never run here"})
-        skipped.append({"track": "job-switch", "why": "corporate machine: job-hunt data never goes on employer hardware"})
     else:
         skipped.append({"track": "corporate-setup", "why": "personal machine"})
         skipped.append({"track": "work-day", "why": "personal machine: no company steps"})
@@ -107,14 +107,15 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
             skipped.append({"track": "job-switch", "why": "no active job search (no job-search or interview goal ahead, no `jobs search-start`)"})
         chosen.append(("indie", "personal machine: personal repos are income bets"))
     skipped.append({"track": "learn", "why": "runs only when asked: `/work learn <topic>`"})
-    skipped.append({"track": "plan", "why": "runs only when asked: `/work plan <plan>`"})
+    if not corporate:
+        skipped.append({"track": "plan", "why": "runs only when asked: `/work plan <plan>`"})
 
     words = argument.strip().lower().split()
     first = words[0].strip(".,;:!?") if words else ""  # `/work indie.` names the indie track too
     asked = ARGUMENTS.get(first) if first else None
     refused = ""
     if asked:
-        if asked in ("job-switch", "indie", "plan") and corporate:
+        if asked in PERSONAL_ONLY and corporate:
             refused = f"`{first}` is personal-only and this machine's role is corporate"
         else:
             chosen = [(asked, f"asked for: `/work {argument.strip()}`")]
@@ -126,7 +127,7 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
         "skipped": skipped,
         "argument": argument.strip(),
         "refused": refused,
-        "arguments": dict(ARGUMENTS),
+        "arguments": {word: track for word, track in ARGUMENTS.items() if not (corporate and track in PERSONAL_ONLY)},
         "pass_through": list(PASS_THROUGH),
     }
 

@@ -219,6 +219,7 @@ def finish(by: str = "owner", at: datetime | None = None) -> dict[str, Any]:
     Then the day log saved, careerbrew's PM draft read, the handoff written, the loops stopped, the page rendered."""
     from .. import report, runs
     from ..day import log as daylog
+    from ..work import growth
     from . import plan, watch
 
     at = at or _now()
@@ -231,6 +232,7 @@ def finish(by: str = "owner", at: datetime | None = None) -> dict[str, Any]:
         done = _data(day).get("end")
         if not done:
             return {"phase": phase(at)}
+        growth.keep("--record-day")  # a second end refreshes the day's counts (US-133)
         return {
             **done,
             "already": True,
@@ -239,6 +241,7 @@ def finish(by: str = "owner", at: datetime | None = None) -> dict[str, Any]:
             "loops": {"stopped": [], "running": watch.status()["running"]},
             "dashboard": DASHBOARD,
         }
+    growth.keep("--record-day")  # counts only, by the owner or the clock (US-133)
     counts = write_handoff(day)
     from ..work import sessions
 

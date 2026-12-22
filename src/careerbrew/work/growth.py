@@ -7,17 +7,18 @@ here. The report, the ideas and the evening counts are Rust (`crates/projects/sr
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import subprocess
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from .. import config, console, goals, paths
+from .. import calendar, config, console, goals, paths
 from . import priorities
 
 SUGGEST = 'careerbrew goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30'
@@ -59,7 +60,8 @@ def target(goal: dict[str, Any], day: date, ramp: dict[str, int]) -> int:
     except ValueError:
         start = day
     months = max(0, (day.year - start.year) * 12 + day.month - start.month - (day.day < start.day))
-    return min(config.get("growth_share_max"), ramp["start"] + ramp["step"] * months)
+    top = config.get("growth_share_max")
+    return min(top if top in range(10, 101) else ramp["max"], ramp["start"] + ramp["step"] * months)
 
 
 def _hours(task: dict[str, Any]) -> float:
@@ -69,10 +71,20 @@ def _hours(task: dict[str, Any]) -> float:
         return priorities.estimate(task)
 
 
+def _done_day(task: dict[str, Any]) -> str:
+    """The day a task was finished, in the configured time zone; a stamp without an offset is local."""
+    stamp = str(task.get("done_at", ""))
+    try:
+        at = datetime.fromisoformat(stamp)
+    except ValueError:
+        return stamp[:10]
+    return (at.astimezone(calendar.local_tz()) if at.tzinfo else at).date().isoformat()
+
+
 def share_now(day: date, tasks: list[dict[str, Any]], work: dict[str, Any]) -> int | None:
     """The AI share, in percent, of the hours finished in the last 28 days."""
     first = (day - timedelta(days=27)).isoformat()
-    rows = [(area_of(t, work), _hours(t)) for t in tasks if t.get("status") == "done" and first <= str(t.get("done_at", ""))[:10] <= day.isoformat()]
+    rows = [(area_of(t, work), _hours(t)) for t in tasks if t.get("status") == "done" and first <= _done_day(t) <= day.isoformat()]
     total = sum(h for _, h in rows)
     return round(100 * sum(h for a, h in rows if a) / total) if total else None
 
@@ -92,13 +104,24 @@ def push(day: date, tasks: list[dict[str, Any]]) -> tuple[float, dict[str, Any]]
     return bonus(share_now(day, tasks, work), target(goal, day, work["ramp"])), work
 
 
-def native(*flags: str, show: bool = False) -> str:
+def cap(rows: list[tuple[float, dict[str, Any]]]) -> None:
+    """A task due in 2 days or less stays above an AI task it ranked above without the bonus. `rows`: (score without it, ranked row)."""
+    ceiling = math.inf
+    for base, t in sorted(rows, key=lambda r: (-r[0], r[1]["id"])):
+        capped = max(base, min(t["score"], round(ceiling - 0.01, 2)))
+        if t["score"] > base and capped != t["score"]:
+            t["score"], t["parts"]["growth_bonus"] = capped, round((capped - base) * math.sqrt(t["parts"]["size_h"]), 2)
+        if t["parts"]["due_days"] is not None and t["parts"]["due_days"] <= 2:
+            ceiling = min(ceiling, t["score"])
+
+
+def native(*flags: str, show: bool = False, ranked: str = "") -> str:
     """What `careerbrew-native work growth` prints; RuntimeError when it is missing or fails.
 
     `show` says whether task titles may be printed. The report alone logs no event.
     """
     binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
-    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0"}
+    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0", "CAREERBREW_GROWTH_RANKED": ranked}
     if flags == ("--json",):
         env["CAREERBREW_EVENTS"] = "off"
     try:
@@ -111,10 +134,14 @@ def summary(show: bool) -> dict[str, Any]:
     """The `growth` key of `day run --json` and of the web app: it never stops the day."""
     if not grow_goal():
         return {"goal": None, "suggest": SUGGEST, "lane": None}
+    from ..day import planner  # local: the planner imports priorities, which imports this module
+
     try:
-        return json.loads(native("--json", show=show))
+        ranked = priorities.rank(planner._gap_priorities())  # the order the day planner uses
+        report = json.loads(native("--json", show=show, ranked=",".join(t["id"] for t in ranked)))
     except (RuntimeError, ValueError):
-        return {"error": NO_NATIVE}
+        report = None
+    return report if isinstance(report, dict) else {"error": NO_NATIVE}
 
 
 def keep(flag: str) -> None:

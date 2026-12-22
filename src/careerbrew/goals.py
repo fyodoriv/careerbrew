@@ -142,7 +142,8 @@ def set_queue(queue: list[dict[str, Any]]) -> dict[str, Any]:
     Titles must differ. An edited goal keeps its id, even after a rename; a goal sent
     without an id gets its title's slug, with `-2`, `-3`, ... when that id is taken.
     """
-    clean = [_clean(g) for g in queue]
+    since = {g["title"].casefold(): g.get("set_at") for g in load()["queue"]}  # an edit keeps its date
+    clean = [_clean({**g, "set_at": g.get("set_at") or since.get(" ".join(str(g.get("title", "")).split()).casefold())}) for g in queue]
     titles = [g["title"].casefold() for g in clean]
     if len(titles) != len(set(titles)):
         raise GoalError("two upcoming goals have the same title; make them different")
@@ -193,6 +194,7 @@ def set_or_queue(goal: dict[str, Any]) -> dict[str, Any]:
     new = _clean({**goal, "id": None})
     same = next((g for g in data["queue"] if g["title"].casefold() == new["title"].casefold()), None)
     new["id"] = same["id"] if same else _free_id(new["title"], {g["id"] for g in data["queue"]})
+    new["set_at"] = (same or new).get("set_at") or new["set_at"]  # an edit never restarts a ramp (US-133)
     others = [g for g in data["queue"] if g["id"] != new["id"]]
     if current and current["id"] != new["id"] and current.get("date") and (not new["date"] or current["date"] < new["date"]):
         return {**set_queue([*others, new]), "kept": current, "replaced": None}
