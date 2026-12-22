@@ -344,7 +344,7 @@ def test_a_job_switch_file_puts_this_study_week_in_the_next_actions_instead_of_c
     week = next(a for a in center.build(TODAY)["next"] if a["id"] == "study-week")
     assert week["do"] == "Study week 1: main 1" and "5 h planned" in week["why"]
     early = center.next_actions({**center.build(date(2026, 12, 1)), "target": {"start": "2027-04-05", "milestones": []}, "hours": {"set": True, "week": 0, "plan": 0}}, date(2026, 12, 1))
-    assert early[0]["id"] == "study-start" and early[0]["date"] == "2026-12-07" and early[0]["why"] == "Block 5 hours a week."
+    assert early[0]["id"] == "study-start" and early[0]["date"] == "2026-12-07" and early[0]["why"] == SWITCH["before_start"]
 
 
 def test_ties_on_score_and_pay_fall_to_ai_and_ask_rows_without_a_date_go_last():
