@@ -27,10 +27,9 @@ rc=0; out="$(cb jobs market 2>&1)" || rc=$?
 [ "$rc" -eq 2 ] || fail "a broken private file exits 2 (got $rc)"
 expect "$out" "jobs/market.yaml is not valid YAML" "the error names the file"
 refute "$out" "Traceback" "no traceback"
-data_write jobs/market.yaml <<<'{}'
-
-cb machine set corporate >/dev/null
-rc=0; out="$(cb jobs market 2>&1)" || rc=$?
+corp="$SCRATCH/corp"
+CAREERBREW_HOME="$corp" cb machine set corporate >/dev/null
+rc=0; out="$(CAREERBREW_HOME="$corp" cb jobs market 2>&1)" || rc=$?
 [ "$rc" -ne 0 ] || fail "a corporate machine is refused"
 expect "$out" "personal-only" "the refusal says why"
 echo "US-132 ok"

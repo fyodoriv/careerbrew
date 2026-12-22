@@ -2468,11 +2468,11 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 - **As** a programmer choosing where and what to work on, **I want** pay, demand and work-permit facts by role, level and city from one place, **so that** a pay question and a savings question use the same rows.
 - **Acceptance criteria**:
   - Given the public facts, when I run `careerbrew jobs market`, then it shows pay rows, the postings behind each median, and hiring and permit facts with links, and says when the facts are stale (test: `test_the_plain_view_says_when_the_facts_are_stale`).
-  - Given `--json`, then cashcast gets one `careerbrew.jobs-market/1` object; `--role`, `--level` and `--city` filter pay, postings and hiring, and permits always print (tests: `test_the_json_contract`, `test_filters_keep_permits_and_hiring_rows_with_no_city`).
-  - Given my own `jobs/market.yaml`, then my row wins by `id`, a new one is added, and each is marked private; a broken file gives a clear error (tests: `test_private_rows_win_by_id_and_new_ids_are_added`, `test_a_broken_private_file_is_a_clear_error`).
-  - Given an unknown role, level or city, then it exits 2 and lists the ones on file (test: `test_an_unknown_value_lists_the_ones_on_file`).
-  - Given a corporate-role machine, then the command is refused (test: `test_a_corporate_machine_is_refused`).
-  - Given the public facts, then they hold no tax, rent, price or savings field, and each median equals its postings (tests: `test_the_public_facts_hold_no_money_fields`, `test_each_median_matches_its_postings`).
+  - Given the same facts, when cashcast runs `jobs market --json`, then it gets one `careerbrew.jobs-market/1` object; `--role`, `--level` and `--city` filter pay, postings and hiring, and permits always print (tests: `test_the_json_contract`, `test_filters_keep_permits_and_hiring_rows_with_no_city`).
+  - Given my own `jobs/market.yaml`, when I run `jobs market`, then my row wins by `id`, a new one is added, and each is marked private; a broken file gives a clear error (tests: `test_private_rows_win_by_id_and_new_ids_are_added`, `test_a_broken_private_file_is_a_clear_error`).
+  - Given an unknown role, level or city, when I ask for it, then it exits 2 and lists the ones on file (test: `test_an_unknown_value_lists_the_ones_on_file`).
+  - Given a corporate-role machine, when I run `jobs market`, then it is refused (test: `test_a_corporate_machine_is_refused`).
+  - Given the public facts, when the tests read them, then they hold no tax, rent, price or savings field, and each median equals its postings (tests: `test_the_public_facts_hold_no_money_fields`, `test_each_median_matches_its_postings`).
 - **Metric**: pay rows cashcast keeps on its own (`rg -c "careerbrew.jobs-market" ~/apps/cashcast` shows the one reader). **Target**: 0 pay rows in cashcast and 0 tax or rent facts in careerbrew; the pivot line is a call over 3 s, then cashcast caches the reply for a day.
 - **Skill**: `skills/careerbrew-job-market`
 - **Web views**: none (`jobs.market` runs from the Actions view like every action; that view's pictures are US-53's)
