@@ -125,7 +125,7 @@ def decide(*, role: str, plugins: int, plugin_problem: bool, job_search: bool, a
         "role": role,
         "tracks": tracks,
         "skipped": skipped,
-        "argument": argument.strip(),
+        "argument": "" if refused else argument.strip(),  # a refused word stays in `refused` only
         "refused": refused,
         "arguments": {word: track for word, track in ARGUMENTS.items() if not (corporate and track in PERSONAL_ONLY)},
         "pass_through": list(PASS_THROUGH),

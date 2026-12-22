@@ -819,6 +819,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             .as_ref()
             .filter(|push| push.area(&title, &tags).is_some())
             .map_or(0.0, |push| push.bonus);
+        let own = tags.clone();
         let mut dims = careerbrew_projects::growth::ladder_tags(tags, push.is_some());
         if dims.is_empty() {
             dims = ladder_grade::dims_of(&title, Some(&lid))
@@ -827,13 +828,18 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
                 .map(|c| c.as_str().map(str::to_owned))
                 .collect::<Option<_>>()?;
         }
-        let best = py_max(dims.iter().map(|c| {
-            gaps.iter()
-                .rev()
-                .find(|(id, _)| id == c)
-                .map_or(0.0, |(_, p)| *p)
-        }));
-        let bonus = 3.0 * best / top;
+        let ladder = |dims: &[String]| {
+            let best = py_max(dims.iter().map(|c| {
+                gaps.iter()
+                    .rev()
+                    .find(|(id, _)| id == c)
+                    .map_or(0.0, |(_, p)| *p)
+            }));
+            3.0 * best / top
+        };
+        let bonus = ladder(&dims);
+        // The goal drops `ai-*` tags; the goal-off score keeps them.
+        let goal_off = if own.is_empty() { bonus } else { ladder(&own) };
         let impact = py_num(task.get("impact"), 3.0)?;
         let estimate = py_estimate(task)?;
         let size = if estimate > 0.25 { estimate } else { 0.25 };
@@ -842,7 +848,7 @@ fn rank(ctx: &Ctx, gaps: &[(String, f64)]) -> Option<Vec<Ranked>> {
             return None;
         }
         soon.push((
-            py::round((impact + urgency + bonus) / size.sqrt(), 2),
+            py::round((impact + urgency + goal_off) / size.sqrt(), 2),
             due_soon,
         ));
         out.push(Ranked {

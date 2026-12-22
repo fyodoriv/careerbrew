@@ -247,7 +247,9 @@ def test_a_personal_machine_may_ask_for_a_corporate_track_by_name(argument, want
 def test_every_personal_word_is_refused_on_a_corporate_machine_and_each_track_is_run_or_skipped(argument):
     got = mode.decide(role="corporate", plugins=0, plugin_problem=False, job_search=False, argument=argument)
     assert ids(got) == ["corporate-setup", "work-day"] and "personal-only" in got["refused"]
-    assert set(ids(got)) | {s["track"] for s in got["skipped"]} == set(mode.TRACKS)
+    assert got["argument"] == "", "a refused word is in `refused` only"
+    named = set(ids(got)) | {s["track"] for s in got["skipped"]}
+    assert not named & {"indie", "job-switch", "plan"} and named == set(mode.TRACKS) - set(mode.PERSONAL_ONLY)
 
 
 @pytest.mark.parametrize("argument", ["indie.", "Indie,", "job!"])

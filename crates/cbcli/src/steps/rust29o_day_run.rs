@@ -303,7 +303,11 @@ fn mode(role: &O, argument: &str) -> O {
         ("role", role.clone()),
         ("tracks", O::L(tracks)),
         ("skipped", O::L(skipped)),
-        ("argument", st(stripped)),
+        // A refused word stays in `refused` only.
+        (
+            "argument",
+            st(if refused.is_empty() { stripped } else { "" }),
+        ),
         ("refused", st(refused)),
         (
             "arguments",

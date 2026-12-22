@@ -15,6 +15,11 @@ cb plugin add "$SCRATCH/plugin-acme" >/dev/null
 seen=""
 say() { seen="$seen
 $1"; }
+# the whole answer /work reads, plain and with a refused word: `mode.refused` alone may name it
+whole() {
+  say "$(cb day run --json)"
+  say "$(CAREERBREW_WORK_ARGS=interview cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; got=json.load(sys.stdin); assert got["mode"].pop("refused"), "not refused"; print(json.dumps(got))')"
+}
 # the plan /work reads each time: only its `growth` key
 growth() { cb day run --json | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["growth"]))'; }
 
@@ -26,6 +31,7 @@ expect "$(cb work growth --json)" '"goal": null' "the JSON says there is no goal
 out="$(growth)"; say "$out"
 expect "$out" '"goal": null' "the day plan says there is no goal"
 expect "$out" '"lane": null' "no goal, no lesson lane"
+whole
 out="$(CAREERBREW_TEST_OWNER= cb goals set "Grow into AI engineering" --kind grow </dev/null 2>&1 || true)"; say "$out"
 expect "$out" "only you set goals" "an agent (no terminal) cannot set the goal"
 
@@ -67,6 +73,7 @@ out="$(growth)"; say "$out"
 for part in '"share": {"now": 25' '"target": 10' '"moves": [{"area": "python"' '"minutes": 30'; do
   expect "$out" "$part" "day run reads the report on a plugin home"
 done
+whole
 
 # one idea a day, waiting until the owner accepts it
 out="$(cb work growth --propose)"; say "$out"
@@ -99,6 +106,13 @@ expect "$out" '"lane": null' "and so is the lane"
 cb goals set "Grow into AI engineering" --kind grow >/dev/null
 out="$(CAREERBREW_NATIVE_BIN="$SCRATCH/no-such-program" growth)"; say "$out"
 expect "$out" '"error": "The growth report needs careerbrew-native' "the failure is shown"
+
+# the goal's own words follow the rule of task titles: an agent does not see them
+cb goals set "Zebrafinch pipeline" --kind grow --topics "ai engineering,zebrafinch topic" >/dev/null
+out="$(cb day run --json)"
+expect "$out" '"set_at"' "the goal is in the answer"
+refute "$(tr '[:upper:]' '[:lower:]' <<<"$out")" "zebrafinch" "the goal's words are hidden"
+refute "$(cb work growth --json | tr '[:upper:]' '[:lower:]')" "zebrafinch" "and from the report"
 
 # 4. job-hunt data stays blocked on this machine
 out="$(cb goals set "Onsite" --kind interview 2>&1 || true)"

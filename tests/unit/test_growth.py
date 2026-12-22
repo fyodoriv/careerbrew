@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from careerbrew import cli, goals, paths
+from careerbrew.day import planner
 from careerbrew.work import growth, priorities
 
 DAY = date(2026, 11, 2)
@@ -110,6 +111,53 @@ AI = (
     ("Keep LLM agent state across restarts", "context"),
 )
 
+# Titles a reviewer wrote to test the words, as written: at most 1 false match and at least 13 found.
+REVIEW_ORDINARY = (
+    "Fix GPT partition detection in the disk formatter",
+    "Renew TLS for the Bedrock Minecraft server",
+    "Add cost per answer to the paid survey dashboard",
+    "Rerank catalog categories by gross margin",
+    "Fix embeddings of SVGs in the PDF export",
+    "Improve model calls in the ORM serializer",
+    "Add fallback DNS resolver",
+    "Repair upload progress labels",
+    "Rotate the runner certificates",
+    "Improve keyboard navigation in the calendar",
+    "Stop the build agent after logout",
+    "Trim request context before audit logging",
+    "Check cache eviction metrics",
+    "Write migration notes for the invoicing schema",
+    "Update the Java runtime on workers",
+    "Add a snapshot test to the date picker",
+    "Throttle alert notifications by region",
+    "Refactor the policy rules table",
+    "Fix webhook signature verification for payments",
+    "Move images to cold storage",
+    "Document the GraphQL pagination limits",
+    "Reduce startup time for the worker",
+    "Retry failed receipts after a timeout",
+    "Improve error messages in the installer",
+    "Pin the package manager in the build image",
+)
+
+REVIEW_AI = (
+    ("Add streaming to Azure AI Foundry responses", "model-calls"),
+    ("Wire Cohere into the summarizer", "model-calls"),
+    ("Move completion requests to Amazon Nova", "model-calls"),
+    ("Enable function calling in the support bot", "agents"),
+    ("Evaluate LangGraph for ticket triage", "agents"),
+    ("Connect OpenAI to the triage service", "model-calls"),
+    ("Run GPT against draft summaries", "model-calls"),
+    ("Set up a Claude fallback for the inbox", "model-calls"),
+    ("Track Gemini timeouts", "model-calls"),
+    ("Ship an MCP server for deployment notes", "agents"),
+    ("Benchmark a local LLM for transcript tagging", "models"),
+    ("Add vector search for internal docs", "retrieval"),
+    ("Record LLM tracing for the categorizer", "production"),
+    ("Limit the system prompt for long sessions", "context"),
+    ("Keep AI agent memory isolated by user", "context"),
+)
+
 
 def _owner(monkeypatch, *args):
     monkeypatch.setenv("CAREERBREW_TEST_OWNER", "1")
@@ -129,6 +177,11 @@ def test_ordinary_engineering_titles_are_not_ai_work():
 def test_ai_engineering_titles_name_their_area():
     assert len(AI) >= 30
     assert {t: growth.area_of({"title": t}) for t, a in AI if growth.area_of({"title": t}) != a} == {}
+
+
+def test_a_reviewers_titles_are_told_apart():
+    assert [t for t in REVIEW_ORDINARY if growth.area_of({"title": t})] == []
+    assert {t: got for t, a in REVIEW_AI if (got := growth.area_of({"title": t})) != a} == {}
 
 
 def test_an_ai_tag_wins_over_the_title():
@@ -215,6 +268,28 @@ def test_a_task_due_soon_stays_above_an_ai_task_of_another_size(home, monkeypatc
     assert ranked[1]["parts"]["growth_bonus"] == 2.21, "the shown bonus is the one applied"
 
 
+def test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag(home, monkeypatch):
+    """Goal off the tagged task scores 7.5 and the other 6; the goal takes the tag, so the tagged one alone would fall to 7.19, under 8.5."""
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    due = priorities.add("Fix the login redirect", 3, 3, 2.56, ["ai-evals"], due="2026-11-03")
+    ai = priorities.add("Add vector search to the docs", 3, 3, 1.0, [])
+    assert [t["id"] for t in priorities.rank({"ai-evals": 1.0}, today=DAY)] == [due["id"], ai["id"]]
+    _grow(monkeypatch)
+    assert [(t["id"], t["score"]) for t in priorities.rank({"ai-evals": 1.0}, today=DAY)] == [(due["id"], 7.5), (ai["id"], 7.49)]
+
+
+def test_the_report_gets_the_planners_order_with_carry_over_first(home, monkeypatch):
+    monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
+    first = priorities.add("Add vector search to the docs", 3, 3, 1.0, [])
+    carried = priorities.add("Rename a table", 1, 1, 1.0, [])
+    _grow(monkeypatch)
+    monkeypatch.setattr(planner, "_carry", lambda _day: {carried["id"]})
+    seen: list[list[str]] = []
+    monkeypatch.setattr(growth, "native", lambda *_a, **k: seen.append(k["ranked"]) or "{}")
+    growth.summary(show=False)
+    assert seen == [[carried["id"], first["id"]]]
+
+
 def test_without_a_goal_an_ai_tag_stays_a_ladder_dimension(home, monkeypatch):
     monkeypatch.setenv("CAREERBREW_NOW", "2026-11-02T09:00")
     priorities.add("Rename a table", 3, 3, 1.0, ["ai-evals"])
@@ -223,7 +298,7 @@ def test_without_a_goal_an_ai_tag_stays_a_ladder_dimension(home, monkeypatch):
     assert "ai-evals" not in priorities.rank({"ai-evals": 1.0}, today=DAY)[0]["parts"]["ladder_dims"]
 
 
-@pytest.mark.parametrize("stored", [0, 101, "a lot"])
+@pytest.mark.parametrize("stored", [0, 101, "a lot", 20.0])
 def test_a_stored_ceiling_out_of_range_is_the_default(home, stored):
     home.mkdir(parents=True, exist_ok=True)
     (home / "settings.yaml").write_text(yaml.safe_dump({"growth_share_max": stored}))

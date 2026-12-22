@@ -36,15 +36,18 @@ def _words(text: str) -> str:
 
 def area_of(task: dict[str, Any], work: dict[str, Any] | None = None) -> str | None:
     """The AI engineering area a task is work in: its `ai-<area>` tag, else the longest phrase in its title (whole words)."""
-    areas = (work or work_file())["areas"]
+    work = work or work_file()
+    areas = work["areas"]
     ids = {a["id"] for a in areas}
     for tag in task.get("competencies") or []:
         if str(tag).startswith("ai-") and str(tag)[3:] in ids:
             return str(tag)[3:]
     title, best, size = _words(task.get("title", "")), None, 0
+    only, never = work.get("only_with") or {}, work.get("never_with") or {}
     for a in areas:
         for phrase in a["words"]:
-            if len(phrase) > size and _words(phrase) in title:
+            blocked = (phrase in only and not any(_words(w) in title for w in only[phrase])) or any(_words(w) in title for w in never.get(phrase, []))
+            if len(phrase) > size and _words(phrase) in title and not blocked:
                 best, size = a["id"], len(phrase)
     return best
 
@@ -61,7 +64,7 @@ def target(goal: dict[str, Any], day: date, ramp: dict[str, int]) -> int:
         start = day
     months = max(0, (day.year - start.year) * 12 + day.month - start.month - (day.day < start.day))
     top = config.get("growth_share_max")
-    return min(top if top in range(10, 101) else ramp["max"], ramp["start"] + ramp["step"] * months)
+    return min(top if type(top) is int and top in range(10, 101) else ramp["max"], ramp["start"] + ramp["step"] * months)
 
 
 def _hours(task: dict[str, Any]) -> float:
@@ -105,23 +108,31 @@ def push(day: date, tasks: list[dict[str, Any]]) -> tuple[float, dict[str, Any]]
 
 
 def cap(rows: list[tuple[float, dict[str, Any]]]) -> None:
-    """A task due in 2 days or less stays above an AI task it ranked above without the bonus. `rows`: (score without it, ranked row)."""
+    """A task due in 2 days or less stays above an AI task it ranked above with the goal off. `rows`: (goal-off score, ranked row)."""
     ceiling = math.inf
-    for base, t in sorted(rows, key=lambda r: (-r[0], r[1]["id"])):
-        capped = max(base, min(t["score"], round(ceiling - 0.01, 2)))
-        if t["score"] > base and capped != t["score"]:
-            t["score"], t["parts"]["growth_bonus"] = capped, round((capped - base) * math.sqrt(t["parts"]["size_h"]), 2)
-        if t["parts"]["due_days"] is not None and t["parts"]["due_days"] <= 2:
-            ceiling = min(ceiling, t["score"])
+    for ref, t in sorted(rows, key=lambda r: (-r[0], r[1]["id"])):
+        score = new = t["score"]
+        due = t["parts"]["due_days"] is not None and t["parts"]["due_days"] <= 2
+        if score > ref and ceiling < math.inf:
+            new = max(ref, min(score, round(ceiling - 0.01, 2)))
+        if due:  # it never drops below its goal-off score, even when the goal takes its ai-* tag
+            new = max(new, ref)
+            ceiling = min(ceiling, new)
+        if new != score:
+            parts = t["parts"]
+            t["score"], parts["growth_bonus"] = new, round(parts.get("growth_bonus", 0.0) + (new - score) * math.sqrt(parts["size_h"]), 2)
 
 
-def native(*flags: str, show: bool = False, ranked: str = "") -> str:
+def native(*flags: str, show: bool = False, ranked: list[str] | None = None) -> str:
     """What `careerbrew-native work growth` prints; RuntimeError when it is missing or fails.
 
-    `show` says whether task titles may be printed. The report alone logs no event.
+    `show`: task titles may be printed. `ranked`: the planner's order ([] is no open task, None lets the program rank). The report alone logs no event.
     """
     binary = Path(os.environ.get("CAREERBREW_NATIVE_BIN") or console.NATIVE_BIN)
-    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0", "CAREERBREW_GROWTH_RANKED": ranked}
+    env = {**os.environ, "CAREERBREW_HOME": str(paths.data_root()), "CAREERBREW_NATIVE_REPO": str(paths.REPO_ROOT), "CAREERBREW_NATIVE_STDOUT_TTY": "1" if show else "0"}
+    env.pop("CAREERBREW_GROWTH_RANKED", None)
+    if ranked is not None:
+        env["CAREERBREW_GROWTH_RANKED"] = json.dumps(ranked)
     if flags == ("--json",):
         env["CAREERBREW_EVENTS"] = "off"
     try:
@@ -137,8 +148,8 @@ def summary(show: bool) -> dict[str, Any]:
     from ..day import planner  # local: the planner imports priorities, which imports this module
 
     try:
-        ranked = priorities.rank(planner._gap_priorities())  # the order the day planner uses
-        report = json.loads(native("--json", show=show, ranked=",".join(t["id"] for t in ranked)))
+        ranked, _ = planner.day_order(planner._gap_priorities(), calendar.now().date())
+        report = json.loads(native("--json", show=show, ranked=[t["id"] for t in ranked]))
     except (RuntimeError, ValueError):
         report = None
     return report if isinstance(report, dict) else {"error": NO_NATIVE}

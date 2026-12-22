@@ -215,7 +215,7 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
     from . import growth  # local: growth imports this module
 
     pushed = growth.push(today, load())
-    out, bases = [], []
+    out, refs = [], []
     for t in load():
         if not is_open(t):
             continue
@@ -243,9 +243,9 @@ def rank(gap_priorities: dict[str, float], today: date | None = None) -> list[di
         parts |= {"project": pp["name"] if pp else None, "project_rank": pp["rank"] if pp else None, "projects": len(ranked_projects), "project_bonus": pbonus}
         if area:
             parts |= {"growth_bonus": gbonus, "growth_area": area}
-        bases.append(round((impact + urgency + bonus + pbonus) / math.sqrt(size), 2))
+        refs.append(round((impact + urgency + 3 * max((gap_priorities.get(c, 0.0) for c in t.get("competencies") or dims), default=0.0) / top + pbonus) / math.sqrt(size), 2))  # the score with the goal off
         out.append({**t, "score": round(s, 2), "promo_bonus": round(bonus, 2), "parts": parts})
-    growth.cap(list(zip(bases, out, strict=True)))
+    growth.cap(list(zip(refs, out, strict=True)))
     return sorted(out, key=lambda t: (-t["score"], t["id"]))
 
 

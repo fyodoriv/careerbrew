@@ -2348,8 +2348,6 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let pages = settings.get("run_pages").and_then(Value::as_bool) != Some(false);
         return end_first::first_end(args, ctx, pages);
     }
-    // A second end refreshes the day's growth counts.
-    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
     if args.flag("json") || !business_hidden(ctx) {
         return None;
     }
@@ -2371,6 +2369,9 @@ fn day_end(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     lock_beside(root, "day", &format!("work-{day}.json"))?;
     plan_locks(root, &plan)?;
+    // A second end refreshes the day's growth counts. Last: past every guard
+    // that hands the command to Python, which records them too.
+    let _ = crate::steps::rust30::record_day(ctx); // never stops the day end
     Some(out(
         format!(
             "end of day: already ended at {at} (by {by}); nothing changed. The PM draft is on the Dashboard: careerbrew open --view dashboard\n"

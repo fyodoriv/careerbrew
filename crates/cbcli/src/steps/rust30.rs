@@ -67,10 +67,13 @@ pub(super) fn dumps(value: &Canon, out: &mut String) -> Option<()> {
 pub(super) fn report(ctx: &Ctx, repo: &std::path::Path, show: bool) -> Option<Canon> {
     let now = careerbrew_teacher::now_local(&ctx.root);
     // Python's `day run` passes the order its own planner uses (a plugin ladder).
-    let given = std::env::var("CAREERBREW_GROWTH_RANKED").unwrap_or_default();
+    // A JSON list of ids; an empty one says no task is open.
+    let given = std::env::var("CAREERBREW_GROWTH_RANKED")
+        .ok()
+        .and_then(|list| serde_json::from_str::<Vec<String>>(&list).ok());
     let ranked = || {
-        if !given.is_empty() {
-            return Some(given.split(',').map(str::to_owned).collect());
+        if let Some(ids) = &given {
+            return Some(ids.clone());
         }
         careerbrew_career::ranking::open_ids(&ctx.root, now).or_else(|| {
             let rows = priorities::rank(&ctx.root, now.date_naive()).ok()?;
