@@ -11,20 +11,29 @@ printf '%s\n' "$$" > launcher.pid
 # The synthetic child can outlive its launcher during the early-exit
 # control. Stop only when the owning Node test worker itself is gone.
 export FIXTURE_WORKER="$PPID"
+for server_port do :; done
+export FIXTURE_PORT="$server_port"
 if [ "$FIXTURE_START_MODE" = resist ]; then trap '' TERM; fi
 node -e '
   if (process.env.FIXTURE_START_MODE === "resist") process.on("SIGTERM", () => {});
   const owner = Number(process.env.FIXTURE_WORKER);
+  const fs = require("node:fs");
+  let announced = false;
   setInterval(() => {
     try { process.kill(owner, 0); }
     catch (error) { if (error.code === "ESRCH") process.exit(0); else throw error; }
+    // The worker can exit as soon as this line is received. Check its
+    // lifetime at least once before signalling readiness.
+    if (!announced && process.env.FIXTURE_START_MODE !== "exit" &&
+        fs.existsSync("fixture-home") && fs.existsSync("child.pid")) {
+      announced = true;
+      console.log("careerbrew web app: http://127.0.0.1:" + process.env.FIXTURE_PORT + "/");
+    }
   }, 100);
 ' &
 printf '%s\n' "$!" > child.pid
 printf '%s\n' "$HOME" > fixture-home
 if [ "$FIXTURE_START_MODE" = exit ]; then exit 1; fi
-for server_port do :; done
-printf 'careerbrew web app: http://127.0.0.1:%s/\n' "$server_port"
 wait
 "##;
 const LOAD: &str = r##"
