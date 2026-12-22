@@ -8846,6 +8846,26 @@ fixture supplies a fake notifier and selects the Darwin adapter on both
 platforms. Linux must produce the same synthetic notification log.
 The voice driver uses local test programs and a temporary certificate.
 
+### Native web case replay (#303, #1236)
+
+**Hypothesis.** Signing each normalized HTTP answer lets native cases
+check status, headers, body, browser calls, files and event order without
+starting the Python server. Forwarded cases still need their handler.
+
+**Measurement.** Run `heavy-run scripts/web-oracle.sh record` against
+the pinned Python checkout. Compare two recordings and replay with
+`heavy-run scripts/web-oracle.sh replay` in UTC and Asia/Tokyo with no
+virtual environment.
+
+**Success.** All 258 native cases match on the event and silent runs.
+The clock without an offset retains its inbox comparison. No missing,
+extra or duplicate cases. A one-byte change to a response or request fails.
+
+**Pivot.** Keep a case live if an input cannot be fixed across machines,
+an existing assertion would be lost or a planted fault passes.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
