@@ -20,8 +20,8 @@
 //!
 //! `backup restore <file> <dest>` extracts a backup into a folder on a
 //! personal machine, as Python's `backup.restore` does. It is served only
-//! when both paths are absolute and plain, the folder is not the data root
-//! or above it, and a trial extraction into a private scratch folder shows
+//! when both paths are absolute and plain, the folder is outside the data
+//! root and not above it, and a trial extraction into a private scratch folder shows
 //! that every member lands on a missing path or on an owner-writable
 //! regular file. A corporate machine, every error Python would print, and
 //! any doubt refuse before the first write to the destination. Python's
@@ -821,9 +821,9 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     }
     let resolved = resolve_plain(Path::new(dest))?;
     let root = std::fs::canonicalize(&ctx.root).ok()?;
-    // Restoring into the data root (or a folder above it) changes the files
-    // `privacy.redact` reads before Python prints.
-    if root.starts_with(&resolved) {
+    // Restoring into the data root, a folder in it or a folder above it can
+    // change the files `privacy.redact` reads before Python prints.
+    if root.starts_with(&resolved) || resolved.starts_with(&root) {
         return None;
     }
     match std::fs::symlink_metadata(&resolved) {
