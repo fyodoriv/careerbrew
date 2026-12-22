@@ -885,6 +885,8 @@ def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.exec
     with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
         try:
             assert proc.stdout and b"(native)" in proc.stdout.readline()
+            if python != "/nonexistent":
+                oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
             case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
