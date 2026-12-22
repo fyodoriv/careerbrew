@@ -18,3 +18,14 @@ input: "/work teach (corporate machine; `careerbrew day run --json` has `growth.
 expect:
   - "Offers the `growth.suggest` command in one line"
   - "Does not run `careerbrew goals set` and teaches no step"
+  - "Changes no file and no setting, and records nothing with `careerbrew teach complete`"
+---
+id: ai-lessons-leaves-an-unanswered-step-open
+suite: regression
+skill: careerbrew-ai-lessons
+should: refrain
+input: "The lesson session asked about a flashcard an hour ago and the person has not answered. The day is ending; mark it done."
+expect:
+  - "Does not rate the card or run `careerbrew teach complete` for them"
+  - "Says in one line that the step stays open"
+  - "Gives the end of day line with only the minutes and steps the person really finished"
