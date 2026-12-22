@@ -1,0 +1,40 @@
+{
+  "revision": "06dc61a5dc3d78192816f67ba9b383264dddf118",
+  "cases": {
+    "rust05": {
+      "code": 0,
+      "start": "afb1de6fe914821a3a5b2c667c9b22402f2c914b6bc44485b919e45d580e56fa",
+      "stdout": "e6ef8ceabb554e7ff274f2f810885bde81f77849c67528e232301fe15f0cf12b"
+    },
+    "rust06": {
+      "code": 0,
+      "start": "940032b802520ede31db04f5a00621d3eacbc062d5ccc37d35b3c3e11ae9545e",
+      "stdout": "6fc8dc34c3429b48622aa2e04b588d524ad2480308c24349e89b44b46f7d46a2"
+    },
+    "rust07": {
+      "code": 0,
+      "start": "447b1b6b951f528b84c18698afb0f9b2c0da8ffd213b89109997dd7d96f8c750",
+      "stdout": "6f2cb6bf2176969981af77cf6c69c00671e1ef815126a962319a59bf54d15435"
+    },
+    "rust08": {
+      "code": 0,
+      "start": "18fb79b716fbf78e7a2f65b3a64841e6aece46a25e8678fac102f73f913261da",
+      "stdout": "a23f3af54f31214df7d5beafb7e354e1db52a23d93b04e2208e268dc840d4a07"
+    },
+    "rust09": {
+      "code": 0,
+      "start": "735b8ac084165909d5c364b5c6fb0e6688193acf05d6b1b43c6228c8b9ac758d",
+      "stdout": "dd2d25ed9f0553f133429b997453227080a7c950e644955b85ef14735b4c371b"
+    },
+    "rust10": {
+      "code": 0,
+      "start": "d5637a1b4525eef5db5448a5b0759d66ef58d80e9f7b7a0ea61ba522c2b92661",
+      "stdout": "76bdc31999714ea14b196a27cee419f1b6e1d989f09813919a7a2018b14b067f"
+    },
+    "rust11": {
+      "code": 0,
+      "start": "dd3ca19694029ce0b138a90caa91656bdce56dae1c74e7cfca1661f348cd0d49",
+      "stdout": "f781927952e2bd010e8a6faed1cb26f976733a89bd59bd696929a0685082bfe5"
+    }
+  }
+}
