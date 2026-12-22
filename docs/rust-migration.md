@@ -10677,6 +10677,7 @@ evidence file.
 `work plan` shows each task title there (`step_rust18.rs`).
 `day handoff` shows each item's text there (`step_rust16.rs`).
 `work standup` without `--show` prints the same there as in a pipe.
+`work feed open` prints the event and its original text there.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 

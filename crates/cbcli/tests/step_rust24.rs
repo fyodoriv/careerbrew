@@ -1699,6 +1699,36 @@ fn work_project_sync_matches_python() {
     same(&off, &["work", "project", "sync"], "work.project.sync off");
 }
 
+const OPEN_EVENTS: &str = concat!(
+    r#"{"at": "2026-11-20T08:00:00+00:00", "id": "ev-1", "rule": "mention", "source": "slack", "title": "Synthetic zeta ask – one", "triage": "ask"}"#,
+    "\n",
+    r#"{"at": "2026-11-20T08:05:00+00:00", "id": "ev-2", "personal": true, "rule": "default", "source": "slack", "title": "Synthetic aside", "triage": "noise"}"#,
+    "\n",
+);
+const OPEN_ORIGINALS: &str = concat!(
+    r#"{"id": "ev-1", "text": "Synthetic zeta original\nsecond line"}"#,
+    "\n",
+);
+
+#[test]
+fn work_feed_open_on_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "feed-open-tty",
+        cli: &[],
+        files: &[
+            ZONE,
+            PLAIN,
+            ("sensitive-terms.txt", "zeta\n"),
+            ("work/feed/events.jsonl", OPEN_EVENTS),
+            ("work/feed/originals.jsonl", OPEN_ORIGINALS),
+        ],
+    });
+    for id in ["ev-1", "ev-2", "ev-absent"] {
+        assert_same_tty(&home, &["work", "feed", "open", id], id);
+    }
+}
+
 #[test]
 fn work_project_sync_on_a_terminal_matches_python() {
     strict(NOW);
