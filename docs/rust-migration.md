@@ -312,6 +312,14 @@ also needs Python to check the folder before reporting the argument error.
 Once scaffold writes begin, an installation failure exits 1 and asks the
 user to check the installed copy. Handing off then would repeat the install.
 
+### `learn replay measure` and `machine split-plugin-evidence` (#1518)
+
+Replay measures local Git history. The CLI redacts each text line or the
+complete JSON response with the installed terms. Splitting evidence can
+report that nothing moves when no plugin contributes evidence files. It
+checks each origin and counts local sources and connectors. Python handles
+plugin evidence files before any folder, event or source change.
+
 ## Native commands with an installed plugin (#1249)
 
 The first part removes four lock-only refusals. Exercise commands and the
@@ -8008,11 +8016,11 @@ does: `draft route` and `draft judge` (not `draft route --json`, a plain
 `machine set personal`, the empty `plugin refresh` and
 `machine split-plugin-evidence`, the `work` task, priority, impact, feed pull
 and review-ask commands, `day render` (with `run_pages` off) and `day end`
-on an ended day. What still goes to Python: terms Python could read another
-way, any plugin lock, and `privacy scan --show` with a term match (it writes
-the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
-redaction input for `rust28b2` and `rust28b_day`, which do not redact these
-runs yet.
+on an ended day. Python handles ambiguous terms and `privacy scan --show`
+with a term match (it writes the matched text to `/dev/tty`). The plugin
+guards below depend on each command. Replay measurement can use plugin
+terms, and the evidence split can count local files without a reinstall
+when no plugin supplies evidence (#1518).
 
 **Bad and unknown input shapes (#1278).** Six commands no longer exit 64 on
 a sample input. Each answer matches the recorded Python one

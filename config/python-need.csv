@@ -473,7 +473,7 @@ learn.next,plugin,native,handled
 learn.note,plugin,native,handled
 learn.replay.check,plugin,native,handled
 learn.replay.list,plugin,native,handled
-learn.replay.measure,plugin,python,exit-64
+learn.replay.measure,plugin,native,handled
 learn.replay.start,plugin,native,handled
 learn.start,plugin,native,handled
 learn.status,plugin,native,handled
@@ -486,7 +486,7 @@ machine.new-user,plugin,native,handled
 machine.ready,plugin,native,handled
 machine.set,plugin,native,handled
 machine.show,plugin,native,handled
-machine.split-plugin-evidence,plugin,python,exit-64
+machine.split-plugin-evidence,plugin,native,handled
 mail.scan,plugin,native,handled
 metrics.field,plugin,native,handled
 metrics.time-saved,plugin,native,handled
