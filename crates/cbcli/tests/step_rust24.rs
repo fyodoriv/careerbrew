@@ -3075,3 +3075,22 @@ fn assert_plugin_refusal_before_writes(home: &Home, args: &[&str], reason: &str)
     );
     assert_eq!(got.files, before, "{reason}");
 }
+
+#[test]
+fn day_inbox_on_a_terminal_matches_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "inbox-tty",
+        cli: &[],
+        files: &[ZONE, PLAIN, ("sensitive-terms.txt", "zeta\n")],
+    });
+    assert_same_tty(&home, &["day", "inbox"], "a goal suggestion");
+    assert_same_tty(&home, &["day", "inbox", "--group", "none"], "no such group");
+    // Links and groups of the other kinds stay with Python.
+    plant(
+        &home,
+        "work/tasks.yaml",
+        "tasks:\n- id: t1\n  title: Synthetic proposed task\n  status: proposed\n  source: agent\n  why: Synthetic reason\n",
+    );
+    assert_refused_tty(&home, &["day", "inbox"], "an agent's task");
+}
