@@ -574,33 +574,36 @@ def _result_for(step: dict[str, Any], given: dict[str, Any], skip: bool) -> dict
 
 
 def _started(seconds: int) -> tuple[datetime, int]:
-    """When the step began and the seconds to credit: a claim never reaches before the last saved step, today or two hours."""
+    """The start that recognises a step (no earlier than the last saved one), and the seconds to credit (also today, two hours at most)."""
     now = calendar.now_utc()
     midnight = now.astimezone(calendar.local_tz()).replace(hour=0, minute=0, second=0, microsecond=0)
-    last = datetime.fromisoformat(log()[-1]["at"]) if log() else midnight
-    began = min(now, max(now - timedelta(seconds=min(seconds, 7200)), last, midnight))
-    return began.astimezone(calendar.local_tz()), int((now - began).total_seconds())
+    last = datetime.fromisoformat(log()[-1]["at"]) if log() else now - timedelta(days=1)
+    began = min(now, max(now - timedelta(seconds=seconds), last))
+    paid = max(began, midnight, now - timedelta(hours=2))
+    return began.astimezone(calendar.local_tz()), int((now - paid).total_seconds())
 
 
 def finish(sid: str, given: dict[str, Any], seconds: int, skip: bool = False, files: dict[str, str] | None = None) -> dict[str, Any]:
     """`teach complete`: finish the current step, only when `sid` still names it. Writes no record when it refuses."""
     if not 0 <= seconds <= 86_400:
         raise ValueError("--seconds must be from 0 to 86400")
-    # One finish at a time per home, so two calls never record one step. Rust locks the same file.
-    with (paths.data_root() / ".teach-complete.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        began, seconds = _started(seconds)
-        step = next_step()
-        current = step_id(step)
-        if sid != current:
-            # A card can fall due while the learner works. The step that was current when they started still counts.
-            with calendar.as_of(began):
-                step = next_step()
-        if sid != step_id(step):
-            raise ValueError(f"{sid} is not the current step; it is {current}. Run `careerbrew teach next --json`.")
-        _result_for(step, given | (files or {}), skip)  # wrong flag names are refused before any file is read
-        given = given | {k: sys.stdin.read() if f == "-" else Path(f).read_text(encoding="utf-8") for k, f in (files or {}).items()}
-        done = complete(step, _result_for(step, given, skip), seconds)
+    files = files or {}
+    with (paths.data_root() / ".teach-complete.lock").open("a") as lock:  # one write at a time per home; Rust locks the same file
+        for locked in (False, True):  # check and read the input without the lock; then lock, and check again before writing
+            if locked:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            began, paid = _started(seconds)
+            step = next_step()
+            current = step_id(step)
+            if sid != current:
+                with calendar.as_of(began):  # a card can fall due while the learner works: the step at the start still counts
+                    step = next_step()
+            if sid != step_id(step):
+                raise ValueError(f"{sid} is not the current step; it is {current}. Run `careerbrew teach next --json`.")
+            _result_for(step, given | files, skip)  # wrong flag names are refused before any file is read
+            if not locked:
+                given, files = given | {k: sys.stdin.read() if f == "-" else Path(f).read_text(encoding="utf-8") for k, f in files.items()}, {}
+        done = complete(step, _result_for(step, given, skip), paid)
     done["next"]["id"] = step_id(done["next"])
     return done
 

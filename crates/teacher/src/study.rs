@@ -198,8 +198,9 @@ fn local_day(ctx: &Ctx, at: &Value) -> Result<NaiveDate> {
     )
 }
 
-/// `_started`: when the step began and the seconds to credit. A claim never
-/// reaches before the last saved step, today or two hours.
+/// `_started`: when the learner started, to recognise the step, and the seconds
+/// to credit. Only the last saved step limits how far back a step is
+/// recognised. Credit also stops at the start of today and at two hours.
 pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> {
     let now = careerbrew_tutor::now();
     let midnight = today(ctx)
@@ -209,17 +210,11 @@ pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> 
         .unwrap_or(now);
     let last = match teacher::log(ctx)?.last() {
         Some(row) => careerbrew_tutor::parse_at(&text(field(row, "at")))?,
-        None => midnight,
+        None => now - Duration::days(1),
     };
-    let claimed = now - Duration::seconds(seconds.min(7_200));
-    let began = claimed.max(last).max(midnight).min(now);
-    Ok((began, (now - began).num_seconds()))
-}
-
-fn today(ctx: &Ctx) -> NaiveDate {
-    now_local(&ctx.root)
-        .with_timezone(&teacher::zone(ctx))
-        .date_naive()
+    let began = (now - Duration::seconds(seconds)).max(last).min(now);
+    let paid = began.max(midnight).max(now - Duration::hours(2));
+    Ok((began, (now - paid).num_seconds()))
 }
 
 fn iso_day(value: &str) -> Option<NaiveDate> {
