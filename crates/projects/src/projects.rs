@@ -18,7 +18,7 @@ const GATE_TEXT: &[&str] = &[
     "write your own questions",
     "pass the agent quiz on the format, rubric, questions, and logistics",
 ];
-const SIGN_IN_HOSTS: &[&str] = &[
+pub(crate) const SIGN_IN_HOSTS: &[&str] = &[
     "docs.google.com",
     "drive.google.com",
     "outlook.office.com",

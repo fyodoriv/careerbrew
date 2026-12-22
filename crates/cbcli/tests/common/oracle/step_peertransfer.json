@@ -113,6 +113,28 @@
         "peer",
         "import",
         "--file",
+        "<root>/live/data/repo/skills/careerbrew-work-day/LESSONS.md"
+      ],
+      "label": "inside data",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "machine.yaml 15 792977e1bf551cc3",
+          "repo/skills/careerbrew-work-day/LESSONS.md 60 2a53f1e2778e7f0f"
+        ],
+        "stdout": ""
+      },
+      "served": true,
+      "start": "63ccd7fa1c6b838a80277c6db3763b9858b331d42186c5c4b221411aaf4273bb"
+    },
+    "route302_import#4": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
         "<root>/transfer.txt"
       ],
       "label": "malformed",

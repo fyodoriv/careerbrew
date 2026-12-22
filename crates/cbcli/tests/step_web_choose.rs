@@ -270,6 +270,38 @@ fn same(home: &Home, zone: &str, sealed: bool, requests: &[(&str, &str, u16)]) {
     }
 }
 
+/// `out/strategy.md` cannot be written after the picks are saved: the 500
+/// text, the files and the rows are Python's.
+fn page_fails(home: &Home) {
+    let body = r#"{"posting_id": "1", "tier": "dream"}"#;
+    // Its owner may not write it, though the file is not read-only: the front
+    // cannot tell before the write.
+    let prepare = || {
+        use std::os::unix::fs::PermissionsExt;
+        restore(home);
+        let page = home.data.join("out/strategy.md");
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        std::fs::write(&page, "old\n").unwrap();
+        std::fs::set_permissions(&page, std::fs::Permissions::from_mode(0o466)).unwrap();
+    };
+    // The message holds the data folder of this run.
+    let portable = |text: String| text.replace(home.data.to_str().unwrap(), "<data>");
+    let key = oracle::next_case();
+    let saved = oracle::answer(&key, json!([CHOOSE, body]), || {
+        prepare();
+        let (status, answer) = python_post(home, "UTC", CHOOSE, body);
+        json!({"status": status, "answer": portable(answer),
+            "files": files(home), "events": events(home)})
+    });
+    prepare();
+    let (status, answer) = native_post(home, "UTC", CHOOSE, body).expect("served");
+    assert_eq!(status, 500, "{answer}");
+    assert_eq!(saved["status"], status, "{key}: Python's status");
+    assert_eq!(saved["answer"], portable(answer), "{key}");
+    assert_eq!(saved["files"], json!(files(home)), "{key}: files");
+    assert_eq!(saved["events"], json!(events(home)), "{key}: events");
+}
+
 /// The front forwards these, and leaves every file and the event log alone.
 fn forwards(home: &Home, requests: &[(&str, &str)]) {
     restore(home);
@@ -314,6 +346,13 @@ fn choose_and_unchoose_match_the_python_handler() {
             // `json.loads` reads -0 as the integer 0.
             (CHOOSE, r#"{"posting_id": -0, "tier": "dream"}"#, 404),
             (UNCHOOSE, r#"{"posting_id": -0}"#, 200),
+            // Odd ids: missing, null, a number and an empty text.
+            (UNCHOOSE, r#"{"tier": "dream"}"#, 404),
+            (CHOOSE, r#"{"posting_id": null, "tier": "dream"}"#, 404),
+            (UNCHOOSE, r#"{"posting_id": null}"#, 200),
+            (UNCHOOSE, r#"{"posting_id": 12}"#, 200),
+            (CHOOSE, r#"{"posting_id": "", "tier": "dream"}"#, 404),
+            (UNCHOOSE, r#"{"posting_id": ""}"#, 200),
         ],
     );
 
@@ -345,6 +384,8 @@ fn choose_and_unchoose_match_the_python_handler() {
     ];
     same(&filled, "UTC", false, many);
     same(&filled, "America/New_York", false, &many[..2]);
+
+    page_fails(&home("web-choose-page", &[], FILLED));
 
     let sealed = home("web-choose-sealed", &[], FILLED);
     same(&sealed, "UTC", true, many);
