@@ -185,12 +185,7 @@ fn measure(cases: &Cases) -> String {
         // day.watch in the step tests asks for status. Starting the separate
         // loop is the operation in us-23-day-watch.sh.
         common::restore(&h);
-        let reason = home::run(
-            &h,
-            Command::new(common::BIN).args(["day", "watch", "on", "--interval", "1"]),
-            "watcher",
-            kind,
-        );
+        let reason = home::watcher(&h, kind);
         if reason == "exit-2" {
             usage.push("watcher");
         }

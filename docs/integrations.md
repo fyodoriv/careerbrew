@@ -246,7 +246,7 @@ Meetings you led (issue #239): a meeting you organized (Graph `isOrganizer`; for
 |---|---|
 | `careerbrew day plan` | time-blocks today from free slots, ranked tasks, calibration, and carry-over |
 | `careerbrew day next` | the best next step right now, and why |
-| `careerbrew day watch on/off/pause/resume/status` | the background watcher (ADR 0005) |
+| `careerbrew day watch on/off/pause/resume/status` | the background watcher (ADR 0005); `on` starts its loop in `careerbrew-native` when the binary is built, and `logs/watcher.log` names the steps a turn still runs in Python |
 | `careerbrew day results [--show]` | the results-of-the-day list; `--show` displays times in your configured time zone, oldest first, with a blank time for an undated result |
 
 The watcher reads evidence sources (git, gh, plugin connectors), calendars, and mail. Calendars and mail run at most every 15 minutes. On a personal machine, interview emails go into today's results; on a corporate machine no job-hunt mail is kept. It runs only inside work hours (`work_start`/`work_end` in settings.yaml), backs off from 5 to 30 minutes when nothing changes, runs at nice 10, and logs CPU and memory per cycle.

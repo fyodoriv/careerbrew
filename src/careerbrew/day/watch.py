@@ -471,6 +471,17 @@ def _reexec(interval: int | None) -> None:
     os.execv(sys.executable, args)  # noqa: S606 (re-exec of our own entry point)
 
 
+def turn(interval: int | None = None) -> dict[str, Any] | None:
+    """One turn of the watcher: a cycle, the day's plan notice and the next step, when the watcher is on and it is
+    work time (a given interval ignores work hours). The native loop runs this for a turn it cannot run yet (#1421)."""
+    if read_state().get("state") != "on" or not (interval or _in_work_hours(calendar.now())):
+        return None
+    stats = run_cycle()
+    _maybe_plan()
+    _maybe_suggest()
+    return stats
+
+
 def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
     woke = {"flag": False}
     stop = {"flag": False}
@@ -504,13 +515,9 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
                 write_state(reload_error="the updated code failed its import check; still running the previous version")
                 events.emit("day.watch.reload", status="failed")
                 notify("careerbrew update failed its check; the watcher keeps running the previous version")
-            st = read_state().get("state")
-            if st == "off":
+            if read_state().get("state") == "off":
                 break
-            if st == "on" and (interval or _in_work_hours(calendar.now())):
-                stats = run_cycle()
-                _maybe_plan()
-                _maybe_suggest()
+            if stats := turn(interval):
                 cycles += 1
                 wait = base if stats["added"] else min(MAX_INTERVAL, wait * 2)
                 if max_cycles and cycles >= max_cycles:
@@ -597,5 +604,9 @@ def _daily_scan() -> None:
 
 if __name__ == "__main__":
     arg = next((a for a in sys.argv[1:] if a.startswith("--interval=")), None)
-    loop(interval=int(arg.split("=", 1)[1]) if arg else None)
+    every = int(arg.split("=", 1)[1]) if arg else None
+    if "--turn" in sys.argv[1:]:
+        turn(every)
+        sys.exit(0)
+    loop(interval=every)
     print(json.dumps({"exit": "ok"}))

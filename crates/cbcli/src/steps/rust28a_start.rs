@@ -52,6 +52,11 @@ use std::time::Duration;
 #[path = "rust29f_refresh.rs"]
 mod refresh;
 
+#[path = "watch_loop.rs"]
+mod watch_loop;
+pub use watch_loop::run_watcher;
+pub(in super::super) use watch_loop::watch_on;
+
 const RUN: &str = "start";
 const TITLE: &str = "careerbrew: what matters now";
 const KEEP_PER_RUN: usize = 20;
@@ -302,19 +307,16 @@ fn summary(run: &Run, page: &str, seq: i64) -> String {
     ]))
 }
 
-/// Serves the start, or None (nothing written) for `rust28a` to hand over.
-pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
-        return None;
-    }
-    let root: PathBuf = ctx.root.clone();
-    let examples = examples()?;
-    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = vault.store();
-    // Each example file the home holds is still its example's text, so
-    // settings, profile and terms read as the defaults.
+/// Each example file the home holds is still its example's text, so
+/// settings, profile and terms read as the defaults. Returns the examples
+/// the home lacks. None refuses.
+fn unedited(
+    store: &Store<'_>,
+    root: &Path,
+    examples: &[(String, String)],
+) -> Option<Vec<(String, String)>> {
     let mut missing = Vec::new();
-    for (rel, text) in &examples {
+    for (rel, text) in examples {
         let path = root.join(rel);
         if std::fs::symlink_metadata(&path).is_err() {
             missing.push((rel.clone(), text.clone()));
@@ -324,10 +326,32 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         if held.as_deref() == Some(text.as_str()) {
             continue;
         }
-        if rel != "settings.yaml" || !start_settings(&store, text)? {
+        if rel != "settings.yaml" || !start_settings(store, text)? {
             return None;
         }
     }
+    Some(missing)
+}
+
+/// The files a served home may hold besides the ones `prepare_save` knows.
+fn served_extra(examples: &[(String, String)], rel: &str) -> bool {
+    rel == ".plaintext"
+        || rel == ".settings.yaml.lock"
+        || STATE_FILES.contains(&rel)
+        || examples.iter().any(|(name, _)| name == rel)
+        || report_file(rel)
+}
+
+/// Serves the start, or None (nothing written) for `rust28a` to hand over.
+pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if ctx.terminal() || !super::super::rust18::same_repo() || !review_clock_ok() {
+        return None;
+    }
+    let root: PathBuf = ctx.root.clone();
+    let examples = examples()?;
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let missing = unedited(&store, &root, &examples)?;
     let saved_settings = careerbrew_vault::settings::read_settings(&store).ok()?;
     let want_watch = !args.flag("no_watch") && setting_bool(&saved_settings, "start_watch")?;
     let want_web = !args.flag("no_web") && setting_bool(&saved_settings, "start_web")?;
@@ -341,14 +365,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(_) => return None,
     };
     let init = std::fs::symlink_metadata(root.join("profile.yaml")).is_err();
-    let known: Vec<&str> = examples.iter().map(|(rel, _)| rel.as_str()).collect();
-    let extra = |rel: &str| {
-        rel == ".plaintext"
-            || rel == ".settings.yaml.lock"
-            || STATE_FILES.contains(&rel)
-            || known.contains(&rel)
-            || report_file(rel)
-    };
+    let extra = |rel: &str| served_extra(&examples, rel);
     let saved = super::super::rust28c::prepare_save(ctx, &extra)?;
     let reports = root.join("out").join("reports");
     let kept = summaries(&reports)?;
@@ -830,15 +847,30 @@ fn state_word(pairs: &[(Canon, Canon)]) -> String {
 /// `watch.start()`: wake a running watcher, or start the checkout's
 /// `python -m careerbrew.day.watch` and record its pid. Returns the state.
 fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> {
+    let mut cmd = std::process::Command::new(if running {
+        PathBuf::new()
+    } else {
+        super::python()?
+    });
+    cmd.args(["-m", "careerbrew.day.watch"]);
+    start_loop(store, root, running, cmd)
+}
+
+/// `watch_start` with the command that runs the loop.
+fn start_loop(
+    store: &Store<'_>,
+    root: &Path,
+    running: bool,
+    mut cmd: std::process::Command,
+) -> Option<String> {
     use std::os::unix::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
     let st = update_state(store, root, vec![("state", key("on"))])?;
     if running {
         let now = read_state(store, root).unwrap_or_else(|| st.clone());
         wake_watcher(&now);
         return Some(state_word(&st));
     }
-    let python = super::python()?;
     let logs = root.join("logs");
     std::fs::create_dir_all(&logs).ok()?;
     let log = OpenOptions::new()
@@ -847,11 +879,7 @@ fn watch_start(store: &Store<'_>, root: &Path, running: bool) -> Option<String> 
         .open(logs.join("watcher.log"))
         .ok()?;
     let err = log.try_clone().ok()?;
-    let mut cmd = Command::new(python);
-    cmd.args(["-m", "careerbrew.day.watch"])
-        .stdin(Stdio::null())
-        .stdout(log)
-        .stderr(err);
+    cmd.stdin(Stdio::null()).stdout(log).stderr(err);
     // SAFETY: setsid is async-signal-safe; it runs in the child between fork
     // and exec, as Python's `start_new_session=True` does.
     unsafe {

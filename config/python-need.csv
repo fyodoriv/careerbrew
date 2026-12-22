@@ -346,7 +346,7 @@ POST /api/jobs/profession,init,python,forwarded
 POST /api/approvals/*,init,native,ported
 POST /api/cards/*,init,native,ported
 POST /api/explanations/*,init,native,ported
-watcher,init,python,exit-64
+watcher,init,native,handled
 actions,plugin,native,handled
 approvals.decide,plugin,native,handled
 approvals.guidance,plugin,native,handled
@@ -694,7 +694,7 @@ POST /api/jobs/profession,plugin,python,forwarded
 POST /api/approvals/*,plugin,native,ported
 POST /api/cards/*,plugin,native,ported
 POST /api/explanations/*,plugin,native,ported
-watcher,plugin,python,exit-64
+watcher,plugin,python,python-exec
 actions,tty,native,handled
 approvals.decide,tty,native,handled
 approvals.guidance,tty,native,handled
@@ -1042,4 +1042,4 @@ POST /api/jobs/profession,tty,python,forwarded
 POST /api/approvals/*,tty,native,ported
 POST /api/cards/*,tty,native,ported
 POST /api/explanations/*,tty,native,ported
-watcher,tty,python,exit-64
+watcher,tty,native,handled

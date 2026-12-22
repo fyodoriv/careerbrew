@@ -159,7 +159,8 @@ counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes
 each method and path marked `Owner::Python` in the server table. A ported
 route may still forward some requests. The watcher row measures
-`day watch on` separately from the CLI status request.
+`day watch on` separately from the CLI status request: it waits for the
+loop's first turn, reads its Python starts, then stops the loop.
 
 An improvement passes and prints the command, home and refresh command.
 Run `cargo xtask python-need --write` to record reductions. State the
@@ -3631,6 +3632,25 @@ cycle component checkpoints each source independently and keeps the last
 successful mail window across partial failures. The CLI still uses Python
 for live cycles until the work-day and change providers pass together.
 Keep the 25 assertion sources for the full comparison.
+
+#### Native watcher loop (#1421, 2026-12-22)
+
+- **Hypothesis**: With a native loop, a quiet work day starts Python only for steps that are not native yet, and the log names them.
+- **Measurement**: `cargo xtask python-need`, rows `watcher,*`, and the Python starts in 20 scripted turns (`cargo test --locked -p careerbrew-cli --test watch_loop`, hosted CI).
+- **Success**: 3 watcher rows are native by 2027-01-06, with at most 1 Python start per turn.
+- **Pivot**: More than 5 Python starts in one turn. Then port the steps that cause them first.
+- **Anchor**: [Fowler (2024), Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+`day watch on` now starts `careerbrew-native __day-watch`. The loop keeps
+Python's lock, signals, interval rules and code reload, and it also stops
+cleanly on SIGINT. A turn runs in Rust in the homes the native start serves,
+with no planned task or goal and no result today. Any other turn is one
+`python -m careerbrew.day.watch --turn` process, and `logs/watcher.log`
+names its steps. The Monday-to-Friday rule stays as in Python (#819).
+`day watch once`, the bare `careerbrew` start and the web app still start the
+Python loop. `tests/oracles/day_watch_loop.py` records the expected answers.
+2 of the 3 watcher rows are native; the signed-plugin home still starts
+Python.
 
 #### Native promise add (#291, 2026-12-15)
 

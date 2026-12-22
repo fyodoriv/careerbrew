@@ -1,0 +1,534 @@
+//! The day watcher's loop (`watch.loop`, #1421). `day watch on` starts
+//! `careerbrew-native __day-watch`, which keeps the lock, the signals, the
+//! interval and the reload of Python's loop.
+//!
+//! One turn runs in Rust in the homes the native start serves, with no
+//! planned task or goal and no result today: the cycle is `rust29f_refresh`
+//! and no next step can be new there. Any other turn is one Python process
+//! (`careerbrew.day.watch --turn`), and `logs/watcher.log` names its steps.
+//! The native turn refuses before its first write.
+use super::refresh::pop_up;
+use super::{
+    get_pair, key, read_state, refresh, served_extra, start_loop, unedited, update_state,
+    watch_ready, watch_running,
+};
+use crate::args::Parsed;
+use crate::registry::Registry;
+use crate::steps::unowned::{canon_int, emit_fields, review_clock_ok};
+use crate::steps::Ctx;
+use crate::{events, Env, Outcome};
+use careerbrew_day::watch::{in_work_hours, next_wait};
+use careerbrew_vault::canon::Canon;
+use careerbrew_vault::store::Store;
+use std::fs::{File, OpenOptions};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// The steps one Python turn runs, as the log names them.
+const STEPS: &str = "feed, evidence, memory, calendar, mail, changes, finish, plan, suggest";
+
+/// `watch.BASE_INTERVAL`.
+const BASE_INTERVAL: u64 = 300;
+
+/// `watch.PROBE_WAIT_S`: a starting watcher waits out status probes.
+const PROBE_WAIT: Duration = Duration::from_secs(2);
+
+static WAKE: AtomicBool = AtomicBool::new(false);
+static STOP: AtomicBool = AtomicBool::new(false);
+static RELOAD: AtomicBool = AtomicBool::new(false);
+
+const SIGINT: i32 = 2;
+const SIGTERM: i32 = 15;
+#[cfg(target_os = "macos")]
+const SIGUSR1: i32 = 30;
+#[cfg(not(target_os = "macos"))]
+const SIGUSR1: i32 = 10;
+#[cfg(target_os = "macos")]
+const SIGUSR2: i32 = 31;
+#[cfg(not(target_os = "macos"))]
+const SIGUSR2: i32 = 12;
+
+extern "C" {
+    fn signal(signum: i32, handler: extern "C" fn(i32)) -> usize;
+    fn getpriority(which: i32, who: u32) -> i32;
+    fn nice(increment: i32) -> i32;
+}
+
+extern "C" fn on_signal(signum: i32) {
+    match signum {
+        SIGUSR1 => WAKE.store(true, Ordering::SeqCst),
+        SIGUSR2 => {
+            RELOAD.store(true, Ordering::SeqCst);
+            WAKE.store(true, Ordering::SeqCst);
+        }
+        _ => STOP.store(true, Ordering::SeqCst),
+    }
+}
+
+/// The command `day watch on` starts.
+fn loop_command(interval: Option<i64>) -> Option<Command> {
+    let mut cmd = Command::new(std::env::current_exe().ok()?);
+    cmd.arg("__day-watch")
+        .env("CAREERBREW_NATIVE_STDOUT_TTY", "0");
+    if let Some(every) = interval.filter(|every| *every > 0) {
+        cmd.arg(format!("--interval={every}"));
+    }
+    Some(cmd)
+}
+
+/// `careerbrew day watch on [--interval N]`.
+pub(in super::super::super) fn watch_on(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let terms = ctx.say_terms()?;
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = context.store();
+    let running = watch_ready(&store, &ctx.root)?;
+    let interval = args.int("interval");
+    start_loop(&store, &ctx.root, running, loop_command(interval)?)?;
+    let pid = match get_pair(&read_state(&store, &ctx.root)?, "pid") {
+        Some(Canon::Int(n)) => n.to_string(),
+        _ => "None".to_owned(),
+    };
+    let note = if running {
+        " \u{2014} already running"
+    } else {
+        ""
+    };
+    let line =
+        format!("day watcher on (pid {pid}){note}. Pause any time: careerbrew day watch pause");
+    Some(Outcome {
+        stdout: crate::steps::say_text(&line, &terms),
+        stderr: String::new(),
+        code: 0,
+        emit_event: true,
+    })
+}
+
+fn now_stamp() -> String {
+    chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()
+}
+
+/// The settings a turn's rules read.
+struct Settings {
+    every: u64,
+    start: String,
+    end: String,
+    weekends: bool,
+}
+
+/// `planner.settings()`. None with team defaults or a value of another
+/// type: Python then decides the turn.
+fn settings(ctx: &Ctx, store: &Store<'_>) -> Option<Settings> {
+    if ctx.team_defaults_present() {
+        return None;
+    }
+    let saved = careerbrew_vault::settings::read_settings(store).ok()?;
+    let text = |name: &str, default: &str| match crate::steps::rust28a::field(&saved, name) {
+        None => Some(default.to_owned()),
+        Some(Canon::Str(s)) => Some(s.clone()),
+        Some(_) => None,
+    };
+    let every = match crate::steps::rust28a::field(&saved, "watch_interval_s") {
+        None => BASE_INTERVAL,
+        Some(Canon::Int(n)) => n.to_string().parse().ok().filter(|n| *n > 0)?,
+        Some(_) => return None,
+    };
+    let weekends = match crate::steps::rust28a::field(&saved, "watch_weekends") {
+        None => false,
+        Some(Canon::Bool(on)) => *on,
+        Some(_) => return None,
+    };
+    Some(Settings {
+        every,
+        start: text("work_start", "09:00")?,
+        end: text("work_end", "17:30")?,
+        weekends,
+    })
+}
+
+/// The turn in Rust. None before any write: Python runs it. Some(rows) once
+/// it ran; a failed write ends it with a line in the log, since a second
+/// run could repeat a write.
+fn native_turn(ctx: &Ctx) -> Option<u64> {
+    if !crate::steps::rust18::same_repo() || !review_clock_ok() {
+        return None;
+    }
+    let root = ctx.root.as_path();
+    let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+    let store = vault.store();
+    let examples = super::examples()?;
+    unedited(&store, root, &examples)?;
+    // No task or goal to suggest, and no result of today to ask a note for.
+    let today = crate::steps::rust18::py_now(ctx)?.date_naive().to_string();
+    let results = root.join(format!("day/{today}.jsonl"));
+    if root.join("work/tasks.yaml").exists()
+        || root.join("goals.yaml").exists()
+        || std::fs::metadata(results).is_ok_and(|m| m.len() > 0)
+    {
+        return None;
+    }
+    let extra = |rel: &str| rel == "logs/watcher.log" || served_extra(&examples, rel);
+    crate::steps::rust28c::prepare_save(ctx, &extra)?;
+    // `_maybe_plan` reads the plan the day log saves. With a log but no
+    // plan, Python builds one.
+    let plan = root.join(format!("day/plan-{today}.json"));
+    if root.join(format!("day/log-{today}.md")).exists() && !plan.is_file() {
+        return None;
+    }
+    let cycle = refresh::plan(ctx, &store, &vault, false)?;
+    if let Err(step) = cycle.run(ctx, &store, &extra) {
+        println!("watcher: the {step} step failed; the next turn tries again");
+        return Some(0);
+    }
+    if maybe_plan(ctx, &store, &today, &plan).is_none() {
+        println!("watcher: the plan step failed; the next turn tries again");
+    }
+    Some(0)
+}
+
+/// `watch._maybe_plan`: once a day, count the saved plan and say it is ready.
+fn maybe_plan(ctx: &Ctx, store: &Store<'_>, today: &str, plan: &Path) -> Option<()> {
+    let root = ctx.root.as_path();
+    let state = read_state(store, root)?;
+    if get_pair(&state, "last_plan_day") == Some(&key(today)) {
+        return Some(());
+    }
+    let Canon::Map(saved) = store.read_json(plan, Canon::Null, false).ok()? else {
+        return None;
+    };
+    let count = |name: &str| match get_pair(&saved, name) {
+        Some(Canon::List(items)) => Some(items.len()),
+        _ => None,
+    };
+    let (tasks, meetings) = (count("schedule")?, count("meetings")?);
+    emit_fields(
+        root,
+        "day.plan",
+        &[
+            ("meetings", canon_int(meetings)),
+            ("status", key("ok")),
+            ("tasks", canon_int(tasks)),
+        ],
+    );
+    update_state(store, root, vec![("last_plan_day", key(today))])?;
+    pop_up(&format!(
+        "Today's plan is ready: {tasks} task(s) around {meetings} meeting(s). Run: careerbrew day plan"
+    ))
+}
+
+/// The stamp and row count of the last cycle.
+fn last_cycle(store: &Store<'_>, root: &Path) -> (String, u64) {
+    let state = read_state(store, root).unwrap_or_default();
+    let Some(Canon::Map(last)) = get_pair(&state, "last_cycle") else {
+        return (String::new(), 0);
+    };
+    let at = match get_pair(last, "at") {
+        Some(Canon::Str(at)) => at.clone(),
+        _ => String::new(),
+    };
+    let added = match get_pair(last, "added") {
+        Some(Canon::Int(n)) => n.to_string().parse().unwrap_or(0),
+        _ => 0,
+    };
+    (at, added)
+}
+
+/// One Python process runs the turn. Returns the new rows when a cycle ran.
+fn python_turn(store: &Store<'_>, root: &Path, interval: Option<u64>) -> Option<u64> {
+    println!("watcher: a turn starts Python; steps not native here: {STEPS}");
+    let before = last_cycle(store, root);
+    let mut cmd = Command::new(crate::steps::rust28a::checkout_python()?);
+    cmd.args(["-m", "careerbrew.day.watch", "--turn"]);
+    if let Some(every) = interval {
+        cmd.arg(format!("--interval={every}"));
+    }
+    match cmd.status() {
+        Ok(status) if status.success() => {}
+        _ => println!("watcher: the Python turn failed"),
+    }
+    let after = last_cycle(store, root);
+    (after != before).then_some(after.1)
+}
+
+/// `watch.turn(interval)`: the new rows when a cycle ran, else None.
+fn turn(ctx: &Ctx, store: &Store<'_>, interval: Option<u64>) -> Option<u64> {
+    let state = read_state(store, &ctx.root)?;
+    if get_pair(&state, "state") != Some(&key("on")) {
+        return None;
+    }
+    if interval.is_none() {
+        let Some(s) = settings(ctx, store) else {
+            return python_turn(store, &ctx.root, interval);
+        };
+        let now = crate::steps::rust18::py_now(ctx)?.naive_local();
+        match in_work_hours(now, &s.start, &s.end, s.weekends) {
+            Some(true) => {}
+            Some(false) => return None,
+            None => return python_turn(store, &ctx.root, interval),
+        }
+    }
+    native_turn(ctx).or_else(|| python_turn(store, &ctx.root, interval))
+}
+
+/// `watch._hold_lock`: the exclusive lock of the one watcher.
+fn hold_lock(root: &Path, wait: Duration) -> Option<File> {
+    let day = root.join("day");
+    std::fs::create_dir_all(&day).ok()?;
+    let fh = OpenOptions::new()
+        .read(true)
+        .append(true)
+        .create(true)
+        .open(day.join("watch.lock"))
+        .ok()?;
+    let start = Instant::now();
+    loop {
+        match fh.try_lock() {
+            Ok(()) => return Some(fh),
+            Err(std::fs::TryLockError::WouldBlock) => {}
+            Err(std::fs::TryLockError::Error(_)) => return None,
+        }
+        // Only a watcher refuses this start; a status probe is waited out.
+        let waited = start.elapsed();
+        if waited >= wait && (watch_running(root) != Some(false) || waited >= PROBE_WAIT) {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+fn walk(dir: &Path, out: &mut Vec<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            walk(&path, out);
+        } else if path.extension().is_some_and(|ext| ext == "py") {
+            out.extend(stamp_of(&path));
+        }
+    }
+}
+
+fn stamp_of(path: &Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    let changed = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH);
+    Some(format!(
+        "{}:{}:{}",
+        path.display(),
+        meta.len(),
+        changed.ok()?.as_nanos()
+    ))
+}
+
+fn code_dir() -> Option<PathBuf> {
+    match std::env::var_os("CAREERBREW_CODE_DIR") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        _ => Some(crate::checkout()?.into()).map(|root: PathBuf| root.join("src/careerbrew")),
+    }
+}
+
+/// `watch.code_stamp`, plus this binary: a change of either reloads.
+fn code_stamp(binary: &Path) -> String {
+    let mut parts = Vec::new();
+    if let Some(dir) = code_dir() {
+        walk(&dir, &mut parts);
+    }
+    parts.sort();
+    parts.extend(stamp_of(binary));
+    careerbrew_day::sha256_hex(&parts.join("\n"))
+}
+
+/// `watch.precheck`: a broken update keeps the old code running.
+fn precheck() -> bool {
+    const CHECK: &str = "import pathlib, sys\nfor p in pathlib.Path(sys.argv[1]).rglob('*.py'):\n    compile(p.read_text(encoding='utf-8'), str(p), 'exec')\nimport careerbrew.day.watch, careerbrew.cli\n";
+    let custom = std::env::var("CAREERBREW_RELOAD_PRECHECK").unwrap_or_default();
+    let mut words = custom.split_whitespace();
+    let mut cmd = match words.next() {
+        Some(program) => {
+            let mut cmd = Command::new(program);
+            cmd.args(words);
+            cmd
+        }
+        None => {
+            let (Some(python), Some(dir)) = (crate::steps::rust28a::checkout_python(), code_dir())
+            else {
+                return false;
+            };
+            let mut cmd = Command::new(python);
+            cmd.args(["-c", CHECK]).arg(dir);
+            cmd
+        }
+    };
+    // Python stops the check after 60 s.
+    use std::process::Stdio;
+    let Ok(mut child) = cmd.stdout(Stdio::null()).stderr(Stdio::null()).spawn() else {
+        return false;
+    };
+    let until = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < until {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => std::thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+    false
+}
+
+fn emit_status(root: &Path, event: &str, status: &str) {
+    emit_fields(root, event, &[("status", key(status))]);
+}
+
+/// `careerbrew-native __day-watch [--interval=N] [--turns=N]`; `--turns` is
+/// `loop(max_cycles=N)`. Returns the exit code.
+pub fn run_watcher(args: &[String]) -> i32 {
+    let number = |flag: &str| {
+        args.iter()
+            .find_map(|a| a.strip_prefix(flag))
+            .and_then(|n| n.parse::<u64>().ok())
+            .filter(|n| *n > 0)
+    };
+    let (interval, turns) = (number("--interval="), number("--turns="));
+    let get = |name: &str| std::env::var(name).ok();
+    let env = Env {
+        columns: get("COLUMNS"),
+        stdout_is_terminal: false,
+        caps: events::Caps::from_env(get),
+    };
+    let (Some(root), Ok(reg)) = (env.caps.data_root(), Registry::load()) else {
+        println!("error: the watcher cannot read its data root or registry (breaks US-26)");
+        return 1;
+    };
+    std::env::set_var("CAREERBREW_HOME", &root);
+    let ctx = Ctx {
+        env: &env,
+        root: root.clone(),
+        reg: &reg,
+    };
+    watch(&ctx, interval, turns).unwrap_or_else(|message| {
+        println!("error: {message}");
+        1
+    })
+}
+
+fn watch(ctx: &Ctx, interval: Option<u64>, turns: Option<u64>) -> Result<i32, &'static str> {
+    const STATE: &str = "cannot read or write the watcher state (breaks US-26)";
+    let root = ctx.root.as_path();
+    let reloaded = std::env::var_os("CAREERBREW_RELOADED").is_some_and(|v| v == "1");
+    std::env::remove_var("CAREERBREW_RELOADED");
+    // Lock first: a second watcher fails before any other side effect. After
+    // a reload the old image's lock closes on exec.
+    let wait = Duration::from_secs(if reloaded { 5 } else { 0 });
+    let _lock = hold_lock(root, wait)
+        .ok_or("another watcher is already running (see `careerbrew day watch status`)")?;
+    // SAFETY: the handler only stores to atomics; getpriority and nice only
+    // read and lower this process's own priority.
+    unsafe {
+        for signum in [SIGINT, SIGTERM, SIGUSR1, SIGUSR2] {
+            signal(signum, on_signal);
+        }
+        if getpriority(0, 0) < 10 {
+            nice(10);
+        }
+    }
+    let vault = careerbrew_vault::transfer::Context::from_env().map_err(|_| STATE)?;
+    let store = vault.store();
+    let binary = std::env::current_exe().map_err(|_| "cannot find this binary")?;
+    let mut stamp = code_stamp(&binary);
+    let mut fields = vec![
+        ("pid", Canon::Int(i64::from(std::process::id()).into())),
+        ("code_stamp", key(&stamp)),
+    ];
+    if !reloaded {
+        fields.push(("started_at", key(&now_stamp())));
+    }
+    update_state(&store, root, fields).ok_or(STATE)?;
+    emit_status(
+        root,
+        "day.watch.start",
+        if reloaded { "reloaded" } else { "ok" },
+    );
+    let base = interval
+        .or_else(|| settings(ctx, &store).map(|s| s.every))
+        .unwrap_or(BASE_INTERVAL);
+    let mut every = base;
+    let mut ran = 0;
+    while !STOP.load(Ordering::SeqCst) {
+        // Cleared before any read: a signal during this pass skips the sleep.
+        WAKE.store(false, Ordering::SeqCst);
+        if RELOAD.swap(false, Ordering::SeqCst) || code_stamp(&binary) != stamp {
+            reload(&store, root, &binary, interval);
+            stamp = code_stamp(&binary);
+        }
+        let state = read_state(&store, root).ok_or(STATE)?;
+        if get_pair(&state, "state") == Some(&key("off")) {
+            break;
+        }
+        if let Some(added) = turn(ctx, &store, interval) {
+            every = next_wait(base, every, added);
+            ran += 1;
+            if turns == Some(ran) {
+                break;
+            }
+        }
+        let until = Instant::now() + Duration::from_secs(every);
+        while Instant::now() < until && !WAKE.load(Ordering::SeqCst) && !STOP.load(Ordering::SeqCst)
+        {
+            let left = until.saturating_duration_since(Instant::now());
+            std::thread::sleep(left.min(Duration::from_millis(200)));
+        }
+    }
+    // A data root removed under the watcher stays removed.
+    if root.is_dir() {
+        update_state(&store, root, vec![("pid", Canon::Null)]).ok_or(STATE)?;
+        emit_status(root, "day.watch.stop", "ok");
+    }
+    Ok(0)
+}
+
+/// Replace this process with the updated code when it passes the check:
+/// same pid, same state file, same results.
+fn reload(store: &Store<'_>, root: &Path, binary: &Path, interval: Option<u64>) {
+    if precheck() {
+        let reloads = match read_state(store, root)
+            .as_deref()
+            .and_then(|s| get_pair(s, "reloads"))
+        {
+            Some(Canon::Int(n)) => n.to_string().parse::<i64>().unwrap_or(0),
+            _ => 0,
+        };
+        update_state(
+            store,
+            root,
+            vec![
+                ("reloads", Canon::Int((reloads + 1).into())),
+                ("reloaded_at", key(&now_stamp())),
+                ("reload_error", Canon::Null),
+            ],
+        );
+        emit_status(root, "day.watch.reload", "ok");
+        let mut cmd = Command::new(binary);
+        cmd.arg("__day-watch").env("CAREERBREW_RELOADED", "1");
+        if let Some(every) = interval {
+            cmd.arg(format!("--interval={every}"));
+        }
+        let _ = cmd.exec();
+    }
+    update_state(
+        store,
+        root,
+        vec![(
+            "reload_error",
+            key("the updated code failed its import check; still running the previous version"),
+        )],
+    );
+    emit_status(root, "day.watch.reload", "failed");
+    let _ = pop_up(
+        "careerbrew update failed its check; the watcher keeps running the previous version",
+    );
+}

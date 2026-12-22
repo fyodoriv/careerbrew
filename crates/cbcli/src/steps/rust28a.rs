@@ -40,6 +40,8 @@ use std::time::Duration;
 
 #[path = "rust28a_start.rs"]
 mod start;
+pub use start::run_watcher;
+pub(super) use start::watch_on;
 
 #[path = "rust28a_checkup.rs"]
 mod checkup;

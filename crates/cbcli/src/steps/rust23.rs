@@ -1,5 +1,7 @@
 //! Native CLI handlers owned by `rust-23` (see `steps/mod.rs`).
 //!
+//! `day watch on` starts the native loop (`rust28a::watch_on`, #1421).
+//!
 //! `day watch status` prints three texts through Python's `say`, which
 //! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
 //! handler reads those terms, and the terms of installed plugins, before it
@@ -33,8 +35,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// lock. A lock conflict means a running watcher, irrespective of its pid.
 fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
-    if args.text("action")? != "status" {
-        return None;
+    match args.text("action")? {
+        "on" => return super::rust28a::watch_on(args, ctx),
+        "status" => {}
+        _ => return None,
     }
     // Read before the probe lock is made: this refusal must come first.
     let terms = ctx.say_terms()?;

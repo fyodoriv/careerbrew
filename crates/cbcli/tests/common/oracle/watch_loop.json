@@ -1,0 +1,654 @@
+{
+ "now": "2026-12-03T10:00:00",
+ "quiet_turns": {
+  "events": [
+   {
+    "errors": 0,
+    "event": "work.feed.pull",
+    "new": 0,
+    "sources": 0,
+    "status": "ok"
+   },
+   {
+    "errors": 0,
+    "event": "work.collect",
+    "new": 0,
+    "status": "ok"
+   },
+   {
+    "action": "refresh",
+    "count": 0,
+    "event": "work.project",
+    "status": "ok"
+   },
+   {
+    "event": "day.inbox",
+    "items": 1,
+    "status": "ok"
+   },
+   {
+    "event": "day.plan",
+    "meetings": 0,
+    "status": "ok",
+    "tasks": 0
+   },
+   {
+    "event": "day.plan",
+    "meetings": 0,
+    "status": "ok",
+    "tasks": 0
+   },
+   {
+    "event": "day.log",
+    "items": 0,
+    "status": "ok"
+   },
+   {
+    "batched": 0,
+    "capped": 0,
+    "event": "notify.check",
+    "held": 0,
+    "new": 0,
+    "sent": 0,
+    "source_kind": "none",
+    "status": "off"
+   },
+   {
+    "added": 0,
+    "event": "day.cycle"
+   },
+   {
+    "event": "day.plan",
+    "meetings": 0,
+    "status": "ok",
+    "tasks": 0
+   },
+   {
+    "errors": 0,
+    "event": "work.collect",
+    "new": 0,
+    "status": "ok"
+   },
+   {
+    "batched": 0,
+    "capped": 0,
+    "event": "notify.check",
+    "held": 0,
+    "new": 0,
+    "sent": 0,
+    "source_kind": "none",
+    "status": "off"
+   },
+   {
+    "added": 0,
+    "event": "day.cycle"
+   }
+  ],
+  "files": [
+   ".plaintext",
+   "changes/snapshot.json",
+   "day/.2026-12-03.jsonl.lock",
+   "day/.pm-sent-2026-12-02.lock",
+   "day/.pm-sent-2026-12-03.lock",
+   "day/calendars.yaml",
+   "day/cursors.json",
+   "day/inbox.json",
+   "day/inbox.lock",
+   "day/log-2026-12-03.md",
+   "day/plan-2026-12-03.json",
+   "day/watch.json",
+   "day/watch.lock",
+   "day/watch.state.lock",
+   "logs/events.jsonl",
+   "mail.yaml",
+   "profile.yaml",
+   "sensitive-terms.txt",
+   "settings.yaml",
+   "work/.evidence.jsonl.lock",
+   "work/.memory-sync.lock",
+   "work/.projects.yaml.lock",
+   "work/sources.yaml"
+  ],
+  "state": {
+   "added": 0,
+   "last_inbox": "1:0",
+   "last_plan_day": "2026-12-03"
+  }
+ },
+ "waits": {
+  "added": [
+   0,
+   0,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1
+  ],
+  "base": 300,
+  "seconds": [
+   600,
+   1200,
+   1800,
+   300,
+   600,
+   1200,
+   1800,
+   1800,
+   1800,
+   1800,
+   600
+  ]
+ },
+ "work_hours": [
+  {
+   "end": "17:30",
+   "now": "2026-12-03T08:29:59",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T08:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T12:45:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T18:00:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T18:00:01",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T21:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T08:29:59",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T08:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T12:45:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T18:00:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T18:00:01",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T21:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T08:29:59",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T08:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T12:45:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T18:00:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T18:00:01",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T21:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T08:29:59",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T08:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T12:45:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T18:00:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T18:00:01",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T21:30:00",
+   "start": "09:00",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T08:29:59",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T08:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T12:45:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T18:00:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T18:00:01",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-03T21:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T08:29:59",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T08:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T12:45:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T18:00:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T18:00:01",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-05T21:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T08:29:59",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T08:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T12:45:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T18:00:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T18:00:01",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-06T21:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T08:29:59",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T08:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T12:45:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T18:00:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": true
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T18:00:01",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "17:30",
+   "now": "2026-12-07T21:30:00",
+   "start": "09:00",
+   "weekends": true,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T08:29:59",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T08:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T12:45:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T18:00:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T18:00:01",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-03T21:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T08:29:59",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T08:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T12:45:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T18:00:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T18:00:01",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-05T21:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T08:29:59",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T08:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T12:45:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T18:00:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T18:00:01",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-06T21:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T08:29:59",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T08:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": false
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T12:45:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T18:00:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T18:00:01",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  },
+  {
+   "end": "21:00",
+   "now": "2026-12-07T21:30:00",
+   "start": "13:15",
+   "weekends": false,
+   "work": true
+  }
+ ],
+ "zone": "America/New_York"
+}
