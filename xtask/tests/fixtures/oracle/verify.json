@@ -1,5 +1,5 @@
 {
-  "revision": "fc191a920bf146d261096e5c6c1c37eabc923ebe",
+  "revision": "30a1b74ee6d8b09d05e5033f7c9a88c132267b85",
   "steps": {
     "rust-07": {
       "start": "2e5a726e4913cc9dd00dcd5f394bf88e8c62c5d5e96a8f9278c41401155f95fa",
@@ -777,7 +777,7 @@
       ]
     },
     "rust-09": {
-      "start": "4e053235c5db2d09d6fe274415e4597a3713577169e3ccf8f9bc6e680f1f4781",
+      "start": "65c8d82c9ed6ca18e7e13ae5bf93eb45163aebbccc3487b0d700aad5c67ff5bc",
       "cases": [
         {
           "id": "project-lifecycle",

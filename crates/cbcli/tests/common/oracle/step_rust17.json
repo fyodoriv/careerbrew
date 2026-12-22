@@ -1644,7 +1644,7 @@
           "command\": \"learn.start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
-          "learn/alpha/inputs/file/readme.md 84049",
+          "learn/alpha/inputs/file/readme.md 84221",
           "learn/alpha/manifest.json 657"
         ],
         "stdout": "alpha: 1 source(s) staged; changed: file:readme; unchanged: 0\nnext: write notes (careerbrew learn note alpha <section>/<note>.md --set FILE), then careerbrew learn concepts alpha FILE\n"
@@ -6837,5 +6837,5 @@
       "start": "c605748e5f39ac96981bc6f58274df16934c4e587b41dfb05dcc08cef098ef8d"
     }
   },
-  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+  "revision": "30a1b74ee6d8b09d05e5033f7c9a88c132267b85"
 }
