@@ -9930,3 +9930,9 @@ Retire two suites.
 or extra published row. Publishing on a live cycle stays out of this check.
 **Anchor.** The [W3C HTML 5.2 list specification](https://www.w3.org/TR/2017/REC-html52-20171214/grouping-content.html#the-ul-element)
 (2017) defines list items as separate elements.
+
+`crates/cbcli/tests/standup_contracts.rs` checks the report window through
+the native command. It checks note validation, evidence, proof failures
+and rendered sections through the report builder. The parser returns a
+repair hint. The CLI still sends invalid input to Python for the full
+diagnostic. The separate live publishing tests remain in Python.

@@ -247,6 +247,7 @@ __pycache__/
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/parity.rs
 !/crates/cbcli/tests/python_need.rs
+!/crates/cbcli/tests/standup_contracts.rs
 !/crates/cbcli/tests/python_need/
 /crates/cbcli/tests/python_need/*
 !/crates/cbcli/tests/python_need/home.rs
