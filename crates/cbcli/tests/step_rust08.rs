@@ -8,6 +8,9 @@
 //! run and check its bytes and mode. The tests run with no terminal, so
 //! only the non-terminal branch is served.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+use oracle::{assert_same, prepare_setup};
 
 use common::*;
 use std::os::unix::fs::PermissionsExt;
@@ -162,14 +165,14 @@ fn pair_commands_refuse_what_python_must_run() {
         files: &[],
     });
     // Not a key: Python prints its `error:` line.
-    assert!(!assert_same(
+    assert_same(
         &home,
         &["pair", "join", "not-a-pairing-key"],
         false,
-        "pair.join"
-    ));
+        "pair.join",
+    );
     // No key: Python reads stdin.
-    assert!(!assert_same(&home, &["pair", "join"], false, "pair.join"));
+    assert_same(&home, &["pair", "join"], false, "pair.join");
     // A profile that is not a map stops Python's `say`: the run goes to
     // Python before any key is written.
     let odd = prepare_setup(&Setup {
@@ -188,7 +191,7 @@ fn pair_commands_refuse_what_python_must_run() {
         cli: &[],
         files: &[("machine.yaml", "role: [unclosed\n")],
     });
-    assert!(!assert_same(&bad, &["pair", "init"], false, "pair.init"));
+    assert_same(&bad, &["pair", "init"], false, "pair.init");
     let native = observe(&bad, &["pair", "init"], &Side::Native);
     assert_eq!(native.code, Some(64));
     assert!(!pair_key(&bad).exists());
@@ -211,10 +214,18 @@ fn pair_negative_controls() {
         files: &[],
     });
     let a = observe(&personal, &["pair", "init"], &Side::Native);
-    let b = observe(&corporate, &["pair", "init"], &Side::Python);
+    let b = oracle::answer("pair/corporate", || {
+        oracle::result(&observe(&corporate, &["pair", "init"], &Side::Python))
+    });
     assert!(a.stdout.starts_with("pairing key written to "), "{a:?}");
-    assert!(b.stdout.starts_with("export level: none."), "{b:?}");
-    assert_ne!(a, b);
+    assert!(
+        b["stdout"]
+            .as_str()
+            .unwrap()
+            .starts_with("export level: none."),
+        "{b:?}"
+    );
+    assert_ne!(oracle::result(&a), b);
     let extra = observe(&personal, &["pair", "join", KEY, "extra"], &Side::Native);
     assert_eq!(extra.code, Some(64));
     assert!(extra.events.is_empty());

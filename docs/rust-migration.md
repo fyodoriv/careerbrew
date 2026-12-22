@@ -8866,3 +8866,47 @@ the count drops from 52 to 47. No runtime refusal changes.
 native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Recorded startup and pairing suites (#1236 package 1)
+
+**Hypothesis.** Recording the startup flag matrix and the masked refresh
+observations lets the startup, day and pairing tests run without the
+Python console. The pairing fixture argument must stay out of the records.
+
+**Measurement.** Run the commands below in a clean checkout. Regenerate
+twice and compare the JSON. Verify the saved pairing arguments use a marker.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust29h step_rust29o step_rust28h step_rust08 step_rust29f
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 36 existing tests pass without Python. Five fewer
+suites start Python. Zero differences between repeated recordings. Zero
+pairing keys in recorded inputs or results.
+
+**Pivot.** Keep live comparison on any lost refusal, changed output,
+unstable byte, exposed key or need for a Python process in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The startup suite records the flag matrix, including rollback. The day
+suites put synthetic shell tools first and run the sign-in probes with
+no Python on PATH. During recording the console launches the native
+binary with its own build root. This lets each side validate the source
+of a workflow description before the comparison replaces checkout paths.
+The test also checks the description text.
+
+Day setup records synthetic update and question files. The replay checks
+the command arguments before restoring them. It never saves the home key.
+A sealed day record must still be sealed. The comparison opens it with
+the test store and checks its contents after replacing temporary paths.
+
+The refresh suite ages the six offset-free cursors in UTC so that the
+child sees the same interval in every time zone. It keeps the loopback
+server, watcher lock and existing
+clock and usage masks. Record the notification case on macOS so the record
+includes the arguments to the simulated pop-up. Linux replay expects no
+pop-up. Pairing records contain argument markers. The native tests still
+check the written key and file mode.
