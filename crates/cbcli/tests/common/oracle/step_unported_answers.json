@@ -1869,6 +1869,150 @@
       "served": true,
       "start": "203026b2f3f4144276f287e3ce85675a6694b32faef458fb6176feb11013fb67"
     },
+    "handoff-change": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+        }
+      ],
+      "records": {
+        "day/handoff-2026-11-01.json": {
+          "day": "2026-11-01",
+          "items": [
+            {
+              "id": "h-6bd44d23",
+              "section": "projects",
+              "text": "alpha: Next is review."
+            }
+          ]
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "handoff": "Next is review.",
+              "handoff_at": "2026-11-01T01:30:00.000000-04:00",
+              "handoff_id": "h-6bd44d23",
+              "handoff_link": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      }
+    },
+    "handoff-new-york": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+        }
+      ],
+      "records": {
+        "day/handoff-2026-11-20.json": {
+          "day": "2026-11-20",
+          "items": [
+            {
+              "id": "h-6bd44d23",
+              "section": "projects",
+              "text": "alpha: Next is review."
+            }
+          ]
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "handoff": "Next is review.",
+              "handoff_at": "2026-11-20T09:00:00.000000-05:00",
+              "handoff_id": "h-6bd44d23",
+              "handoff_link": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      }
+    },
+    "handoff-tokyo": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+        }
+      ],
+      "records": {
+        "day/handoff-2026-11-20.json": {
+          "day": "2026-11-20",
+          "items": [
+            {
+              "id": "h-6bd44d23",
+              "section": "projects",
+              "text": "alpha: Next is review."
+            }
+          ]
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "handoff": "Next is review.",
+              "handoff_at": "2026-11-20T09:00:00.000000+09:00",
+              "handoff_id": "h-6bd44d23",
+              "handoff_link": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      }
+    },
+    "handoff-utc": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+        }
+      ],
+      "records": {
+        "day/handoff-2026-11-20.json": {
+          "day": "2026-11-20",
+          "items": [
+            {
+              "id": "h-6bd44d23",
+              "section": "projects",
+              "text": "alpha: Next is review."
+            }
+          ]
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "handoff": "Next is review.",
+              "handoff_at": "2026-11-20T09:00:00.000000+00:00",
+              "handoff_id": "h-6bd44d23",
+              "handoff_link": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00"
+            }
+          ]
+        }
+      }
+    },
     "import_without_and_with_a_pairing_key#0": {
       "args": [
         "sync",
@@ -2911,6 +3055,7 @@
       "served": true,
       "start": "b0d09106d48095cd84b858923ce264c50fd2656bac8e474faa7d9f5da26fd2e2"
     },
+    "list settings": 1,
     "sealed-ask": {
       "answer": {
         "code": 0,
@@ -3186,6 +3331,184 @@
       },
       "served": true,
       "start": "6ac84a8f29bc7b3dba1bdbf24cdcb8b89cb0ec8c32238d11720c3782c5df6997"
+    },
+    "stamp-change": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "live check recorded\n"
+        },
+        {
+          "code": 0,
+          "stdout": "question q-562b333d is still open\n"
+        }
+      ],
+      "records": {
+        "day/work-2026-11-01.json": {
+          "day": "2026-11-01",
+          "handled": {},
+          "questions": [
+            {
+              "checkedAt": "2026-11-01T01:30:00-04:00",
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T08:00:00+00:00",
+              "evidence": "https://example.com/seen",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        }
+      }
+    },
+    "stamp-new-york": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "live check recorded\n"
+        },
+        {
+          "code": 0,
+          "stdout": "question q-562b333d is still open\n"
+        }
+      ],
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "checkedAt": "2026-11-20T09:00:00-05:00",
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T08:00:00+00:00",
+              "evidence": "https://example.com/seen",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        }
+      }
+    },
+    "stamp-tokyo": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "live check recorded\n"
+        },
+        {
+          "code": 0,
+          "stdout": "question q-562b333d is still open\n"
+        }
+      ],
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "checkedAt": "2026-11-20T09:00:00+09:00",
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T08:00:00+00:00",
+              "evidence": "https://example.com/seen",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        }
+      }
+    },
+    "stamp-utc": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "live check recorded\n"
+        },
+        {
+          "code": 0,
+          "stdout": "question q-562b333d is still open\n"
+        }
+      ],
+      "records": {
+        "day/work-2026-11-20.json": {
+          "day": "2026-11-20",
+          "handled": {},
+          "questions": [
+            {
+              "checkedAt": "2026-11-20T09:00:00+00:00",
+              "closed": "",
+              "closedAt": "",
+              "createdAt": "2026-11-20T08:00:00+00:00",
+              "evidence": "https://example.com/seen",
+              "id": "q-562b333d",
+              "options": [],
+              "pick": "",
+              "recheck": "https://example.com/x",
+              "source": "agent",
+              "step": "session:sess-1",
+              "text": "Ship it now?"
+            }
+          ],
+          "rows": []
+        }
+      }
+    },
+    "tie": {
+      "answers": [
+        {
+          "code": 0,
+          "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
+        }
+      ],
+      "records": {
+        "day/handoff-2026-11-20.json": {
+          "day": "2026-11-20",
+          "items": [
+            {
+              "id": "h-6bd44d23",
+              "section": "projects",
+              "text": "alpha: Next is review."
+            }
+          ]
+        },
+        "work/sessions.json": {
+          "claims": [],
+          "sessions": [
+            {
+              "day": "2026-11-20",
+              "ended": "",
+              "handoff": "Next is review.",
+              "handoff_at": "2026-11-20T09:00:00.000000+00:00",
+              "handoff_id": "h-6bd44d23",
+              "handoff_link": "",
+              "id": "sess-1",
+              "project": "alpha",
+              "started": "2026-11-20T08:00:00+00:00",
+              "wrap_request_id": "wrap-1",
+              "wrap_requested_at": "2026-11-20T17:59:59.999999+09:00"
+            }
+          ]
+        }
+      }
     },
     "tokyo-setting-ask": {
       "answer": {
