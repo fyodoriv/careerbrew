@@ -174,6 +174,32 @@ def test_cli_finishes_a_lesson_with_its_time(capsys):
     assert teacher.summary()["minutes"] == 10
 
 
+LATER = "That is fine. Read it once more, then explain it in your own words; it will come back tomorrow.\n"
+AGAIN = "next: Lesson: graphs\nid: lesson:graphs#1\n"
+
+
+# The same cases as `teach_complete_answers_like_python` in the Rust tests.
+@pytest.mark.parametrize(
+    ("rest", "code", "out"),
+    [
+        (["lesson:graphs", "--confirm", "yes", "--seconds", "60"], 0, "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n"),
+        (["lesson:graphs", "--confirm", "not-yet", "--seconds", "60"], 0, LATER + AGAIN),
+        (["lesson:graphs", "--skip", "--seconds", "5"], 0, "Skipped for now.\n" + AGAIN),
+        (["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"], 2, ""),
+        (["lesson:graphs", "--rating", "good", "--seconds", "60"], 2, ""),
+        (["lesson:graphs", "--confirm", "yes", "--seconds", "-1"], 2, ""),
+    ],
+)
+def test_cli_complete_prints_what_the_native_command_prints(rest, code, out, capsys):
+    (paths.data_root() / "settings.yaml").write_text("timezone: UTC\ncards_new_per_day: 0\n", encoding="utf-8")
+    goals.set_upcoming({"kind": "learn", "title": "Learn graphs", "topics": ["graphs"], "minutes_per_day": 10})
+
+    assert (cli.main(["teach", "complete", *rest]) or 0) == code
+
+    assert capsys.readouterr().out == out
+    assert bool(store.read_jsonl(teacher._log_path())) == (code == 0)
+
+
 def test_the_cli_and_the_web_app_end_in_the_same_step_with_the_same_hours(tmp_path, monkeypatch, capsys):
     """#1310: a lesson, an exercise and a card, once through `POST /api/teach/complete` and once through `teach complete`."""
 

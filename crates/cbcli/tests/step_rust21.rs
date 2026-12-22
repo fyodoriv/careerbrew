@@ -565,90 +565,70 @@ const LESSON_FIRST: &[(&str, &str)] = &[
     ("goals.yaml", SHORT_GOAL),
 ];
 
+/// The native job has no Python. `tests/unit/test_teach_drills.py` pins the
+/// same codes and lines for Python.
 #[test]
-fn teach_complete_matches_python() {
+fn teach_complete_answers_like_python() {
     strict(NOW);
     // Route key: "teach.complete". The text answer holds no wall clock.
-    let cases: [(&str, &[&str]); 6] = [
+    const AGAIN: &str = "next: Lesson: graphs\nid: lesson:graphs#1\n";
+    let confirmed = "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n";
+    let later = "That is fine. Read it once more, then explain it in your own words; it will come back tomorrow.\n";
+    let not_yet = format!("{later}{AGAIN}");
+    let skipped = format!("Skipped for now.\n{AGAIN}");
+    let cases: [(&str, &[&str], i32, &str); 6] = [
         (
             "complete-lesson",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--confirm",
-                "yes",
-                "--seconds",
-                "60",
-            ],
+            &["lesson:graphs", "--confirm", "yes", "--seconds", "60"],
+            0,
+            confirmed,
         ),
         (
             "complete-not-yet",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--confirm",
-                "not-yet",
-                "--seconds",
-                "60",
-            ],
+            &["lesson:graphs", "--confirm", "not-yet", "--seconds", "60"],
+            0,
+            &not_yet,
         ),
         (
             "complete-skip",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--skip",
-                "--seconds",
-                "5",
-            ],
+            &["lesson:graphs", "--skip", "--seconds", "5"],
+            0,
+            &skipped,
         ),
         (
             "complete-stale",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs#3",
-                "--confirm",
-                "yes",
-                "--seconds",
-                "60",
-            ],
+            &["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"],
+            2,
+            "",
         ),
         (
             "complete-wrong-flag",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--rating",
-                "good",
-                "--seconds",
-                "60",
-            ],
+            &["lesson:graphs", "--rating", "good", "--seconds", "60"],
+            2,
+            "",
         ),
         (
             "complete-bad-seconds",
-            &[
-                "teach",
-                "complete",
-                "lesson:graphs",
-                "--confirm",
-                "yes",
-                "--seconds",
-                "-1",
-            ],
+            &["lesson:graphs", "--confirm", "yes", "--seconds", "-1"],
+            2,
+            "",
         ),
     ];
-    for (id, args) in cases {
+    for (id, rest, code, stdout) in cases {
         let home = prepare_setup(&Setup {
             id,
             cli: &[],
             files: LESSON_FIRST,
         });
-        common::compare_live(&home, args, true, id);
+        let args = [&["teach", "complete"][..], rest].concat();
+        let seen = common::observe(&home, &args, &common::Side::Native);
+        assert_eq!(seen.code, Some(code), "{id}");
+        assert_eq!(seen.stdout, stdout, "{id}");
+        let wrote = seen
+            .files
+            .iter()
+            .any(|f| f.starts_with("teach/steps.jsonl "));
+        assert_eq!(wrote, code == 0, "{id}: {:?}", seen.files);
     }
 }
 

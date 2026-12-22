@@ -23,9 +23,11 @@ feedback is predicted and fixed before the owner has to write it.
 
 from __future__ import annotations
 
+import functools
 import re
 import statistics
 from collections import Counter
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -285,6 +287,14 @@ def _ref(step: dict[str, Any]) -> str:
     return (step.get("exercise") or {}).get("id") or (step.get("card") or {}).get("id") or (step.get("drill") or {}).get("id") or step.get("pattern") or ""
 
 
+def _worded(pick: Callable[[], dict[str, Any]]) -> Callable[[], dict[str, Any]]:
+    @functools.wraps(pick)
+    def worded() -> dict[str, Any]:
+        return for_machine(pick())
+
+    return worded
+
+
 def for_machine(value: Any) -> Any:
     """Every string a step or a message holds, worded for this machine: at work no job-hunt wording shows."""
     if machine.role() != "corporate":
@@ -310,12 +320,9 @@ def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:
     return {"kind": kind, "title": title, "why": why, "started": datetime.now(UTC).isoformat(timespec="seconds"), **data}
 
 
+@_worded
 def next_step() -> dict[str, Any]:
     """The single most useful thing to do now, worded for this machine."""
-    return for_machine(_next_step())
-
-
-def _next_step() -> dict[str, Any]:
     goal = goals.load()["upcoming"]
     focus = goals.focus(goal)
     budget = int((goal or {}).get("minutes_per_day") or goals.DEFAULT_MINUTES)
