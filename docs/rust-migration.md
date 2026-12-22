@@ -5066,6 +5066,10 @@ promotion case.
 - **Pivot** — Forward any text whose Python validation Rust cannot match before writing. Keep the #438 tests while session reuse and owner actions can call Python.
 - **Anchor** — [Python standing rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
+A concurrent edit to a second project must survive the rules change.
+Insert the edit between reads and expect zero overwrites. A shared YAML
+record must go to Python without any change to either project.
+
 The owner can replace or clear one line of standing rules with
 `work project rules-set --yes`. Rust accepts printable ASCII, trims
 outer spaces and enforces the 1,000-character limit. It hands other
