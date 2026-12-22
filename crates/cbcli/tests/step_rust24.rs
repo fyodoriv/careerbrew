@@ -2032,31 +2032,47 @@ fn telemetry_home(id: &'static str, settings: &'static str, state_json: &'static
 const YES: &str = "telemetry_consent: 'yes'\n";
 const YES_TIME: &str = ", \"telemetry_consent_time\": \"2026-11-01T09:00:00Z\"";
 
+fn machine_telemetry_home(machine: &'static str) -> Home {
+    prepare_setup(&Setup {
+        id: "corporate-telemetry",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            ("settings.yaml", YES),
+            ("machine.yaml", machine),
+            ("telemetry.json", state(YES_TIME)),
+        ]),
+    })
+}
+
 #[test]
 fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
     strict(NOW);
+    let no_role = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
     for (machine, reason) in [
-        ("role: corporate\n", "corporate"),
-        ("role: [\n", "unreadable"),
+        (
+            "role: corporate\n",
+            "PostHog is disabled on corporate machines",
+        ),
+        (
+            "role: [\n",
+            "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry.",
+        ),
+        ("", no_role),
+        ("label: test\n", no_role),
+        ("role: unknown\n", no_role),
     ] {
-        let home = prepare_setup(&Setup {
-            id: "corporate-telemetry",
-            cli: &[],
-            files: files(vec![
-                PLAIN,
-                ("settings.yaml", YES),
-                ("machine.yaml", machine),
-                ("telemetry.json", state(YES_TIME)),
-            ]),
-        });
+        let home = machine_telemetry_home(machine);
         for sub in ["on", "send", "status"] {
             let args = ["telemetry", sub];
             let got = observe_env(&home, &args, &Side::Native, TRACK_NO_KEY);
             assert_eq!(got.code, Some(if sub == "on" { 2 } else { 0 }));
-            assert!(
-                got.stdout.contains("PostHog") && got.stdout.contains(reason),
-                "{got:?}"
-            );
+            let line = match sub {
+                "on" => format!("error: {reason}"),
+                "send" => format!("nothing sent: {reason}"),
+                _ => format!("telemetry: off ({reason})"),
+            };
+            assert_eq!(got.stdout.lines().next(), Some(line.as_str()));
             if sub == "on" {
                 assert!(got.events.is_empty());
                 assert!(!home.data.join(".settings.yaml.lock").exists());
@@ -2071,6 +2087,52 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
             }
             same_env(&home, &args, TRACK_NO_KEY, true, "corporate guard");
         }
+    }
+}
+
+#[test]
+fn corporate_guard_accepts_personal_files_without_rewriting_them() {
+    strict(NOW);
+    for machine in [
+        "role: personal\nday: 2026-12-22\n",
+        "role: personal\nweight: 1.25\n",
+        "\u{feff}role: personal\n",
+    ] {
+        let home = machine_telemetry_home(machine);
+        let args = ["telemetry", "on"];
+        same_env(&home, &args, TRACK_NO_KEY, true, "personal role");
+        let got = observe_env(&home, &args, &Side::Native, TRACK_NO_KEY);
+        assert_eq!(got.code, Some(0), "{got:?}");
+        assert_eq!(
+            std::fs::read_to_string(home.data.join("machine.yaml")).unwrap(),
+            machine
+        );
+    }
+}
+
+#[test]
+fn corporate_guard_leaves_ambiguous_personal_files_to_python() {
+    strict(NOW);
+    for machine in [
+        "<<: {role: personal}\n",
+        "role: personal\r\n",
+        "label: test\u{85}role: personal\n",
+        "label: test\u{2028}role: personal\n",
+        "label: test\u{2029}role: personal\n",
+    ] {
+        let home = machine_telemetry_home(machine);
+        let args = ["telemetry", "on"];
+        assert!(!same_env(
+            &home,
+            &args,
+            TRACK_NO_KEY,
+            false,
+            "ambiguous role"
+        ));
+        assert_eq!(
+            observe_env(&home, &args, &Side::Python, TRACK_NO_KEY).code,
+            Some(0)
+        );
     }
 }
 

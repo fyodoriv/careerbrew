@@ -3985,7 +3985,7 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
     let settings = stored_settings(&store)?;
     let settings = plain_map(&settings)?.clone();
     let state = json_map(&store, &ctx.root.join("telemetry.json"))?;
-    let refusal = posthog_refusal(ctx);
+    let refusal = posthog_refusal(ctx)?;
     let consent = telemetry_consent(refusal.is_some(), &settings, &state)?;
     let blocked = telemetry_blocked(refusal, consent)?;
     let (on, why) = if !blocked.is_empty() {
@@ -4074,38 +4074,50 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
         })
 }
 
-/// Recheck the role for each request, even after a saved yes. Only an
-/// absent machine file or an explicit personal role allows PostHog.
-pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<&'static str> {
-    const UNKNOWN: &str = "PostHog is disabled because machine.yaml is unreadable";
+/// The outer None hands uncertain YAML to Python. Only an absent file
+/// or an explicit personal role permits PostHog.
+pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
+    use careerbrew_vault::json_yaml::{yaml_error_line, yaml_read};
+    const UNREADABLE: &str =
+        "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry.";
+    const NO_ROLE: &str = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
     let path = ctx.root.join("machine.yaml");
     match std::fs::symlink_metadata(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some(None),
         Ok(meta) if meta.is_file() => {}
-        _ => return Some(UNKNOWN),
+        _ => return Some(Some(UNREADABLE)),
     }
-    let info = vault_context().and_then(|vault| {
-        let raw = vault.store().read_text(&path, None, false).ok()??;
-        careerbrew_vault::json_yaml::settings_for_edit(&raw).ok()
-    });
-    match info
-        .as_ref()
-        .and_then(plain_map)
-        .and_then(|m| get(m, "role"))
-    {
+    let vault = vault_context()?;
+    let Ok(Some(raw)) = vault.store().read_text(&path, None, false) else {
+        return Some(Some(UNREADABLE));
+    };
+    let text = raw.strip_prefix('\u{feff}').unwrap_or(&raw);
+    // PyYAML and yaml-rust2 disagree on which characters end a comment.
+    if text.contains("<<") || text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
+        return None;
+    }
+    let info = match yaml_read(text) {
+        Ok(value) => value,
+        Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
+        Err(_) => return None,
+    };
+    if !matches!(info, Canon::Map(_)) {
+        return Some(Some(NO_ROLE));
+    }
+    Some(match get(plain_map(&info)?, "role") {
         Some(Canon::Str(role)) if role == "personal" => None,
         Some(Canon::Str(role)) if role == "corporate" => {
             Some("PostHog is disabled on corporate machines")
         }
-        _ => Some(UNKNOWN),
-    }
+        _ => Some(NO_ROLE),
+    })
 }
 
 fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
         return None;
     }
-    let refusal = posthog_refusal(ctx);
+    let refusal = posthog_refusal(ctx)?;
     if let Some(why) = refusal {
         return Some(Outcome {
             stdout: format!("error: {why}\n"),

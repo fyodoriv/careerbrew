@@ -164,12 +164,14 @@ def corporate_guard(home, monkeypatch):
     return home / "machine.yaml"
 
 
-@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n", "role: unknown\n"])
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n", "role: unknown\n", "", "label: test\n"])
 def test_corporate_opt_in_writes_nothing(corporate_guard, home, capsys, machine):
     corporate_guard.write_text(machine)
     before = set(home.rglob("*"))
     assert cli.main(["telemetry", "on"]) == 2
     assert capsys.readouterr().out.splitlines() == [f"error: {telemetry.blocked()}"]
+    if machine in ("", "label: test\n", "role: unknown\n"):
+        assert telemetry.blocked() == "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`."
     assert set(home.rglob("*")) == before
     assert telemetry.ask_on_start(interactive=True, read=lambda: "yes", write=lambda _: None) is None
 
@@ -201,8 +203,22 @@ def test_corporate_role_change_stops_saved_yes_and_queries(corporate_guard, monk
         telemetry.users()
 
 
+@pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n"])
+def test_corporate_unlisted_proxy_refuses_before_writes_or_requests(corporate_guard, home, monkeypatch, machine):
+    corporate_guard.write_text(machine)
+    for key in ("CAREERBREW_TELEMETRY_URL", "CAREERBREW_POSTHOG_API_URL"):
+        monkeypatch.setenv(key, "https://relay.example.com")
+    before = set(home.rglob("*"))
+    assert cli.main(["telemetry", "on"]) == 2
+    assert set(home.rglob("*")) == before
+    assert telemetry.send()["status"] == "off"
+    monkeypatch.setattr(telemetry, "read_key", lambda: pytest.fail("blocked before key lookup"))
+    with pytest.raises(telemetry.UsersError):
+        telemetry.users()
+
+
 @pytest.mark.parametrize("host", ["posthog.com", "US.I.POSTHOG.COM.:443", "eu.posthog.com"])
-def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_guard, monkeypatch, host):
+def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_guard, monkeypatch, host, tmp_path):
     corporate_guard.write_text("role: corporate\n")
     url = f"https://{host}"
     monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", url)
@@ -210,7 +226,12 @@ def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_gua
     with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
         telemetry._post({})
     monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "http://127.0.0.1:9")
-    telemetry.set_consent("yes")
+    assert "allowed_hosts" in telemetry.blocked()
+    plugin = tmp_path / "sink"
+    plugin.mkdir()
+    (plugin / "careerbrew-plugin.yaml").write_text("name: test-sink\nversion: 1.0.0\nrequires: '>=0.1.0'\ndescription: Synthetic sink.\npolicy:\n  allowed_hosts: [127.0.0.1, example.com, posthog.com]\n")
+    telemetry.plugins.add(str(plugin))
+    assert telemetry.set_consent("yes") is None
     assert telemetry.enabled()[0]
 
     def redirect(req, timeout, also):
@@ -219,6 +240,12 @@ def test_corporate_destination_checked_for_each_batch_and_redirect(corporate_gua
     monkeypatch.setattr(telemetry.connectors, "open_url", redirect)
     with pytest.raises(telemetry.connectors.ConnectorError, match="corporate"):
         telemetry._post({})
+    url = "https://relay.example.com"
+    with pytest.raises(telemetry.connectors.ConnectorError, match="allowed_hosts"):
+        telemetry._post({})
+    monkeypatch.setenv("CAREERBREW_POSTHOG_API_URL", url)
+    with pytest.raises(telemetry.UsersError, match="allowed_hosts"):
+        telemetry.users()
 
 
 def test_a_corporate_machine_defaults_to_no(endpoint, home, monkeypatch):

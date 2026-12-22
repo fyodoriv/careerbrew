@@ -134,7 +134,7 @@ fn users(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return out(String::new(), format!("{note}error: {BAD_PROJECT}\n"), 1);
     }
     if super::rust24::posthog_destination("CAREERBREW_POSTHOG_API_URL") {
-        if let Some(why) = super::rust24::posthog_refusal(ctx) {
+        if let Some(why) = super::rust24::posthog_refusal(ctx)? {
             return out(String::new(), format!("{note}error: {why}\n"), 1);
         }
     }

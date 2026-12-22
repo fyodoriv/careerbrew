@@ -32,7 +32,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let reason = match why {
                 Some(off) => off,
                 None if super::rust24::posthog_destination("CAREERBREW_TELEMETRY_URL") => {
-                    super::rust24::posthog_refusal(ctx)?
+                    super::rust24::posthog_refusal(ctx)??
                 }
                 None => return None,
             };

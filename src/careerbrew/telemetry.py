@@ -12,7 +12,7 @@ question shows only when `careerbrew` starts on a real terminal (never with no t
 an agent, a script, CI, the watcher). A yes covers only what happens after it: the log
 cursor moves to the end, and no event stamped before the yes is ever sent. PostHog is unavailable on a corporate
 machine or when the machine role cannot be read. This applies to saved answers,
-restored backups, each batch and redirects. A company can use its own sink. An owner install from before the question (a Keychain key and
+restored backups, each batch and redirects. A corporate sink must be named in the plugin policy. An owner install from before the question (a Keychain key and
 `telemetry` not false) counts as `yes`.
 
 What leaves the machine: per event, its name (from a fixed list), a timestamp, a random
@@ -253,28 +253,35 @@ def _role() -> str:
         if isinstance(info, dict) and info.get("role") in ("personal", "corporate"):
             return str(info["role"])
     except Exception:  # noqa: BLE001 (damaged, inaccessible or sealed with a missing key)
-        return "unknown"
+        return "unreadable"
     return "unknown"
 
 
-def _posthog_block(url: str) -> str:
-    """Check the current role at each PostHog destination, including redirects."""
+def _destination_block(url: str) -> str:
+    """Check the current role and exact destination again on every hop."""
+    role = _role()
+    if role == "personal":
+        return ""
+    if role == "unknown":
+        return "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`."
+    if role != "corporate":
+        return "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry."
     try:
         host = urllib.parse.unquote(urllib.parse.urlsplit(url).hostname or "").encode("idna").decode().lower().rstrip(".")
     except ValueError:
         return "the telemetry endpoint is not a valid address"
-    if host != "posthog.com" and not host.endswith(".posthog.com"):
-        return ""
-    role = _role()
-    if role == "corporate":
+    if host == "posthog.com" or host.endswith(".posthog.com"):
         return "PostHog is disabled on corporate machines"
-    if role != "personal":
-        return "PostHog is disabled because machine.yaml is unreadable"
+    # A proxy can use any name. The general connector policy also allows
+    # subdomains and loopback, so check the exact host here.
+    policy = plugins.effective_policy(read_root=paths.data_root(create=False))
+    if not host or host not in (policy.get("allowed_hosts") or []):
+        return "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts"
     return ""
 
 
 def _check_destination(url: str) -> None:
-    if why := _posthog_block(url):
+    if why := _destination_block(url):
         raise connectors.ConnectorError(why)
 
 
@@ -285,7 +292,7 @@ def consent() -> str:
     saved = config._file()
     answer = saved.get("telemetry_consent")
     if answer in ("yes", "no"):
-        if answer == "yes" and not _posthog_block(endpoint()) and not _state().get("telemetry_consent_time"):
+        if answer == "yes" and not _destination_block(endpoint()) and not _state().get("telemetry_consent_time"):
             _accept()  # a yes saved with `config set`: it still covers only what happens after it
         return str(answer)
     if saved.get("telemetry") is False:
@@ -314,7 +321,7 @@ def set_consent(answer: str) -> str | None:
     and then emits the saved install numbers once (task telemetry-outcome-events)."""
     if answer not in ("yes", "no"):
         raise ValueError("use yes or no")
-    if answer == "yes" and (why := _posthog_block(endpoint())):
+    if answer == "yes" and (why := _destination_block(endpoint())):
         return why
     was = config._file().get("telemetry_consent")
     config.set_value("telemetry_consent", answer)
@@ -378,7 +385,7 @@ def blocked() -> str:
     """Why nothing may be sent (a switch, the answer, or the host policy), or ""."""
     if why := env_off():
         return why
-    if why := _posthog_block(endpoint()):
+    if why := _destination_block(endpoint()):
         return why
     if any((p["manifest"].get("policy") or {}).get("telemetry") is False for p in plugins.installed()):
         return "a plugin policy forbids telemetry on this machine"
@@ -866,7 +873,7 @@ def users(days: int = 28, project: str = "@current") -> int:
     """Distinct installs active in the last `days` days, read from PostHog. Raises UsersError; never prints the key."""
     query = users_query(days)
     url = users_url(project)
-    if why := _posthog_block(url):
+    if why := _destination_block(url):
         raise UsersError(why)
     api_key = read_key()
     if not api_key:
