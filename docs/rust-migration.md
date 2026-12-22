@@ -3874,6 +3874,7 @@ Ambiguous or nonexistent local times, local dates outside years 1 to
 9999 and unfamiliar timestamp formats go to Python. Hosted CLI checks
 must show the two repeated hours in instant order, issue one warning for
 an invalid machine zone and create the day folder on a successful read.
+A terminal handover prints only the unsupported route and emits no events.
 Any difference keeps the change out of the train.
 The [command tests](../crates/cbcli/tests/step_rust17.rs) cover #334.
 

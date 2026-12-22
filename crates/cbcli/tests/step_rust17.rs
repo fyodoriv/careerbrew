@@ -1766,7 +1766,10 @@ fn results_defer_local_gaps_folds_and_dates_outside_python_years() {
         let home = result_home(zone, day, &format!("{row}\n"));
         let seen = native_terminal(&home, &["day", "results", "--date", day, "--show"]);
         assert_eq!(seen.code, Some(64), "{zone} {at} {seen:?}");
-        assert!(seen.stdout.is_empty() && seen.events.is_empty(), "{seen:?}");
+        // The PTY joins stdout and stderr. The refusal prints only the
+        // route diagnostic, never a title or partial result.
+        assert_eq!(seen.stdout, "native: unsupported day.results\n");
+        assert!(seen.events.is_empty(), "{seen:?}");
     }
 }
 
