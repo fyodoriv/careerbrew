@@ -6939,7 +6939,8 @@ text goes to Python.
 **Teach complete (#1280):** the front also answers `POST /api/teach/complete`.
 It checks the files and the values a step needs before the first write, and
 hands any other request to Python. After a write it never hands over: a
-failure is an error answer. Learner code runs in the checkout's
+refused act is 400 and a failure is 500, with the status and `web.api` row
+Python gives. Learner code runs in the checkout's
 `.venv/bin/python` through the isolated runner. The Rust teacher now keeps the
 lesson explanation and marks a new card's row, as Python does. No kind of step
 calls `goals.replan`.

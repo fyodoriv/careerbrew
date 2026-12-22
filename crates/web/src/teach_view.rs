@@ -18,6 +18,7 @@ use careerbrew_vault::transfer::Context;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 const ANSWER: &[&str] = &["step", "summary", "rules_version"];
 const STEP: &[&str] = &[
@@ -64,7 +65,7 @@ const COMPLETE: &[&str] = &["message", "result", "next"];
 const RESULT: &[&str] = &["grade", "error", "failing", "mistakes", "solution"];
 const GRADE: &[&str] = &["passed", "total", "correct", "complexity", "style", "score"];
 const COMPLEXITY: &[&str] = &["expected", "slope", "ok"];
-const FAILING: &[&str] = &["i", "ok", "got", "ms", "error", "args", "expected"];
+const FAILING: &[&str] = &["i", "ok", "got", "error", "line", "ms", "args", "expected"];
 const MISTAKE: &[&str] = &["at", "source", "pattern", "kind", "detail", "tip", "repeat"];
 const CARD: &[&str] = &[
     "id",
@@ -297,9 +298,46 @@ fn out(value: &Value, name: &str, stored: &Stored) -> Option<J> {
     })
 }
 
-/// The teacher failed after it may have written: answer, never run it again.
-fn failed(what: &str) -> (u16, String) {
-    (500, format!("the step did not finish: {what}"))
+/// Python's `BAD_INPUT` classes: a refused act, not a failure.
+const BAD_INPUT: &[&str] = &[
+    "ValueError",
+    "TypeError",
+    "KeyError",
+    "AttributeError",
+    "OverflowError",
+    "RecursionError",
+];
+
+/// The answer and, for a real failure, the `web.api` row `do_POST` writes.
+/// The teacher may have written by now, so the request never goes to Python.
+fn failed(root: &Path, class: &str, message: &str, since: Instant) -> (u16, String) {
+    let cut = |text: String| text.chars().take(300).collect::<String>();
+    if BAD_INPUT.contains(&class) {
+        return (400, cut(format!("bad request: {message}")));
+    }
+    // A log that cannot be written does not change the answer.
+    let _ = careerbrew_tutor::emit(
+        root,
+        "web.api",
+        vec![
+            ("status", Canon::Str("error".into())),
+            ("route", Canon::Str("teach.complete".into())),
+            ("error", Canon::Str(class.to_ascii_lowercase())),
+            (
+                "ms",
+                Canon::Int((since.elapsed().as_millis() as i64).into()),
+            ),
+        ],
+    );
+    (500, cut(format!("server error: {message}")))
+}
+
+/// `datetime.fromisoformat` with an offset. `chrono` also reads a `z` and a
+/// leap second, which Python refuses.
+fn python_reads_time(text: &str) -> bool {
+    !text.contains('z')
+        && text.get(17..19) != Some("60")
+        && chrono::DateTime::parse_from_rfc3339(text).is_ok()
 }
 
 /// The teacher over the data home, with `runner` for learner code.
@@ -388,10 +426,10 @@ fn ready(ctx: &careerbrew_teacher::Ctx, step: &Value, result: &Value) -> Option<
         }
         "exercise" => {
             let id = step["exercise"]["id"].as_str()?;
-            let hints = &step["exercise"]["hints"];
             result["code"].is_string()
                 && optional_flag(&step["retry"])
-                && (hints.is_null() || hints.is_array())
+                // `len(None)` raises in Python; a missing list is empty.
+                && step["exercise"].get("hints").is_none_or(Value::is_array)
                 && careerbrew_teacher::seams::get(ctx, id).is_ok()
         }
         "validate" => {
@@ -422,9 +460,10 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     }
     // `datetime.fromisoformat(step["started"])`, with an offset.
     let started = &step["started"];
-    if !started.is_null() && chrono::DateTime::parse_from_rfc3339(started.as_str()?).is_err() {
+    if !started.is_null() && !python_reads_time(started.as_str()?) {
         return None;
     }
+    let since = Instant::now();
     // Every file the next step reads must be one Rust reads.
     read(vault, repo.clone(), public.clone())?.ok()?;
     let interpreter = repo.join(".venv/bin/python");
@@ -440,9 +479,48 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
         Ok(done) => done,
         // The runner fails before the first write.
         Err(error) if error.class == "RuntimeError" => return None,
-        Err(error) => return Some(Err(failed(error.class))),
+        Err(error) => {
+            let message = error.message;
+            return Some(Err(failed(&ctx.root, error.class, &message, since)));
+        }
     };
     let kind = done["next"]["kind"].as_str().unwrap_or_default().to_owned();
     let stored = Stored::load(&ctx, vault, &kind);
-    Some(out(&done, "complete", &stored).ok_or_else(|| failed("the answer")))
+    Some(
+        out(&done, "complete", &stored)
+            .ok_or_else(|| failed(&ctx.root, "OSError", "the answer cannot be written", since)),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refused_act_is_400_and_a_failure_is_500_with_its_row() {
+        let root = std::env::temp_dir().join(format!("cb-teach-failed-{}", std::process::id()));
+        let since = Instant::now();
+        assert_eq!(
+            failed(&root, "ValueError", "already approved", since),
+            (400, "bad request: already approved".into())
+        );
+        assert_eq!(
+            failed(&root, "OSError", "disk", since),
+            (500, "server error: disk".into())
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_start_time_python_refuses_is_refused() {
+        assert!(python_reads_time("2026-11-20T08:00:00+00:00"));
+        assert!(python_reads_time("2026-11-20T08:00:00Z"));
+        for text in [
+            "2026-11-20T08:00:60Z",
+            "2026-11-20T08:00:00z",
+            "2026-11-20T08:00:00",
+        ] {
+            assert!(!python_reads_time(text), "{text}");
+        }
+    }
 }

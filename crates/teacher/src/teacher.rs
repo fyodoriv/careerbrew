@@ -632,8 +632,10 @@ pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
                 let explanation = or(field(result, "explanation"))
                     .map(|v| text(Some(v)))
                     .unwrap_or_default();
+                // `str.split()` also splits on the four separator controls.
                 let words = explanation
-                    .split_whitespace()
+                    .split(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
+                    .filter(|word| !word.is_empty())
                     .collect::<Vec<_>>()
                     .join(" ")
                     .chars()

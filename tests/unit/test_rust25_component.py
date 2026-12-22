@@ -965,10 +965,20 @@ def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: 
     assert _teach_native(candidate, env, status=True) != "200"
 
 
-_DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
+_DONE_FILES = ("approvals.json", "teach/steps.jsonl", "teach/state.json", "teach/explanations.jsonl", "tutor/decks/mine.yaml", "tutor/decks/mistakes.yaml", "tutor/mistakes.jsonl", "tutor/exercise-attempts.jsonl", "jobs/applications.jsonl")
 _DUPLICATE = "def contains_duplicate(nums):\n    return {answer}\n"
 _EXERCISE = {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": []}}
+_FAILED_TWICE = {"tutor/exercise-attempts.jsonl": "".join(json.dumps({"exercise": "contains-duplicate", "at": f"2026-11-19T0{hour}:00:00+00:00", "correct": False, "score": 0.0, "seconds": 60}) + "\n" for hour in (7, 8))}
 _DONE = {
+    "card": ({"kind": "card", "card": {"id": "c1"}}, {"rating": "good"}, _TEACH_RECORDS["card"]),
+    "validate-drop": ({"kind": "validate", "card": {"id": "c1"}}, {"decision": "drop"}, _TEACH_RECORDS["card"]),
+    "validate-fix": ({"kind": "validate", "card": {"id": "c1"}}, {"decision": "fix", "answer": "Spread the load."}, _TEACH_RECORDS["card"]),
+    "resume-skip": ({"kind": "resume", "tier": "practice", "job": {"company": "Example Widgets", "posting_id": "100"}}, {"sent": False}, _TEACH_RECORDS["resume"]),
+    "goal": ({"kind": "goal"}, {}, {}),
+    "done": ({"kind": "done"}, {}, {}),
+    "lesson-separators": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": True, "explanation": "one\x1ctwo\x1f three"}, {}),
+    "exercise-raises": (_EXERCISE, {"code": "def contains_duplicate(nums):\n    raise RuntimeError('no')\n"}, {}),
+    "exercise-third-fail": (_EXERCISE, {"code": _DUPLICATE.format(answer="False")}, _FAILED_TWICE),
     "mistake": ({"kind": "mistake", "mistake": {"at": "2026-11-19T08:00:00+00:00", "tip": "Check the empty list."}}, {}, {}),
     "lesson": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": True, "explanation": "  A set   answers membership fast.  "}, {}),
     "lesson-not-yet": ({"kind": "lesson", "pattern": "hashing"}, {"confirmed": False}, {}),
@@ -985,6 +995,13 @@ def _done_files(env: dict[str, str]) -> str:
     return run([sys.executable, "-B", "-c", code, *_DONE_FILES], env)
 
 
+def _done_events(env: dict[str, str], web: bool) -> list[dict[str, object]]:
+    """The event rows without their clock fields: the `web.*` rows, or the others."""
+    log = Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl"
+    rows = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
+    return [{key: value for key, value in row.items() if key not in ("ts", "ms")} for row in rows if row["event"].startswith("web.") == web]
+
+
 @pytest.mark.parametrize("name", sorted(_DONE))
 def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_path: Path, name: str) -> None:
     """#1280: one step finished in two equal homes, one by Python and one by Rust."""
@@ -995,11 +1012,16 @@ def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_p
     for env in homes:
         _teach_setup(env, "teach-no-goal")
         _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="null"), **files})
+        env["CAREERBREW_EVENTS"] = "on"
+        (Path(env["CAREERBREW_HOME"]) / "logs" / "events.jsonl").unlink(missing_ok=True)
     raw = (run([sys.executable, "-B", "-c", answer, body], homes[0]), _teach_native(candidate, homes[1], sent=body))
     # The step timer runs on the wall clock, and a test run takes its own time.
     python, native = (re.sub(r'"ms": [0-9.]+', '"ms": 0', re.sub(r'"started": "[^"]*"', '"started": "<started>"', text)) for text in raw)
     assert native == python
     assert _done_files(homes[1]) == _done_files(homes[0])
+    # `server.post` is below the handler that writes the `web.*` rows.
+    assert _done_events(homes[1], web=False) == _done_events(homes[0], web=False)
+    assert [row["status"] for row in _done_events(homes[1], web=True)] == ["ok"]
 
 
 @pytest.mark.parametrize(
@@ -1010,6 +1032,9 @@ def test_teach_complete_answers_and_writes_as_python_does(candidate: Path, tmp_p
         {"step": {"kind": "lesson", "pattern": "hashing"}, "result": {"explanation": 7}},
         {"step": {"kind": "mistake", "mistake": {}}, "result": {}},
         {"step": {"kind": "mistake"}, "result": "text"},
+        {"step": {"kind": "exercise", "exercise": {"id": "contains-duplicate", "hints": None}}, "result": {"code": ""}},
+        {"step": {"kind": "goal", "started": "2026-11-20T08:00:60Z"}, "result": {}},
+        {"step": {"kind": "goal", "started": "2026-11-20T08:00:00z"}, "result": {}},
     ],
 )
 def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tmp_path: Path, body: dict[str, object]) -> None:
