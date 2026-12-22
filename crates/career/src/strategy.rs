@@ -2,7 +2,7 @@
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
     company_key, digits_id, plugin_tutor_knowledge, report_files, report_id, report_text,
-    tracker_paths, ReportFile,
+    tracker_paths, tracker_rows, ReportFile,
 };
 use crate::clock::py_now_utc;
 use crate::stored::{
@@ -35,57 +35,9 @@ fn key(name: &str) -> Option<String> {
         .then(|| company_key(name))
 }
 
-// career_ops._score. Reject non-ASCII numerals we cannot classify.
-fn score(text: &str) -> Option<Option<f64>> {
-    let text: String = text
-        .replace("**", "")
-        .chars()
-        .map(|c| match c {
-            '０'..='９' => (b'0' + (c as u32 - '０' as u32) as u8) as char,
-            '．' | ',' | '，' => '.',
-            _ => c,
-        })
-        .collect();
-    let Some((number, rest)) = text.trim().split_once('/') else {
-        return Some(None);
-    };
-    let number = number.trim_end();
-    let Some(rest) = rest.trim_start().strip_prefix('5') else {
-        return Some(None);
-    };
-    if !number.is_ascii() || rest.chars().any(|c| !c.is_ascii() && c.is_numeric()) {
-        return None;
-    }
-    if rest
-        .strip_prefix('.')
-        .unwrap_or(rest)
-        .starts_with(|c: char| c.is_ascii_digit())
-        || !number
-            .split('.')
-            .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-    {
-        return Some(None);
-    }
-    Some(
-        number
-            .parse::<f64>()
-            .ok()
-            .filter(|v| *v <= 5.0)
-            .map(|v| py_round(v * 20.0, 1)),
-    )
-}
-
-// Both choice and ranking use the last score field in the report header.
+// The strategy ranks reports on a 100-point scale.
 fn report_score(file: &ReportFile) -> Option<Option<f64>> {
-    match file
-        .text
-        .lines()
-        .rev()
-        .find_map(|line| line.strip_prefix("**Score:**").filter(|s| !s.is_empty()))
-    {
-        Some(value) => score(value),
-        None => Some(None),
-    }
+    Some(file.score()?.map(|value| py_round(value * 20.0, 1)))
 }
 
 fn reports(root: &Path, files: Vec<ReportFile>) -> Option<Vec<Report>> {
@@ -254,36 +206,9 @@ fn tracker(
     if !text.is_ascii() || !report_text(&text) {
         return None;
     }
-    let mut header = BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        if header.is_empty() {
-            for (i, cell) in cells.iter().enumerate() {
-                let mut name = cell.to_ascii_lowercase();
-                if name == "#" {
-                    name = "num".into()
-                }
-                if [
-                    "num", "date", "company", "role", "score", "status", "report", "notes",
-                ]
-                .contains(&name.as_str())
-                {
-                    header.insert(name, i);
-                }
-            }
-            continue;
-        }
-        let col = |name: &str| {
-            header
-                .get(name)
-                .and_then(|&i| cells.get(i))
-                .copied()
-                .unwrap_or("")
-        };
-        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
-            continue;
-        };
-        let Some(now) = stage(col("status")) else {
+    for row in tracker_rows(&text)? {
+        let num = row.num;
+        let Some(now) = stage(row.status) else {
             continue;
         };
         let events = history.entry(num.clone()).or_default();
@@ -298,11 +223,11 @@ fn tracker(
         {
             continue;
         }
-        let id = link_id(col("report"))?;
+        let id = link_id(row.report)?;
         let company = match reports.iter().rev().find(|r| r.id == id) {
             Some(r) => key(&r.company)?,
-            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
-            None => key(col("company"))?,
+            None if matches!(row.company, "" | "?") => format!("? #{num}"),
+            None => key(row.company)?,
         };
         let tier = text_or(picks, &id, "")?;
         let mut push = |stage: &str, at: &str| {
@@ -315,7 +240,7 @@ fn tracker(
             })
         };
         let mut last = None;
-        let mut date = col("date");
+        let mut date = row.date;
         for (at, _, to) in events.iter() {
             date = date.max(at);
             if let Some(s) = to {
@@ -925,4 +850,16 @@ pub fn prepare(
         json,
         path,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stage;
+
+    #[test]
+    fn reconcile_reply_aliases_count_as_a_screen() {
+        assert_eq!(stage("respondida"), Some("screen"));
+        assert_eq!(stage("Contestada"), Some("screen"));
+        assert_eq!(stage("evaluado"), None);
+    }
 }

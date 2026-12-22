@@ -224,6 +224,12 @@ pub(crate) fn parse_command(
     let mut given: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < rest.len() {
+        // After the script name, argparse gives the child every word.
+        // Its flags are not careerbrew options.
+        if name == "ops.run" && !words.is_empty() {
+            words.extend(rest[i..].iter().map(String::as_str));
+            break;
+        }
         let arg = rest[i].as_str();
         if arg.starts_with('-') {
             if !arg.starts_with("--") || arg == "--" {

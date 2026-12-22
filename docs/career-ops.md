@@ -119,8 +119,10 @@ with no `N/5` reads as no score. The strategy's Want is the score times 20
 (issue 832). The score must start the value and lie from 0 to 5: `6/5`,
 `-1/5`, `4.2/50` and `pending, compare with 3/5` read as no score, so the job
 is not ranked (issue 834). Full-width digits read as ASCII, as in career-ops.
-Code: `career_ops._score`. Tests: `tests/unit/test_career_ops.py`,
-`tests/unit/test_issue_834.py`.
+The native report and tracker readers in `crates/career/src/career_ops.rs` share the score parser.
+The strategy scales the result only when it ranks reports.
+`crates/cbcli/tests/career_ops_contracts.rs` checks both readers, the pinned re-filter command and encrypted backups.
+The CLI keeps the flags after the script name in order. Python still launches the installed script.
 
 ## First install and language prompts
 
