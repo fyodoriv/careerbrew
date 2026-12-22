@@ -1113,7 +1113,7 @@ concepts:
     prompt: Ask three questions for "design a support bot".
     answer: Who asks, may it act or only answer, and what error is worst.
   - bloom: analyze
-    prompt: The interviewer gives no numbers. What do you do?
+    prompt: The request gives no numbers. What do you do?
     answer: State an assumption, say it out loud and continue.
 - id: sd-mode
   section: system-design
