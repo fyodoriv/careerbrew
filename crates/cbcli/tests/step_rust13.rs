@@ -299,12 +299,11 @@ fn team_add_matches_python() {
 #[test]
 fn team_add_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A sealed write differs on every run.
-    let sealed = empty("add-refuse-sealed");
-    assert!(!assert_same(
+    let sealed = empty("add-sealed");
+    assert!(assert_same(
         &sealed,
         &["work", "team", "add", "Sam Lee"],
-        false,
+        true,
         "work.team.add sealed write"
     ));
     // Feed events: the retriage after a change reads them.
@@ -374,10 +373,10 @@ fn team_remove_matches_python() {
         true,
         "work.team.remove sealed error",
     );
-    assert!(!assert_same(
+    assert!(assert_same(
         &sealed,
         &["work", "team", "remove", "Sam Lee"],
-        false,
+        true,
         "work.team.remove sealed write"
     ));
 }
@@ -912,12 +911,11 @@ fn work_task_matches_python() {
 #[test]
 fn work_task_refuses_what_it_cannot_repeat() {
     strict(NOW);
-    // A sealed folder: the written task would differ on every run.
     let sealed = empty("task-sealed");
-    assert!(!assert_same(
+    assert!(assert_same(
         &sealed,
         &["work", "task", "T", "--why", "x"],
-        false,
+        true,
         "work.task sealed"
     ));
     let fresh = plain("task-refuse", &[]);

@@ -619,7 +619,13 @@ fn config_set_refuses_before_any_write() {
         ],
         files: &[],
     });
-    let cases: [(&Home, &[&str]); 7] = [
+    assert_same(
+        &sealed,
+        &["config", "set", "serve_port", "8800"],
+        true,
+        "sealed config",
+    );
+    let cases: [(&Home, &[&str]); 6] = [
         // Validators that call workday modules or tzdata stay in Python.
         (&plain, &["config", "set", "work_steps", "synthetic"]),
         (&plain, &["config", "set", "standup_tz", "UTC"]),
@@ -628,8 +634,6 @@ fn config_set_refuses_before_any_write() {
         (&plain, &["config", "set", "timezone", "Europe/Berlin"]),
         // The file already holds such a value.
         (&spaced, &["config", "set", "serve_port", "8800"]),
-        // A sealed write differs on every run.
-        (&sealed, &["config", "set", "serve_port", "8800"]),
         // A missing value: argparse's usage error.
         (&plain, &["config", "set", "work_start"]),
     ];
@@ -639,10 +643,7 @@ fn config_set_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run.
-        if !std::ptr::eq(home, &sealed) {
-            assert_same(home, args, false, "config.set");
-        }
+        assert_same(home, args, false, "config.set");
     }
 }
 
@@ -689,7 +690,9 @@ fn telemetry_off_refuses_before_any_write() {
         ],
         files: &[],
     });
-    for home in [&spaced, &sealed] {
+    assert_same(&sealed, &["telemetry", "off"], true, "sealed opt-out");
+    {
+        let home = &spaced;
         let args = ["telemetry", "off"];
         let before = observe_env(home, &["approvals", "list"], &Side::Python, &[]).files;
         let direct = observe_env(home, &args, &Side::Native, &[]);

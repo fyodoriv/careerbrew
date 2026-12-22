@@ -61,6 +61,70 @@ pub struct Inputs {
     pub carry: BTreeSet<String>,
     /// `load_ratios`.
     pub ratios: Vec<Ratio>,
+    /// `load_gates`: the open prep gates each day places first.
+    pub gates: BTreeMap<i64, Vec<Gate>>,
+    /// `projects.task_projects()`: task id to the first project linking it.
+    pub projects: BTreeMap<String, String>,
+}
+
+/// One open prep gate of an event (`planner._gate_blocks`).
+pub struct Gate {
+    pub id: String,
+    pub title: String,
+    pub project: String,
+    pub reason: String,
+    pub minutes: i64,
+    /// The event's start on the event day: the gate must end by then.
+    pub deadline: Option<i64>,
+}
+
+impl Gate {
+    /// `planner._fits` for a free block of `minutes` from `start`.
+    fn fits(&self, start: i64, minutes: i64) -> bool {
+        minutes >= self.minutes
+            && self
+                .deadline
+                .is_none_or(|d| start + self.minutes * MIN_US <= d)
+    }
+}
+
+/// `planner._gate_blocks(day, now)`: events up to the next workday count, so
+/// a Monday event's gates show on Friday. None refuses an unread file.
+pub fn load_gates(root: &Path, day: i64, inputs: &Inputs, now: i64) -> Option<Vec<Gate>> {
+    let next = (1..8).map(|n| day + n).find(|&d| inputs.workday(d));
+    let last = if inputs.workday(day) {
+        next.unwrap_or(day + 1)
+    } else {
+        day
+    };
+    let date = |d: i64| chrono::NaiveDate::parse_from_str(&iso_day(d), "%Y-%m-%d").ok();
+    let blocks =
+        careerbrew_projects::projects::gate_blocks_until(root, date(day)?, date(last)?).ok()?;
+    let mut out = Vec::new();
+    for block in blocks {
+        let text = |key: &str| block.get(key).and_then(Value::as_str).map(str::to_string);
+        let minutes = block.get("minutes")?.as_i64()?;
+        let deadline = match block.get("before") {
+            None => None,
+            Some(before) => {
+                let (h, m) = before.as_str()?.split_once(':')?;
+                let deadline = at(day, h.parse().ok()?, m.parse().ok()?);
+                if now.div_euclid(DAY_US) == day && now + minutes * MIN_US > deadline {
+                    continue;
+                }
+                Some(deadline)
+            }
+        };
+        out.push(Gate {
+            id: text("id")?,
+            title: text("title")?,
+            project: text("project")?,
+            reason: text("reason")?,
+            minutes,
+            deadline,
+        });
+    }
+    Some(out)
 }
 
 /// One row `planner._ratio_rows()` keeps.
@@ -70,6 +134,8 @@ pub struct Ratio {
     pub whole: bool,
     /// The row's `source` when that is a string.
     pub source: Option<String>,
+    /// The row's `task` when that is a string.
+    pub task: Option<String>,
 }
 
 /// A `calibration()` result: Python prints an `int` median without a point.
@@ -104,10 +170,15 @@ pub fn load_ratios(store: &Store, root: &Path) -> Option<Vec<Ratio>> {
             Some(Canon::Str(s)) => Some(s.clone()),
             _ => None,
         };
+        let task = match get("task") {
+            Some(Canon::Str(s)) => Some(s.clone()),
+            _ => None,
+        };
         out.push(Ratio {
             value,
             whole,
             source,
+            task,
         });
     }
     Some(out)
@@ -159,6 +230,8 @@ impl Default for Inputs {
             days: [true, true, true, true, true, false, false],
             carry: BTreeSet::new(),
             ratios: Vec::new(),
+            gates: BTreeMap::new(),
+            projects: BTreeMap::new(),
         }
     }
 }
@@ -208,12 +281,19 @@ pub enum NextTask {
     Planned(usize),
     Urgent(usize),
     Fallback(usize),
+    /// Today's gate at `index`, with the minutes free for it.
+    Gate {
+        index: usize,
+        free: i64,
+    },
 }
 
 impl NextTask {
-    pub fn index(self) -> usize {
+    /// The ranked index, when the next thing is a task.
+    pub fn task(self) -> Option<usize> {
         match self {
-            Self::Planned(index) | Self::Urgent(index) | Self::Fallback(index) => index,
+            Self::Planned(index) | Self::Urgent(index) | Self::Fallback(index) => Some(index),
+            Self::Gate { .. } => None,
         }
     }
 }
@@ -423,9 +503,21 @@ impl Planner {
         median(self.inputs.ratios.iter().collect())
     }
 
-    /// `calibration(t, rows, of)` with no projects: the task's source's
-    /// ratio when it has `CALIBRATE_MIN` (3) rows, else everyone's.
+    /// `calibration(t, rows, of)`: the ratio of the task's project, then of
+    /// its source, when that has `CALIBRATE_MIN` (3) rows; else everyone's.
     fn cal(&self, task: usize) -> f64 {
+        let of = &self.inputs.projects;
+        if let Some(project) = of.get(&self.tasks[task].id) {
+            let mine: Vec<&Ratio> = self
+                .inputs
+                .ratios
+                .iter()
+                .filter(|r| r.task.as_ref().and_then(|t| of.get(t)) == Some(project))
+                .collect();
+            if mine.len() >= 3 {
+                return median(mine).value;
+            }
+        }
         let src = match self.tasks[task].source.as_deref() {
             None | Some("") => "user",
             Some(s) => s,
@@ -482,17 +574,32 @@ impl Planner {
         bits.join("; ")
     }
 
-    /// Places `order` (indexes into `ranked`) into `blocks` first-fit;
-    /// returns the schedule and what did not fit, in order.
-    fn place(
-        &self,
-        mut blocks: Vec<Block>,
-        order: &[usize],
-    ) -> (Vec<(usize, i64, i64)>, Vec<usize>) {
+    /// The gates of `day`, in the order they are placed.
+    pub fn gates(&self, day: i64) -> &[Gate] {
+        self.inputs.gates.get(&day).map_or(&[], Vec::as_slice)
+    }
+
+    /// Places `gates`, then `order` (indexes into `ranked`), into `blocks`
+    /// first-fit; `free` is the whole day's free minutes.
+    fn place(&self, mut blocks: Vec<Block>, gates: &[Gate], order: &[usize]) -> Built {
         let free: i64 = blocks.iter().map(|b| b.minutes()).sum();
         #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
         let mut budget = (free as f64 * 0.8) as i64;
         let (mut schedule, mut left) = (Vec::new(), Vec::new());
+        let (mut placed, mut gates_left) = (Vec::new(), Vec::new());
+        for (i, gate) in gates.iter().enumerate() {
+            let slot = blocks.iter().position(|b| gate.fits(b.start, b.minutes()));
+            let Some(slot) = slot.filter(|_| gate.minutes <= budget) else {
+                gates_left.push(i);
+                continue;
+            };
+            budget -= gate.minutes;
+            let s = blocks[slot].start;
+            let e = s + gate.minutes * MIN_US;
+            placed.push((i, s, e));
+            blocks[slot].start = e + 5 * MIN_US;
+            blocks.retain(|b| b.minutes() >= MIN_BLOCK_MIN);
+        }
         for &ri in order {
             let need = self.need(self.ranked[ri].task);
             let slot = blocks.iter().position(|b| b.minutes() >= need);
@@ -507,7 +614,13 @@ impl Planner {
             blocks[slot].start = e + 5 * MIN_US;
             blocks.retain(|b| b.minutes() >= MIN_BLOCK_MIN);
         }
-        (schedule, left)
+        Built {
+            schedule,
+            unplaced: left,
+            free,
+            gates: placed,
+            gates_unplaced: gates_left,
+        }
     }
 }
 
@@ -539,30 +652,57 @@ pub struct Built {
     pub schedule: Vec<(usize, i64, i64)>,
     pub unplaced: Vec<usize>,
     pub free: i64,
+    /// Placed gates, by index into `Planner::gates`; they come before the
+    /// tasks.
+    pub gates: Vec<(usize, i64, i64)>,
+    pub gates_unplaced: Vec<usize>,
+}
+
+impl Built {
+    /// The number of placed blocks.
+    pub fn len(&self) -> usize {
+        self.gates.len() + self.schedule.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 impl Planner {
     pub fn build(&self, day: i64, now: i64) -> Built {
         let blocks = free_blocks(&self.inputs, day, Some(now));
-        let free = blocks.iter().map(|b| b.minutes()).sum();
         // Yesterday's planned tasks first, then rank order (a stable sort).
         let mut order: Vec<usize> = (0..self.ranked.len()).collect();
         order.sort_by_key(|&ri| !self.carried(ri));
-        let (schedule, unplaced) = self.place(blocks, &order);
-        Built {
-            schedule,
-            unplaced,
-            free,
-        }
+        self.place(blocks, self.gates(day), &order)
     }
 
-    /// `plan_week(day, days, now)`: each day's schedule, by ranked index.
-    pub fn week(&self, day: i64, now: i64, days: i64) -> Vec<Vec<usize>> {
+    /// The ids of `built`'s blocks, in schedule order.
+    pub fn ids(&self, day: i64, built: &Built) -> Vec<String> {
+        let gates = self.gates(day);
+        built
+            .gates
+            .iter()
+            .map(|g| gates[g.0].id.clone())
+            .chain(
+                built
+                    .schedule
+                    .iter()
+                    .map(|t| self.tasks[self.ranked[t.0].task].id.clone()),
+            )
+            .collect()
+    }
+
+    /// `plan_week(day, days, now)`: each day's placed blocks. Gates take
+    /// room on workdays only.
+    pub fn week_built(&self, day: i64, now: i64, days: i64) -> Vec<Built> {
         let mut remaining: Vec<usize> = (0..self.ranked.len()).collect();
         let mut out = Vec::new();
         for i in 0..days {
             let d = day + i;
-            let blocks = if self.inputs.workday(d) {
+            let workday = self.inputs.workday(d);
+            let blocks = if workday {
                 free_blocks(
                     &self.inputs,
                     d,
@@ -575,13 +715,22 @@ impl Planner {
             if i == 0 && !self.inputs.carry.is_empty() {
                 order.sort_by_key(|&ri| !self.carried(ri));
             }
-            let (schedule, mut left) = self.place(blocks, &order);
+            let gates = if workday { self.gates(d) } else { &[] };
+            let built = self.place(blocks, gates, &order);
             // Back in rank order after the carry-over day.
-            left.sort_unstable();
-            remaining = left;
-            out.push(schedule.into_iter().map(|(ri, _, _)| ri).collect());
+            remaining.clone_from(&built.unplaced);
+            remaining.sort_unstable();
+            out.push(built);
         }
         out
+    }
+
+    /// `week_built`'s tasks, by ranked index.
+    pub fn week(&self, day: i64, now: i64, days: i64) -> Vec<Vec<usize>> {
+        self.week_built(day, now, days)
+            .into_iter()
+            .map(|b| b.schedule.into_iter().map(|(ri, _, _)| ri).collect())
+            .collect()
     }
 
     /// The plan file `build` keeps, as Canon (keys sorted, as the store writes).
@@ -593,6 +742,20 @@ impl Planner {
     ) -> Option<Canon> {
         let s = |t: &str| Canon::Str(t.to_string());
         let mut items = Vec::new();
+        let gates = self.gates(day);
+        for &(i, start, end) in &built.gates {
+            let gate = &gates[i];
+            items.push(Canon::Map(vec![
+                (s("carry_over"), Canon::Bool(false)),
+                (s("end"), Canon::Str(offset(end)?)),
+                (s("gate"), Canon::Bool(true)),
+                (s("project"), s(&gate.project)),
+                (s("reason"), s(&gate.reason)),
+                (s("start"), Canon::Str(offset(start)?)),
+                (s("task"), s(&gate.id)),
+                (s("title"), s(&gate.title)),
+            ]));
+        }
         for &(ri, start, end) in &built.schedule {
             let r = &self.ranked[ri];
             let t = &self.tasks[r.task];
@@ -627,9 +790,15 @@ impl Planner {
                 s("unplaced"),
                 Canon::List(
                     built
-                        .unplaced
+                        .gates_unplaced
                         .iter()
-                        .map(|&ri| s(&self.tasks[self.ranked[ri].task].id))
+                        .map(|&i| s(&gates[i].id))
+                        .chain(
+                            built
+                                .unplaced
+                                .iter()
+                                .map(|&ri| s(&self.tasks[self.ranked[ri].task].id)),
+                        )
                         .collect(),
                 ),
             ),
@@ -643,14 +812,28 @@ impl Planner {
 
     /// Prefer the first fitting planned task unless a higher-ranked,
     /// unscheduled task due today or earlier also fits.
-    pub fn next_task(&self, plan: &[String], day: i64, window: i64) -> Option<NextTask> {
+    /// An open gate kept in the plan wins in its plan order.
+    pub fn next_task(&self, plan: &[String], day: i64, now: i64, window: i64) -> Option<NextTask> {
         #[allow(clippy::cast_precision_loss)]
         let fits = |ri: usize| self.need_f(self.ranked[ri].task) <= window as f64;
-        if let Some(planned) = plan
-            .iter()
-            .filter_map(|id| self.ranked_of(id))
-            .find(|&ri| fits(ri))
-        {
+        let gates = self.gates(day);
+        let mut found = None;
+        for id in plan {
+            if let Some(index) = gates.iter().position(|g| g.id == *id) {
+                let gate = &gates[index];
+                if gate.fits(now, window) {
+                    let end = now + window * MIN_US;
+                    let end = gate.deadline.map_or(end, |d| end.min(d));
+                    let free = (end - now).div_euclid(MIN_US);
+                    return Some(NextTask::Gate { index, free });
+                }
+            }
+            if let Some(ri) = self.ranked_of(id).filter(|&ri| fits(ri)) {
+                found = Some(ri);
+                break;
+            }
+        }
+        if let Some(planned) = found {
             let urgent = self
                 .ranked
                 .iter()

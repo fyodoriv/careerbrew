@@ -181,6 +181,16 @@ impl<'a> Store<'a> {
         String::from_utf8(raw).map_err(|_| StoreError::Utf8)
     }
 
+    /// For multi-file changes that remove old records before saving new ones.
+    /// Call after checking inputs. A fresh home may create its first key here.
+    pub fn prepare_write_key(&self) -> Result<(), StoreError> {
+        if self.encryption_enabled() {
+            let key = self.key(true)?;
+            crate::cipher(Some(&key)).map_err(|_| StoreError::Vault)?;
+        }
+        Ok(())
+    }
+
     pub fn write_text(&self, path: &Path, text: &str) -> Result<(), StoreError> {
         std::fs::create_dir_all(&self.root)?;
         let _ = std::fs::set_permissions(&self.root, std::fs::Permissions::from_mode(0o700));
@@ -275,6 +285,7 @@ impl<'a> Store<'a> {
         let seal = self.encryption_enabled() && self.sealable(path);
         lock::with_lock(path, || -> Result<(), StoreError> {
             if !seal {
+                crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(new.as_bytes())?;
                 return Ok(());
@@ -345,6 +356,7 @@ impl<'a> Store<'a> {
                     .collect();
                 self.write_jsonl(path, &all)?;
             } else if !added.is_empty() {
+                crate::write_mark::mark();
                 let mut file = OpenOptions::new().append(true).create(true).open(path)?;
                 file.write_all(jsonl_text(&added)?.as_bytes())?;
             }
