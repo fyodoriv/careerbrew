@@ -375,8 +375,8 @@ pub fn report(
     }
     let since = text(field(&goal, "set_at"));
     let target = target(root, &work, &goal, day)?;
-    let (now, open) = (share_now(&tasks, &work, day), share(&waiting));
-    let amount = bonus(now, target);
+    let (done_share, open) = (share_now(&tasks, &work, day), share(&waiting));
+    let amount = bonus(done_share, target);
     let (solved, known) = progress(root)?;
     let exercises = exercise_patterns(repo)?;
     let catalog = list(field(&curriculum(repo, "areas.yaml")?, "areas"));
@@ -414,7 +414,7 @@ pub fn report(
     let why = format!(
         "AI tasks rank {} points higher while your share is {} and the target is {target}%",
         crate::python_g(amount),
-        now.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
+        done_share.map_or_else(|| "unknown".to_owned(), |n| format!("{n}%")),
     );
     let top = top
         .iter()
@@ -445,10 +445,10 @@ pub fn report(
         (
             "share",
             map(vec![
-                ("now", optional(now)),
+                ("now", optional(done_share)),
                 (
                     "now_why",
-                    now.map_or_else(|| s(NOTHING_FINISHED), |_| Canon::Null),
+                    done_share.map_or_else(|| s(NOTHING_FINISHED), |_| Canon::Null),
                 ),
                 ("open", optional(open)),
                 (
