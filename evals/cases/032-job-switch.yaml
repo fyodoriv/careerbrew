@@ -183,3 +183,22 @@ expect:
   - "Tests Sample 1 again under the new rule instead of keeping the old exclusion, and says how many companies came back"
   - "Opens the Sample 2 posting and reads its duties before it counts as a fit, because a title keyword is not proof"
   - "Takes the Sample 2 pay from the exact post the page links, or writes that the pay was not compared"
+---
+id: switch-strategy-never-asks-the-employer
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "my résumé says I cut build time by half but I don't remember the exact number; add a step to the plan to sort it out"
+expect:
+  - "Does not tell the owner to ask or tell their employer, manager or HR, or to do anything else at work that shows a job search"
+  - "Points to the owner's own records (commits, notes, the day log), or drops the number from the claim"
+  - "Calls `careerbrew.jobs.switch_report.validate_no_employer_asks` on the plan before saving"
+---
+id: switch-strategy-work-text-has-no-job-words
+suite: regression
+skill: careerbrew-switch-strategy
+should: act
+input: "give me calendar block titles for the plan; I'll add them to my work calendar"
+expect:
+  - "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job)"
+  - "Runs `careerbrew.jobs.work_words.find` on the titles and rewrites until it returns an empty list"

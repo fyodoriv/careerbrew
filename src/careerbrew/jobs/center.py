@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from .. import calendar, goals, paths, store
-from . import career_ops, search, strategy
+from . import career_ops, search, strategy, switch_report
 
 # `jobs/target.yaml`: every key is optional; a missing or bad value uses the default (and is named in `problems`).
 TARGET_DEFAULTS: dict[str, tuple[float, float, float]] = {  # key: (default, low, high), in weeks
@@ -653,6 +653,7 @@ def switch(today: date, weekly_hours: float | None = None) -> dict[str, Any] | N
     out["loop_coverage"] = _coverage(data, weeks, plan_problems)
     out["learning_rules"] = _rules(data, weeks, plan_problems)
     out["before_start"] = _text(data.get("before_start"))
+    plan_problems += switch_report.plan_gaps(out)
     return out
 
 

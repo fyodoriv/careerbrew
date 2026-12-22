@@ -261,7 +261,7 @@ SWITCH = {
     "weeks": [{"week": w, "date": d, "stage": "Foundations", "main": f"main {w}", "hours": 5} for w, d in ((2, "2026-12-14"), (1, "2026-12-07"), (3, "2026-12-21"))],
     "phases": [{"weeks": "1-3", "dates": "Mon Dec 7 - Sun Dec 27", "stage": "Foundations", "do": "Basics", "check": "8 stories"}],
     "measures": [{"metric": "Study hours per week", "baseline": "0 h", "target": "5 h", "pivot": "under 3 h", "command": "careerbrew jobs metric hours-week"}],
-    "before_start": "Block 5 hours a week.",
+    "before_start": "Day 1: run `careerbrew teach next` (30 min).",
     "loop_coverage": {"system_design": [1, 3], "behavioral": [2], "deep_dive": [3]},
     "learning_rules": [{"rule": "Space each topic over several weeks", "cite": "Cepeda et al. 2006", "source": "https://rules.example.com/spacing"}],
 }

@@ -101,7 +101,7 @@ def test_invented_study_metrics_are_flagged_but_a_real_metric_with_json_passes()
         "careerbrew jobs metric design-docs --json",
         "careerbrew jobs metric drill-score --json",
     ]
-    got = _check({**CLEAN, "measures": [{**measure, "command": command} for command in commands]})
+    got = _check({**CLEAN, "measures": [{**measure, "baseline": "0.5 on 2026-12-01", "command": command} for command in commands]})
     assert got["plan_problems"] == [
         "measures[0]: careerbrew does not know this command or one of its arguments",
         "measures[1]: careerbrew does not know this command or one of its arguments",

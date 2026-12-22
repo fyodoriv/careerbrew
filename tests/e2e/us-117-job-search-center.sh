@@ -12,6 +12,9 @@ expect "$out" " passed" "timeline, openings by source, news, follow-ups, next 3 
 # 1b. Issue #721: the ranking follows reports scored after the saved strategy, and closed postings are marked.
 out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_721.py 2>&1)" || { echo "$out"; fail "fresh strategy and closed postings"; }
 expect "$out" " passed" "a new report is suggested with no CLI call; a closed posting is marked, goes last and is never suggested"
+# 1c. Issue #1331: practice gaps in a saved job-switch plan are named, and work text is checked for job-search words.
+out="$(cd "$ROOT" && .venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_issue_1331.py 2>&1)" || { echo "$out"; fail "job-switch plan gaps"; }
+expect "$out" " passed" "six gaps are each caught; good plans print no problem"
 # 2. The CLI feeds the page: a job-search goal is the target the timeline plans back from.
 expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04-05)" "Staff engineer, remote" "a job-search goal sets the target"
 # 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.
