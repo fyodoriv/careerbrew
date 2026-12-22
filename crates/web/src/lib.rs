@@ -18,6 +18,6 @@ pub mod token;
 pub mod tutor_views;
 pub mod version;
 pub mod views;
-pub mod work_page;
+mod work_page;
 pub mod work_rest;
 pub mod work_views;

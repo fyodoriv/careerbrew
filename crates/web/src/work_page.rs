@@ -2,16 +2,14 @@
 //! assessment, gaps, ranked tasks, project tree, watched projects and recent
 //! evidence, with keys in Python's order.
 //!
-//! The answer has plugin and data-folder private terms redacted. When a term
-//! source cannot be read the answer is an error that names it: nothing is
-//! sent unredacted.
+//! Python redacts nothing here, so this view does not either. The response
+//! cache keeps the body, as Python's `CACHED_VIEWS` does.
 //!
 //! None forwards to the Python handler: a stored shape this view does not
 //! read as Python does, or an input it cannot read (Python then gives its own
 //! status and body). Before a forward it writes no file and no event.
 
 use crate::json::{self, J};
-use crate::views::Answer;
 use crate::work_views::{clock_ok, make_dirs, read_stored};
 use careerbrew_career::{promo, py, when};
 use careerbrew_projects::{project_priority, views};
@@ -26,31 +24,10 @@ use std::path::PathBuf;
 /// How many evidence rows the page shows.
 const EVIDENCE_ROWS: usize = 50;
 
-pub fn work(ctx: &Context) -> Option<Answer> {
-    // The view first: a damaged file it reads is Python's answer to give.
+pub(crate) fn work(ctx: &Context) -> Option<J> {
     let body = view(ctx)?;
-    match careerbrew_setup::redaction::terms_or_reason(&ctx.root) {
-        Err(reason) => Some(Err((500, format!("server error: {reason}")))),
-        Ok(terms) => {
-            make_dirs(ctx, &["work"])?;
-            Some(Ok(redacted(body, &terms)))
-        }
-    }
-}
-
-/// `value` with every private term replaced in every text it holds.
-fn redacted(value: J, terms: &[String]) -> J {
-    match value {
-        J::Str(text) => J::Str(careerbrew_policy::redact(&text, terms)),
-        J::List(items) => J::List(items.into_iter().map(|v| redacted(v, terms)).collect()),
-        J::Obj(fields) => J::Obj(
-            fields
-                .into_iter()
-                .map(|(k, v)| (careerbrew_policy::redact(&k, terms), redacted(v, terms)))
-                .collect(),
-        ),
-        other => other,
-    }
+    make_dirs(ctx, &["work"])?;
+    Some(body)
 }
 
 /// `json.dumps(_finite(value), default=str)` for a stored value: a date prints

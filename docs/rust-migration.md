@@ -9066,16 +9066,17 @@ Review the changed records and replay before committing them.
 ## Native `GET /api/work` (#1280)
 
 **Hypothesis.** The native web server can answer the Work page without
-Python. The body keeps Python's key order and redacts private terms.
+Python. The body is Python's, byte for byte, with the same cache header.
+Python does not redact this view, so the native view does not either.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh replay` in a clean
 checkout, and `cargo xtask python-need`.
 
 **Success.** `step_web_work` matches the recorded Python bytes on empty,
-initialized, plugin and sealed homes. One web route fewer needs Python in
-each census home.
+initialized, plugin and sealed homes. A second request is a cache hit and a
+changed file is a miss. One web route fewer needs Python in each census home.
 
-**Pivot.** Send the route back to Python if one byte differs after redaction.
+**Pivot.** Send the route back to Python if one byte differs.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 

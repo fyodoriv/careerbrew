@@ -1,5 +1,6 @@
 //! `GET /api/work` answers byte for byte as the pinned Python view on an
-//! empty, an `init`, a filled and a sealed home (#1280). Synthetic data only.
+//! empty, an `init`, a filled and a sealed home, and is cached as Python
+//! caches it (#1280). Synthetic data only.
 
 mod common;
 #[allow(dead_code)]
@@ -7,11 +8,17 @@ mod common;
 mod oracle;
 
 use careerbrew_vault::transfer::Context;
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
 use common::{base, repo, Home, Setup};
 use serde_json::{json, Value};
 
-/// A made-up private term planted in the filled homes.
+/// A made-up private term planted in the filled homes. Python does not redact
+/// this view, so both answers hold it.
 const TERM: &str = "zebrafinch";
+
+const PORT: u16 = 8765;
+const TOKEN: &str = "synthetic-token-synthetic-token";
 
 const PINNED: &str = "2026-11-20T09:00:00+00:00";
 
@@ -181,20 +188,58 @@ fn python_view(home: &Home, key: &str) -> String {
     body.as_str().unwrap().to_owned()
 }
 
-fn served() -> Option<Result<String, (u16, String)>> {
+fn server(home: &Home) -> State {
     let ctx = Context::from_env().unwrap();
-    assert!(careerbrew_web::work_views::serves("/api/work"));
-    let answer = careerbrew_web::work_views::get(&ctx, "/api/work")?;
-    Some(answer.map(|body| careerbrew_web::json::dumps(&body)))
+    State::new(ctx, PORT, Some(TOKEN.to_owned()), home.home.join("dist"))
 }
 
-/// The native answer is Python's, byte for byte, with the term redacted.
+/// One request: the body and the cache header, or None when forwarded.
+fn get(state: &State) -> Option<(String, String)> {
+    let request = Request {
+        method: "GET".to_owned(),
+        target: "/api/work".to_owned(),
+        headers: vec![
+            ("Host".to_owned(), format!("127.0.0.1:{PORT}")),
+            ("X-Careerbrew-Token".to_owned(), TOKEN.to_owned()),
+        ],
+        http09: false,
+    };
+    match state.handle(&request, b"") {
+        Outcome::Forward(_) => None,
+        Outcome::Answer(response) => {
+            assert_eq!(response.status, 200);
+            let cache = response.header("X-Careerbrew-Cache").unwrap().to_owned();
+            Some((String::from_utf8(response.body).unwrap(), cache))
+        }
+    }
+}
+
+/// The body a server with an empty cache answers; None when forwarded.
+fn served(home: &Home) -> Option<String> {
+    get(&server(home)).map(|(body, _)| body)
+}
+
+/// The native answer is Python's, byte for byte.
 fn same(home: &Home, key: &str) -> Value {
     let python = python_view(home, key);
-    let expected = python.replace(TERM, "[REDACTED]");
-    let native = served().unwrap_or_else(|| panic!("{key}: /api/work was forwarded"));
-    assert_eq!(native, Ok(expected), "{key}");
+    let native = served(home).unwrap_or_else(|| panic!("{key}: /api/work was forwarded"));
+    assert_eq!(native, python, "{key}");
     serde_json::from_str(&python).unwrap()
+}
+
+/// A second request is a hit; a changed file is a miss with the new answer.
+fn cached(home: &Home) {
+    let state = server(home);
+    let first = python_view(home, "cache-first");
+    assert_eq!(get(&state), Some((first.clone(), "miss".to_owned())));
+    assert_eq!(get(&state), Some((first.clone(), "hit".to_owned())));
+    let tasks = format!("{TASKS}- {{id: t007, title: added later}}\n");
+    with_file(home, "work/tasks.yaml", &tasks, || {
+        let changed = python_view(home, "cache-changed");
+        assert_ne!(changed, first);
+        assert_eq!(get(&state), Some((changed.clone(), "miss".to_owned())));
+        assert_eq!(get(&state), Some((changed, "hit".to_owned())));
+    });
 }
 
 /// A stored file in a shape the view leaves to Python.
@@ -203,7 +248,7 @@ fn forwards(home: &Home, file: &str, text: &str) {
     let before = std::fs::read(&path).ok();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, text).unwrap();
-    assert!(served().is_none(), "{file}: served {text:?}");
+    assert!(served(home).is_none(), "{file}: served {text:?}");
     match before {
         Some(bytes) => std::fs::write(&path, bytes).unwrap(),
         None => std::fs::remove_file(&path).unwrap(),
@@ -243,31 +288,20 @@ fn work_answers_as_python_on_every_home() {
 
         let body = same(&home, id);
         let filled = !setup.files.is_empty();
-        assert_eq!(body.to_string().contains(TERM), filled, "{id}: fixture");
-        assert_eq!(
-            body["watched"].as_array().unwrap().len(),
-            if filled { 4 } else { 0 },
-            "{id}: fixture"
-        );
-        assert_eq!(
-            body["tasks"].as_array().unwrap().len(),
-            if filled { 4 } else { 0 },
-            "{id}: fixture"
-        );
+        for key in ["watched", "tasks"] {
+            let rows = body[key].as_array().unwrap().len();
+            assert_eq!(rows, if filled { 4 } else { 0 }, "{id}: {key}");
+        }
+        // The private term is in a title, a task and an evidence row.
+        for key in ["projects", "tasks", "evidence"] {
+            let text = body[key].to_string();
+            assert_eq!(text.contains(TERM), filled, "{id}: {key}");
+        }
 
         if id == "work-filled" {
+            cached(&home);
             variants(&home);
             damaged(&home);
-        }
-        if filled {
-            // A term list that cannot be read stops the answer.
-            let terms = home.data.join("sensitive-terms.txt");
-            std::fs::remove_file(&terms).unwrap();
-            std::fs::create_dir(&terms).unwrap();
-            let (status, reason) = served().unwrap().unwrap_err();
-            assert_eq!(status, 500, "{id}");
-            assert!(reason.starts_with("server error: "), "{id}: {reason}");
-            assert!(!reason.contains(TERM), "{id}: {reason}");
         }
     }
 }
@@ -334,5 +368,5 @@ fn damaged(home: &Home) {
     );
     forwards(home, "settings.yaml", "project_priority: 'zed, alpha'\n");
     forwards(home, "settings.yaml", "selected_team: 3\n");
-    assert!(served().is_some(), "the home was not restored");
+    assert!(served(home).is_some(), "the home was not restored");
 }
