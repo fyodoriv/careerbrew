@@ -269,6 +269,7 @@ __pycache__/
 !/crates/cbcli/tests/storage_contracts.rs
 !/crates/cbcli/tests/strategy_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
+!/crates/cbcli/tests/watch_loop.rs
 !/crates/cbcli/tests/settings_scalars.rs
 !/crates/cbcli/tests/feed_transcript.rs
 !/crates/cbcli/tests/icloud_backup_and_drafts.rs
