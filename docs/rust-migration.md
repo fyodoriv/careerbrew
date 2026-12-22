@@ -7983,3 +7983,27 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+## Recorded startup and pairing suites (#1236 package 1)
+
+**Hypothesis.** Recording the startup flag matrix and the masked refresh
+observations lets the startup, day and pairing tests run without the
+Python console. The pairing fixture argument must stay out of the records.
+
+**Measurement.** Run the commands below in a clean checkout. Regenerate
+twice and compare the JSON. Verify the saved pairing arguments use a marker.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust29h step_rust29o step_rust28h step_rust08 step_rust29f
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 36 existing tests pass without Python. Five fewer
+suites start Python. Zero differences between repeated recordings. Zero
+pairing keys in recorded inputs or results.
+
+**Pivot.** Keep live comparison on any lost refusal, changed output,
+unstable byte, exposed key or need for a Python process in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
