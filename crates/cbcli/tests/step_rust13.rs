@@ -1798,13 +1798,17 @@ fn group_probe(home: &Home, code: &str) -> String {
     files.sort();
     let key = format!("group/{}", oracle::next_case());
     let inputs = careerbrew_day::sha256_hex(&serde_json::json!([code, files]).to_string());
-    let saved = oracle::answer(&key, || {
-        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
-        base(&mut cmd, home);
-        let out = cmd.args(["-c", code]).output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-        serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
-    });
+    let saved = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, &["-c", code]), inputs]),
+        || {
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            base(&mut cmd, home);
+            let out = cmd.args(["-c", code]).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
+        },
+    );
     assert_eq!(
         saved["inputs"], inputs,
         "{key}: stale inbox probe, record again"
@@ -1940,6 +1944,7 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let inputs = serde_json::json!([folder, first, retry]);
     let saved = oracle::answer(
         &key,
+        serde_json::json!([oracle::start(home, &first), inputs]),
         || serde_json::json!({"inputs": inputs, "result": run(Side::Python).0}),
     );
     assert_eq!(

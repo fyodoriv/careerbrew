@@ -13,6 +13,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "3518b8e1f142ea92a5c132bb48a6ca3bd021ac71ab836a19d6a23f7be25557df",
     "stderr": "",
     "stdout": "NOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 0 finding(s)\n"
   },
@@ -30,6 +31,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "c239215df3305da23d7389ba36052b9a1218b536904469df473f67ff3afebd9e",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -47,6 +49,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f9595aa92a5a16bd9a287416f8771251a2ef8092e6b31f322633fe1c8074ca4f",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:3: t-5872fb4b (staged snapshot bytes: whole word)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -64,6 +67,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "65911b48870a69be67e238031cbc3841f096f5260403d4197d1cbeaba971b6be",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -81,6 +85,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "29187543fec7f20537993c2c1fa03fe9d4b186a9af0eeb46bcf3abb214cc7eb0",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -98,6 +103,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "297f355281648a0a9cb7bcbcd36eda74c2e02b6cd731d41cd0dfefa2046b3201",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -115,6 +121,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "0ba3d32e0d61c8bdf7640cd0ecc6c45ab253f7d74c662f41dd13525835c9f28b",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -132,6 +139,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "896fef4049548e1be4bce996bc5192c42069b165fcf867a98bdeadedfa758cc0",
     "stderr": "",
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -149,6 +157,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e82976fff9e8dbe4bead0518ccc247d8653b5bf7f2da0ec120b8ca727db03b9c",
     "stderr": "",
     "stdout": "LEAK  notes.md:1: t-11b4c510 (staged: whole word)\nLEAK  notes.md:2: t-18b6b574 (staged: whole word)\nLEAK  notes.md:3: t-5872fb4b (staged: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 2 file(s), 3 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
@@ -166,6 +175,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ad5d37aba652b56ece5147fca5a70062bcb263891edb5e83ff6de3af381f0f74",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -183,6 +193,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "64fd291932a83a2873d3a91af49d2697d6048f3270abb00228a2c63f2fbe3e36",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -200,6 +211,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "5d3d37597e687a7335e3e7666fedd0f67ef2a2be89dd171cbbbc6dff2e91fcad",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -217,6 +229,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6a01c78b31546143e85fa675feaeabcc62bc342476f209523504908e38b8e390",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -234,6 +247,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "619a0b794479c4039b3b0aa64883a7edceb87a9a0e8b07876d276719600cc724",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -251,6 +265,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "2ae1f3e18b08601da0e0e4e5d0c4a19c7ed8f97fdd7e35bef96bb753efc2b113",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -268,6 +283,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "7b1cf8a3f05ae4be1fe6e9e37ea03946ff943e420c8ce209e3ec10706dd6f5ce",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
@@ -285,6 +301,7 @@
       }
     },
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ca348847bacbfdc346fa6f11c31b87db30057d4f13b35aed4370aa093256bdde",
     "stderr": "",
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   }

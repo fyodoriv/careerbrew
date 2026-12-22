@@ -41,7 +41,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e899293f285f19b3651b16de9e2520ddaae09c8357ea4de8efd05e5c68f58f89"
     },
     "new_user_after_init_writes_the_same_profile_as_python#1": {
       "args": [
@@ -80,7 +81,8 @@
           "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
         }
       },
-      "served": true
+      "served": true,
+      "start": "7477cf3dfdf50ea8833740690c1e3a6cba3b2e139ff204d04b866210539e509b"
     },
     "new_user_installs_a_plugin_folder_like_python#0": {
       "args": [
@@ -123,7 +125,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 1 connector(s), 1 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 5 next action(s); next: careerbrew secret set careerbrew.p-e5c691.jira (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b7bbb97115e5bc1f87284e1636dc9a3ff9d7ba9b31e7f9b79c579055c935b4d8"
     },
     "new_user_prints_the_steps_with_pages_off#0": {
       "args": [
@@ -159,7 +162,8 @@
           "sha256": "ae6346e4d63ff5fc61d83df034b31706757dd299cbbb52eacc872f2254c3e72f"
         }
       },
-      "served": true
+      "served": true,
+      "start": "63fc34bed625ddc227825263ee7a5235de0d252a238dcecb8a8a8b23fb08014c"
     },
     "new_user_prints_the_steps_with_pages_off#1": {
       "args": [
@@ -197,7 +201,8 @@
           "sha256": "c7414a4d655bcc7461d7be0cc4b5f4472a7ec217ab774bd3af56313559d76e49"
         }
       },
-      "served": true
+      "served": true,
+      "start": "9193ab281842badd88c8c69031b7afdf7bb40ff84b50a95d3c1ad100f9d317b7"
     },
     "new_user_redacts_overlapping_terms_longest_first#0": {
       "args": [
@@ -238,7 +243,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 0 connector(s), 0 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 4 next action(s); next: edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9b1ad93e373be595f895891b8798ea87513bc21bd699af6a85db73415f4c1c92"
     },
     "new_user_with_an_installed_plugin_writes_the_same_page_as_python#0": {
       "args": [
@@ -278,7 +284,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-new-user-20261130-090000.html\nmachine-new-user: blocked: 2 git repo(s) as evidence sources, 2 connector(s), 2 token(s) to type; corporate readiness: 12/14; 13 done, 2 blocker(s), 6 next action(s); next: careerbrew secret set careerbrew.p-e5c691.github (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0711119e8278f02f14d5ec6bc07fb31c9fa22868b43a6d95de62986cf83bec38"
     },
     "new_user_with_no_email_prints_the_error#0": {
       "args": [
@@ -308,7 +315,8 @@
         ],
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
-      "served": true
+      "served": true,
+      "start": "fd0e2e747c3a9b8df9795fb316bd7c99cbb5f3ad3b0dbc26b9f68acc0812dd60"
     },
     "new_user_with_no_email_prints_the_error#1": {
       "args": [
@@ -337,7 +345,8 @@
         ],
         "stdout": "error: no email: set it with `git config --global user.email you@company.example` or pass --email\n"
       },
-      "served": true
+      "served": true,
+      "start": "a3c8d8f6f1b4a121782d900574983c2944caa29051e409d535a8826130b3485e"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

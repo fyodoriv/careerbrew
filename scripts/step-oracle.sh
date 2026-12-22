@@ -52,8 +52,15 @@ replay)
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
-        # Run every suite, so one run shows every failure.
-        env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary" || failed+=("$suite")
+        # Run every suite and check that each successful suite used every answer.
+        used="$scratch/used"
+        : > "$used"
+        if ! env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"; then
+            failed+=("$suite")
+        elif ! jq -e --slurpfile used "$used" '.cases | keys == ($used | unique)' "$fixtures/$suite.json" >/dev/null; then
+            echo "$suite has unused records, record again" >&2
+            failed+=("$suite")
+        fi
     done
     (( ${#failed[@]} == 0 )) || { echo "failed suites: ${failed[*]}" >&2; exit 1; }
     ;;

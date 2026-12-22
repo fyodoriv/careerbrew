@@ -1,0 +1,142 @@
+{
+  "cases": {
+    "checkup": {
+      "answer": {
+        "args": [
+          "checkup",
+          "--offline"
+        ],
+        "handoff": false,
+        "python": {
+          "code": 1,
+          "events": [
+            "event\": \"checkup\";failed\": 2;status\": \"fail\";v\": \"0.1.0\";",
+            "blockers\": 2;command\": \"checkup\";done\": 9;event\": \"report.write\";next\": 3;status\": \"blocked\";v\": \"0.1.0\";",
+            "command\": \"checkup\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0",
+            "checkup.json 58",
+            "out/reports/checkup-STAMP.html 5260",
+            "out/reports/checkup-STAMP.json 2133",
+            "out/reports/latest.html 5260",
+            "out/reports/latest.json 2133",
+            "settings.yaml 18"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/checkup-STAMP.html\ncheckup: blocked: checkup: 9/11 passed; 9 done, 2 blocker(s), 3 next action(s); next: FileNotFoundError (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "0aef6b6ea87990b53e61a8484b17de453d9c5230d1f77a36390f4577772c91ea"
+    },
+    "open_and_notify_open_reuse_the_running_web_app#0": {
+      "answer": [
+        [
+          "open"
+        ],
+        "[0,\"opened the web app in your browser: http://127.0.0.1:<port>/#/today\\n\",[\"http://127.0.0.1:<port>/#/today&token=<token>\"],[\"command\\\": \\\"open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "c44023bce1c17825c8a9c84c38af4cb1dbfa5cd717f99d682bb8387b5d071777"
+    },
+    "open_and_notify_open_reuse_the_running_web_app#1": {
+      "answer": [
+        [
+          "open",
+          "--view",
+          "dashboard"
+        ],
+        "[0,\"opened the web app in your browser: http://127.0.0.1:<port>/#/dashboard\\n\",[\"http://127.0.0.1:<port>/#/dashboard&token=<token>\"],[\"command\\\": \\\"open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "fc836fb9df1188d9ce583e56caa1cd46fb969d20d3017f26341fc8522e16252d"
+    },
+    "open_and_notify_open_reuse_the_running_web_app#2": {
+      "answer": [
+        [
+          "open",
+          "--view",
+          "/week/"
+        ],
+        "[0,\"opened the web app in your browser: http://127.0.0.1:<port>/#//week/\\n\",[\"http://127.0.0.1:<port>/#/week&token=<token>\"],[\"command\\\": \\\"open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "5e38247ea07a3f9b5542ab7fb02188456d5b7a4dfe7441240a79b40b9627bc17"
+    },
+    "open_and_notify_open_reuse_the_running_web_app#3": {
+      "answer": [
+        [
+          "notify",
+          "open"
+        ],
+        "[0,\"opened the web app in your browser: #/notifications\\n\",[\"http://127.0.0.1:<port>/#/notifications&token=<token>\"],[\"command\\\": \\\"notify.open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "1002db893e4afeec4913254aee01835b8a3a77daaa320b025cb58863180341ce"
+    },
+    "open_and_notify_open_start_the_web_app_when_it_is_not_running#0": {
+      "answer": [
+        [
+          "open"
+        ],
+        "[0,\"opened the web app in your browser: http://127.0.0.1:<port>/#/today\\n\",[\"http://127.0.0.1:<port>/#/today&token=<token>\"],[\"command\\\": \\\"open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "c5fe0634608bafce6b9b5332000da377a669930d1eae9c85405de0f48ae90fdd"
+    },
+    "open_and_notify_open_start_the_web_app_when_it_is_not_running#1": {
+      "answer": [
+        [
+          "open",
+          "--view",
+          "week"
+        ],
+        "[0,\"opened the web app in your browser: http://127.0.0.1:<port>/#/week\\n\",[\"http://127.0.0.1:<port>/#/week&token=<token>\"],[\"command\\\": \\\"open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "6debfee4008f9f4f1b7e51328bdee0996328e3498663dbadebd07103905198af"
+    },
+    "open_and_notify_open_start_the_web_app_when_it_is_not_running#2": {
+      "answer": [
+        [
+          "notify",
+          "open"
+        ],
+        "[0,\"opened the web app in your browser: #/notifications\\n\",[\"http://127.0.0.1:<port>/#/notifications&token=<token>\"],[\"command\\\": \\\"notify.open\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]"
+      ],
+      "start": "04138fc683904101a81dbaf0da2e784def39ef629ed9967d6456f191a9dbafd6"
+    },
+    "start": {
+      "answer": {
+        "args": [
+          "start",
+          "--no-watch",
+          "--no-web",
+          "--no-refresh"
+        ],
+        "handoff": true,
+        "python": {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0",
+            "day/calendars.yaml 493",
+            "day/log-2026-11-20.md 316",
+            "day/plan-2026-11-20.json 204",
+            "mail.yaml 473",
+            "out/reports/latest.html 4717",
+            "out/reports/latest.json 986",
+            "out/reports/start-STAMP.html 4717",
+            "out/reports/start-STAMP.json 986",
+            "profile.yaml 605",
+            "sensitive-terms.txt 99",
+            "settings.yaml 18",
+            "work/sources.yaml 220"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-STAMP.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-11-23; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      },
+      "start": "815942f4d8ae41c2320b1604fc55cf5b9d32f80d53d405ce6b6459c73b2bfde5"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

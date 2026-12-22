@@ -914,7 +914,7 @@ fn observe_cache(h: &Home, args: &[&str], side: &Side) -> (Observed, Vec<String>
 
 /// `assert_same` for a run that writes a new cache entry.
 fn assert_same_cached(h: &Home, args: &[&str], label: &str) {
-    let expected = oracle::answer(&format!("cache/{label}"), || {
+    let expected = oracle::answer(&format!("cache/{label}"), oracle::start(h, args), || {
         let (want, cache) = observe_cache(h, args, &Side::Python);
         assert!(!cache.is_empty(), "{label}: Python cached nothing");
         let (console, actual) = observe_cache(h, args, &Side::Console);

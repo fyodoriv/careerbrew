@@ -23,7 +23,8 @@
         ],
         "stdout": "proof p1: retired; it stays in the store and readers skip it\n"
       },
-      "served": true
+      "served": true,
+      "start": "3989539c3c714e1c8d32f98330bf72a4b4b65cb24ce5ceba256f77a9d5967ef8"
     },
     "route302_proof_history#1": {
       "args": [
@@ -47,7 +48,8 @@
         ],
         "stdout": "proof p3: already retired; nothing changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "dd5f55d960ac7a70dca6efa87fc0dc9b120b8d1130610c9fcbb6949414b77c56"
     },
     "route302_proof_history#10": {
       "args": [
@@ -76,7 +78,8 @@
         ],
         "stdout": "proof p1: metric-scope corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "7668bd5817626a2d4d32e3a8e03e67c166bb3e046ae4af772a392354a4793a57"
     },
     "route302_proof_history#11": {
       "args": [
@@ -105,7 +108,8 @@
         ],
         "stdout": "proof p1: role corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "907cdb7e626bcc848acf387f06873603c8c5b42534660bf4d2e7b6f33c8fac0d"
     },
     "route302_proof_history#12": {
       "args": [
@@ -134,7 +138,8 @@
         ],
         "stdout": "proof p1: status corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "bad8339ad9f823b063210aec544477215f3725d4ee46428f2acc22982c05aef6"
     },
     "route302_proof_history#13": {
       "args": [
@@ -162,7 +167,8 @@
         ],
         "stdout": "error: role is one of: led, co-led, executed (breaks US-129)\n"
       },
-      "served": false
+      "served": false,
+      "start": "48920840c999bb11d33729675fd245e2f67bf1075db4029b5e0a1721ab562769"
     },
     "route302_proof_history#14": {
       "args": [
@@ -183,7 +189,8 @@
         ],
         "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\n[REDACTED]: 2 (claims, projects and links print only in your own terminal or the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8a607312786807eb74368fdd527a6cefdeaf6e85718fd69c46227cca46cad448"
     },
     "route302_proof_history#15": {
       "args": [
@@ -205,7 +212,8 @@
         ],
         "stdout": "{\"count\": 2, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "cd7ffed2d96190bd59900972f421a01c98b82d230270ae90b9be759ca6050e2f"
     },
     "route302_proof_history#16": {
       "args": [
@@ -231,7 +239,8 @@
         ],
         "stdout": "proof p1: [REDACTED]; it stays in the store and readers skip it\n"
       },
-      "served": true
+      "served": true,
+      "start": "334d855801ef312d391ef2b4311bcbdd943f543b96d60e17a395a68f8c27ad58"
     },
     "route302_proof_history#2": {
       "args": [
@@ -255,7 +264,8 @@
         ],
         "stdout": "error: no proof has this id (see careerbrew work proofs list) (breaks US-129)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8e3971504576c7d399b081e2b905f4dca10acaff436e3360b19646be8686e71c"
     },
     "route302_proof_history#3": {
       "args": [
@@ -284,7 +294,8 @@
         ],
         "stdout": "proof p1: project corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "abf4ae3f91417d6b1e60e53684a69abef5c955420ef6dea06b8962a4f1386a12"
     },
     "route302_proof_history#4": {
       "args": [
@@ -313,7 +324,8 @@
         ],
         "stdout": "proof p1: when corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "8b2ee963bd2271d3c255347e509655ad4a73e71f8f57cd7f12f30614c2ebb451"
     },
     "route302_proof_history#5": {
       "args": [
@@ -342,7 +354,8 @@
         ],
         "stdout": "proof p1: when corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "d652d74af67b7d7024a5166437a45979ffbe94eaa6bab69851e6579a0a8cd7ab"
     },
     "route302_proof_history#6": {
       "args": [
@@ -371,7 +384,8 @@
         ],
         "stdout": "proof p1: co-owners corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "c548b1c1eee7c7168accb5217d3f7dc281c69d91f6de7af79fc4e9ed91348e48"
     },
     "route302_proof_history#7": {
       "args": [
@@ -399,7 +413,8 @@
         ],
         "stdout": "proof p1: project already has this value; nothing changed\n"
       },
-      "served": true
+      "served": true,
+      "start": "3259a9a521f55f3e53fc8aedc47e8e42fbecaabbb40ea37a0809fca0df4d8dbc"
     },
     "route302_proof_history#8": {
       "args": [
@@ -428,7 +443,8 @@
         ],
         "stdout": "proof p1: claim corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "a0ccfc6bf6ac5ea41b0e06a24059dc019194a2f99f00e38910286208074806ba"
     },
     "route302_proof_history#9": {
       "args": [
@@ -457,7 +473,8 @@
         ],
         "stdout": "proof p1: metric corrected; the old value, the reason and the time are kept (2 correction(s))\n"
       },
-      "served": true
+      "served": true,
+      "start": "6917905967383044398fdbb1bf045ceb5554695d385607cea6fdcc81c4fbd49b"
     },
     "route302_proof_queries#0": {
       "args": [
@@ -477,7 +494,8 @@
         ],
         "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\nproofs: 2 (claims, projects and links print only in your own terminal or the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "6d7cd13841e9bf795c11b9efcfbf7d4638662335851148b563d2222c9ce1a9b1"
     },
     "route302_proof_queries#1": {
       "args": [
@@ -499,7 +517,8 @@
         ],
         "stdout": "{\"count\": 3, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}, {\"corrections\": 0, \"id\": \"p3\", \"metric\": false, \"month\": \"\", \"retired\": true, \"role\": \"\", \"round\": 0, \"snapshots\": 0, \"sources\": 0, \"status\": \"\", \"verdict\": \"unjudged\"}]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "695c7a066310dcf5159b770b865ea4ca5bcb17b43e95dbb4c19f1c9a580951c9"
     },
     "route302_proof_queries#2": {
       "args": [
@@ -524,7 +543,8 @@
         ],
         "stdout": "{\"count\": 1, \"proofs\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}\n"
       },
-      "served": true
+      "served": true,
+      "start": "b3d2ab0490fcecab0b9fa053cbcd203073d68f6dfe14205a621dba1cfd53c4e2"
     },
     "route302_proof_queries#3": {
       "args": [
@@ -550,7 +570,8 @@
         ],
         "stdout": "  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nproofs: 1 (claims, projects and links print only in your own terminal or the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "37efb5ccead61ee6e88bcd6da2f62bebadc7f1896ad0af1321ca902148da6b44"
     },
     "route302_proof_queries#4": {
       "args": [
@@ -572,7 +593,8 @@
         ],
         "stdout": "proofs: 0 (claims, projects and links print only in your own terminal or the web app)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e857a4bcf5e728a484d4e83b9be43e77490935b6fa3c1833fc6ab67f72250603"
     },
     "route302_proof_queries#5": {
       "args": [
@@ -594,7 +616,8 @@
         ],
         "stdout": "led: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nco-led: 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\npromo view: 2 judged proof(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "86111efa8faa8a865e500cfc546195d6419e84ceb3d2c337d7740011786699ec"
     },
     "route302_proof_queries#6": {
       "args": [
@@ -619,7 +642,8 @@
         ],
         "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"led\", \"rows\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}, {\"name\": \"co-led\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}], \"month\": \"2026-11\", \"view\": \"promo\"}\n"
       },
-      "served": true
+      "served": true,
+      "start": "0f037cfc4cae2999ca830d4accfd66f39c2356eb3e3bd79ae7e021b87fb2cb32"
     },
     "route302_proof_queries#7": {
       "args": [
@@ -641,7 +665,8 @@
         ],
         "stdout": "group 1: 1\n  p2  2026-11-05             open      co-led   pass     round 2  sources 0\ngroup 2: 1\n  p1  2026-10-22..2026-11-02 merged    led      pass     round 1  sources 1\nmonthly view: 2 judged proof(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "c3a25293c786afa8c571457e3d617ea11e817dae9df8ef3721ef409995e56177"
     },
     "route302_proof_queries#8": {
       "args": [
@@ -666,7 +691,8 @@
         ],
         "stdout": "{\"count\": 2, \"groups\": [{\"name\": \"group 1\", \"rows\": [{\"corrections\": 0, \"id\": \"p2\", \"metric\": false, \"month\": \"2026-11\", \"retired\": false, \"role\": \"co-led\", \"round\": 2, \"snapshots\": 0, \"sources\": 0, \"status\": \"open\", \"verdict\": \"pass\"}]}, {\"name\": \"group 2\", \"rows\": [{\"corrections\": 1, \"id\": \"p1\", \"metric\": true, \"month\": \"2026-10\", \"retired\": false, \"role\": \"led\", \"round\": 1, \"snapshots\": 1, \"sources\": 1, \"status\": \"merged\", \"verdict\": \"pass\"}]}], \"month\": \"2026-11\", \"view\": \"monthly\"}\n"
       },
-      "served": true
+      "served": true,
+      "start": "120cdf361e591e865e5f6c777b0eb279ec6d6daa5c12312caf2d526e3144fb0b"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

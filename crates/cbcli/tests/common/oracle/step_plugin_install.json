@@ -24,7 +24,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
       },
-      "served": true
+      "served": true,
+      "start": "5c7d30aef21f4c4b9b253ea5a9480a1a4915fbc8b4063615f269432336196309"
     },
     "plugin_add_installs_a_full_plugin_like_python#1": {
       "args": [
@@ -51,7 +52,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
       },
-      "served": true
+      "served": true,
+      "start": "532f236adbdef518f883c7aaa8d719c39106db6fd81e0c686a180c268fae690a"
     },
     "plugin_add_installs_a_full_plugin_like_python#2": {
       "args": [
@@ -76,7 +78,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
       },
-      "served": true
+      "served": true,
+      "start": "85d18eba69dc9c480953668ef45bc8d17cdd98336b1e950f60fc2f20a9b973c6"
     },
     "plugin_add_installs_a_full_plugin_like_python#3": {
       "args": [
@@ -102,7 +105,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
       },
-      "served": true
+      "served": true,
+      "start": "8eba2667b65c6a695cad1b657486357bea3e009569445463d7c14aadf00859a2"
     },
     "plugin_add_installs_a_full_plugin_like_python#4": {
       "args": [
@@ -129,7 +133,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
       },
-      "served": true
+      "served": true,
+      "start": "005fcea240f73a4bf7a9435136c8915531192e87e621facc782d88b630c10b1b"
     },
     "plugin_add_installs_a_full_plugin_like_python#5": {
       "args": [
@@ -157,7 +162,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=True\n"
       },
-      "served": true
+      "served": true,
+      "start": "4af71d11a63cd1a7a9638523f708eef83c641c1a78160c596c2284d99ec58e72"
     },
     "plugin_add_redacts_overlapping_terms_longest_first#0": {
       "args": [
@@ -184,7 +190,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
       },
-      "served": true
+      "served": true,
+      "start": "a87afb831f74ea619a8554141fb002e5bd33a034bd0e6e7bf95ef6f68fd05b34"
     },
     "plugin_add_redacts_overlapping_terms_longest_first#1": {
       "args": [
@@ -212,7 +219,8 @@
         ],
         "stdout": "added plugin [REDACTED] 0.1.0 (plugin:[REDACTED]), exec_allowed=False\n"
       },
-      "served": true
+      "served": true,
+      "start": "9ffbf91384fdd30e1ee8eaae7e946aed88021e00a91d3b8e8f3e97d40a8a7a11"
     },
     "plugin_add_refuses_what_it_cannot_match#0": {
       "args": [
@@ -232,7 +240,8 @@
         ],
         "stdout": "error: plugin zyxquo extends other, which is not installed (fix: `careerbrew plugin add <other repo>` first)\n"
       },
-      "served": false
+      "served": false,
+      "start": "20e97b2a560554707c2d4f95e247e584de9d13a6649d8ee163efb95f858da98a"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

@@ -1,0 +1,326 @@
+{
+  "cases": {
+    "dead-server": {
+      "answer": "[2,\"error: the web app did not start on port <port>: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)\\n\",[\".plaintext 0 cbf29ce484222325\",\".settings.yaml.lock 0 cbf29ce484222325\",\"day/calendars.yaml 493 c92210466df61c93\",\"day/web-token.json\",\"day/web.json 2 08f44b07b5901a25\",\"day/web.lock 0 cbf29ce484222325\",\"logs/web.log 0 cbf29ce484222325\",\"mail.yaml 473 33cd5aa6a8212f6e\",\"profile.yaml 605 2c500a10fd5da562\",\"sensitive-terms.txt 99 bfdd669f9a374511\",\"settings.yaml 99 1710b7aac5bbe64b\",\"work/sources.yaml 220 c8fc53f58223ade1\"],[\"event\\\": \\\"web.token\\\";status\\\": \\\"first\\\";v\\\": \\\"0.1.0\\\";\",\"command\\\": \\\"start\\\";error\\\": \\\"runtimeerror\\\";event\\\": \\\"cli.error\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"]]",
+      "start": "d6b2f56245587b9bdba98551ae665fbf2b22db7774a4551f91e66680ad0fe547"
+    },
+    "first-start": {
+      "answer": "[0,\"page: <root>/live/data/out/reports/start-20261130-070000.html\\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\\n\",\"{\\n \\\"at\\\": \\\"2026-11-30T07:00:00+00:00\\\",\\n \\\"blockers\\\": [],\\n \\\"commands\\\": [\\n  \\\"careerbrew\\\"\\n ],\\n \\\"counts\\\": {\\n  \\\"done_today\\\": 0,\\n  \\\"overdue\\\": 0,\\n  \\\"planned\\\": 0,\\n  \\\"proposals\\\": 0,\\n  \\\"questions\\\": 0,\\n  \\\"stale_sources\\\": 0\\n },\\n \\\"done\\\": [\\n  {\\n   \\\"command\\\": \\\"careerbrew day watch status\\\",\\n   \\\"evidence\\\": \\\"state on\\\",\\n   \\\"id\\\": \\\"watch\\\",\\n   \\\"label\\\": \\\"Day watcher on\\\"\\n  },\\n  {\\n   \\\"command\\\": \\\"careerbrew open\\\",\\n   \\\"evidence\\\": \\\"http://127.0.0.1:<port>/ (local only, token-guarded)\\\",\\n   \\\"id\\\": \\\"web\\\",\\n   \\\"label\\\": \\\"Web app running\\\"\\n  },\\n  {\\n   \\\"command\\\": \\\"careerbrew day log\\\",\\n   \\\"evidence\\\": \\\"0 done today, 0 planned for 2026-12-01, 0 blocker(s), 0 due soon\\\",\\n   \\\"id\\\": \\\"day-log\\\",\\n   \\\"label\\\": \\\"Rebuilt today's log\\\"\\n  }\\n ],\\n \\\"headline\\\": \\\"for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01\\\",\\n \\\"id\\\": \\\"start-20261130-070000\\\",\\n \\\"next\\\": [\\n  {\\n   \\\"command\\\": \\\"careerbrew day next\\\",\\n   \\\"id\\\": \\\"day-next\\\",\\n   \\\"label\\\": \\\"See what to work on right now, and why\\\"\\n  }\\n ],\\n \\\"page\\\": \\\"<root>/live/data/out/reports/start-20261130-070000.html\\\",\\n \\\"personal\\\": true,\\n \\\"run\\\": \\\"start\\\",\\n \\\"seq\\\": 1,\\n \\\"status\\\": \\\"ok\\\",\\n \\\"title\\\": \\\"careerbrew: what matters now\\\"\\n}\",[\"event\\\": \\\"web.token\\\";status\\\": \\\"first\\\";v\\\": \\\"0.1.0\\\";\",\"blockers\\\": 0;command\\\": \\\"start\\\";done\\\": 3;event\\\": \\\"report.write\\\";next\\\": 1;status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";\",\"command\\\": \\\"start\\\";event\\\": \\\"cli.run\\\";status\\\": \\\"ok\\\";v\\\": \\\"0.1.0\\\";via\\\": \\\"cli\\\";\"],[\"day/log-2026-11-30.md 316 41a478868bc1fd4d\",\"day/plan-2026-11-30.json 204 0489e664bb7f0cad\",\"out/reports/latest.html 4910 1ab9be57f0dade7e\",\"out/reports/latest.json 1139 da7be7d4546fac22\",\"out/reports/start-20261130-070000.html 4910 1ab9be57f0dade7e\",\"out/reports/start-20261130-070000.json 1139 da7be7d4546fac22\",\"day/web-token.json: {\\n  \\\"created\\\": \\\"2026-11-30T07:00:00+00:00\\\",\\n  \\\"token\\\": <hidden>\\n}\\n\",\"day/web.json: {\\n  \\\"pid\\\": <hidden>,\\n  \\\"port\\\": <port>\\n}\\n\",\"day/watch.json: state on true, pid true\"]]",
+      "start": "f7de21af966d25e32267b7da201dfde50c958696b82e2729f816d3ec00825cee"
+    },
+    "settings/rust25-native-web-missing": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\nweb_server: native\n",
+      "start": "9a091f0ff4dd87b2912d20cc6c9ac7193e2baf897c01d077f5cb4a117c438c86"
+    },
+    "settings/rust25-native-web-start": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\nweb_server: native\n",
+      "start": "978e21934db76e81d3ca4f8a2573c42ce6b3798a36e11d79e1697834eafd460b"
+    },
+    "settings/rust28j-both": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\n",
+      "start": "b98c8e3f5a520007d87c50017c34648693ed79727ee26599613683515f03ff86"
+    },
+    "settings/rust28j-dead-web": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\n",
+      "start": "c932871c040a9c1e0c9eb1aaa88e952aae3e6e2166b5918d06c9de62b69c2c40"
+    },
+    "settings/rust28j-first": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\n",
+      "start": "2c2b42d632a9077c3b3466aad95cc9042d21fe482c7459a7501ba4d98c654367"
+    },
+    "settings/rust28j-stale": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\n",
+      "start": "9a1cb7622f831861d9641fddcccdfc087d729587b926a61033d3ebb1b05a78bd"
+    },
+    "settings/rust28j-web": {
+      "answer": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nserve_port: <port>\n",
+      "start": "167e9a09d7e3c36312a911b99d10984d15fe47ba9137fccc8b4063a76673b3a5"
+    },
+    "start_reuses_a_running_web_app_like_python#0": {
+      "args": [
+        "start",
+        "--no-watch",
+        "--no-refresh"
+      ],
+      "label": "web reuse",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/web-token.json 91 accfe304d215bf5f",
+          "day/web.json 32 21bd4386eacd93e3",
+          "day/web.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 4773 3f9c7d37ae3245b3",
+          "out/reports/latest.json 1011 c085b0fbbab7c844",
+          "out/reports/start-20261130-070000.html 4773 3f9c7d37ae3245b3",
+          "out/reports/start-20261130-070000.json 1011 c085b0fbbab7c844",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 99 1710b7aac5bbe64b",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "672f1d56c6f9814d668774ba3c9eeec1359440cbdb93d854589a4eba9cfc1e84"
+    },
+    "start_reuses_a_running_web_app_like_python#1": {
+      "args": [
+        "--no-watch",
+        "--no-refresh"
+      ],
+      "label": "root web reuse",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/web-token.json 91 accfe304d215bf5f",
+          "day/web.json 32 21bd4386eacd93e3",
+          "day/web.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 4773 3f9c7d37ae3245b3",
+          "out/reports/latest.json 1011 c085b0fbbab7c844",
+          "out/reports/start-20261130-070000.html 4773 3f9c7d37ae3245b3",
+          "out/reports/start-20261130-070000.json 1011 c085b0fbbab7c844",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 99 1710b7aac5bbe64b",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "5f3c99dbc611790fb96cce2f51740ef940dd99672e01d8f39ef7d05abc9e3f3c"
+    },
+    "start_reuses_the_tracked_native_web_front_like_python#0": {
+      "args": [
+        "start",
+        "--no-watch",
+        "--no-refresh"
+      ],
+      "label": "tracked native web front",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          ".settings.yaml.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 493 c92210466df61c93",
+          "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+          "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+          "day/web-token.json 91 accfe304d215bf5f",
+          "day/web.json 32 21bd4386eacd93e3",
+          "day/web.lock 0 cbf29ce484222325",
+          "mail.yaml 473 33cd5aa6a8212f6e",
+          "out/reports/latest.html 4773 3f9c7d37ae3245b3",
+          "out/reports/latest.json 1011 c085b0fbbab7c844",
+          "out/reports/start-20261130-070000.html 4773 3f9c7d37ae3245b3",
+          "out/reports/start-20261130-070000.json 1011 c085b0fbbab7c844",
+          "profile.yaml 605 2c500a10fd5da562",
+          "sensitive-terms.txt 99 bfdd669f9a374511",
+          "settings.yaml 118 55a1761a8f5e1540",
+          "work/sources.yaml 220 c8fc53f58223ade1"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+      },
+      "served": true,
+      "start": "31adf3409d20334fb4b44e1e090828e65da3e4ffd69e4e0fe82f77e7d15e664d"
+    },
+    "start_wakes_a_running_watcher_and_reuses_the_web_app_like_python#0": {
+      "answer": [
+        [
+          "start",
+          "--no-refresh"
+        ],
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 3;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json 72 9765aade2d30457e",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "day/web.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 4910 1ab9be57f0dade7e",
+            "out/reports/latest.json 1139 da7be7d4546fac22",
+            "out/reports/start-20261130-070000.html 4910 1ab9be57f0dade7e",
+            "out/reports/start-20261130-070000.json 1139 da7be7d4546fac22",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 99 1710b7aac5bbe64b",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      ],
+      "start": "1ff8911446b013f6956f2f1a092004ae3aeb00c36b0a20329bd4d9524c969da0"
+    },
+    "start_wakes_a_running_watcher_and_reuses_the_web_app_like_python#1": {
+      "answer": [
+        [
+          "start",
+          "--no-web",
+          "--no-refresh"
+        ],
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json 72 9765aade2d30457e",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 4740 fa2a6756b6fb7b8a",
+            "out/reports/latest.json 980 dd91d00fff693328",
+            "out/reports/start-20261130-070000.html 4740 fa2a6756b6fb7b8a",
+            "out/reports/start-20261130-070000.json 980 dd91d00fff693328",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 99 1710b7aac5bbe64b",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      ],
+      "start": "118c79840227a498ed7418d437eed531925be9654f6b036ba8ee01ecff0b1286"
+    },
+    "start_wakes_a_running_watcher_and_reuses_the_web_app_like_python#2": {
+      "answer": [
+        [
+          "--no-refresh"
+        ],
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 3;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json 72 9765aade2d30457e",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "day/web.lock 0 cbf29ce484222325",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 4910 1ab9be57f0dade7e",
+            "out/reports/latest.json 1139 da7be7d4546fac22",
+            "out/reports/start-20261130-070000.html 4910 1ab9be57f0dade7e",
+            "out/reports/start-20261130-070000.json 1139 da7be7d4546fac22",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 99 1710b7aac5bbe64b",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 3 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      ],
+      "start": "a3977324ec964fdab2f7bedfb6eae9a9a99cc5c8de1ab90dc51903134406d893"
+    },
+    "start_wakes_a_running_watcher_and_reuses_the_web_app_like_python#3": {
+      "answer": [
+        [
+          "--no-web",
+          "--no-refresh"
+        ],
+        {
+          "code": 0,
+          "events": [
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+            "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+            "blockers\": 0;command\": \"start\";done\": 2;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"start\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "day/calendars.yaml 493 c92210466df61c93",
+            "day/log-2026-11-30.md 316 41a478868bc1fd4d",
+            "day/plan-2026-11-30.json 204 0489e664bb7f0cad",
+            "day/watch.json 72 9765aade2d30457e",
+            "day/watch.lock 0 cbf29ce484222325",
+            "day/watch.state.lock 0 cbf29ce484222325",
+            "day/web-token.json 91 accfe304d215bf5f",
+            "day/web.json 32 21bd4386eacd93e3",
+            "mail.yaml 473 33cd5aa6a8212f6e",
+            "out/reports/latest.html 4740 fa2a6756b6fb7b8a",
+            "out/reports/latest.json 980 dd91d00fff693328",
+            "out/reports/start-20261130-070000.html 4740 fa2a6756b6fb7b8a",
+            "out/reports/start-20261130-070000.json 980 dd91d00fff693328",
+            "profile.yaml 605 2c500a10fd5da562",
+            "sensitive-terms.txt 99 bfdd669f9a374511",
+            "settings.yaml 99 1710b7aac5bbe64b",
+            "work/sources.yaml 220 c8fc53f58223ade1"
+          ],
+          "stdout": "page: <root>/live/data/out/reports/start-20261130-070000.html\nstart: ok: for you: 0 proposal(s), 0 question(s); 0 task(s) done today, 0 planned for 2026-12-01; 2 done, 0 blocker(s), 1 next action(s); next: careerbrew day next (agents: careerbrew report latest --json)\n"
+        }
+      ],
+      "start": "69d1447d5af7c88de6c0ce9f71fe25050dd28b6612bd557913ff5334861e08f1"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}
