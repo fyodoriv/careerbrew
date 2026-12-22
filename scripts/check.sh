@@ -200,7 +200,12 @@ if [ -f pyproject.toml ]; then
   # pytest-xdist runs the unit tests on every CPU; UNIT_JOBS=0 runs them one by one.
   step unit uv run pytest -q -n "${UNIT_JOBS:-auto}"
   # The generated action registry matches the CLI parser (rust-03); it renders help on the pinned Python, a runtime input, so it never caches.
-  step registry uv run --quiet python -I scripts/gen-registry.py --check
+  registry_checks() {
+    uv run --quiet python -I scripts/gen-registry.py --check || return 1
+    # Catch stale day-run session instructions in the checks job (#882).
+    cargo test --quiet --locked -p careerbrew-xtask --lib session_contract
+  }
+  step registry registry_checks
   step public-cards env -u CAREERBREW_PUBLIC_CARDS uv run careerbrew cards public-check
 fi
 if [ -f Cargo.toml ]; then
