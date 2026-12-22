@@ -3464,6 +3464,14 @@ installed files unchanged. Retire the third suite.
 **Anchor.** [Rust 1.83 canonical paths](https://doc.rust-lang.org/1.83.0/std/fs/fn.canonicalize.html)
 (2024) describes how to compare resolved sources.
 
+#### Day activity checks (#303)
+
+- **Hypothesis** — The native activity check can answer malformed and date-only starts and reject a nonpositive window with the same status as Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test day_active` on hosted Linux. Check exit codes, silent output for valid calls and the action catalog.
+- **Success** — Match all eight Python cases, including the last active second before the window ends, without changing the action row. Retire one Python test.
+- **Pivot** — Keep the original test if one case falls back to Python, a window boundary moves or the row changes.
+- **Anchor** — [Activity window semantics](../src/careerbrew/workday/status.py) at `49a1ad70b` (2026).
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.
