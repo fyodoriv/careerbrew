@@ -7109,9 +7109,8 @@ with a company, so it still reaches the Python handler.
 `POST /api/drill/voice` (`crates/web/src/drill_views.rs`) with the tutor
 engine and voice grader that the CLI uses. A confirmed attempt is recorded
 once: after the first write or speech-to-text run the request never goes to
-Python. Unlike the Python view, every text in an answer passes
-`privacy.redact`, so an answer that holds a private term shows
-`[REDACTED]`; ids stay. Cases: `drill-*` in
+Python. The body is Python's, byte for byte. Python does not redact these
+routes, so the native front does not either. Cases: `drill-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all.
 
 **rust-28c, policy half (issue #388):** `connect` and `plugin.new` route

@@ -897,16 +897,20 @@ def test_drill_routes_answer_and_record_like_python_with_no_python_at_all(candid
     assert body["drill-staff-tab"] == body["drill-staff"]
 
 
-def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) -> None:
-    """#1280: a private term never leaves in a native drill answer, and the ids the page sends back stay."""
+def test_drill_answers_send_a_planted_term_as_python_does(candidate: Path, tmp_path: Path) -> None:
+    """#1280: Python does not redact the drill routes, so the native bytes are Python's, a private term included."""
     env = synthetic_env(tmp_path)
+    _standup_setup(tmp_path, env, "drill-new")
     (tmp_path / "data" / "sensitive-terms.txt").write_text("sorted\npointers\n")
-    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
-    drill = json.loads(actual["drill-new"])["body"]
-    assert drill["item"]["id"] == "arrays-two-pointers-1"
-    assert "[REDACTED]" in drill["item"]["prompt"] and "sorted" not in drill["item"]["prompt"]
-    voice = json.loads(actual["drill-voice-typed"])["body"]
-    assert "sorted" not in voice["transcript"] and "[REDACTED]" in voice["transcript"]
+    typed = {"item": "arrays-two-pointers-1", "text": "I assume the array is sorted. Two pointers beat brute force."}
+    for method, path, body, call in (
+        ("GET", "/api/drill", "", "server.drill_view()"),
+        ("POST", "/api/drill/voice", json.dumps(typed), f"server._drill_voice({typed!r})"),
+    ):
+        python = run([sys.executable, "-B", "-c", f"from careerbrew import server; print(server._encode({call}).decode())"], env)
+        status, native = _native_answer(candidate, env, {"method": method, "path": path, "body": body}, "/nonexistent")
+        assert (status, native) == (200, python.rstrip("\n")), path
+        assert "sorted" in native, path
 
 
 STANDUP_CASES = ("standup-empty", "standup-rows", "standup-notes", "standup-proofs", "standup-old-notes", "standup-cleared", "standup-new-york", "standup-kolkata", "standup-bad-query")
@@ -951,6 +955,11 @@ def _standup_python(env: dict[str, str]) -> Any:
 
 
 def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.executable) -> tuple[int, str]:
+    return _native_answer(candidate, env, {"method": "GET", "path": "/api/standup"}, python)
+
+
+def _native_answer(candidate: Path, env: dict[str, str], request: dict[str, str], python: str) -> tuple[int, str]:
+    """The status and raw body of one request to a native server."""
     oracle = _oracle_module()
     token = "synthetic-standup-token"
     port = oracle._free_port()
@@ -961,7 +970,7 @@ def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.exec
             assert b"(native)" in proc.stdout.readline()
             if python != "/nonexistent":
                 oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
-            case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            case = {**request, "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             os.killpg(proc.pid, signal.SIGTERM)  # the front and the Python child it started

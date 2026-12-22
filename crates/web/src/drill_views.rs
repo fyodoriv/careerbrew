@@ -4,9 +4,8 @@
 //!
 //! None forwards the request to the Python handler. It comes only before the
 //! first write or speech-to-text run, so nothing is recorded or run twice.
-//! Every text in an answer passes `privacy.redact` for the profile, home and
-//! plugin terms. Python's view does not, so the two differ only when an
-//! answer holds such a term (ids stay: the page sends them back).
+//! The body is Python's, byte for byte. Python does not redact these routes,
+//! so they do not either.
 
 use crate::json::{self, J};
 use crate::views::Answer;
@@ -17,32 +16,46 @@ use careerbrew_voice::Error;
 use serde_json::{Map, Value};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-/// Keys whose text the page sends back or matches on.
-const IDS: &[&str] = &["id", "item", "rubric", "mode", "source", "met", "missed"];
+/// The key order of Python's dicts: `voice.answer`'s proposal, then
+/// `voice.confirm` and the row `engine.record` returns.
+const PROPOSAL_KEYS: &[&str] = &[
+    "transcript",
+    "source",
+    "item",
+    "met",
+    "missed",
+    "seconds",
+    "recorded",
+    "feedback",
+];
+const CONFIRMED_KEYS: &[&str] = &[
+    "row",
+    "item",
+    "topic",
+    "round",
+    "met",
+    "missed",
+    "score",
+    "rating",
+    "seconds",
+    "graded_by",
+    "at",
+    "due",
+    "origin",
+    "feedback",
+];
 
-fn terms(ctx: &Context) -> Option<Vec<String>> {
-    let plugins = careerbrew_setup::redaction::installed()?;
-    careerbrew_setup::redaction::sensitive_terms(&ctx.root, &plugins)
-}
-
-/// A value as response JSON, its text redacted.
-fn out(value: &Value, terms: &[String]) -> J {
+/// A value as response JSON.
+fn out(value: &Value) -> J {
     match value {
         Value::Null => J::Null,
         Value::Bool(flag) => J::Bool(*flag),
         Value::Number(number) => J::Num(number.to_string()),
-        Value::String(text) => J::Str(careerbrew_policy::outputs::redact(text, terms)),
-        Value::Array(items) => J::List(items.iter().map(|item| out(item, terms)).collect()),
+        Value::String(text) => J::Str(text.clone()),
+        Value::Array(items) => J::List(items.iter().map(out).collect()),
         Value::Object(map) => J::Obj(
             map.iter()
-                .map(|(key, value)| {
-                    let terms = if IDS.contains(&key.as_str()) {
-                        &[]
-                    } else {
-                        terms
-                    };
-                    (key.clone(), out(value, terms))
-                })
+                .map(|(key, value)| (key.clone(), out(value)))
                 .collect(),
         ),
     }
@@ -65,7 +78,6 @@ pub fn read(ctx: &Context) -> Option<Answer> {
 
 fn view(ctx: &Context) -> Option<J> {
     let practice = practice(ctx)?;
-    let terms = terms(ctx)?;
     let values = crate::views::effective_values(ctx)?;
     let level = values
         .iter()
@@ -81,9 +93,17 @@ fn view(ctx: &Context) -> Option<J> {
         Err(error) if error.class == "VoiceError" => false,
         Err(_) => return None,
     };
+    // The file's keys, then the two Python adds.
+    let mut keys = match item.get("id") {
+        Some(Value::String(id)) => practice.item_keys(id).ok()?,
+        Some(id) => practice.item_keys(&id.to_string()).ok()?,
+        None => Vec::new(),
+    };
+    keys.extend(["origin", "mode"].map(str::to_owned));
+    let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
     Some(json::obj(vec![
-        ("item", out(&item, &terms)),
-        ("criteria", out(&Value::Array(criteria), &terms)),
+        ("item", json::keys_first(out(&item), &keys)),
+        ("criteria", out(&Value::Array(criteria))),
         ("stt", J::Bool(stt)),
     ]))
 }
@@ -122,13 +142,20 @@ const BAD_INPUT: &[&str] = &[
 /// Run a call that may write or start the speech engine: it always answers,
 /// so the request is never forwarded after it. `confirmed` picks the confirm
 /// path, where Python answers a ValueError with its bare message.
-fn finish(run: impl FnOnce() -> Result<Value, Error>, terms: &[String], confirmed: bool) -> Answer {
+fn finish(run: impl FnOnce() -> Result<Value, Error>, confirmed: bool) -> Answer {
     let error = match catch_unwind(AssertUnwindSafe(run)) {
-        Ok(Ok(value)) => return Ok(out(&value, terms)),
+        Ok(Ok(value)) => {
+            let order = if confirmed {
+                CONFIRMED_KEYS
+            } else {
+                PROPOSAL_KEYS
+            };
+            return Ok(json::keys_first(out(&value), order));
+        }
         Ok(Err(error)) => error,
         Err(_) => return Err((500, "server error: the drill did not finish".to_owned())),
     };
-    let message = careerbrew_policy::outputs::redact(&error.message, terms);
+    let message = error.message;
     // `f"{prefix}: {exc}"[:300]` of `do_POST`.
     let worded =
         |prefix: &str| -> String { format!("{prefix}: {message}").chars().take(300).collect() };
@@ -160,7 +187,6 @@ fn seconds(value: Option<&Value>) -> Option<Result<Option<i64>, ()>> {
 fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     let item = text(body, "item")?;
     let practice = practice(ctx)?;
-    let terms = terms(ctx)?;
     // Unreadable decks or rubrics are Python's to report, before any write.
     let known = practice.items().ok()?.contains_key(item);
     practice.rubrics().ok()?;
@@ -183,7 +209,6 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         let source = text(body, "source")?;
         return Some(finish(
             || voice::confirm(&practice, item, &met, source, seconds),
-            &terms,
             true,
         ));
     }
@@ -210,7 +235,6 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         std::fs::write(&file, bytes).ok()?;
         return Some(finish(
             || voice::answer(&practice, item, None, Some(&file), None),
-            &terms,
             false,
         ));
     }
@@ -220,7 +244,6 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     };
     Some(finish(
         || voice::answer(&practice, item, Some(typed), None, None),
-        &terms,
         false,
     ))
 }
