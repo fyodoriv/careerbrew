@@ -28,7 +28,7 @@ def test_update_discovery_reuses_only_invocation_local_lookups(tmp_path, monkeyp
     refreshes = []
     repairs = []
     monkeypatch.setattr(start, "refresh_one", lambda top: refreshes.append(top) or {"status": "current", "top": top})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: repairs.append((argv, cwd)) or True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (repairs.append((argv, cwd)) or True, ""))
     monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {"synthetic": own})
     monkeypatch.setattr(self_update.shutil, "which", lambda name: "/synthetic/agentbrew")
@@ -63,7 +63,7 @@ def test_later_invocation_rediscovers_a_new_checkout(tmp_path, monkeypatch, own_
     monkeypatch.setattr(self_update, "declared_steps", lambda: [])
     refreshes = []
     monkeypatch.setattr(start, "refresh_one", lambda top: refreshes.append(top) or {"status": "current", "top": top})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (True, ""))
     monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
     assert self_update.run()["ok"]
@@ -95,7 +95,7 @@ def test_update_preserves_duplicate_remote_discovery(tmp_path, monkeypatch, own_
 
     monkeypatch.setattr(start, "checkouts", observe)
     monkeypatch.setattr(start, "refresh_one", lambda top: refreshes.append(top) or {"status": "current", "top": top})
-    monkeypatch.setattr(self_update, "repair", lambda argv, cwd: True)
+    monkeypatch.setattr(self_update, "repair_detail", lambda argv, cwd: (True, ""))
     monkeypatch.setattr(self_update, "launcher_ready", lambda: True)
     monkeypatch.setattr(self_update, "primary_agent_roots", lambda: {})
     assert self_update.run()["ok"]

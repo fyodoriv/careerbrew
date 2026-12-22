@@ -246,6 +246,33 @@ fn invalid_pr_claims_refuse_without_write() {
     assert_eq!(holder_session(&root, &value), Some(json!("sess-a")));
 }
 
+/// #221: the live session's own id again is a reuse; an id held by another
+/// project's open session is refused, and the refusal names no project.
+#[test]
+fn same_id_reopen_is_a_reuse_and_a_foreign_id_names_no_project() {
+    let _env = ENV.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let scratch = tempfile::tempdir().unwrap();
+    let (root, _restore) = sealed_home(scratch.path());
+    opened(&root);
+    careerbrew_projects::projects::add(
+        &root,
+        "search",
+        careerbrew_projects::projects::AddOptions::default(),
+    )
+    .unwrap();
+    let again = sessions::open_session(&root, "billing", "sess-a").unwrap();
+    assert_eq!(again["id"], "sess-a");
+    assert_eq!(again["reused"], true);
+    let error = sessions::open_session(&root, "search", "sess-a").unwrap_err();
+    assert_eq!(error.class, "SessionError");
+    assert!(
+        error.message.contains("belongs to another open session"),
+        "{}",
+        error.message
+    );
+    assert!(!error.message.contains("billing"), "{}", error.message);
+}
+
 /// #357: other resources keep their claim rules: an open session only,
 /// renewal, expiry after 30 minutes, release.
 #[test]

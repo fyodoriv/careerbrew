@@ -96,6 +96,11 @@ that fragment and preserves other owners. Agentbrew alone performs host transfor
 and emits native command-skill wrappers. Never register generated agent mirrors.
 No private plugin content belongs in the public repo or a global public catalog.
 
+During `careerbrew day start --update-only`, the `agentbrew sync` child runs
+without `VIRTUAL_ENV` or that environment's `bin` directory on `PATH`.
+Careerbrew looks up the executable first and launches it by absolute path, including when it lives in that `bin` directory.
+This lets Agentbrew check its macOS LaunchAgent when Careerbrew starts under `uv run`.
+
 Legacy plugin-owned Claude copies migrate only if the prior canonical source is
 available and byte-identical. The encrypted private command archive is read back
 and verified before leaf removal. Owner edits/untracked copies remain unchanged and
@@ -230,6 +235,11 @@ checks the published skill name and preserves that section-order rule.
 
 ### Shared repository controls (#303)
 
+`xtask/tests/repo_controls.rs` checks the reporting instructions in
+`/careerbrew`, the Agentfile and the contributor guide. It also verifies
+that the setup guide offers an existing plugin first and the work-day
+guide explains quoted shell input and whole-line network checks.
+
 The hosted `repo_controls` integration test checks the installation instructions, setup health output, command permissions and order, ownership statements, merge markers and Linux browser workflow. It tests the health assertion with up to 300,000 synthetic lines. It does not install anything or run a browser.
 
 - **Hypothesis**: Native tests will preserve the installer, ownership, agent command, merge marker, setup health and hosted workflow checks. The metric is agreement with the current scripts.
@@ -305,3 +315,32 @@ end marker. Both reject a complete block with a wrong checksum.
 - **Pivot**. Retain a module for even one missed branch classification,
   status, report command or output check.
 - **Anchor**. [McKeeman, 1998, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Setup and command test retirement (#303, 2026-12-16)
+
+- **Hypothesis**. The Rust suite can replace five test modules at `b9ad611b0`
+  and reduce tracked Python files from 614 to 609.
+- **Measurement**. Run `heavy-run cargo test -p careerbrew-xtask --test repo_controls -- ownership_and_plugin_source checkup_filing grind_ownership setup_health fresh_worktree`
+  and `git ls-files '*.py' | wc -l`. Use the tracked instructions, the
+  large and missing health lines, and disposable web projects with and
+  without dependencies. Compare every clause, ordering rule, exit predicate,
+  timeout and diagnostic from the source tests without normalizing output.
+- **Success**. Preserve 100% of the 44 parameterized cases and reject all
+  missing health lines and missing dependencies.
+- **Pivot**. Keep each Python module with one or more unmatched cases.
+- **Anchor**. [Munafò et al., 2017](https://doi.org/10.1038/s41562-016-0021)
+  on registering tests before measuring outcomes.
+
+The gate now checks a fresh worktree twice, once with the shell script
+and once with the native runner. Missing web dependencies must produce
+the setup hint. With dependencies present the selected task check must
+pass. The health check gets ten seconds, including the failure case
+that prints all 200,000 input lines.
+
+The five Rust tests cover 15 checkup cases, 14 grind cases, 10 ownership
+cases, 3 health cases and 2 worktree cases. The base moved to `679fdc412`
+before retirement. The same five deletions take that base from 599 to 594.
+
+Four of those deletions also landed in #1063. Against `c77cbd714`,
+the fresh-worktree test accounts for the remaining change from 542 to 541.
+The setup check uses the same timeout helper as the other repository tests.

@@ -29,13 +29,20 @@ on:
         description: skip dependency caches (re-measure, docs/ci.md "Dependency caches")
         type: boolean
         default: false
+      rust_cache:
+        description: reuse compiled Rust dependencies (turn off for a control run)
+        type: boolean
+        default: true
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  # Main pushes replace the pending run and let the running gate finish.
+  group: >-
+    ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.ref
+    || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   readiness:
@@ -53,16 +60,8 @@ jobs:
       matrix:
         part:
           - name: checks
+            unit_jobs: 4
             steps: docs activation-anchors learnings leaks sources handbook stories secrets tasks merges format lint types unit registry public-cards card-code web-types web-lint web-unit web-build
-          - name: native
-            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
-            rust_group: workspace-rest
-          - name: new-user
-            steps: rust-test
-            rust_group: new-user
-          - name: xtask
-            steps: rust-test
-            rust_group: xtask
           - name: e2e-1
             steps: e2e
             shard: 1/2
@@ -74,16 +73,50 @@ jobs:
       # Pinned standard images; never a larger runner. Only the Linux parts compare
       # approved pictures: CAREERBREW_VISUAL_PICTURES in gate-part.yml (docs/ci.md).
       os: ubuntu-24.04
-      rust_group: ${{ matrix.part.rust_group || '' }}
       steps: ${{ matrix.part.steps }}
       shard: ${{ matrix.part.shard || '' }}
+      unit_jobs: ${{ matrix.part.unit_jobs || 2 }}
       gitleaks_asset: linux_x64
       cold: ${{ inputs.cold == true }}
+      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
+      gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+  linux-rust:
+    needs: readiness
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' ||
+        (needs.readiness.result == 'success' && needs.readiness.outputs.docs_only == 'false' &&
+          needs.readiness.outputs.web_only == 'false'))
+    name: ${{ matrix.part.name }} (ubuntu-24.04)
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - name: native
+            steps: exercises rust-fmt rust-clippy rust-test rust-inventory rust-policy-io
+            rust_group: workspace-libs
+            skip_release: true
+          - name: native-cli
+            steps: rust-test
+            rust_group: cli-nextest
+            skip_release: true
+          - name: xtask
+            steps: rust-test
+            rust_group: xtask
+    uses: ./.github/workflows/gate-part.yml
+    with:
+      os: ubuntu-24.04
+      rust_group: ${{ matrix.part.rust_group }}
+      steps: ${{ matrix.part.steps }}
+      gitleaks_asset: linux_x64
+      cold: ${{ inputs.cold == true }}
+      skip_release: ${{ matrix.part.skip_release == true }}
+      rust_cache: ${{ github.event_name != 'workflow_dispatch' || inputs.rust_cache == true }}
       gitleaks_sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
   gate-linux:
     name: local-gate
-    needs: [readiness, linux]
+    needs: [readiness, linux, linux-rust]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -93,13 +126,15 @@ jobs:
           EVENT: ${{ github.event_name }}
           READY: ${{ needs.readiness.result }}
           DOCS: ${{ needs.readiness.outputs.docs_only }}
+          WEB: ${{ needs.readiness.outputs.web_only }}
           RESULT: ${{ needs.linux.result }}
+          RUST_RESULT: ${{ needs.linux-rust.result }}
         run: |
           if [ "$EVENT" = pull_request ]; then
             [ "$READY" = success ] || exit 1
-            case "$DOCS:$RESULT" in
-              true:skipped|false:success) exit 0 ;;
+            case "$DOCS:$WEB:$RESULT:$RUST_RESULT" in
+              true:false:skipped:skipped|false:true:success:skipped|false:false:success:success) exit 0 ;;
               *) exit 1 ;;
             esac
           fi
-          [ "$RESULT" = success ]
+          [ "$RESULT" = success ] && [ "$RUST_RESULT" = success ]

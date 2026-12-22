@@ -14,6 +14,16 @@ expect "$out" "why: closes promotion gap design" "reason given"
 cb work done t001 0.5 >/dev/null
 expect "$(CAREERBREW_NOW=2026-10-19T12:40 cb day next)" "t002" "a 20-minute slot gets the short task"
 expect "$(CAREERBREW_NOW=2026-10-19T19:00 cb day next)" "Work hours are over" "after hours"
+# A task added after the plan can take the next free slot (issue #812).
+export CAREERBREW_HOME="$SCRATCH/next-urgent"
+export CAREERBREW_NOW="2026-10-19T09:00:00"
+cb config set run_pages false >/dev/null
+cb work task "Synthetic refactor" --hours 2 >/dev/null
+cb day plan >/dev/null
+cb work task "Synthetic thank-you" --hours 0.5 --due 2026-10-19 >/dev/null
+out="$(CAREERBREW_NOW=2026-10-19T12:00 cb day next)"
+expect "$out" "Work on t002" "a higher-ranked task due today beats the saved task"
+expect "$out" "why: due 2026-10-19" "the new suggestion explains the deadline"
 # A fresh data root keeps the preceding tasks and calendar out of this fallback.
 export CAREERBREW_HOME="$SCRATCH/next-step"
 export CAREERBREW_NOW="2026-10-19T17:16:00"
@@ -31,4 +41,6 @@ out="$(cb day next)"
 expect "$out" "Study now" "the plan's first study block comes before a task"
 expect "$out" "careerbrew teach next" "it names the command that gives the study step"
 refute "$out" "Work on t001" "the task waits for the study block"
+cb work task "Synthetic urgent reply" --hours 0.25 --due 2026-10-19 >/dev/null
+expect "$(cb day next)" "Study now" "the study block still comes first with a new urgent task"
 echo "ok US-24 day next"

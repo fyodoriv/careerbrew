@@ -91,6 +91,10 @@ run() {
     | jq -r --arg bin "$bin" '.packages[] | select(any(.targets[]; .name == $bin and (.kind | index("bin")))) | .name')"
   [ -n "$package" ] || die "no workspace package builds the bin $bin"
   cargo build --locked ${release[@]+"${release[@]}"} -p "$package" --bins
+  if [ "$step" = rust-25 ]; then
+    # The web Actions cases execute the native CLI next to the web component.
+    cargo build --locked ${release[@]+"${release[@]}"} -p careerbrew-cli --bin careerbrew-native
+  fi
   local -a few=()
   [ "$pairs" -ge 30 ] || few=(--test-allow-few-pairs)
   # verify exits 1 on a differing case and decide exits 1 on keep-python: both still write their record.

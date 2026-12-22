@@ -4,16 +4,18 @@ import axe from "axe-core";
 type Rect = { x: number; y: number; width: number; height: number };
 type Restore = { id: number; style: string | null };
 type Target = {
-  id: string;
-  text: string;
+  identity: Pick<PaintRecord, "id" | "text" | "disabledButton" | "gradientAncestor">;
   color: string;
   rects: Rect[];
   groups: { id: number; opacity: number }[];
+  unsupported?: string;
 };
 type Preparation = { targets: Target[]; groups: number; restore: Restore[] };
 export type PaintRecord = {
   id: string;
   text: string;
+  disabledButton: boolean;
+  gradientAncestor: boolean;
   verdict: "pass" | "fail" | "unknown";
   ratio: number | null;
   samples: number;
@@ -54,7 +56,6 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
     const affected = new Set<HTMLElement>();
     const ownText = (element: HTMLElement) => [...element.childNodes].some((node) =>
       node.nodeType === Node.TEXT_NODE && Boolean(node.textContent?.trim()));
-    const { Color } = (window as unknown as AxeWindow).axe.commons.color;
     const textColor = (element: HTMLElement) => {
       const style = getComputedStyle(element);
       const fill = style.getPropertyValue("-webkit-text-fill-color");
@@ -62,7 +63,7 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
     };
     const elements = candidates.filter((element) =>
       ownText(element) && element.getClientRects().length > 0
-      && new Color().parseString(textColor(element)).alpha > 0
+      && getComputedStyle(element).visibility === "visible"
       && !element.closest(".sr-only,[hidden],[aria-hidden=true]")
       && !element.closest("textarea,code"));
     for (const element of elements) {
@@ -93,19 +94,38 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
       }
       const targetGroups = groups.map((group, id) => ({ group, id })).filter(({ group }) => group === element || group.contains(element));
       targetGroups.sort((a, b) => Number(a.group.contains(b.group)) - Number(b.group.contains(a.group)));
-      const color = textColor(element);
-      element.setAttribute("data-paint-target", String(id));
-      element.style.setProperty("color", "transparent", "important");
-      element.style.setProperty("-webkit-text-fill-color", "transparent", "important");
-      element.style.setProperty("text-shadow", "none", "important");
+      let gradientAncestor = false;
+      let unsupported: string | undefined;
+      for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
+        const style = getComputedStyle(ancestor);
+        gradientAncestor ||= style.backgroundImage.includes("gradient(");
+        if (style.backgroundClip.split(", ").includes("text")) unsupported ??= "gradient-text-unsupported";
+        if (style.filter !== "none" || style.backdropFilter !== "none") unsupported ??= "paint-filter-unsupported";
+        if (style.mixBlendMode !== "normal" || style.maskImage !== "none") unsupported ??= "paint-compositing-unsupported";
+        if (!root.contains(ancestor) && Number(style.opacity) < 1) unsupported ??= "opacity-outside-scope";
+      }
+      if (getComputedStyle(element).textShadow !== "none") unsupported ??= "text-shadow-unsupported";
+      if (targetGroups.length > 1) unsupported ??= "nested-opacity-unsupported";
       targets.push({
-        id: `paint-${id}`,
-        text: element.textContent?.trim() ?? "",
-        color,
+        identity: {
+          id: `paint-${id}`,
+          text: element.textContent?.trim() ?? "",
+          disabledButton: element.closest("button:disabled") !== null,
+          gradientAncestor,
+        },
+        color: textColor(element),
         rects,
         groups: targetGroups.map(({ id }) => ({ id, opacity: Number(getComputedStyle(groups[id]).opacity) })),
+        unsupported,
       });
     }
+    // Read all authored colors before changing inherited text fill. Leave color
+    // in place so currentColor backgrounds, borders and icons keep their paint.
+    elements.forEach((element, id) => {
+      element.setAttribute("data-paint-target", String(id));
+      element.style.setProperty("-webkit-text-fill-color", "transparent", "important");
+      element.style.setProperty("text-shadow", "none", "important");
+    });
     groups.forEach((group, id) => group.setAttribute("data-paint-group", String(id)));
     return { targets, groups: groups.length, restore };
   }, scope);
@@ -114,7 +134,7 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
   try {
     if (prepared.targets.length > 0) {
       const capture = async () => {
-        const image = (await page.screenshot({ fullPage: true, animations: "disabled" })).toString("base64");
+        const image = (await page.screenshot({ fullPage: true, animations: "disabled", scale: "css" })).toString("base64");
         const layout = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-paint-target]")].map((element) => {
           const rects: Rect[] = [];
           for (const node of element.childNodes) {
@@ -125,7 +145,7 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
           }
           return { id: `paint-${element.getAttribute("data-paint-target")}`, rects };
         }));
-        const expected = prepared.targets.map(({ id, rects }) => ({ id, rects }));
+        const expected = prepared.targets.map(({ identity: { id }, rects }) => ({ id, rects }));
         const valid = layout.length === expected.length && layout.every((item, index) =>
           item.id === expected[index].id && item.rects.length === expected[index].rects.length && item.rects.every((rect, n) =>
             rect.width === expected[index].rects[n].width && rect.height === expected[index].rects[n].height));
@@ -135,11 +155,18 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
       captures.push(await capture());
       for (let id = 0; id < prepared.groups; id++) {
         const group = page.locator(`[data-paint-group="${id}"]`);
-        await group.evaluate((element: HTMLElement) => element.style.setProperty("visibility", "hidden", "important"));
+        const style = await group.evaluate((element: HTMLElement) => {
+          const style = element.getAttribute("style");
+          element.style.setProperty("visibility", "hidden", "important");
+          return style;
+        });
         captures.push(await capture());
         // The final cleanup below restores every original inline style. Keep the
         // group hidden only for its own backdrop capture.
-        await group.evaluate((element: HTMLElement) => element.style.removeProperty("visibility"));
+        await group.evaluate((element, style) => {
+          if (style === null) element.removeAttribute("style");
+          else element.setAttribute("style", style);
+        }, style);
       }
     }
   } finally {
@@ -195,36 +222,41 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
       const offset = (py * image.width + px) * 4;
       return new Color(image.data[offset], image.data[offset + 1], image.data[offset + 2], image.data[offset + 3] / 255);
     };
-    return targets.filter((target) => new Color().parseString(target.color).alpha > 0).map((target): PaintRecord => {
+    return targets.map((target): PaintRecord => {
+      let samples = 0;
+      const unknown = (reason: string): PaintRecord => ({
+        ...target.identity, verdict: "unknown", ratio: null, samples, reason,
+      });
+      if (target.unsupported) return unknown(target.unsupported);
       let foreground: AxeColor;
       try {
         foreground = new Color().parseString(target.color);
       } catch {
-        return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples: 0, reason: "foreground-color-parse" };
+        return unknown("foreground-color-parse");
       }
+      if (foreground.alpha === 0) return unknown("transparent-foreground");
       if (foreground.alpha !== 1 && target.groups.length > 0) {
-        return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples: 0, reason: "translucent-group-unsupported" };
+        return unknown("translucent-group-unsupported");
       }
       let worst: number | null = null;
       let detail: string | undefined;
-      let samples = 0;
       for (const [rectIndex] of target.rects.entries()) {
-        const rect = captures[0].layout.find((item) => item.id === target.id)?.rects[rectIndex];
-        if (!rect) return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: "base-target-unavailable" };
+        const rect = captures[0].layout.find((item) => item.id === target.identity.id)?.rects[rectIndex];
+        if (!rect) return unknown("base-target-unavailable");
         for (let y = rect.y; y < rect.y + rect.height; y += 1) {
           for (let x = rect.x; x < rect.x + rect.width; x += 1) {
             const background = pixel(decoded[0], x, y);
             if (!background || background.alpha !== 1) {
               const detail = JSON.stringify({ x, y, rect, width: decoded[0].width, height: decoded[0].height, rgba: background ? [background.red, background.green, background.blue, background.alpha] : null });
-              return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: `background-unavailable:${detail}` };
+              return unknown(`background-unavailable:${detail}`);
             }
             let effective = new Color(foreground.red, foreground.green, foreground.blue, foreground.alpha);
             for (const group of target.groups) {
-              const captured = captures[group.id + 1].layout.find((item) => item.id === target.id)?.rects[rectIndex];
-              if (!captured) return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: "opacity-target-unavailable" };
+              const captured = captures[group.id + 1].layout.find((item) => item.id === target.identity.id)?.rects[rectIndex];
+              if (!captured) return unknown("opacity-target-unavailable");
               const backdrop = pixel(decoded[group.id + 1], x + captured.x - rect.x, y + captured.y - rect.y);
               if (!backdrop || backdrop.alpha !== 1) {
-                return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: "opacity-backdrop-unavailable" };
+                return unknown("opacity-backdrop-unavailable");
               }
               effective = new Color(
                 effective.red * group.opacity + backdrop.red * (1 - group.opacity),
@@ -234,7 +266,7 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
             }
             const ratio = getContrast(background, effective);
             if (ratio === null || !Number.isFinite(ratio)) {
-              return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: "contrast-unavailable" };
+              return unknown("contrast-unavailable");
             }
             if (worst === null || ratio < worst) {
               worst = ratio;
@@ -249,9 +281,9 @@ export async function measurePaint(page: Page, scope = "main"): Promise<PaintRec
         }
       }
       if (worst === null || samples === 0) {
-        return { id: target.id, text: target.text, verdict: "unknown", ratio: null, samples, reason: "no-text-pixels" };
+        return unknown("no-text-pixels");
       }
-      return { id: target.id, text: target.text, verdict: worst >= 4.5 ? "pass" : "fail", ratio: worst, samples, detail };
+      return { ...target.identity, verdict: worst >= 4.5 ? "pass" : "fail", ratio: worst, samples, detail };
     });
   }, { targets: prepared.targets, captures });
 }

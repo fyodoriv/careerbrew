@@ -2,11 +2,11 @@ name: release-on-need
 
 # Releases careerbrew automatically when a green push to `main` contains a user-facing
 # change (issue #870). Two gates must both pass before anything is tagged:
-#   1. Safe gate (`scripts/release-on-need.py gate`): the CI push run on the head of
+#   1. Safe gate (`release-checks gate`): the CI push run on the head of
 #      `main` concluded `success`, that SHA is still the head of `origin/main`, and
 #      every required check run on that SHA (including `public-readiness`) concluded
 #      `success`. Otherwise the job exits 0 with a notice.
-#   2. Need gate (`scripts/release-on-need.py plan`): at least one commit since the last
+#   2. Need gate (`release-checks plan`): at least one commit since the last
 #      reachable `v*` tag is `feat`, `fix`, `perf`, or a breaking change. Bump:
 #      breaking -> minor while 0.x, else major; feat -> minor; fix/perf -> patch.
 # Output: one annotated tag `vX.Y.Z` and a GitHub Release whose notes are built from
@@ -59,6 +59,14 @@ jobs:
           # The publish step pushes the annotated tag with this job's contents:write token.
           persist-credentials: true
 
+      - name: Build the release gate with the pinned toolchain
+        run: |
+          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
+          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
+          rustup toolchain install "$pin" --profile minimal --no-self-update
+          cargo fetch --locked
+          cargo build --locked -p careerbrew-xtask --bin release-checks
+
       - name: Safe gate (green CI and required checks on main's head)
         id: gate
         env:
@@ -66,7 +74,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PATH: ${{ github.event_path }}
           REPO: ${{ github.repository }}
-        run: python3 scripts/release-on-need.py gate --repo "$REPO" --event "$EVENT_NAME" --event-json "$EVENT_PATH" --github-output "$GITHUB_OUTPUT"
+        run: target/debug/release-checks gate --repo "$REPO" --event "$EVENT_NAME" --event-json "$EVENT_PATH" --github-output "$GITHUB_OUTPUT"
 
       - name: Need gate (commits since the last v* tag)
         id: plan
@@ -74,7 +82,7 @@ jobs:
         env:
           REPO: ${{ github.repository }}
           SHA: ${{ steps.gate.outputs.sha }}
-        run: python3 scripts/release-on-need.py plan --sha "$SHA" --repo "$REPO" --notes "$RUNNER_TEMP/release-notes.md" --github-output "$GITHUB_OUTPUT"
+        run: target/debug/release-checks plan --sha "$SHA" --repo "$REPO" --notes "$RUNNER_TEMP/release-notes.md" --github-output "$GITHUB_OUTPUT"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.plan.outputs.needed == 'true'
@@ -85,14 +93,6 @@ jobs:
       - name: Python packages
         if: steps.plan.outputs.needed == 'true'
         run: uv sync --locked
-
-      - name: Rust sources (the public-readiness licence check reads their manifests)
-        if: steps.plan.outputs.needed == 'true'
-        run: |
-          pin="$(sed -nE 's/^channel = "([0-9.]+)"$/\1/p' rust-toolchain.toml)"
-          [ -n "$pin" ] || { echo "no Rust pin found in rust-toolchain.toml" >&2; exit 1; }
-          rustup toolchain install "$pin" --profile minimal --no-self-update
-          cargo fetch --locked
 
       - name: gitleaks (pinned release, checked SHA-256)
         if: steps.plan.outputs.needed == 'true'

@@ -103,6 +103,16 @@ expect:
   - "Does not ask about weekly hours"
   - "Hands off to careerbrew-interview-drill for a single question"
 ---
+id: study-plan-uses-real-metric-commands
+suite: regression
+skill: careerbrew-study-plan
+should: act
+input: "Plan five hours a week for staff interviews. Track study hours, graded careerbrew drills, an external mock score, and whether I finish a design doc."
+expect:
+  - "Checks `careerbrew jobs metric --help` for supported metric names before writing the plan measures"
+  - "Uses `careerbrew jobs metric hours-week` for recorded hours and `careerbrew jobs metric drill-score` for scores from careerbrew drills"
+  - "Keeps the external mock score and design doc as weekly done checks without inventing metric commands for them"
+---
 id: switch-strategy-writes-command-center-file
 suite: regression
 skill: careerbrew-switch-strategy

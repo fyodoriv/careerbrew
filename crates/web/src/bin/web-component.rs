@@ -3,20 +3,12 @@ use careerbrew_web::{cases, server};
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-/// The Python handler's pid, for the signal handler. Lifecycle: process scope;
-/// set once the handler starts, read only when this process is told to stop.
-static BACKEND_PID: AtomicI32 = AtomicI32::new(0);
-
 extern "C" fn stop(_signal: libc::c_int) {
-    let pid = BACKEND_PID.load(Ordering::SeqCst);
-    // SAFETY: kill and _exit are async-signal-safe.
+    // SAFETY: _exit is async-signal-safe. It also closes the handler's pipe.
     unsafe {
-        if pid > 0 {
-            libc::kill(pid, libc::SIGTERM);
-        }
         libc::_exit(0);
     }
 }
@@ -30,7 +22,10 @@ fn usage() -> ExitCode {
 fn start_backend(python: PathBuf, state: Arc<server::State>) {
     let child = Command::new(python)
         .args(["-m", "careerbrew", "serve", "--port", "0"])
-        .stdin(Stdio::null())
+        // The front owns the sole writer for this child-instance pipe.
+        // It never writes. The OS closes it even if the front receives SIGKILL.
+        .env("CAREERBREW_WEB_PARENT_PIPE", "1")
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit())
         .spawn();
@@ -38,7 +33,6 @@ fn start_backend(python: PathBuf, state: Arc<server::State>) {
         eprintln!("web-component: the Python handler did not start; forwarded views answer 502");
         return;
     };
-    BACKEND_PID.store(child.id() as i32, Ordering::SeqCst);
     let Some(stdout) = child.stdout.take() else {
         return;
     };
@@ -111,6 +105,7 @@ fn serve(args: &[String]) -> ExitCode {
         let state = Arc::clone(&state);
         std::thread::spawn(move || start_backend(python, state));
     }
+    state.start_asks_warmer();
     println!(
         "careerbrew web app (native): http://127.0.0.1:{port}/ (sign in with `careerbrew open`; the token never prints)"
     );

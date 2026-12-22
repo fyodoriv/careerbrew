@@ -393,6 +393,7 @@ pub const ACTIONS: &[&str] = &[
     "start",
     "status",
     "suggest",
+    "sweep",
     "track",
     "unarchive",
     "update",

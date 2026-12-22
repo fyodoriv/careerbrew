@@ -220,11 +220,24 @@ fn refuse(name: &str) -> Outcome {
 /// Runs a step command, or returns None when `args` names none.
 pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     let (name, take) = command_of(args)?;
-    let known = reg
+    let Some(row) = reg
         .rows
         .iter()
-        .any(|row| row.get("name").and_then(Json::as_str) == Some(name));
-    let Some(root) = env.caps.data_root().filter(|_| known) else {
+        .find(|row| row.get("name").and_then(Json::as_str) == Some(name))
+    else {
+        return Some(refuse(name));
+    };
+    if args.len() == take && env.columns.as_deref() == Some("80") {
+        if let Some(stderr) = crate::args::missing_required(reg, row, name) {
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr,
+                code: 2,
+                emit_event: false,
+            });
+        }
+    }
+    let Some(root) = env.caps.data_root() else {
         return Some(refuse(name));
     };
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {

@@ -18,12 +18,26 @@ expect "$out" "expires after about an hour" "the manual token path says it expir
 cb config set outlook_client_id synthetic-client >/dev/null
 out="$(CAREERBREW_TEST_OWNER= cb connect outlook 2>&1 || true)"  # an agent path: no owner terminal
 expect "$out" "in your own terminal" "the sign-in code is not written to a pipe"
+# Start with the legacy mail setup and a Graph 401. Keep the same entry through sign-in.
+printf '%s\n' 'synthetic-static-token' > "$kc/careerbrew.graph"
+cat > "$CAREERBREW_HOME/mail.yaml" <<'YAML'
+accounts:
+  - {name: work, kind: graph, token: keychain:careerbrew.graph, machine: any}
+YAML
+cp -R "$CAREERBREW_HTTP_FIXTURES" "$SCRATCH/refused-http"
+printf '%s\n' '{"__status":401}' > "$SCRATCH/refused-http/graph.microsoft.com/v1.0_me_mailFolders_inbox_messages.json"
+out="$(CAREERBREW_HTTP_FIXTURES="$SCRATCH/refused-http" cb mail scan)"
+expect "$out" 'run `careerbrew connect outlook`' "static Graph 401 prints the device sign-in command"
 out="$(cb connect outlook)"
 expect "$out" "enter the code SYNTH123" "the device code is shown"
 expect "$out" "connector outlook saved with secret reference keychain" "the refresh token goes to the Keychain"
 [ "$(cat "$kc/careerbrew.outlook.refresh")" = "synthetic-refresh-token-2" ] || fail "the refresh token was not stored"
 if data_has "synthetic-refresh-token" || data_has "synthetic-access-token"; then fail "a token reached the data root"; fi
 expect "$(cb day plan)" "1 meeting(s)" "the next read refreshes the token and reads the calendar"
+out="$(cb mail scan)"
+expect "$out" "from 1 account(s)" "the device sign-in replaces the legacy Outlook entry"
+expect "$out" "interview=1" "the refreshed account reads the inbox"
+refute "$out" "account error" "the legacy token is no longer read"
 # Error case: Microsoft ends the sign-in; the read shows one plain step, not empty data.
 "$ROOT/.venv/bin/python" -c 'from careerbrew import paths, store; p = paths.data_root() / "work" / "connectors.yaml"; d = store.read_yaml(p); d["connectors"][0]["tenant"] = "synthetic-expired-tenant"; store.write_yaml(p, d)'
 cb day plan >/dev/null 2>&1 || true

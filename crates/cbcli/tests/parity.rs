@@ -298,6 +298,118 @@ fn scenario(id: &str) -> &'static Scenario {
     SCENARIOS.iter().find(|s| s.id == id).unwrap()
 }
 
+/// Each native web request gets a separate process so the CLI path, data
+/// root and event settings cannot affect any other test in this binary.
+fn web_read(home: &Home, name: &str, explicit_file: bool, native: bool) -> Observed {
+    use std::process::Command;
+    restore(home);
+    let mut cmd = if native {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--exact", "web_read_actions_match_python", "--nocapture"]);
+        cmd
+    } else {
+        let mut cmd = Command::new(repo().join(".venv/bin/python"));
+        cmd.args([
+            "-I",
+            "-B",
+            "-c",
+            r#"
+import json, sys
+from careerbrew import actions
+print(json.dumps(actions.run(sys.argv[1], {})))
+"#,
+            name,
+        ]);
+        cmd
+    };
+    base(&mut cmd, home);
+    if native {
+        cmd.env("CAREERBREW_NATIVE_BIN", BIN)
+            .env("CAREERBREW_NATIVE_PYTHON", "/nonexistent")
+            .env("CAREERBREW_TEST_WEB_READER", name)
+            .env(
+                "CAREERBREW_TEST_EXPLICIT_FILE",
+                if explicit_file { "1" } else { "0" },
+            );
+    } else {
+        cmd.env("CAREERBREW_NATIVE", "off");
+    }
+    let out = cmd.output().unwrap();
+    assert!(out.status.success(), "{name}: {out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let line = if native {
+        stdout
+            .split_once("WEB_RESULT=")
+            .unwrap()
+            .1
+            .lines()
+            .next()
+            .unwrap()
+    } else {
+        stdout.trim_end()
+    };
+    let response: serde_json::Value = serde_json::from_str(line).unwrap();
+    let mut files = Vec::new();
+    walk(&home.data, &home.data, &mut files);
+    files.sort();
+    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code: out.status.code(),
+        stdout: response.to_string(),
+        files,
+        events,
+    }
+}
+
+#[test]
+fn web_read_actions_match_python() {
+    use careerbrew_web::{actions_run, json};
+    if let Ok(name) = std::env::var("CAREERBREW_TEST_WEB_READER") {
+        assert!(ALL.contains(&name.as_str()));
+        let body = if std::env::var("CAREERBREW_TEST_EXPLICIT_FILE").unwrap() == "1" {
+            serde_json::json!({"values":{"file":"example.backup"}})
+        } else {
+            serde_json::json!({"values":{}})
+        };
+        let result = actions_run::post(&format!("/api/actions/{name}"), &body)
+            .map(|answer| json::dumps(&answer.unwrap()))
+            .unwrap_or_else(|| "null".to_owned());
+        println!("WEB_RESULT={result}");
+        return;
+    }
+    for id in [
+        "empty-home",
+        "corporate",
+        "redacted-label",
+        "redacted-plugin",
+        "redacted-encrypted",
+    ] {
+        let setup = scenario(id);
+        let home = prepare(setup);
+        for name in setup.serves {
+            let expected = web_read(&home, name, false, false);
+            let actual = web_read(&home, name, false, true);
+            assert_eq!(actual, expected, "{id} {name}");
+            assert_eq!(actual.events.len(), 1, "{id} {name}");
+            assert!(actual.events[0].contains("via\": \"ui\""), "{id} {name}");
+        }
+    }
+    for (id, explicit) in [("empty-home", false), ("backup-made", true)] {
+        let home = prepare(scenario(id));
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let result = web_read(&home, "backup.verify", explicit, true);
+        assert_eq!(result.stdout, "null");
+        assert!(result.events.is_empty());
+        assert_eq!(result.files, before);
+    }
+}
+
 /// Negative controls: the comparison sees a real difference, and the
 /// refusal rules fire. The corporate and personal homes print different
 /// `machine show` lines; a flag the native handler does not take, and a key
@@ -442,6 +554,34 @@ fn assert_usage_error(args: &[&str]) {
 }
 
 #[test]
+fn separator_before_action_values_matches_python() {
+    let mut home = prepare_setup(&Setup {
+        id: "separator",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    for args in [
+        &["actions", "--", "day"][..],
+        &["actions", "--json", "--", "config.show"],
+        &["config", "set", "--", "work_end", "18:00"],
+        &["machine", "set", "--label", "desk-1", "--", "personal"],
+        &["work", "priority", "set", "--rank", "1", "--", "tools"],
+        &["exercises", "sync", "--", "two-sum", "valid-anagram"],
+    ] {
+        assert_same(&home, args, true, "positional separator");
+    }
+    for args in [
+        &["actions", "--", "--json"][..],
+        &["machine", "set", "--label", "--", "personal"],
+        &["work", "priority", "set", "--", "tools", "--rank", "1"],
+        &["ops", "run", "--", "scan", "--help"],
+    ] {
+        assert_refused(&home, args, "ambiguous separator");
+    }
+}
+
+#[test]
 fn ambiguous_lists_project_after_match() {
     assert_usage_error(&["work", "priority", "set", "--match", "x*", "acme"]);
 }
@@ -456,4 +596,34 @@ fn ambiguous_lists_solved_across_option() {
         "",
         "three-sum",
     ]);
+}
+
+#[test]
+fn attached_options_match_python_including_writes_and_errors() {
+    let mut home = prepare_setup(&Setup {
+        id: "attached-options",
+        cli: &[],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T09:00:00");
+    for args in [
+        &["machine", "set", "personal", "--label=desk-1"][..],
+        &["machine", "set", "personal", "--label="],
+        &["report", "list", "--top=-1"],
+        &["work", "project", "list", "--status=inactive"],
+        &[
+            "work",
+            "priority",
+            "set",
+            "tools",
+            "--rank=2",
+            "--match=a=b",
+            "--match=docs",
+        ],
+    ] {
+        assert_same(&home, args, true, "attached value");
+    }
+    assert_usage_error(&["work", "priority", "set", "tools", "--rank=bad"]);
+    assert_usage_error(&["work", "project", "list", "--status=invalid"]);
+    assert_usage_error(&["day", "check", "--json=1"]);
 }

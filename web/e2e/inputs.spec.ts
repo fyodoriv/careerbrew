@@ -681,6 +681,29 @@ test("Setup: the day watcher turns on, pauses, resumes, and turns off", async ({
 
 // ---------- Actions ----------
 
+for (const [label, args, npm] of [
+  ["without script arguments", [], "npm <run> <--silent> <scan>"],
+  ["with script flags", ["--dry-run", "--limit 5"], "npm <run> <--silent> <scan> <--> <--dry-run> <--limit> <5>"],
+] as const) {
+  test(`Actions: ops.run ${label} (US-126)`, async ({ page }) => {
+    await go(page, "Actions");
+    await page.getByLabel("Filter actions").fill("ops.run");
+    await page.getByRole("button", { name: "ops.run", exact: true }).click();
+    const form = page.getByRole("form", { name: "Run ops.run" });
+    await form.getByLabel("script", { exact: true }).fill("scan");
+    if (args.length) {
+      await form.getByRole("button", { name: "Add args", exact: true }).click();
+      for (const [index, value] of args.entries()) {
+        await form.getByLabel(`args ${index + 1}`, { exact: true }).fill(value);
+      }
+    }
+    await form.getByRole("button", { name: "Run", exact: true }).click();
+    const result = form.getByLabel("Result", { exact: true });
+    await expect(result).toContainText("exit 0");
+    await expect(result.locator("pre")).toHaveText(npm);
+  });
+}
+
 test("Actions: the filter ignores case, and each action in the list opens its generated form", async ({ page }) => {
   await go(page, "Actions");
   const list = page.getByRole("region", { name: /^Actions \(\d+\)$/ });

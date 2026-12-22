@@ -39,6 +39,7 @@ def _int(lo: int, hi: int):
             raise ValueError(f"use a whole number from {lo} to {hi}")
         return n
 
+    parse.bounds = (lo, hi)  # type: ignore[attr-defined]  # `effective` names a stored value outside them
     return parse
 
 
@@ -147,6 +148,14 @@ def _artifact_url(v: str) -> str:
     return v
 
 
+def _pro_data_url(v: str) -> str:
+    """One plain http(s) link for the Pro data waitlist page (issue #306); the Rust parser in `purevec` repeats this."""
+    rest = v.removeprefix("https://") if v.startswith("https://") else v.removeprefix("http://") if v.startswith("http://") else ""
+    if v and not (rest and all("!" <= c <= "~" and c not in "\"'<>" for c in rest)):
+        raise ValueError("use one http(s) link without spaces or quotes, for example https://example.com/pro-data, or empty")
+    return v
+
+
 def _tool_sources(v: str) -> list[str]:
     """`glob=source, ...`: which MCP tool's replies in an agent transcript go to which feed source (issue #234)."""
     out: list[str] = []
@@ -247,6 +256,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "metrics_share": (False, _bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     "telemetry_consent": ("unset", _choice("unset", "yes", "no"), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
     "checkup_artifact_url": ("", _artifact_url, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    "pro_data_url": ("", _pro_data_url, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     "pm_send_via": ("slack", lambda v: v if v in ("slack", "email") else (_ for _ in ()).throw(ValueError("use slack or email")), "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     "pm_slack": ("", _text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     "pm_email": ("", _email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
@@ -273,7 +283,7 @@ DEFAULTS: dict[str, tuple[Any, Any, str]] = {
     "standup_minutes": (15, _int(1, 240), "standup length; a report run during the standup still counts from the one before"),
     "standup_proof_minutes": (60, _int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     "agent_quiet_minutes": (60, _int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
-    "work_session_cap": (3, _int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    "work_session_cap": (3, _int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     "indie_roots": ("~/apps", lambda v: v, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     "indie_repos": ("", lambda v: v, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     "indie_red_first": (False, _bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -321,12 +331,23 @@ def get(key: str) -> Any:
     return team_settings.layers(data.get("selected_team")).get(key, (DEFAULTS[key][0], "default"))[0]
 
 
+def _outside(key: str, stored: Any, parser: Any) -> str:
+    """A note for a stored whole number outside its setting's range: the reader takes the file as is, `config set` would refuse it."""
+    bounds = getattr(parser, "bounds", None)
+    if bounds is None or isinstance(stored, bool) or not isinstance(stored, int) or bounds[0] <= stored <= bounds[1]:
+        return ""
+    return f" (stored value {stored} is outside {bounds[0]} to {bounds[1]}: run `careerbrew config set {key} <n>`)"
+
+
 def effective() -> list[dict[str, Any]]:
     data = _file()
     from . import team_settings
 
     layers = team_settings.layers(data.get("selected_team"))
-    rows = [{"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h} for k, (d, _p, h) in DEFAULTS.items()]
+    rows = [
+        {"key": k, "value": data.get(k, layers.get(k, (d, "default"))[0]), "source": "settings.yaml" if k in data else layers.get(k, (d, "default"))[1], "default": d, "help": h + _outside(k, data.get(k), p)}
+        for k, (d, p, h) in DEFAULTS.items()
+    ]
     rows += [{"key": k, "value": v, "source": "settings.yaml", "default": None, "help": "not a known setting (kept as is)"} for k, v in data.items() if k not in DEFAULTS and k != "selected_team"]
     return rows
 

@@ -30,7 +30,7 @@ Run commands from the repo root.
 | Install | `uv sync` |
 | Start the app | `uv run careerbrew` |
 | Run one test file on hosted CI | `cargo test --locked -p careerbrew-cli --test step_registry` |
-| List affected Python tests | `uv run python scripts/tests_affected.py` |
+| List affected Python tests | `cargo run --quiet --locked -p careerbrew-xtask --bin tests-affected --` |
 | Lint, format check, type check | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright` |
 | Full gate on hosted CI | `scripts/check.sh` on the runner. Check results with `gh pr checks <pr>`. |
 | Work the issue queue | `/careerbrew-grind` |
@@ -84,7 +84,12 @@ See the [command reference](docs/agent-commands.md) for migration, measurement, 
 
 For a failure, search [troubleshooting and past fixes](docs/agent-gotchas.md) by symptom, test name, or issue number. This reference also covers hook setup, proposal identity, and host-specific fixtures.
 
-PRs use Linux only. The hosted `local-gate` includes public readiness. Markdown-only changes on the docs allowlist run the short checks. CI is Linux only: no PR or push job uses macOS (`tests/unit/test_gate_parts.py`). macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix with the Darwin resource tests ([`docs/ci.md`](docs/ci.md)).
+PRs use Linux only.
+The hosted `local-gate` includes public readiness.
+Markdown-only changes on the docs allowlist run the short checks.
+CI is Linux only: no PR or push job uses macOS (`tests/unit/test_gate_parts.py`).
+macOS coverage is the local gate and `macos-nightly.yml` (nightly and `gh workflow run macos-nightly.yml --ref <branch>`; never required), which runs the full macOS matrix with the Darwin resource tests ([`docs/ci.md`](docs/ci.md)).
+Keep one sentence per line in this section, so two PRs that edit different sentences do not conflict.
 
 ## Delivery
 
