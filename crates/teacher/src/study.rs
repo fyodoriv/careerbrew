@@ -217,6 +217,12 @@ pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> 
     Ok((began, (now - paid).num_seconds()))
 }
 
+fn today(ctx: &Ctx) -> NaiveDate {
+    now_local(&ctx.root)
+        .with_timezone(&teacher::zone(ctx))
+        .date_naive()
+}
+
 fn iso_day(value: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()
 }
