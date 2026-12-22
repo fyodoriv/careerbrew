@@ -58,6 +58,16 @@ test("restoring a PM line clears its cut flag without a save", async ({ page, co
   });
   const session = await context.request.post("/api/session", { headers: { "X-Careerbrew-Token": TOKEN } });
   expect(session.status()).toBe(200);
+  // Settle the real views before the no-save check, in the original seed order.
+  for (const path of ["/api/daylog", "/api/today", "/api/daylog"]) {
+    const response = await context.request.get(path, { headers: { "X-Careerbrew-Token": TOKEN } });
+    expect(response.status()).toBe(200);
+    if (path === "/api/daylog") {
+      const { pm } = await response.json();
+      expect(pm.body).toBe(kept);
+      expect(pm.left_out).toContain("Other");
+    }
+  }
   let before: ReturnType<typeof snapshot> | undefined;
   try {
     await page.goto("/#/today");
