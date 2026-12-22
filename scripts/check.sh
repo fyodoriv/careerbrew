@@ -212,7 +212,13 @@ if [ -f Cargo.toml ]; then
       # Combine the two smaller groups to fit the five macOS runner slots.
       xtask-new-user) rust_tests xtask && rust_tests new-user ;;
       xtask) cargo build --workspace --bins && cargo test -p careerbrew-xtask ;;
-      cli-nextest)
+      # Linux only: nextest runs the test files side by side (#1240).
+    xtask-nextest)
+      cargo build --workspace --bins &&
+        cargo nextest run -p careerbrew-xtask --no-fail-fast &&
+        cargo test --doc -p careerbrew-xtask
+      ;;
+    cli-nextest)
         cargo nextest run -p careerbrew-cli --no-fail-fast &&
           cargo test --doc -p careerbrew-cli
         ;;

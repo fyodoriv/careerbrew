@@ -61,3 +61,25 @@ S22 tests/unit/test_public_scrub.py ip:10.0.0.12 an invented value in a unit tes
 S22 tests/unit/test_public_scrub.py ip:192.168.1.5 an invented value in a unit test
 S22 docs/plans/2026-11-04-rust-activation-manifest.tsv host:calendar.local a function name of this project in a list of symbols, not a host name
 S22 xtask/tests/activation_manifest.rs host:calendar.local a function name of this project in a list of symbols, not a host name
+S22 knowledge/job-market.yaml uuid:39cab400-c976-41d9-9002-880ac6985b64 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:f650e801-e173-449e-b770-816e40279ec1 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:0cf73c29-e74b-4eaf-8dd4-e864d88bcc35 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:1027c20b-ae70-4455-91be-73aac13610b6 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:661ebeaf-86b3-4805-a7db-af720dc5069e a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:410c4530-f9de-4df6-9513-47c5e1358092 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:e9261541-3693-42f6-a3cf-8c6ce0317f0b a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:ab427dd6-e14e-47a8-8f2d-d445b4bc1ec2 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:75f544ae-7838-4ffa-9e6b-33d7e2b6ea2b a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:68372d7d-b7a9-439e-a0a7-76690576aba4 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:a03b3e54-495d-4960-aee7-0194a3cef57d a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:12623528-dbce-490c-b2f5-2c4a1ffa6acb a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:da8a1da7-2b24-4678-8548-fd2985cd6a18 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:01da8934-d3e3-4ebb-beb9-681b3c24fb9c a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:c777ed1e-e23f-4b76-bc21-039aaf06c1de a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:9d0d825c-08be-4460-82f1-ef464029d588 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:776b1e0d-a3d4-417f-9178-eb20a0852ec4 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:0e000995-2108-4a97-a672-f0301026ddf0 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:b9b477ad-4c43-49f0-b1fb-e7ee218686a7 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:e9a9aeab-be90-43f3-b898-63a846cb5777 a public job posting id in its link
+S22 knowledge/job-market.yaml uuid:85cd5d07-9920-45fa-931a-daf8c3558e5b a public job posting id in its link
+S22 knowledge/job-market.yaml label:app.careerpuck.com a public job board host in a posting link

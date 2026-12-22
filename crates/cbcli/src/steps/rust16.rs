@@ -200,11 +200,11 @@ pub(crate) fn out(stdout: String, code: i32) -> Outcome {
     }
 }
 
-/// True when Python's `may_show_business()` is false for sure and
-/// `privacy.redact` reads nothing: no terminal stdout, no plugin lock, no
-/// sensitive-terms or profile file.
+/// True when Python's `may_show_business()` is false for sure: no terminal
+/// stdout and no plugin lock. The caller still redacts what it prints, or
+/// refuses a redaction input (`rust14::inputs_ok`).
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
-    !ctx.terminal() && !ctx.redact_inputs_present()
+    !ctx.terminal() && !ctx.plugins_present()
 }
 
 fn digits(bytes: &[u8]) -> bool {

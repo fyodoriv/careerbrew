@@ -2,8 +2,9 @@
 //!
 //! `day watch status` prints three texts through Python's `say`, which
 //! redacts the terms of `sensitive-terms.txt` and `profile.yaml`. The
-//! handler reads those terms before it makes the probe lock and redacts each
-//! text the same way (`steps::say_text`). A plugin lock still refuses.
+//! handler reads those terms, and the terms of installed plugins, before it
+//! makes the probe lock and redacts each text the same way
+//! (`steps::say_text`).
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -32,7 +33,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// lock. A lock conflict means a running watcher, irrespective of its pid.
 fn day_watch(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_vault::canon::Canon;
-    if args.text("action")? != "status" || ctx.plugins_present() {
+    if args.text("action")? != "status" {
         return None;
     }
     // Read before the probe lock is made: this refusal must come first.
