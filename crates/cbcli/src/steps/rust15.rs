@@ -92,10 +92,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let blocked = if matches!(
         name,
-        "work.session.pr-state"
-            | "work.session.handoff"
-            | "work.session.open"
-            | "work.session.ask"
+        "work.session.pr-state" | "work.session.handoff" | "work.session.open" | "work.session.ask"
     ) {
         ctx.plugins_grant_business()
     } else {
@@ -707,68 +704,54 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let base = day_number(&today)?;
-    if store.encryption_enabled() {
-        // The duplicate check reads every carried day under the project
-        // lock. Verify their keys before creating either lock file.
-        for n in 0..=CARRY_DAYS {
-            let day = day_text(base - n)?;
-            store
-                .read_bytes(&root.join(format!("day/work-{day}.json")), false)
-                .ok()?;
-        }
-    }
     let step = format!("session:{sid}");
     let qid = careerbrew_workday::questions::qid(&step, &text);
-    // `save` -> `_find`: a record with this id in a carried day takes
-    // another branch; it stays with Python.
-    // `save_ask` matches under `projects.locked()` and takes the day lock
-    // only in `save`, so a repeated ask leaves no day lock file behind.
-    let _projects = lock_beside(root, "work", "projects.yaml")?;
-    for n in 0..=CARRY_DAYS {
-        let d = day_text(base - n)?;
-        let rel = format!("day/work-{d}.json");
-        if !root.join(&rel).exists() {
-            continue;
+    let name = format!("work-{today}.json");
+    // Validate both the carry window and today's serialization before
+    // creating either lock. Repeat under the locks to keep concurrent edits.
+    let read_days = || {
+        let mut current = Canon::Map(Vec::new());
+        for n in 0..=CARRY_DAYS {
+            let d = day_text(base - n)?;
+            let rel = format!("day/work-{d}.json");
+            if !root.join(&rel).try_exists().ok()? {
+                continue;
+            }
+            let file = read_json(root, &rel)?;
+            if let Some(Canon::List(items)) = get(&file, "questions") {
+                if items.iter().any(|q| {
+                    string(q, "id") == Some(qid.as_str()) || !clearly_distinct(q, &text, recheck)
+                }) {
+                    return None;
+                }
+            }
+            if n == 0 {
+                current = file;
+            }
         }
-        let file = read_json(root, &rel)?;
-        let saved = match get(&file, "questions") {
-            Some(Canon::List(items)) => &items[..],
-            _ => &[][..],
+        if !sortable(&current) {
+            return None;
+        }
+        let have = match get(&current, "questions") {
+            None => Vec::new(),
+            Some(Canon::List(items)) => items.clone(),
+            Some(_) => return None,
         };
-        if saved
+        if !have
             .iter()
-            .any(|q| string(q, "id") == Some(qid.as_str()) || !clearly_distinct(q, &text, recheck))
+            .all(|q| matches!(q, Canon::Map(_)) && string(q, "id").is_some_and(|id| !id.is_empty()))
         {
             return None;
         }
-    }
-    store.prepare_write_key().ok()?;
-    let name = format!("work-{today}.json");
+        let Canon::Map(pairs) = current else {
+            return None;
+        };
+        Some((pairs, have))
+    };
+    read_days()?;
+    let _projects = lock_beside(root, "work", "projects.yaml")?;
     let _day = lock_beside(root, "day", &name)?;
-    let rel = format!("day/{name}");
-    let data = if root.join(&rel).exists() {
-        read_json(root, &rel)?
-    } else {
-        Canon::Map(Vec::new())
-    };
-    let Canon::Map(mut pairs) = data else {
-        return None;
-    };
-    if !sortable(&Canon::Map(pairs.clone())) {
-        return None;
-    }
-    let mut have = match get(&Canon::Map(pairs.clone()), "questions") {
-        None => Vec::new(),
-        Some(Canon::List(items)) => items.clone(),
-        Some(_) => return None,
-    };
-    // `records` keeps only mappings with an id; `_change` writes that list.
-    if !have
-        .iter()
-        .all(|q| matches!(q, Canon::Map(_)) && string(q, "id").is_some_and(|id| !id.is_empty()))
-    {
-        return None;
-    }
+    let (mut pairs, mut have) = read_days()?;
     let s = |text: &str| Canon::Str(text.to_owned());
     have.push(Canon::Map(vec![
         (s("id"), s(&qid)),
@@ -801,6 +784,7 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let mut body = String::new();
     dump_sorted(&Canon::Map(pairs), 0, &mut body);
     let options_count = Canon::Int((opts.len() as u64).into());
+    store.prepare_write_key().ok()?;
     store
         .write_text(&root.join("day").join(&name), &body)
         .ok()?;
