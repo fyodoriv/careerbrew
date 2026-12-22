@@ -266,7 +266,12 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     let data = load(ctx, &path, now.date_naive())?;
     let (key, value) = body.iter().next()?;
     match key.as_str() {
-        "long_term" => set_long_term(ctx, &path, data, value.as_array()?),
+        "long_term" => set_long_term(
+            ctx,
+            &path,
+            || reload_long_term(ctx, &path, &data, now.date_naive()),
+            value.as_array()?,
+        ),
         "queue" => set_queue(ctx, &teacher, data, value.as_array()?, &now),
         "upcoming" => {
             let queue = with_upcoming(&data, value)?;
@@ -380,6 +385,7 @@ pub fn append_owner_goal(
     text: &str,
     by: Option<&str>,
     before_lock: impl FnOnce(),
+    before_save: impl FnOnce(),
 ) -> Option<Result<usize, (u16, String)>> {
     let today = careerbrew_teacher::today(&ctx.root);
     let path = ctx.root.join("goals.yaml");
@@ -399,11 +405,25 @@ pub fn append_owner_goal(
         .map(careerbrew_setup::value::from_canon)
         .collect::<Vec<_>>();
     items.push(serde_json::json!({"text":text,"by":by}));
-    Some(set_long_term(ctx, &path, data, &items)?.map(|_| items.len()))
+    let read_for_save = || {
+        before_save();
+        reload_long_term(ctx, &path, &data, today)
+    };
+    Some(set_long_term(ctx, &path, read_for_save, &items)?.map(|_| items.len()))
+}
+
+fn reload_long_term(ctx: &Context, path: &Path, before: &Saved, today: NaiveDate) -> Option<Saved> {
+    let latest = load(ctx, path, today)?;
+    (latest.long_term == before.long_term).then_some(latest)
 }
 
 /// `goals.set_long_term`.
-fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -> Option<Answer> {
+fn set_long_term(
+    ctx: &Context,
+    path: &Path,
+    read_for_save: impl FnOnce() -> Option<Saved>,
+    items: &[Value],
+) -> Option<Answer> {
     let mut rows = Vec::new();
     for item in items {
         let item = item.as_object()?;
@@ -442,6 +462,7 @@ fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -
         ]));
     }
     let count = rows.len();
+    let mut data = read_for_save()?;
     data.long_term = Canon::List(rows);
     let answer = json::obj(saved_fields(&data)?);
     let text = file_text(&data)?;

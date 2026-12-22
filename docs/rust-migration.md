@@ -10939,6 +10939,9 @@ could apply the edit twice.
 
 #### Owner long-term goals (#1580, #303)
 
+After cleaning the entries, the writer rereads the file under the directory lock.
+It keeps any newer queue and history. If the long-term list itself changed, it hands the command to Python before saving.
+
 - **Hypothesis** — The existing Goals page writer can append a long-term goal for a terminal owner while preserving the upcoming queue, history and daily plan.
 - **Measurement** — Run `gh workflow run ci.yml --ref feat/303-goal-long-term -f part=native-cli`. Compare output, exits, events and files for a new list, an existing list, a blank entry and an encrypted home.
 - **Success** — All four cases agree with Python. Zero changed files on an unsupported date or malformed list. No plan rewrite.

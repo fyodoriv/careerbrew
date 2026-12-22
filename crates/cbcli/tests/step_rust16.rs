@@ -2801,6 +2801,51 @@ fn owner_goal_and_plan_stay_sealed() {
     assert_eq!(run(&Side::Console), python);
 }
 
+fn assert_goal_lock_held(root: &std::path::Path) {
+    let other = std::fs::File::open(root).unwrap();
+    assert!(
+        matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+        "goal writer must hold the directory lock"
+    );
+}
+
+#[test]
+#[should_panic(expected = "goal writer must hold the directory lock")]
+fn unlocked_goal_directory_fails_the_writer_probe() {
+    let home = tempfile::tempdir().unwrap();
+    assert_goal_lock_held(home.path());
+}
+
+#[test]
+fn long_term_save_preserves_a_late_queue_edit() {
+    in_goal_home("long_term_save_preserves_a_late_queue_edit", |ctx| {
+        let path = ctx.root.join("goals.yaml");
+        std::fs::write(&path, "long_term: []\nqueue: []\nhistory: []\n").unwrap();
+        let before_save = || {
+            // A legacy writer ignores the directory lock during list validation.
+            std::fs::write(
+                &path,
+                concat!(
+                    "long_term: []\n",
+                    "queue: [{id: latest, title: Graphs, kind: learn}]\n",
+                    "history: [{id: earlier, title: Trees, kind: learn}]\n",
+                ),
+            )
+            .unwrap();
+        };
+        let count =
+            careerbrew_web::goals_act::append_owner_goal(ctx, "Study", None, || {}, before_save)
+                .unwrap()
+                .unwrap();
+        assert_eq!(count, 1);
+        let saved =
+            careerbrew_setup::value::yaml_read(&std::fs::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(saved["queue"][0]["id"], "latest");
+        assert_eq!(saved["history"][0]["id"], "earlier");
+        assert_eq!(saved["long_term"][0]["text"], "Study");
+    });
+}
+
 /// Appending a long-term goal leaves the schedule and queue alone. The
 /// owner sees the input count even if the writer drops a blank entry.
 #[test]
@@ -2824,7 +2869,10 @@ fn long_term_append_preserves_a_concurrent_queue_edit() {
                 .unwrap();
                 std::fs::rename(other, &path).unwrap();
             };
-            let count = careerbrew_web::goals_act::append_owner_goal(ctx, "Study", None, edit)
+            let count =
+                careerbrew_web::goals_act::append_owner_goal(ctx, "Study", None, edit, || {
+                    assert_goal_lock_held(&ctx.root)
+                })
                 .unwrap()
                 .unwrap();
             assert_eq!(count, 2);
