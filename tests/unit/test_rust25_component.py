@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import select
 import shutil
 import signal
 import subprocess
@@ -866,21 +868,24 @@ def _teach_setup(env: dict[str, str], case_id: str) -> None:
     run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
 
 
-def _teach_native(candidate: Path, env: dict[str, str]) -> str:
-    """The raw body of `GET /api/teach` from a native server that has no Python to forward to."""
+def _teach_native(candidate: Path, env: dict[str, str], status: bool = False) -> str:
+    """The raw body of `GET /api/teach` from a native server that has no Python to forward to, or its status."""
     oracle = _oracle_module()
     token = "synthetic-teach-token"
     port = oracle._free_port()
     env = env | {"CAREERBREW_SERVE_TOKEN": token}
     with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
         try:
-            assert proc.stdout and b"(native)" in proc.stdout.readline()
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
             case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
             proc.terminate()
             proc.communicate(timeout=10)
     head, _, body = raw.partition(b"\r\n\r\n")
+    if status:
+        return head.split()[1].decode()
     assert head.split()[1] == b"200", raw[:300]
     return body.decode()
 
@@ -896,6 +901,66 @@ def test_the_teach_view_keeps_the_key_order_of_python(candidate: Path, tmp_path:
     assert [k for k, _ in native["summary"]] == [k for k, _ in python["summary"]]
     assert [k for k, _ in dict(native["step"])["exercise"]] == [k for k, _ in dict(python["step"])["exercise"]]
     assert list(native) == list(python)
+
+
+def _teach_files(env: dict[str, str], files: dict[str, str]) -> None:
+    """Write these data files through the store, over the seeded home."""
+    code = "import json, sys; from careerbrew import paths, store\nfor name, text in json.loads(sys.argv[1]).items():\n    path = paths.data_root() / name; path.parent.mkdir(parents=True, exist_ok=True); store.write_text(path, text)\n"
+    run([sys.executable, "-B", "-c", code, json.dumps(files)], env)
+
+
+_TEACH_GOAL = "queue:\n- id: loop\n  kind: interview\n  title: Practice the loop\n  date: '2026-11-30'\n  company: {company}\n  topics: []\n  minutes_per_day: 30\n"
+_TEACH_RECORDS = {
+    "approve": {"approvals.json": json.dumps([{"id": "ap1", "title": "Send the draft", "detail": "", "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}])},
+    "card": {
+        "tutor/decks/mine.yaml": "cards:\n- id: c1\n  question: Why add jitter?\n  answer: Spread out.\n  topic: systems\n  weight: 1.0e-05\n  scale: 1.0e+16\n  source: {title: Notes, at: today}\n",
+        "tutor/card-state.json": json.dumps({"c1": {"card_id": 1, "state": 2, "step": None, "stability": 12.0, "difficulty": 5.0, "due": "2026-11-20T09:00:00+00:00", "last_review": "2026-11-08T09:00:00+00:00"}}),
+    },
+    "resume": {
+        "jobs/strategy.json": json.dumps({"tiers": {"practice": [{"posting_id": "100", "company": "Example Widgets", "role": "Engineer", "url": "https://jobs.example.com/100", "fit": 1e-05}]}}),
+    },
+}
+
+
+@pytest.mark.parametrize("kind", sorted(_TEACH_RECORDS))
+def test_the_teach_view_sends_the_bytes_python_sends(candidate: Path, tmp_path: Path, kind: str) -> None:
+    """#1280: a stored record keeps its key order, and a float keeps Python's text."""
+    env = synthetic_env(tmp_path)
+    if kind == "resume":  # nothing to study, so the next step is the chosen job
+        for name in ("exercises", "public"):
+            (tmp_path / name).mkdir()
+        env |= {"CAREERBREW_EXERCISES": str(tmp_path / "exercises"), "CAREERBREW_PUBLIC_CARDS": str(tmp_path / "public")}
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="null"), **_TEACH_RECORDS[kind]})
+    code = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.teach_view()).decode())"
+    python, native = (re.sub(r'"started": "[^"]*"', '"started": "<started>"', body) for body in (run([sys.executable, "-B", "-c", code], env), _teach_native(candidate, env)))
+    assert json.loads(python)["step"]["kind"] == kind
+    assert native == python
+
+
+@pytest.mark.parametrize("company", ["'  '", "7"])
+def test_a_goal_with_no_company_name_goes_to_python(candidate: Path, tmp_path: Path, company: str) -> None:
+    """#1280: Python fails on a blank or numeric company, so Rust does not answer for it."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company=company)})
+    assert _teach_native(candidate, env, status=True) != "200"
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [("interview/steps.yaml", "steps: [unclosed\n"), ("interview/steps.yaml", "steps:\n  recruiter-screen: not a map\n"), ("companies/gitlab.yaml", "id: gitlab\nname: GitLab\nloop:\n- not a map\n")],
+)
+def test_step_data_rust_does_not_read_goes_to_python(candidate: Path, tmp_path: Path, name: str, text: str) -> None:
+    """#1280: the knowledge files of a copied checkout, one of them broken."""
+    repo = tmp_path / "repo"
+    shutil.copytree(ROOT / "knowledge", repo / "knowledge")
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NATIVE_REPO": str(repo)}
+    _teach_setup(env, "teach-no-goal")
+    _teach_files(env, {"goals.yaml": _TEACH_GOAL.format(company="gitlab")})
+    assert _teach_native(candidate, env, status=True) == "200"
+    (repo / "knowledge" / name).write_text(text)
+    assert _teach_native(candidate, env, status=True) != "200"
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

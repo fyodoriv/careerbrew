@@ -6932,6 +6932,9 @@ live bet or a goal.
 and the study focus share it. A home or a knowledge file Rust does not read
 goes to Python: the route only reads. Cases: `teach-*` in
 `tests/fixtures/web/rust25-cases.json`.
+The answer keeps Python's bytes: a stored record keeps the key order of its
+file, and a float keeps Python's text. A goal company that is blank or not
+text goes to Python.
 
 **rust-29e, tutor views (2026-12-03, #452):** the native web front now
 answers seven tutor GET routes and one control itself

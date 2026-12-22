@@ -532,19 +532,22 @@ pub fn loop_for(
 /// The rounds of `loop_for(company)` for the study focus: the loop's step ids,
 /// and the default rounds a partly sourced loop does not name (issue #780).
 pub fn rounds(vault: &Context, base: &Path, company: &str) -> Option<InterviewLoop> {
-    let cs = companies(vault, base)?;
-    let Some(c) = find_company(&cs, company)? else {
-        return Some(InterviewLoop {
-            steps: default_loop(&patterns(vault, base)?, 3),
-            uncovered: Vec::new(),
-        });
-    };
-    let steps: Vec<String> = loop_steps(c)?.into_iter().map(|(step, _)| step).collect();
-    let missed = if get(c, "complete") == Some(&Canon::Bool(true)) {
-        Vec::new()
-    } else {
-        uncovered(&patterns(vault, base)?, &steps, 3)
-    };
+    let (_, known, merged) = loop_for(vault, base, company, 3)?;
+    let steps = merged
+        .iter()
+        .map(|step| match get(step, "id") {
+            Some(Canon::Str(id)) => Some(id.clone()),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let mut missed = Vec::new();
+    if known {
+        let cs = companies(vault, base)?;
+        let c = find_company(&cs, company)??;
+        if get(c, "complete") != Some(&Canon::Bool(true)) {
+            missed = uncovered(&patterns(vault, base)?, &steps, 3);
+        }
+    }
     Some(InterviewLoop {
         steps,
         uncovered: missed,
