@@ -1,5 +1,159 @@
 {
   "cases": {
+    "a_note_of_an_unknown_project_and_an_unpaired_export#0": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01/a.md"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#1": {
+      "args": [
+        "sync",
+        "export",
+        "out.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#2": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01/a.md"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#3": {
+      "args": [
+        "sync",
+        "export",
+        "out.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#4": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01/a.md"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#5": {
+      "args": [
+        "sync",
+        "export",
+        "out.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325"
+        ],
+        "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#6": {
+      "args": [
+        "learn",
+        "note",
+        "nobody",
+        "01/a.md"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.note\";error\": \"keyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
+      },
+      "served": true
+    },
+    "a_note_of_an_unknown_project_and_an_unpaired_export#7": {
+      "args": [
+        "sync",
+        "export",
+        "out.cbsync"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"sync.export\";error\": \"syncerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
+      },
+      "served": true
+    },
     "an_unknown_card_and_a_public_one#0": {
       "args": [
         "cards",
@@ -1205,6 +1359,434 @@
       },
       "served": true
     },
+    "files_that_hold_no_proofs_or_lessons#0": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#1": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: cannot read the proofs file (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#10": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#11": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: cannot read the proofs file (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#12": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#13": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#14": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        ".python-version"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#15": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#16": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: cannot read the proofs file (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#17": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#18": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#19": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        ".python-version"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#2": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#3": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#4": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        ".python-version"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#5": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the file holds a list of proofs, or {proofs: [...]} (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#6": {
+      "args": [
+        "work",
+        "proofs",
+        "save",
+        "--file",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: cannot read the proofs file (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#7": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#8": {
+      "args": [
+        "work",
+        "proofs",
+        "import",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.proofs\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: the evidence cache folder does not exist (breaks US-129)\n"
+      },
+      "served": true
+    },
+    "files_that_hold_no_proofs_or_lessons#9": {
+      "args": [
+        "peer",
+        "import",
+        "--file",
+        ".python-version"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"peer.import\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": ""
+      },
+      "served": true
+    },
     "import_without_and_with_a_pairing_key#0": {
       "args": [
         "sync",
@@ -1304,6 +1886,458 @@
           "settings.yaml 145"
         ],
         "stdout": "imported bundle from personal machine: 2 new record(s)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#0": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#1": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#10": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#11": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#12": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/bad.txt",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#13": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/bad.txt",
+        "--channel",
+        "c",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#14": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#15": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#16": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#17": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/bad.txt",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#18": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/bad.txt",
+        "--channel",
+        "c",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#19": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#2": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/bad.txt",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#3": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/bad.txt",
+        "--channel",
+        "c",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#4": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6"
+        ],
+        "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#5": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the thread file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#6": {
+      "args": [
+        "draft",
+        "fit",
+        "--thread",
+        "<root>/live/data/none.json"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.fit\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the thread file: FileNotFoundError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#7": {
+      "args": [
+        "draft",
+        "route",
+        "--ask",
+        "<root>/live/data/bad.txt",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.route\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#8": {
+      "args": [
+        "draft",
+        "judge",
+        "--draft",
+        "<root>/live/data/bad.txt",
+        "--channel",
+        "c",
+        "--directory",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"draft.judge\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: could not read the directory file: JSONDecodeError (breaks US-98)\n"
+      },
+      "served": true
+    },
+    "input_that_is_not_json#9": {
+      "args": [
+        "learn",
+        "tour",
+        "add",
+        "alpha",
+        "intro",
+        "<root>/live/data/bad.txt"
+      ],
+      "label": "native answer",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"learn.tour\";error\": \"jsondecodeerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "bad.txt 10 e3a9b307e58c3ab6",
+          "sensitive-terms.txt 42 1f07aa2570c21d80"
+        ],
+        "stdout": "error: Expecting value: line 1 column 1 (char 0)\n"
       },
       "served": true
     },

@@ -26,6 +26,10 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let store = vault.store();
+    if let Some(message) = bad_input(name, args)? {
+        let failed = out(format!("error: {message} (breaks US-129)\n"), 2);
+        return super::said(failed, &terms, super::Said::One);
+    }
     let (action, verb, items) = match name {
         "work.proofs.save" => ("save", "saved", save_file(args.text("file")?)?),
         "work.proofs.import" => ("import", "imported", cache(&store, args.text("folder")?)?),
@@ -98,6 +102,30 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         super::said(result, &terms, super::Said::One)
     }
+}
+
+/// `Some(message)` when Python refuses the input before it reads any proof.
+/// `Some(None)` means the input goes on to the save.
+fn bad_input(name: &str, args: &Parsed) -> Option<Option<&'static str>> {
+    if name == "work.proofs.import" {
+        let folder = args.text("folder")?;
+        let missing = !folder.is_empty() && !folder.starts_with('~') && !Path::new(folder).is_dir();
+        return Some(missing.then_some("the evidence cache folder does not exist"));
+    }
+    let file = args.text("file")?;
+    if file == "-" || file.is_empty() || file.starts_with('~') {
+        return Some(None);
+    }
+    Some(match std::fs::read_to_string(file) {
+        // One line of words is a YAML scalar, never a list or a mapping.
+        Ok(text) => {
+            let line = text.strip_suffix('\n').unwrap_or(&text);
+            (!line.is_empty() && line.chars().all(|c| c == ' ' || c.is_ascii_alphabetic()))
+                .then_some("the file holds a list of proofs, or {proofs: [...]}")
+        }
+        Err(error) => (error.kind() == std::io::ErrorKind::NotFound)
+            .then_some("cannot read the proofs file"),
+    })
 }
 
 fn save_file(file: &str) -> Option<Vec<Value>> {

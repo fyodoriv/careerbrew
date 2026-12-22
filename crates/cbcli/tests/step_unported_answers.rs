@@ -341,3 +341,56 @@ fn an_unreadable_time_is_left_to_python() {
         );
     }
 }
+
+#[test]
+fn input_that_is_not_json() {
+    strict(NOW);
+    homes(&[], &[("bad.txt", "synthetic\n")], |home| {
+        let bad = home.data.join("bad.txt").display().to_string();
+        let none = home.data.join("none.json").display().to_string();
+        served(home, &["draft", "fit", "--thread", &bad]);
+        served(home, &["draft", "fit", "--thread", &none]);
+        served(
+            home,
+            &["draft", "route", "--ask", &bad, "--directory", &bad],
+        );
+        served(
+            home,
+            &[
+                "draft",
+                "judge",
+                "--draft",
+                &bad,
+                "--channel",
+                "c",
+                "--directory",
+                &bad,
+            ],
+        );
+        served(home, &["learn", "tour", "add", "alpha", "intro", &bad]);
+    });
+}
+
+#[test]
+fn files_that_hold_no_proofs_or_lessons() {
+    strict(NOW);
+    homes(&[], &[("bad.txt", "synthetic\n")], |home| {
+        let bad = home.data.join("bad.txt").display().to_string();
+        let none = home.data.join("none.json").display().to_string();
+        served(home, &["work", "proofs", "save", "--file", &bad]);
+        served(home, &["work", "proofs", "save", "--file", &none]);
+        served(home, &["work", "proofs", "import", &bad]);
+        served(home, &["work", "proofs", "import", &none]);
+        // A tracked file of the checkout: outside the data folder on both sides.
+        served(home, &["peer", "import", "--file", ".python-version"]);
+    });
+}
+
+#[test]
+fn a_note_of_an_unknown_project_and_an_unpaired_export() {
+    strict(NOW);
+    homes(&[], &[], |home| {
+        served(home, &["learn", "note", "nobody", "01/a.md"]);
+        served(home, &["sync", "export", "out.cbsync"]);
+    });
+}

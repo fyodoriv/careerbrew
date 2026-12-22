@@ -234,6 +234,8 @@ fn export_row() -> String {
     out
 }
 
+const NOT_PAIRED: &str = "this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)";
+
 fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     // The output line goes through `privacy.redact`.
     if ctx.plugins_present() || !env_is_plain() {
@@ -242,7 +244,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     // Python writes to the path as typed but checks it with `~` expanded;
     // a relative path depends on the working folder. Both go to Python.
-    if !file.starts_with('/') || !plain_path(file) {
+    if !plain_path(file) {
         return None;
     }
     let root_text = ctx.root.to_str()?;
@@ -260,8 +262,8 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     if !personal(&store, &ctx.root)? {
         return None;
     }
-    let dest = Path::new(file);
-    careerbrew_vault::keyfile::require_outside_data_root(dest, &ctx.root).ok()?;
+    let dest = std::env::current_dir().ok()?.join(file);
+    careerbrew_vault::keyfile::require_outside_data_root(&dest, &ctx.root).ok()?;
     let settings = store
         .read_yaml(
             &ctx.root.join("settings.yaml"),
@@ -280,6 +282,7 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
             picked.push(item);
         }
     }
+    super::rust16::pin_naive_clock(&ctx.root)?;
     let at = match std::env::var("CAREERBREW_NOW") {
         Ok(value) if !value.is_empty() => pinned_at(&value)?,
         Ok(_) => return None,
@@ -295,6 +298,13 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     };
     let pair = pair_key_path(&home)?;
     careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).ok()?;
+    if matches!(pair.try_exists(), Ok(false)) {
+        return ctx.python_error("sync.export", "syncerror", NOT_PAIRED);
+    }
+    // The bundle of a relative path stays with Python.
+    if !file.starts_with('/') {
+        return None;
+    }
     let key = std::fs::read_to_string(&pair).ok()?;
     let key = key.trim();
     // Only the canonical form `Fernet.generate_key` writes: 43 URL-safe
@@ -316,8 +326,8 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let token = sealed.strip_prefix(careerbrew_vault::MAGIC)?;
     // Nothing is written before this point: a failed write refuses, and
     // Python then prints its own error.
-    std::fs::write(dest, token).ok()?;
-    let _ = std::fs::set_permissions(dest, std::fs::Permissions::from_mode(0o600));
+    std::fs::write(&dest, token).ok()?;
+    let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600));
     if std::env::var("CAREERBREW_EVENTS").as_deref() != Ok("off") {
         let logs = ctx.root.join("logs");
         if std::fs::create_dir_all(&logs).is_ok() {
@@ -511,8 +521,7 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     let pair = pair_key_path(&home)?;
     careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).ok()?;
     if matches!(pair.try_exists(), Ok(false)) {
-        let message = "this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)";
-        return ctx.python_error("sync.import", "syncerror", message);
+        return ctx.python_error("sync.import", "syncerror", NOT_PAIRED);
     }
     let key = std::fs::read_to_string(&pair).ok()?;
     let key = key.trim();

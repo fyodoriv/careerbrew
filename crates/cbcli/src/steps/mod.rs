@@ -446,3 +446,11 @@ mod tests {
         }
     }
 }
+
+/// True when `json.loads` stops at the first character, so its error text is
+/// `Expecting value: line 1 column 1 (char 0)`.
+pub(crate) fn no_json_at_start(text: &str) -> bool {
+    text.chars()
+        .next()
+        .is_some_and(|c| !(c.is_ascii_whitespace() || "{[\"-0123456789tfnNI\u{feff}".contains(c)))
+}
