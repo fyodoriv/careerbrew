@@ -54,17 +54,10 @@ Teach first, in plain words with one example. Then ask. One question at a time.
 - Exercise: after a failed try, give one hint. Show a solution only when `teach complete` returns one.
 - To skip a step the person does not want: `--skip`, only when they say so.
 
-## Topics the teacher has no step for
+## Go deeper
 
-MCP servers, agent memory, LLM gateways and cloud AI hosting are in the reading course, not in `teach next`.
-Teach one when the person asks, or when a move in `growth.moves` names it.
-
-1. First time only: set up the course with the "Ready-made course" steps in `skills/careerbrew-learn-project/SKILL.md`.
-2. Read the concept in `$(careerbrew where)/knowledge/curricula/ai-engineering/concepts.yaml`: `ag-mcp`, `ag-tool-permissions`, `cx-memory`, `cx-memory-scope`, `pr-gateway`, `pr-host`, `ag-resume`.
-3. Teach it from its cited lines, ask one of its questions, and wait.
-4. Record their own answer: `careerbrew learn answer ai-engineering <id> --result correct|partial|wrong|dontknow --confidence low|medium|high --level <the question's bloom>`.
-
-`careerbrew learn next ai-engineering` gives the course in order. These minutes do not change `lane.minutes_left`: keep them inside the day's minutes yourself.
+The daily cards teach MCP servers, agent memory, LLM gateways and cloud AI hosting with the other topics.
+When the person asks for more, set up the reading course as in `skills/careerbrew-learn-project/SKILL.md`, then run `careerbrew learn next ai-engineering`.
 
 ## The person's answer is the only thing that counts
 

@@ -876,19 +876,48 @@ mod tests {
         let course = repo().join("knowledge/curricula/ai-engineering");
         let concepts = yaml_file(&course.join("concepts.yaml")).unwrap();
         let work = yaml_file(&course.join("work.yaml")).unwrap();
-        let skill = file("skills/careerbrew-ai-lessons/SKILL.md");
-        // (concept, area, words its work move holds)
-        for (concept, area, marker) in [
-            ("ag-mcp", "agents", "MCP server"),
-            ("cx-memory", "context", "agent's state"),
-            ("pr-gateway", "production", "gateway"),
-            ("pr-host", "production", "cloud AI"),
+        let deck = yaml_file(&repo().join("knowledge/cards/ai-engineering.yaml")).unwrap();
+        // (two daily cards, concept, area, words its work move holds)
+        for (cards, concept, area, marker) in [
+            (
+                ["kb-9e90c2b5a941", "kb-ec9098a653f9"],
+                "ag-mcp",
+                "agents",
+                "MCP server",
+            ),
+            (
+                ["kb-ba3005064a10", "kb-fe1dae29eca6"],
+                "cx-memory",
+                "context",
+                "agent's state",
+            ),
+            (
+                ["kb-734216741da7", "kb-d258de8c7c3c"],
+                "pr-gateway",
+                "production",
+                "gateway",
+            ),
+            (
+                ["kb-0265a6339e2d", "kb-1082d215bf99"],
+                "pr-host",
+                "production",
+                "cloud AI",
+            ),
         ] {
-            assert!(skill.contains(&format!("`{concept}`")), "{concept}");
-            let taught = list(concepts.get("concepts"))
-                .iter()
-                .any(|c| text(c.get("id")) == concept && text(c.get("section")) == area);
-            assert!(taught, "{concept}");
+            let tag = format!("ai-{area}");
+            for id in cards {
+                let daily = list(deck.get("cards")).iter().any(|card| {
+                    text(card.get("id")) == id
+                        && list(card.get("tags")).iter().any(|t| text(Some(t)) == tag)
+                });
+                assert!(daily, "{id}");
+            }
+            let sourced = list(concepts.get("concepts")).iter().any(|c| {
+                text(c.get("id")) == concept
+                    && text(c.get("section")) == area
+                    && !list(c.get("cites")).is_empty()
+            });
+            assert!(sourced, "{concept}");
             // A move shows once the earlier moves of its area are tasks.
             let state = [(area.to_owned(), true, 0)];
             let mut tasks: Vec<Value> = Vec::new();

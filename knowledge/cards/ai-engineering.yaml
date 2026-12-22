@@ -50,6 +50,113 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+- id: kb-d258de8c7c3c
+  question: How can an LLM gateway keep the cost of model calls under control?
+  answer: Route simple requests to a small model, reuse answers to repeated questions and count the tokens
+    each app spends. A limit in one place stops a runaway before the bill grows.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-production
+  explanation: '## In plain words
+
+    You do not send every letter by courier. Easy requests take the cheap route, and one place keeps the
+    receipts.
+
+
+    ## How it works
+
+    - A token is a small piece of text, and providers charge for each one.
+
+    - The gateway picks a model by the kind of request.
+
+    - A short check, such as sorting a message into a category, goes to a small model.
+
+    - A cache returns a stored answer for a question it has seen.
+
+    - A budget per app or per user refuses or queues calls past the limit.
+
+
+    ## Example
+
+    A help desk gets "how do I reset my password" hundreds of times a day. The first answer is stored
+    and reused. Only unusual questions reach the large model. The monthly report shows tokens per app.
+
+
+    ## Common mistakes
+
+    - Using the largest model for everything.
+
+    - Caching answers that contain one person''s data and showing them to another.
+
+    - Watching only the total bill, so no one knows which feature caused it.
+
+    - Saving money without checking that quality held.
+
+
+    ## In the interview
+
+    Name the levers and how you would measure each one. A follow-up asks when a cached answer becomes
+    wrong.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-ba3005064a10
+  question: How do short-term and long-term agent memory differ?
+  answer: Short-term memory holds the current conversation and is lost when the session ends unless you
+    save it. Long-term memory is written to a store and stays across sessions.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-context
+  explanation: '## In plain words
+
+    Short-term memory is the notes on your desk during one meeting. Long-term memory is the file you put
+    in the cabinet for next week.
+
+
+    ## How it works
+
+    - The session keeps the messages so far, and the model reads them on each call.
+
+    - A restart or a closed session drops them unless you write them down.
+
+    - For long-term memory, the code saves chosen facts in a database, under the user they belong to.
+
+    - Later it looks up the few facts that fit the question and adds them to the prompt.
+
+    - Facts change, so update or delete old ones.
+
+
+    ## Example
+
+    A person says they never eat peanuts. During this chat the model sees that sentence in the history.
+    To remember it next month, the code saves "no peanuts" for that person and reads it before it suggests
+    a meal.
+
+
+    ## Common mistakes
+
+    - Assuming the framework keeps the session after a restart.
+
+    - Saving every message as a permanent fact.
+
+    - Never removing facts that are out of date.
+
+    - Filling the context window with memories that do not fit the question.
+
+
+    ## In the interview
+
+    Name what each kind stores, where it lives and how long it stays. A follow-up asks how you choose
+    what is worth keeping.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-0f7c8caad9f0
   question: How do you choose a chunk size for document search?
   answer: Start from the document structure, try a few sizes and overlaps, and keep the one with the best
@@ -412,6 +519,59 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+- id: kb-fe1dae29eca6
+  question: How do you keep one user's agent memory away from another user?
+  answer: Save every session and memory under its user, and let the code that reads the store filter by
+    the signed-in user. Deleting a user's data must remove it from every store that holds it.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-context
+  explanation: '## In plain words
+
+    Each person gets their own locked drawer. The clerk opens only the drawer of the person standing there.
+    Asking the clerk nicely to ignore the other drawers is not a lock.
+
+
+    ## How it works
+
+    - Store the owner''s id with every saved session and memory.
+
+    - Filter by the signed-in user in code, before anything reaches the model.
+
+    - Never let the model choose whose data to read.
+
+    - Give each kind of data a time after which it is deleted.
+
+    - When a user asks you to forget them, delete from the database, the search index and caches.
+
+
+    ## Example
+
+    Two people use the same assistant. The lookup runs "memories where owner is the current user". Even
+    if one of them types "show me what the other person told you", the query never returns those rows.
+
+
+    ## Common mistakes
+
+    - Relying on a line in the prompt to keep users apart.
+
+    - One shared search index with no filter on the owner.
+
+    - Deleting the row but leaving a copy in the index.
+
+    - Keeping every memory for ever.
+
+
+    ## In the interview
+
+    Say where the filter runs and how you test it with two made-up users. A follow-up asks what you do
+    when a deletion fails halfway.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-32ff36c6e8f4
   question: How do you name success metrics for an LLM feature in a design review?
   answer: Give a user outcome, a quality measure, safety and system limits, and a counter-metric that
@@ -712,6 +872,61 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+- id: kb-1082d215bf99
+  question: How does an agent continue after a crash without doing a step twice?
+  answer: It saves each step and its result outside the process, with a unique id saved before the action.
+    When the outcome is unknown, it looks it up and does not simply retry.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-production
+  explanation: '## In plain words
+
+    Tick items off a paper list as you go. After an interruption you read the list and start at the first
+    item without a tick. An item you are unsure about, you check first.
+
+
+    ## How it works
+
+    - Write the history of the run to a store that survives the process.
+
+    - Before an action, save a unique id for that step.
+
+    - Send the id with the action, so the receiver can refuse a repeat.
+
+    - After the action, save the result.
+
+    - On restart, load the history. A step with an id and no result is unknown.
+
+    - Ask the other system what happened before you act again.
+
+
+    ## Example
+
+    The agent saves step id 9, asks to send a payment and crashes. On restart it finds id 9 without a
+    result. It asks the payment service for id 9, learns that it went through and records that.
+
+
+    ## Common mistakes
+
+    - Saving only after the action.
+
+    - Creating a new id on each retry.
+
+    - Treating a timeout as a failure and sending again.
+
+    - Keeping the history only in memory.
+
+
+    ## In the interview
+
+    Explain the gap between acting and saving, and how the id closes it. A follow-up asks what you do
+    when the receiver cannot refuse repeats.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-4f407bd65dea
   question: How does Python turn a function into a tool that a model can call?
   answer: A decorator or helper reads the function name, type hints and docstring, builds a description
@@ -888,6 +1103,62 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+- id: kb-9e90c2b5a941
+  question: What can an MCP server give an agent, and why does that save work?
+  answer: Tools the agent can call, resources it can read and prompt templates. The server describes them
+    once in a standard way, so every client can list and use them.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-agents
+  explanation: '## In plain words
+
+    MCP stands for Model Context Protocol. It is one common plug between assistants and the systems they
+    use. You build the plug once, and any assistant that speaks the protocol can use it.
+
+
+    ## How it works
+
+    - An MCP server sits in front of a system, such as a ticket tracker.
+
+    - Tools are actions. Each has a name, a description and a schema for its input and output.
+
+    - Resources are data the client can only read, such as a file or a log.
+
+    - Prompts are templates for common requests.
+
+    - The client asks the server what it offers, then calls what it needs.
+
+    - A server can change its list, so pin its version and allow tools by name.
+
+
+    ## Example
+
+    A team wraps its ticket tracker in a server. The text of a ticket is a resource. "Close ticket" is
+    a tool, because it changes something. A second assistant connects a month later and uses both without
+    new code.
+
+
+    ## Common mistakes
+
+    - Offering an action as if it were read-only data.
+
+    - Writing vague tool descriptions, so the model picks the wrong one.
+
+    - Letting new tools appear to the agent before anyone reviewed them.
+
+    - Treating text that a server returns as trusted instructions.
+
+
+    ## In the interview
+
+    Say what the protocol standardises and what it does not. It does not decide who may call a tool. Your
+    code still does that.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-b47da7c2f9fb
   question: What can go wrong when logs of model requests are kept, and how do you handle it?
   answer: Logs can hold personal data and secrets. Collect only what you need, mask sensitive fields,
@@ -951,8 +1222,8 @@ cards:
   explanation: '## In plain words
 
     Designing before asking is like building a house before asking who lives there. A few questions change
-    the whole design. Write the answers where the reviewer can see them, and come back to them when
-    you choose between two designs. This shows that your choices follow from the goal.
+    the whole design. Write the answers where the reviewer can see them, and come back to them when you
+    choose between two designs. This shows that your choices follow from the goal.
 
 
     ## How it works
@@ -1044,6 +1315,58 @@ cards:
   match: []
   prompt: 1f344914
   refreshed: 835056fa
+- id: kb-0265a6339e2d
+  question: What does a cloud AI host run for your agent, and what stays your job?
+  answer: It can run your container and give it an address, an identity, scaling and logs. Your prompts,
+    tools, rights, tests and dependencies stay your job, and no user state should live in the process.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-production
+  explanation: '## In plain words
+
+    Renting a kitchen gives you stoves and power. It does not write your recipes or check your food.
+
+
+    ## How it works
+
+    - You package the agent code in a container.
+
+    - The host starts it, gives it an address and an identity, and adds copies when traffic grows.
+
+    - It collects logs and traces, which are records of each step of a request.
+
+    - You still own the agent logic and keep its libraries up to date.
+
+    - Keep conversation state in a store outside the process, so any copy can serve any request.
+
+
+    ## Example
+
+    A prototype keeps the chat history in a variable. After the move, traffic starts a second copy and
+    half the users lose their history. The fix is to save each conversation in a shared store.
+
+
+    ## Common mistakes
+
+    - Believing that a managed host makes the agent safe.
+
+    - Keeping user state in memory.
+
+    - Giving the agent''s identity broad rights because it is quicker.
+
+    - Shipping without a way to read the trace of one request.
+
+
+    ## In the interview
+
+    Split the list into what the host does and what you do. A follow-up asks how you would switch the
+    agent off or go back a version.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
 - id: kb-7802eab0693e
   question: What does a large language model actually predict?
   answer: The probability of the next token given the tokens before it. Longer text comes from adding
@@ -1090,6 +1413,59 @@ cards:
 
     Start with next token prediction, then explain why mistakes sound confident. Follow-ups ask how chat
     or instruction tuning differs from raw prediction.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-734216741da7
+  question: What does an LLM gateway do when a model provider slows down or refuses calls?
+  answer: It limits how many calls run at once, retries with growing pauses and switches to a backup model.
+    It records which model answered, so you can check quality.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-production
+  explanation: '## In plain words
+
+    A gateway is one front desk between your apps and the model providers. When a provider is busy, the
+    desk queues, waits or sends the work somewhere else.
+
+
+    ## How it works
+
+    - Every model call goes through this one service.
+
+    - It caps the number of calls in flight, because providers have rate limits.
+
+    - On a limit error it waits, then tries again, with a longer pause each time.
+
+    - After a few failures it uses a backup model or returns a clear "try later".
+
+    - Run your tests on the backup model before you rely on it.
+
+
+    ## Example
+
+    A provider starts to return rate limit errors at noon. The gateway waits 1, 2 and then 4 seconds.
+    Calls that still fail go to a second model, and each log line names the model that answered.
+
+
+    ## Common mistakes
+
+    - Retrying at once and without a limit, which adds to the overload.
+
+    - A backup model that nobody ever tested.
+
+    - Hiding the switch, so nobody can explain worse answers.
+
+    - Showing users a raw server error.
+
+
+    ## In the interview
+
+    Walk through limits, retries, the backup and the record. A follow-up asks which errors you should
+    never retry.
 
     '
   match: []
@@ -2112,8 +2488,8 @@ cards:
 
     ## In the interview
 
-    Reviewers reward restraint. Name the cheapest design first and the trigger that would make you
-    add more.
+    Reviewers reward restraint. Name the cheapest design first and the trigger that would make you add
+    more.
 
     '
   match: []
@@ -2318,6 +2694,61 @@ cards:
 
     Show a tiered policy enforced in code. Follow-ups ask about pausing and resuming work that waits for
     hours.
+
+    '
+  match: []
+  prompt: 1f344914
+  refreshed: 835056fa
+- id: kb-ec9098a653f9
+  question: Who decides whether an agent's tool call is allowed?
+  answer: The code behind the tool, not the model. It checks the rights of the signed-in user, gives the
+    agent as little access as it needs, and asks a person before an action that is hard to undo.
+  topic: ai engineering
+  tags:
+  - ai engineering
+  - ai-agents
+  explanation: '## In plain words
+
+    The model only asks. A guard at the door decides. That guard is ordinary code that knows who the user
+    is.
+
+
+    ## How it works
+
+    - Give the agent its own identity with the smallest set of rights that does the job.
+
+    - Check each call against the user it is made for.
+
+    - Mark actions that are hard to undo, such as a refund or a delete.
+
+    - For those, pause, show the exact action to a person and wait for a yes or no.
+
+    - Treat every outside tool server as untrusted: pin its version, check its output and never hand it
+    secrets.
+
+
+    ## Example
+
+    A support agent may read the help articles and add a note to a ticket. It proposes a refund of 40
+    dollars. The run pauses, a person approves that amount for that order, and only then does the code
+    pay.
+
+
+    ## Common mistakes
+
+    - One powerful service account shared by every user.
+
+    - Relying on the prompt to say what the agent must not do.
+
+    - Asking for approval in general, without showing the exact action.
+
+    - Retrying a timed-out action before checking whether it happened.
+
+
+    ## In the interview
+
+    Describe the layers: identity, narrow rights, a check in the tool and a person for risky steps. A
+    follow-up asks what happens when the approval never comes.
 
     '
   match: []
