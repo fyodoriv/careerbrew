@@ -427,8 +427,8 @@ __pycache__/
 !/xtask/tests/fixtures/depvec/runtime.json
 !/xtask/tests/fixtures/vecdriver/
 /xtask/tests/fixtures/vecdriver/*
-!/xtask/tests/fixtures/vecdriver/driver.py
-!/xtask/tests/fixtures/vecdriver/generator.py
+!/xtask/tests/fixtures/vecdriver/driver.json
+!/xtask/tests/fixtures/vecdriver/generator.json
 !/xtask/tests/fixtures/purevec/
 /xtask/tests/fixtures/purevec/*
 !/xtask/tests/fixtures/purevec/clock.json

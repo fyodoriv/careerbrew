@@ -1498,6 +1498,14 @@ defect or a lost check of the shared vector file.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+The recorder reads only the two old fixtures from the revision in
+`scripts/replay-source-guard.sh`. Use Python 3.12 to record. Commit both
+JSON files together after reviewing the differences. The Rust test checks
+the generator digest and supplies the exact Unicode version and driver
+answers through a temporary executable. It checks that the driver receives
+the generated file unchanged. The real vector harness still launches
+each process and checks the file after every run.
+
 #### Oracle and generator (rust-04c)
 
 - Generator: `python -I tests/oracles/rust04_vectors.py <new-file>` writes
