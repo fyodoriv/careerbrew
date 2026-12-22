@@ -40,8 +40,10 @@ Keep explicit refusal controls for cases without stable Python answers.
 Use only synthetic inputs. Keep keys, machine paths and real payloads out of
 the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
 the root, replacing the example with one or more Cargo test names. Each
-name needs a matching Rust test. Replay discovers every JSON file, and
-fails if there are none. With no names, `record` refreshes that same set.
+name needs a matching Rust test that declares `mod oracle;`. With no
+names, `record` discovers those tests even if a JSON file is missing.
+Replay requires exactly one JSON file per suite. It fails on a missing
+or extra file, an empty suite, zero passing tests or any unused answer.
 The script exports the pinned revision into scratch, then runs the current
 Rust binary and tests against the pinned Python and console entry points.
 It copies results back only after all selected tests pass.
@@ -7764,6 +7766,13 @@ wrapper result for relative arguments and the exact report diagnostics,
 receipt bytes and file permissions. Full replay checks every saved case.
 The native program still runs against each report and under the file
 size limit for the failed-write control.
+
+The shared check in `scripts/oracle-suite.sh` compares all recorded keys
+with those the test binary consumed. This includes direct probes such as
+the session records in `step_unported_answers`. Receipt records bind both
+`scripts/browser-test-receipts.sh` and `scripts/browser-test-receipts.py`
+by SHA-256. Recording reads the pinned copies. Replay reads the working
+tree. Review either script change before updating the pin and recording.
 
 Keep the runtime fallback for now. At depths 901 and 2,000 the pinned
 interpreter accepts the synthetic reports. The native parser rejects

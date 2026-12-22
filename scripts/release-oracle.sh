@@ -7,6 +7,7 @@ suites=(release_guards release_pattern release_reviews release_tree leak_check b
 fixtures=xtask/tests/fixtures/oracle
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
+source scripts/oracle-suite.sh
 case ${1:-} in
     record)
         git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
@@ -21,6 +22,7 @@ case ${1:-} in
         ;;
     replay)
         [[ ! -e .venv ]] || { echo 'Run in a checkout without .venv.' >&2; exit 1; }
+        check_controls release "$scratch" || { echo "release replay controls failed" >&2; exit 1; }
         mkdir "$scratch/bin"
         for tool in git grep env sh dirname; do
             ln -s "$(command -v "$tool")" "$scratch/bin/$tool"
@@ -37,9 +39,9 @@ case ${1:-} in
                 jq -er --arg suite "$suite" 'select(.reason == "compiler-artifact" and .target.name == $suite and .profile.test) | .executable')
             used="$scratch/used"
             : > "$used"
-            env -i CB_REPLAY_USED="$used" TZ="${TZ:-UTC}" PATH="$tools" HOME="$scratch" "$binary"
-            jq -e --slurpfile used "$used" '. | keys == ($used | unique)' "$fixtures/$suite.json" >/dev/null || {
-                echo "$suite has unused records, record again" >&2
+            env -i CB_REPLAY_USED="$used" TZ="${TZ:-UTC}" PATH="$tools" HOME="$scratch" "$binary" | tee "$scratch/output"
+            complete_suite "$scratch/output" "$used" "$fixtures/$suite.json" release >/dev/null || {
+                echo "$suite has no tests, no cases or unused records, record again" >&2
                 exit 1
             }
         done

@@ -230,6 +230,24 @@ fn receipts(dir: &Path, discovery: &Value, execution: &Value) -> Output {
 }
 
 #[test]
+fn changing_either_receipt_script_invalidates_the_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    let scripts = [
+        "scripts/browser-test-receipts.sh",
+        "scripts/browser-test-receipts.py",
+    ];
+    for path in scripts {
+        write(dir.path(), path, "a");
+    }
+    let before = reference::receipt_sources(dir.path());
+    for path in scripts {
+        write(dir.path(), path, "b");
+        assert_ne!(before, reference::receipt_sources(dir.path()), "{path}");
+        write(dir.path(), path, "a");
+    }
+}
+
+#[test]
 fn browser_test_receipts_give_the_same_result_through_both_paths() {
     let dir = tempfile::tempdir().unwrap();
     let pass = receipts(dir.path(), &report(false, "a"), &report(true, "a"));

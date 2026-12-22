@@ -128,6 +128,13 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
+pub fn receipt_sources(root: &Path) -> [String; 2] {
+    ["sh", "py"].map(|ext| {
+        let path = root.join(format!("scripts/browser-test-receipts.{ext}"));
+        digest(&fs::read(path).unwrap())
+    })
+}
+
 pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) -> String {
     let mut files = json!({});
     fixture_files(root, root, &mut files);
@@ -139,7 +146,15 @@ pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) ->
     // The receipt fixtures contain reports, with no Git history.
     if matches!(SUITE, "browser_test_receipts" | "native_dispatch") {
         assert!(!root.join(".git").exists());
-        return digest(&serde_json::to_vec(&(args, paths, generator, files)).unwrap());
+        // Sign the scripts that produced the old answer. Replay reads the
+        // current checkout so changing either script invalidates the case.
+        let checkout = if recording() {
+            pinned()
+        } else {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
+        };
+        let scripts = receipt_sources(&checkout);
+        return digest(&serde_json::to_vec(&(args, paths, generator, files, scripts)).unwrap());
     }
     // A dirty work tree, the index and HEAD~1 can each be different inputs.
     let git = |argv: &[&str]| {
