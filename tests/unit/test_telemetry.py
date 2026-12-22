@@ -164,6 +164,43 @@ def corporate_guard(home, monkeypatch):
     return home / "machine.yaml"
 
 
+@pytest.mark.parametrize("machine", ["role: Personal\n", "role: corporate\nrole: personal\n", "role: personal\nrole: corporate\n"])
+def test_corporate_ambiguous_role_never_authorizes(corporate_guard, home, machine):
+    corporate_guard.write_text(machine)
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    assert "no known role" in telemetry.blocked()
+    assert cli.main(["telemetry", "on"]) == 2
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+
+
+@pytest.mark.parametrize("damaged", ["lock", "manifest"])
+def test_corporate_damaged_policy_refuses_without_reading_it_for_redaction(corporate_guard, home, monkeypatch, capsys, damaged):
+    corporate_guard.write_text("role: corporate\n")
+    (home / "settings.yaml").write_text("telemetry_consent: 'yes'\n")
+    monkeypatch.setenv("CAREERBREW_TELEMETRY_URL", "https://relay.example.com")
+    lock = home / "plugins.lock.json"
+    if damaged == "lock":
+        lock.write_text("{BAD_POLICY")
+    else:
+        lock.write_text('{"plugins":{"test-sink":{}}}')
+        plugin = home / "plugins/test-sink"
+        plugin.mkdir(parents=True)
+        (plugin / "careerbrew-plugin.yaml").write_text("policy: [BAD_POLICY")
+    assert telemetry.send()["status"] == "off"
+    assert not telemetry.dry_run()["would_send"]
+    for args in (["on"], ["status"], ["send"], ["send", "--dry-run"], ["send", "--dry-run", "--json"]):
+        code = cli.main(["telemetry", *args])
+        assert code == (2 if args == ["on"] else 0)
+        captured = capsys.readouterr()
+        assert not captured.err
+        assert "BAD_POLICY" not in captured.out
+        for expected in ("plugins.lock.json", "careerbrew-plugin.yaml", "careerbrew plugin refresh"):
+            assert expected in captured.out
+        if "--json" in args:
+            assert json.loads(captured.out)["would_send"] is False
+
+
 @pytest.mark.parametrize("machine", ["role: corporate\n", "role: [\n", "role: unknown\n", "", "label: test\n"])
 def test_corporate_opt_in_writes_nothing(corporate_guard, home, capsys, machine):
     corporate_guard.write_text(machine)

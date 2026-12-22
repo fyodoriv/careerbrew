@@ -249,12 +249,26 @@ def _role() -> str:
             path.lstat()
         except FileNotFoundError:
             return "personal"
-        info = yaml.safe_load(store.read_text_nofollow(path, create_key=False))
+        # SafeLoader normally keeps the last duplicate key. An ambiguous
+        # role must never grant consent, in either order.
+        loader = yaml.SafeLoader(store.read_text_nofollow(path, create_key=False))
+        try:
+            node = loader.get_single_node()
+            if not isinstance(node, yaml.nodes.MappingNode):
+                return "unknown"
+            if sum(key.value == "role" for key, _ in node.value) > 1:
+                return "unknown"
+            info = loader.construct_document(node)
+        finally:
+            loader.dispose()
         if isinstance(info, dict) and info.get("role") in ("personal", "corporate"):
             return str(info["role"])
     except Exception:  # noqa: BLE001 (damaged, inaccessible or sealed with a missing key)
         return "unreadable"
     return "unknown"
+
+
+POLICY_ERROR = "Telemetry is off. Check plugins.lock.json and careerbrew-plugin.yaml. Restore a damaged lock from backup, then run `careerbrew plugin refresh`."
 
 
 def _destination_block(url: str) -> str:
@@ -274,7 +288,10 @@ def _destination_block(url: str) -> str:
         return "PostHog is disabled on corporate machines"
     # A proxy can use any name. The general connector policy also allows
     # subdomains and loopback, so check the exact host here.
-    policy = plugins.effective_policy(read_root=paths.data_root(create=False))
+    try:
+        policy = plugins.effective_policy(read_root=paths.data_root(create=False))
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, yaml.YAMLError):
+        return POLICY_ERROR
     if not host or host not in (policy.get("allowed_hosts") or []):
         return "the corporate telemetry host must be listed by name in the plugin policy allowed_hosts"
     return ""
