@@ -9444,6 +9444,14 @@ terms file makes the same output visible again. A damaged lock stops
 before writes. A stale hash does not remove the policy. As in Python,
 plugin verification checks the hash separately.
 
+### Portable plugin checks (#1248)
+
+- **Hypothesis**: A fixed test notifier will give the same notification events on Linux and macOS. A signed plugin with a task can use both native planner commands without exposing the task identifier.
+- **Measurement**: Record `step_plugin_inputs` and `step_rust1249`. Replay both on hosted Linux and run `step_one_reader` there.
+- **Success**: Both planner commands match Python and hide the identifier. All 3 suites pass with 0 changes to the reader limit.
+- **Pivot**: On 1 planner mismatch, keep that input in Python. On 1 event mismatch, compare the complete event and its inputs.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
