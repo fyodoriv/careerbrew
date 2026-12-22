@@ -82,6 +82,13 @@ def recorded_answers(env: dict[str, str]) -> dict[str, str]:
 def digest(line: str, root: Path) -> str:
     portable = line.replace(str(root.resolve()), "<root>").replace(str(root), "<root>")
     row = json.loads(line)
+    # The body can hold the root path, and the length of that path differs per host.
+    body = json.dumps(row["body"], ensure_ascii=False, separators=(",", ":"))
+    extra = len(body) - len(body.replace(str(root.resolve()), "<root>").replace(str(root), "<root>"))
+    if extra:
+        length = next(value for name, value in row["headers"] if name == "content-length")
+        assert portable.count(f'["content-length","{length}"]') == 1
+        portable = portable.replace(f'["content-length","{length}"]', f'["content-length","{int(length) - extra}"]')
     if row["case"] in ("changes-ok", "changes-localhost-host", "changes-bad-days-setting"):
         version = row["body"]["version"]
         assert len(version) == 16 and all(c in "0123456789abcdef" for c in version)
