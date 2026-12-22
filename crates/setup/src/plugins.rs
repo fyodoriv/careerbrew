@@ -13,6 +13,7 @@ use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
+pub const PLUGIN_LOCK: &str = "plugins.lock.json";
 pub const MANIFEST: &str = "careerbrew-plugin.yaml";
 pub const RESOURCE_KINDS: &[&str] = &[
     "ladders",
@@ -837,7 +838,7 @@ pub fn merge_policy(manifests: &[Value], expansions: &BTreeMap<String, String>) 
 fn read_lock(ctx: &Context) -> Result<Value> {
     let store = ctx.store();
     let value = store.read_json(
-        &ctx.root.join("plugins.lock.json"),
+        &ctx.root.join(PLUGIN_LOCK),
         careerbrew_vault::canon::Canon::Map(vec![(
             careerbrew_vault::canon::Canon::Str("plugins".into()),
             careerbrew_vault::canon::Canon::Map(Vec::new()),
@@ -867,7 +868,7 @@ pub fn lock(ctx: &Context) -> Result<Value> {
 
 fn save_lock(ctx: &Context, value: &Value) -> Result<()> {
     ctx.store()
-        .write_json(&ctx.root.join("plugins.lock.json"), &value::to_canon(value))?;
+        .write_json(&ctx.root.join(PLUGIN_LOCK), &value::to_canon(value))?;
     Ok(())
 }
 

@@ -2399,6 +2399,69 @@ fn a_plugin_that_grants_business_reading_refuses() {
     assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
 }
 
+// Keep the process-wide clock, key and data folder out of sibling tests.
+fn in_goal_home(name: &str, edit: impl FnOnce(&careerbrew_vault::transfer::Context)) {
+    if std::env::var("CB_GOAL_CASE").as_deref() == Ok(name) {
+        edit(&careerbrew_vault::transfer::Context::from_env().unwrap());
+        return;
+    }
+    let home = prepare_setup(&Setup {
+        id: "goal-interleave",
+        cli: &[],
+        files: &[(".plaintext", ""), ("settings.yaml", "{}\n")],
+    });
+    let mut cmd = std::process::Command::new(std::env::current_exe().unwrap());
+    base(&mut cmd, &home);
+    let output = cmd
+        .args(["--exact", name, "--nocapture"])
+        .env("CB_GOAL_CASE", name)
+        .env("CAREERBREW_NOW", "2026-12-07T09:00:00+00:00")
+        .env("TZ", "UTC")
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success() && String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+        "{output:?}"
+    );
+}
+
+#[test]
+fn goal_replan_includes_a_task_added_at_save() {
+    in_goal_home("goal_replan_includes_a_task_added_at_save", |ctx| {
+        let goal = serde_json::json!({"title":"Learn graphs","kind":"learn","topics":["graphs"],"minutes_per_day":30});
+        let add_task = || {
+            let yaml = std::fs::read_to_string(ctx.root.join("goals.yaml")).unwrap();
+            assert!(yaml.contains("Learn graphs"));
+            let dir = std::fs::File::open(&ctx.root).unwrap();
+            assert!(matches!(
+                dir.try_lock(),
+                Err(std::fs::TryLockError::WouldBlock)
+            ));
+            std::fs::create_dir_all(ctx.root.join("work")).unwrap();
+            std::fs::write(
+                ctx.root.join("work/tasks.yaml"),
+                "tasks:\n- {id: t001, title: Synthetic task, status: open, estimate_h: 0.5}\n",
+            )
+            .unwrap();
+        };
+        careerbrew_web::goals_act::set_owner_goal(ctx, &repo(), &goal, add_task)
+            .unwrap()
+            .unwrap();
+        let text = std::fs::read_to_string(ctx.root.join("day/plan-2026-12-07.json")).unwrap();
+        let plan: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            plan["schedule"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|block| block["task"] == "t001")
+                .count(),
+            1,
+            "{plan}"
+        );
+    });
+}
+
 /// Owner edits replan today. Compare each step, including intermediate
 /// history, saved plan bytes and both events, in the same synthetic home.
 #[test]

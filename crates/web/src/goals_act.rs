@@ -2,7 +2,7 @@
 //! `set_upcoming` and `set_queue`, with the day re-planned as
 //! `planner.build(persist=True)` does.
 //!
-//! Everything is computed before the first write. None forwards the request
+//! Preflight checks the plan before the first write. None forwards the request
 //! to the Python handler, which then answers it, errors included:
 //! - a body that does not hold exactly one of `long_term`, `upcoming` and
 //!   `queue`, or a value of an unexpected type;
@@ -262,14 +262,15 @@ pub(crate) fn post(ctx: &Context, repo: PathBuf, body: &Map<String, Value>) -> O
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = sub(&ctx.root, "goals.yaml")?;
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
     let (key, value) = body.iter().next()?;
     match key.as_str() {
         "long_term" => set_long_term(ctx, &path, data, value.as_array()?),
-        "queue" => set_queue(ctx, &teacher, &path, data, value.as_array()?, &now),
+        "queue" => set_queue(ctx, &teacher, data, value.as_array()?, &now),
         "upcoming" => {
             let queue = with_upcoming(&data, value)?;
-            set_queue(ctx, &teacher, &path, data, &queue, &now)
+            set_queue(ctx, &teacher, data, &queue, &now)
         }
         _ => None,
     }
@@ -305,6 +306,7 @@ pub fn set_owner_goal(
     ctx: &Context,
     repo: &Path,
     goal: &Value,
+    after_save: impl FnOnce(),
 ) -> Option<Result<String, (u16, String)>> {
     let teacher = teacher(repo)?;
     if teacher.root != ctx.root || !plain_goal(goal) {
@@ -312,6 +314,7 @@ pub fn set_owner_goal(
     }
     let now = careerbrew_teacher::now_local(&ctx.root);
     let path = ctx.root.join("goals.yaml");
+    let _lock = careerbrew_vault::lock::acquire_parent(&path).ok()?;
     let data = load(ctx, &path, now.date_naive())?;
     let queue = data
         .queue
@@ -334,10 +337,10 @@ pub fn set_owner_goal(
     apply_queue(
         ctx,
         &teacher,
-        &path,
         data,
         &edit.queue,
         &now,
+        after_save,
         |saved, _, study| {
             let Some(upcoming) = &saved.upcoming else {
                 return Some("Goal saved. There is no upcoming goal.".to_owned());
@@ -441,25 +444,32 @@ fn set_long_term(ctx: &Context, path: &Path, mut data: Saved, items: &[Value]) -
 fn set_queue(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
-    path: &Path,
     data: Saved,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
 ) -> Option<Answer> {
-    apply_queue(ctx, teacher, path, data, queue, now, |saved, answer, _| {
-        let mut fields = saved_fields(saved)?;
-        fields.push(("plan", answer));
-        Some(json::obj(fields))
-    })
+    apply_queue(
+        ctx,
+        teacher,
+        data,
+        queue,
+        now,
+        || {},
+        |saved, answer, _| {
+            let mut fields = saved_fields(saved)?;
+            fields.push(("plan", answer));
+            Some(json::obj(fields))
+        },
+    )
 }
 
 fn apply_queue<T>(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
-    path: &Path,
     mut data: Saved,
     queue: &[Value],
     now: &DateTime<FixedOffset>,
+    after_save: impl FnOnce(),
     respond: impl FnOnce(&Saved, J, usize) -> Option<T>,
 ) -> Option<Result<T, (u16, String)>> {
     let mut rows = queue
@@ -504,16 +514,25 @@ fn apply_queue<T>(
     let count = rows.len();
     data.upcoming = after;
     data.queue = rows;
-    let plan = day_plan(ctx, teacher, &data.queue, now)?;
+    let (day, inputs) = plan_inputs(ctx, teacher, &data.queue, now)?;
     // The file keeps 20 history rows, and the answer reads it back.
     let keep = data.history.len().saturating_sub(20);
     data.history.drain(..keep);
-    let answer = respond(&data, plan.answer, plan.study)?;
+    let path = ctx.root.join("goals.yaml");
     let text = file_text(&data)?;
-    if let Err(e) = save(ctx, path, &text) {
+    if let Err(e) = save(ctx, &path, &text) {
         return Some(Err(e));
     }
     updated(ctx, "upcoming", count);
+    after_save();
+    // From here on a refusal would repeat the edit. Read tasks and the
+    // saved plan after the queue replacement, like Python's replan.
+    let Some(plan) = day_plan(ctx, day, inputs, now) else {
+        return Some(Err(failed()));
+    };
+    let Some(answer) = respond(&data, plan.answer, plan.study) else {
+        return Some(Err(failed()));
+    };
     if let Some(file) = plan.write {
         if ctx.store().write_json(&plan.path, &file).is_err() {
             return Some(Err(failed()));
@@ -688,16 +707,17 @@ fn hours(ctx: &Context) -> Option<Inputs> {
     Some(inputs)
 }
 
-/// `planner.build()` for today with the goals in `queue`, and whether its
-/// file changes. Nothing is written here.
-fn day_plan(
+/// Validate the settings and supported file shapes before committing.
+fn plan_inputs(
     ctx: &Context,
     teacher: &careerbrew_teacher::Ctx,
     queue: &[Canon],
     now: &DateTime<FixedOffset>,
-) -> Option<DayPlan> {
+) -> Option<(i64, Inputs)> {
     let root = &ctx.root;
-    if root.join("plugins.lock.json").exists() || root.join("work/projects.yaml").exists() {
+    if root.join(careerbrew_setup::plugins::PLUGIN_LOCK).exists()
+        || root.join("work/projects.yaml").exists()
+    {
         return None;
     }
     if !rows_of(ctx, "day/calendars.yaml", "calendars")?.is_empty() {
@@ -727,11 +747,14 @@ fn day_plan(
     if root.join("metrics.jsonl").exists() {
         inputs.ratios = planner::load_ratios(&store, root)?;
     }
-    let tasks = if root.join("work/tasks.yaml").exists() {
-        planner::load(root)?
-    } else {
-        Vec::new()
-    };
+    // A task shape that needs Python must still refuse before the save.
+    if root.join("work/tasks.yaml").exists() {
+        planner::load(root)?;
+    }
+    let path = root.join(format!("day/plan-{}.json", planner::iso_day(day)));
+    if let Ok(saved) = store.read_json(&path, Canon::Null, false) {
+        same_plan(&saved, &saved)?;
+    }
     let values = queue
         .iter()
         .map(careerbrew_setup::value::from_canon)
@@ -742,6 +765,23 @@ fn day_plan(
         .map(Gate::study)
         .collect::<Option<Vec<_>>>()?;
     inputs.gates.insert(day, gates);
+    Some((day, inputs))
+}
+
+/// Only build the schedule from tasks read after the goal replacement.
+fn day_plan(
+    ctx: &Context,
+    day: i64,
+    inputs: Inputs,
+    now: &DateTime<FixedOffset>,
+) -> Option<DayPlan> {
+    let root = &ctx.root;
+    let store = ctx.store();
+    let tasks = if root.join("work/tasks.yaml").exists() {
+        planner::load(root)?
+    } else {
+        Vec::new()
+    };
     let planner = Planner::new(tasks, day, now, inputs)?;
     let built = planner.build(day, now.naive_local().and_utc().timestamp_micros());
     let zone = careerbrew_tutor::local_zone(root);
