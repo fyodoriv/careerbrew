@@ -2125,7 +2125,15 @@ mod workflow_tests {
         fs::create_dir_all(source.parent().unwrap()).unwrap();
         fs::create_dir_all(wrapper.parent().unwrap()).unwrap();
         let check = |steps: &[Value], report: &Value, hosts: &[&str]| {
-            let rows = workflow_rows_with_report(&repo, &repo, steps, hosts, report, &[]).unwrap();
+            let rows = workflow_rows_with_report(
+                &repo,
+                &repo,
+                steps,
+                hosts,
+                report,
+                std::slice::from_ref(&config),
+            )
+            .unwrap();
             let rows: Vec<_> = rows.iter().map(to_value).collect();
             let names: Vec<_> = rows.iter().map(|r| r["check"].as_str().unwrap()).collect();
             assert_eq!(
