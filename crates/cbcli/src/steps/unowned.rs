@@ -5,7 +5,7 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a plugin lock on a guarded command, or unreadable redaction terms;
+//! - a business grant on data show, plugin history on review, or unreadable redaction terms;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
@@ -50,7 +50,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "data.decrypt" && args.flag("yes") {
         return data_decrypt(args, ctx);
     }
-    if ctx.plugins_present() {
+    // The restricted display cannot render a grant. The fresh-home review
+    // cannot account for plugin setup time.
+    if (name == "data.show" && ctx.plugins_grant_business())
+        || (name == "review" && !careerbrew_setup::redaction::installed()?.is_empty())
+    {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -1437,6 +1441,10 @@ const REVIEW_FILES: &[&str] = &[
     "sensitive-terms.txt",
     ".plaintext",
     "settings.yaml",
+    // `init` writes these three too; `review.measure` reads none of them.
+    "work/sources.yaml",
+    "day/calendars.yaml",
+    "mail.yaml",
     "review.jsonl",
     ".review.jsonl.lock",
     "logs/events.jsonl",
@@ -1498,9 +1506,9 @@ fn canon_get<'a>(map: &'a Canon, key: &str) -> Option<&'a Canon> {
         .map(|(_, v)| v)
 }
 
-/// `settings.yaml` as `config_io.read_settings` reads it. Served only with
-/// the two settings a fresh review reads (`run_pages`, `timezone`); returns
-/// the `run_pages` value (default on).
+/// `settings.yaml` as `config_io.read_settings` reads it. A fresh review
+/// reads `run_pages` and `timezone` and ignores the other keys; returns the
+/// `run_pages` value (default on).
 fn review_settings(store: &careerbrew_vault::store::Store, root: &Path) -> Option<bool> {
     let settings = match store
         .read_yaml(&root.join("settings.yaml"), Canon::Map(Vec::new()), false)
@@ -1524,6 +1532,7 @@ fn review_settings(store: &careerbrew_vault::store::Store, root: &Path) -> Optio
                     return None;
                 }
             }
+            (Canon::Str(k), _) if k != "run_pages" && k != "timezone" => {}
             _ => return None,
         }
     }

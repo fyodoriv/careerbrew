@@ -21,7 +21,8 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
+    // The native renderer only implements the restricted view.
+    if matches!(name, "work.proofs.list" | "work.proofs.view") && ctx.plugins_grant_business() {
         return None;
     }
     let terms = ctx.say_terms()?;

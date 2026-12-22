@@ -21,7 +21,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-day:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:20-10:35  gate:synthetic-day:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:40-10:55  gate:synthetic-day:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:00-11:15  gate:synthetic-day:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:20-11:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:40-11:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:00-12:15  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:20-12:35  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:40-14:40  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  14:45-15:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e20bd626761c9b208c873beae95b5e832c6992ddbc4c12566d2fc12fcb2195a7"
     },
     "prep_gates_take_the_first_free_minutes#1": {
       "args": [
@@ -46,7 +47,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day)\n"
       },
-      "served": true
+      "served": true,
+      "start": "373aaaf1c1fd70f83f0fdc981f580d92abbeb14d5f7120334c7a33eae6122c35"
     },
     "prep_gates_take_the_first_free_minutes#10": {
       "args": [
@@ -71,7 +73,8 @@
         ],
         "stdout": "next: Work on t001 now (150 min free).\nwhy: closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "781bc8e29631862492248552f04663a99d2773c423fa6f3b1531cd5588ec5845"
     },
     "prep_gates_take_the_first_free_minutes#11": {
       "args": [
@@ -96,7 +99,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "c8ab25694e4f8b89d89f326c72a53d90552b8b5db5714a8f38f4cac1dd71e8ce"
     },
     "prep_gates_take_the_first_free_minutes#12": {
       "args": [
@@ -119,7 +123,8 @@
         ],
         "stdout": "plan for 2026-12-04: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-later:tool  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  10:20-10:35  gate:synthetic-later:links  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  10:40-10:55  gate:synthetic-later:questions  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  11:00-11:15  gate:synthetic-later:quiz  (title hidden; run in your terminal)  (the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later))\n  11:20-13:20  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:25-14:25  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "227849ab2205a814adb761c9449ce0bae54f02afab22249c9d55ebdae541ce45"
     },
     "prep_gates_take_the_first_free_minutes#13": {
       "args": [
@@ -144,7 +149,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is on Mon Dec 7 and this gate is open (see: careerbrew work project show synthetic-later)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7b336146df662c054d33afc4b2ab68c6615b116cb69237e9a37fac830868fe6b"
     },
     "prep_gates_take_the_first_free_minutes#14": {
       "args": [
@@ -169,7 +175,8 @@
         ],
         "stdout": "Right now: gate:synthetic-later:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-later:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-later:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "532d341a5cde5e3aa794773096e0cc98ee1a85f865499e79af4fa364571a6c6e"
     },
     "prep_gates_take_the_first_free_minutes#15": {
       "args": [
@@ -192,7 +199,8 @@
         ],
         "stdout": "plan for 2026-12-05: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:05-13:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "de4c9ee868a16b4a47c0860c61f27f04e1e5f652b681597551a54f4eb9e97a89"
     },
     "prep_gates_take_the_first_free_minutes#16": {
       "args": [
@@ -217,7 +225,8 @@
         ],
         "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "b9278e7ab1a75f6fe89fc5c0a91960213a6ea5b96bc8d4972001a1681b9d6978"
     },
     "prep_gates_take_the_first_free_minutes#17": {
       "args": [
@@ -242,7 +251,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "7ca793ad4158c329ef890df301051e68d46a4fee0f6ac9e579a628f6c155b0c5"
     },
     "prep_gates_take_the_first_free_minutes#18": {
       "args": [
@@ -266,7 +276,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4558830f6d58d74e7b51907d45bd01c2d69b842c3016fd19ddc3aac6ccda4d65"
     },
     "prep_gates_take_the_first_free_minutes#19": {
       "args": [
@@ -290,7 +301,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x2\n  10:00-10:15  gate:synthetic-day:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:20-10:35  gate:synthetic-day:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  10:40-10:55  gate:synthetic-day:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:00-11:15  gate:synthetic-day:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-day))\n  11:20-11:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:40-11:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:00-12:15  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:20-12:35  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  12:40-16:40  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): t002\n"
       },
-      "served": true
+      "served": true,
+      "start": "8d686a4c8e52a489a7be3f63a9517341dbcc1c2b063ba48d6441a71612b13786"
     },
     "prep_gates_take_the_first_free_minutes#2": {
       "args": [
@@ -315,7 +327,8 @@
         ],
         "stdout": "Right now: gate:synthetic-day:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-day:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-day:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "0020ca8038a0fd85818c7ab6e0d4e527ede50273f157fa40e2bc7e9a887280cb"
     },
     "prep_gates_take_the_first_free_minutes#3": {
       "args": [
@@ -338,7 +351,8 @@
         ],
         "stdout": "plan for 2026-12-01: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-09:15  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  09:20-09:35  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  09:40-09:55  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:00-10:15  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:20-12:20  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:25-13:25  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2f34ea6cea0beaefa48ede75538702c28e697ca6362a802cc58a9f4c46c196bf"
     },
     "prep_gates_take_the_first_free_minutes#4": {
       "args": [
@@ -363,7 +377,8 @@
         ],
         "stdout": "next: Close this prep gate now (300 min free).\nwhy: the event is today and this gate is open (see: careerbrew work project show synthetic-loop)\n"
       },
-      "served": true
+      "served": true,
+      "start": "224cbd469083591626dae8d7a0983b33d4af10c907bb2eedcc7f38e93e4a0a37"
     },
     "prep_gates_take_the_first_free_minutes#5": {
       "args": [
@@ -388,7 +403,8 @@
         ],
         "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-loop:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "72381da1c7b256ef4fe8ea95342e712fb8643b399e2778f24f63b9988707d420"
     },
     "prep_gates_take_the_first_free_minutes#6": {
       "args": [
@@ -411,7 +427,8 @@
         ],
         "stdout": "plan for 2026-12-01: 0 meeting(s), 250 free min, 200 focus min, estimates x1.0\n  13:20-13:35  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  13:40-13:55  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is today and this gate is open (see: careerbrew work project show synthetic-loop))\n  14:00-16:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): gate:synthetic-loop:questions, gate:synthetic-loop:quiz, t002\n"
       },
-      "served": true
+      "served": true,
+      "start": "082c89fa14d2e22c751b046691bbb09e21bcb6659afaa89896b91d626fde424f"
     },
     "prep_gates_take_the_first_free_minutes#7": {
       "args": [
@@ -436,7 +453,8 @@
         ],
         "stdout": "next: Close this prep gate now (40 min free).\nwhy: the event is today and this gate is open (see: careerbrew work project show synthetic-loop)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1b6684320f3b62ea50e814345ead6818ad3f036661676358d6d87ab245a01f16"
     },
     "prep_gates_take_the_first_free_minutes#8": {
       "args": [
@@ -461,7 +479,8 @@
         ],
         "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: t002\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "20e2b86dbc85da0853ae536027c19ee4dec051882b53f0cb8417fde65ca8ff2b"
     },
     "prep_gates_take_the_first_free_minutes#9": {
       "args": [
@@ -484,7 +503,8 @@
         ],
         "stdout": "plan for 2026-12-01: 0 meeting(s), 150 free min, 120 focus min, estimates x1.0\n  15:00-17:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  not today (no room): t002\n"
       },
-      "served": true
+      "served": true,
+      "start": "f25937ec5a245871c2b9c694785c78db7f7dc7f5677909c0b627608d6b4d6d23"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
