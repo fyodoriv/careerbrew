@@ -1,15 +1,16 @@
 //! Native CLI handlers owned by `rust-08` (see `steps/mod.rs`).
 //!
-//! `pair init` and `pair join <key>` write the pairing key, as Python's
-//! `sync.pair_init` and `sync.pair_join` do. Only the success path is
-//! served. A run refuses (exit 64, Python then runs it) before any write
-//! when Python could print `error:`, read a terminal, or print a path that
-//! `pathlib` would spell otherwise:
+//! `pair init` and `pair join [key]` write the pairing key, as Python's
+//! `sync.pair_init` and `sync.pair_join` do. With no key, `pair join` reads
+//! one line from stdin, and answers for every line: a read cannot be given
+//! back to Python. The key is never printed. A run refuses (exit 64, Python
+//! then runs it) before any read or write when Python could read a terminal,
+//! or print a path that `pathlib` would spell otherwise:
 //! - `pair init` on a terminal (Python then prints the key itself), and
-//!   `pair join` with no key (Python reads a hidden prompt or stdin);
-//! - a key that is not the canonical 44-character form;
+//!   `pair join` with no key on a terminal (Python shows a hidden prompt);
 //! - a key path inside the data folder, relative, or not plain;
-//! - a key path or a folder above it that is not a file or folder;
+//! - a key path or a folder above it that is not a file or folder, or that
+//!   this user cannot write;
 //! - a redaction source that could read differently from Python
 //!   (`Ctx::say_terms`), or a `machine.yaml` Python could read otherwise.
 //!
@@ -18,7 +19,8 @@ use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
-use std::io::IsTerminal;
+use std::io::{BufRead, IsTerminal};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -40,7 +42,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = ctx.say_terms()?;
     match name {
         "pair.init" => pair_init(ctx, &terms),
-        "pair.join" => super::said(pair_join(args.text("key")?, ctx)?, &terms, Said::One),
+        "pair.join" => super::said(
+            pair_join(args.text("key").unwrap_or(""), ctx)?,
+            &terms,
+            Said::One,
+        ),
         _ => None,
     }
 }
@@ -180,25 +186,86 @@ fn pair_init(ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     served(stdout)
 }
 
-/// The form `Fernet.generate_key` writes: 43 URL-safe characters and one
-/// `=`. Python's lenient decoder and the Rust one read it alike.
-fn canonical_key(key: &str) -> bool {
-    key.len() == 44
-        && key.ends_with('=')
-        && key[..43]
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+/// Python's `Fernet(key.encode())`: `urlsafe_b64decode` skips what is not
+/// base64, stops at a full padding, and must give 32 bytes.
+fn accepts_key(key: &str) -> bool {
+    let (mut quad, mut pads, mut bytes) = (0usize, 0usize, 0usize);
+    for b in key.bytes() {
+        if b == b'=' {
+            if quad >= 2 {
+                pads += 1;
+                if quad + pads >= 4 {
+                    return bytes == 32;
+                }
+            }
+            continue;
+        }
+        if !(b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'-' | b'_')) {
+            continue;
+        }
+        pads = 0;
+        if quad > 0 {
+            bytes += 1;
+        }
+        quad = (quad + 1) % 4;
+    }
+    quad == 0 && bytes == 32
 }
 
-fn pair_join(key: &str, ctx: &Ctx) -> Option<Outcome> {
-    // An empty key makes Python read stdin or a hidden prompt.
-    if key.is_empty() || !canonical_key(key) {
+/// `sys.stdin.readline().strip()`. Text that is not UTF-8 gives no key.
+fn stdin_line() -> String {
+    let mut raw = Vec::new();
+    // A failed read leaves what arrived, which then decides the answer.
+    let _ = std::io::stdin().lock().read_until(b'\n', &mut raw);
+    // Only `\n` ends a line here: a `\r` inside one stays in the key.
+    std::str::from_utf8(&raw)
+        .unwrap_or("")
+        .trim_matches(|c: char| c.is_whitespace() || ('\x1c'..='\x1f').contains(&c))
+        .to_owned()
+}
+
+/// True when the write cannot fail on permissions: the key file, or else the
+/// nearest folder that exists, is writable.
+fn can_write(path: &Path) -> bool {
+    path.ancestors()
+        .find_map(|p| std::fs::metadata(p).ok())
+        .is_some_and(|meta| !meta.permissions().readonly())
+}
+
+/// `sync._write_key`: the folders, the text, then mode 600.
+fn write_key(path: &Path, key: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, key)?;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+}
+
+fn pair_join(given: &str, ctx: &Ctx) -> Option<Outcome> {
+    let piped = given.is_empty();
+    // Every refusal comes before the read: Python could not read again.
+    if piped && std::io::stdin().is_terminal() {
         return None;
     }
-    // The Rust Fernet reader must accept the key too; a key it refuses
-    // (non-zero trailing bits) goes to Python, which may accept it.
-    careerbrew_vault::seal(key, b"").ok()?;
     let path = checked_key_path(ctx)?;
-    careerbrew_vault::sync::pair_join(&path, &ctx.root, key).ok()?;
+    if !can_write(&path) {
+        return None;
+    }
+    let key = match piped {
+        true => stdin_line(),
+        false => given.to_owned(),
+    };
+    let failed = |class: &str, message: &str| {
+        Some(super::rust14::cli_error(ctx, "pair.join", class, message))
+    };
+    if !accepts_key(&key) {
+        return failed(
+            "syncerror",
+            "not a valid pairing key (fix: copy it exactly from `pair init`)",
+        );
+    }
+    if write_key(&path, &key).is_err() {
+        return failed("oserror", "could not write the pairing key");
+    }
     served("paired\n".to_owned())
 }

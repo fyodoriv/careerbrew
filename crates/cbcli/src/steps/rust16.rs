@@ -3214,8 +3214,12 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
             }
         }
     }
-    // A promotion plan has a ladder and a level of its own.
-    if !promotion && !super::rust15::init_settings_ok(&settings) {
+    let init_ok = match promotion {
+        // Its ladder and level are its own. The time zone rule still holds.
+        true => super::rust15::init_zone_ok(&settings),
+        false => super::rust15::init_settings_ok(&settings),
+    };
+    if !init_ok {
         return None;
     }
     let at = careerbrew_workday::now();
