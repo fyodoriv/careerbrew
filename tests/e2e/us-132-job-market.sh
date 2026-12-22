@@ -24,6 +24,50 @@ expect "$json" '"schema": "careerbrew.jobs-market/1"' "the contract name"
 expect "$json" '"id": "offer-exampleco"' "a private row is added"
 expect "$json" '"private": true' "a private row is marked"
 
+# Each median comes from its own postings. The Toronto sample counts jobs open to all of Canada,
+# so a company with a Canadian range must be in it.
+uv run --project "$ROOT" python -I - "$ROOT/knowledge/job-market.yaml" <<'PY' || fail "a median does not match its postings"
+import statistics
+import sys
+
+import yaml
+
+facts = yaml.safe_load(open(sys.argv[1]))
+key = lambda row: (row["city"], row["role"], row["level"])
+company = lambda row: row["title"].split(",")[0].lower()
+groups = {}
+for post in facts["postings"]:
+    groups.setdefault(key(post), []).append(post)
+bad = []
+for pay in facts["pay"]:
+    if pay.get("basis") != "postings":
+        continue
+    posts = groups.get(key(pay), [])
+    if pay.get("company"):
+        if pay["city"] == "toronto" and pay["company"] not in [company(post) for post in posts]:
+            bad.append(f"{pay['id']}: not counted in its city's median")
+        continue
+    if pay["reports"] != len(posts):
+        bad.append(f"{pay['id']}: {pay['reports']} reports, {len(posts)} postings")
+    columns = {
+        "low": [post["low"] for post in posts],
+        "mid": [(post["low"] + post["high"]) / 2 for post in posts],
+        "high": [post["high"] for post in posts],
+    }
+    for name, values in columns.items():
+        if abs(pay[name] - statistics.median(values)) > 500:
+            bad.append(f"{pay['id']}: {name} {pay[name]}, postings give {statistics.median(values):.0f}")
+print("\n".join(bad))
+sys.exit(bool(bad))
+PY
+
+# The skill keeps its two hand-offs: money goes to cashcast, and its answer rules come from there.
+skill="$(cat "$ROOT/skills/careerbrew-job-market/SKILL.md")"
+expect "$skill" "Money questions go to cashcast" "the skill hands money questions over"
+expect "$skill" 'skills/job-compare/SKILL.md' "the skill names cashcast's answer rules"
+# shellcheck disable=SC2016 # the backticks are text to find
+expect "$skill" 'Never pass `--show` yourself' "the skill keeps private rows hidden"
+
 rc=0; out="$(cb data show jobs/market.yaml 2>&1)" || rc=$?
 [ "$rc" -eq 3 ] || fail "a piped data show of your offers is refused (got $rc)"
 refute "$out" "exampleco" "and prints none of them"
