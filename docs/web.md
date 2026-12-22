@@ -260,6 +260,12 @@ Issue #117 (US-64). The server keeps the last response of each slow view in memo
 - **Pivot**: If one view needs the saved minutes to be current, separate the live counters from the saved plan.
 - **Anchor**: [Reproduction with the cache warmer (2026)](https://github.com/fyodoriv/careerbrew/pull/1233).
 
+**Scheduled-task prediction (PR #1235).** Repeat the same measurement with a
+one-hour task already scheduled at 10:00. At 10:01 the response should move
+both endpoints by one minute, with zero version changes. Adding another task
+at 10:01 must update the saved schedule once. If either check fails, inspect
+the ordered task fields and durations before changing the comparison.
+
 ## Blocks: loading, errors, the page's cache, and spacing
 
 When the first live change check succeeds, open live blocks refresh once. This catches updates made while the page was opening. Later checks refresh them only when the version changes.
