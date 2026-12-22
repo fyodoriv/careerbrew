@@ -4764,6 +4764,14 @@ The [CLI checks](../crates/cbcli/tests/step_rust24.rs) compare the saved
 file and both command paths with Python. The remaining #424 tests still
 cover the populated JSON listing and the Python Pages link reader.
 
+#### Restricted project watch list (#1573, #303)
+
+- **Hypothesis** — The Work page reader can produce the same active project JSON as Python for an agent without business access.
+- **Measurement** — Compare Python, the launcher and the native command in hosted `native-cli`. Exercise both Pages links from #424, a checked source, archived and inactive records, a private status reason and an update.
+- **Success** — All served outputs and events match exactly. Zero title, status, private reason or update text values leak. Both links keep their full path, query and fragment. Retire the remaining Python test file for #424.
+- **Pivot** — Keep Python for unsupported records and retain the test file for any missing assertion or mismatch.
+- **Anchor** — [Python project watch list](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
