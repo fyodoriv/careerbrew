@@ -7,7 +7,7 @@
 //! helper names Python's own interpreter) refuses, and so does a file whose
 //! JSON only Python reads (NaN, a TOML path).
 use crate::args::Parsed;
-use crate::steps::Ctx;
+use crate::steps::{said, Ctx, Said};
 use crate::Outcome;
 use serde_json::Value;
 use std::io::Read;
@@ -154,9 +154,23 @@ fn maybe_github(server: &Value) -> bool {
 
 /// `day start --fix`, with or without `--yes` and `--json`.
 pub fn fix(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() {
-        return None; // `say` runs `privacy.redact`
+    if ctx.plugins_present() {
+        return None;
     }
+    let terms = ctx.say_terms()?;
+    let out = repair(args)?;
+    if out.code == 0 && args.flag("json") {
+        return Some(out);
+    }
+    let how = if out.code == 0 {
+        Said::Lines
+    } else {
+        Said::One
+    };
+    said(out, &terms, how)
+}
+
+fn repair(args: &Parsed) -> Option<Outcome> {
     if !args.flag("yes") {
         return Some(fail(NO_YES));
     }

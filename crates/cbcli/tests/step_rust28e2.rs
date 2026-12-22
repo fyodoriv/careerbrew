@@ -252,9 +252,9 @@ fn the_sessions_page_refuses_what_it_cannot_prove() {
     strict(NOW);
     let redact = home(
         "page-redact",
-        &[SETTINGS, PLAIN, ("sensitive-terms.txt", "synthetic\n")],
+        &[SETTINGS, PLAIN, ("sensitive-terms.txt", "page\nUS-115\n")],
     );
-    refused_in(&redact, HOST, "redaction inputs");
+    same_in(&redact, HOST, "redacted sessions page");
     let home = home("page-odd", &[SETTINGS, PLAIN]);
     // Python's json reads these; the native reader never guesses.
     refused_in(
@@ -286,4 +286,39 @@ fn the_page_comparison_detects_a_planted_difference() {
     assert_eq!(b.code, Some(0));
     assert_ne!(a.stdout, b.stdout);
     assert_ne!(a.files, b.files);
+}
+
+#[test]
+fn session_url_success_is_plain_and_errors_are_redacted() {
+    strict(NOW);
+    let url = "https://example.com/spreadsheet";
+    let h = prepare_setup(&Setup {
+        id: "url-terms",
+        cli: &[&[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://example.com/spreadsheet",
+        ]],
+        files: &[
+            SETTINGS,
+            PLAIN,
+            (
+                "profile.yaml",
+                "sensitive: [artifact, spreadsheet, https]\n",
+            ),
+        ],
+    });
+    for args in [
+        &["day", "sessions-page", "--save-url", url][..],
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "http://example.com/spreadsheet",
+        ],
+        &["day", "sessions-page", "--show-url"],
+    ] {
+        assert_same(&h, args, true, "session URL with matching terms");
+    }
 }
