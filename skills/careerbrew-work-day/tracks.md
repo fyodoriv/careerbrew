@@ -14,7 +14,7 @@ When: corporate machine.
 
 Load `$(careerbrew where)/skills/careerbrew-work-day/SKILL.md` and follow it. `$ARGUMENTS` may say "end of day".
 
-A `grow` goal steers this track: `growth` in the plan (the skill says how to report it). Its lesson lane opens in its own session after the plan and never blocks a step or a deadline (with a deadline within 2 hours, open it after). `/work teach` and `/work lesson` run it now.
+A `grow` goal steers this track: `growth` in the plan (the skill says how to report it). Launch its lesson lane as the **Lanes** paragraph of `commands/work.md` says.
 
 To label an approval note, run `careerbrew work project update <project> approval "<one line>"`. A note is not proof of approval for the current PR head.
 To keep standing rules for a project session, run `careerbrew work project rules-set <project> --yes --text "<one line>"`. Read them with `careerbrew work project rules <project>` on each pass; use `careerbrew work project rules-set <project> --yes --clear` to remove them. Business-data policy controls who can read them.

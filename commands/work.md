@@ -17,7 +17,13 @@ Run `CAREERBREW_WORK_ARGS="$ARGUMENTS" careerbrew day run --json` and read its `
 
 Read `growth` from the same plan each run (US-133). `error`: say it. No `goal`: offer its `suggest` command once a day, in one line. With a goal, open the morning summary with three lines: `share.now` against `share.target`, the first of `tasks`, today's idea. A task or idea with no `title` is hidden from you: say its `id` and `area`. Empty `tasks`: say no AI task is open. For the idea, run `careerbrew work growth --json` after `careerbrew day start` and read `idea.state`: `proposed today`, `already proposed today`, `three are waiting` or `none`. Work the open tasks in `order`, first one first. Only the owner sets a goal or accepts a proposal.
 
-**Lanes.** A lane is a standing session beside the day's work. The only one is `growth.lane`, the day's AI lesson; `null` means there is none. When its `state` is `open`, open it once, right after the day plan, with `lane.skill`, then go on without waiting for it. It never blocks a step or a deadline: with a deadline within 2 hours, open it after that work. `$ARGUMENTS` with `teach` or `lesson` runs it now with `lane.start`.
+**Lanes.** A lane is a standing session beside the day's work. The only one is `growth.lane`, the day's AI lesson. Only this paragraph says how to launch it.
+
+- `state` is `open`: open it once, right after the day plan, with `lane.skill`, then go on without waiting for it. `$ARGUMENTS` with `teach` or `lesson` runs it now with `lane.start`.
+- `lane` is `null`: there is no lesson. For `teach` or `lesson`, say so in one line.
+- `state` is `done for today`: the minutes are used up, so stop. The person can raise them with their own `careerbrew goals set` command.
+- It never blocks a step or a deadline. A deadline within 2 hours is one the person or the calendar step names: open the lane after that work. When nothing names one, open it now.
+- `moves` or `tasks` is empty: say there is none. `order` holds only the first five open tasks.
 
 Run the tracks one after another. Report each track's result in one line before the next starts.
 

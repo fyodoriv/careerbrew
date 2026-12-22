@@ -244,3 +244,49 @@ fn an_exercise_draft_survives_a_restart() {
         code
     );
 }
+
+/// US-133: at work the lesson goes on past a pending approval and never
+/// repeats the goal's title.
+#[test]
+fn an_approval_and_the_goal_title_stay_out_of_a_lesson_at_work() {
+    let _env = lock();
+    let home = home();
+    std::env::remove_var("CAREERBREW_PUBLIC_CARDS");
+    std::env::remove_var("CAREERBREW_EXERCISES");
+    let context = Context::from_env().unwrap();
+    let store = context.store();
+    store
+        .write_text(
+            &home.root.join("machine.yaml"),
+            "role: corporate\nlabel: ''\n",
+        )
+        .unwrap();
+    let approval = json!([{"id": "0a1b2c3d", "title": "Canary approval", "detail": "canary detail",
+        "by": "agent", "at": "2026-11-20T08:00:00+00:00", "status": "pending", "note": ""}]);
+    store
+        .write_text(&home.root.join("approvals.json"), &approval.to_string())
+        .unwrap();
+    let repo = repo();
+    let ctx = Ctx::from_env(&repo, Seams::synthetic(&repo).unwrap()).unwrap();
+    let goal = json!({"kind": "grow", "title": "Canary goal title",
+        "topics": ["ai engineering"], "minutes_per_day": 5});
+    goals::set_upcoming(&ctx, Some(&goal)).unwrap();
+    let mut lesson = teacher::next_step(&ctx).unwrap();
+    assert!(
+        lesson["kind"] != "approve" && lesson["kind"] != "done",
+        "{lesson}"
+    );
+    assert!(!lesson.to_string().contains("anary"), "{lesson}");
+    // The step took longer than the day's minutes.
+    lesson["started"] = json!("2020-01-01T00:00:00+00:00");
+    let answer = json!({"confirmed": true, "rating": "easy"});
+    let done = teacher::complete(&ctx, &lesson, &answer).unwrap();
+    let after = teacher::next_step(&ctx).unwrap();
+    assert_eq!(after["kind"], "done", "{after}");
+    assert!(
+        after["why"].as_str().unwrap().contains("for today."),
+        "{after}"
+    );
+    assert!(!done.to_string().contains("anary"), "{done}");
+    assert!(!after.to_string().contains("anary"), "{after}");
+}

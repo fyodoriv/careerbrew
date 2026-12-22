@@ -25,7 +25,10 @@ expect "$out" "interview" "the blocked word is named"
 # 1d. Every filter command the skill prints parses in bash.
 commands="$(grep -o '`cargo run [^`]*switch-report[^`]*`' "$ROOT/skills/careerbrew-switch-strategy/SKILL.md" | tr -d '`')"
 [ -n "$commands" ] || fail "the skill prints no switch-report command"
-while IFS= read -r command; do bash -n -c "$command" || fail "the skill's command does not parse: $command"; done <<<"$commands"
+while IFS= read -r command; do
+  printf '%s\n' "$command" >"$SCRATCH/skill-command.sh"
+  bash -n "$SCRATCH/skill-command.sh" || fail "the skill's command does not parse: $command"
+done <<<"$commands"
 # 2. The CLI feeds the page: a job-search goal is the target the timeline plans back from.
 expect "$(cb goals set "Staff engineer, remote" --kind job-search --date 2027-04-05)" "Staff engineer, remote" "a job-search goal sets the target"
 # 3. The web app on the shared seed: every block shows, the openings name their source, nothing is written.

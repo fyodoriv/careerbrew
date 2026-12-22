@@ -317,7 +317,13 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let budget = or(field(&goal, "minutes_per_day"))
         .and_then(Value::as_i64)
         .unwrap_or(goals::DEFAULT_MINUTES);
-    if let Some(approval) = pending(ctx)?.into_iter().next() {
+    // At work approvals keep to their own view: one there never stops a lesson.
+    let approval = if study::corporate(ctx)? {
+        None
+    } else {
+        pending(ctx)?.into_iter().next()
+    };
+    if let Some(approval) = approval {
         return Ok(step(
             "approve",
             format!("Approve or reject: {}", text(field(&approval, "title"))),
@@ -339,13 +345,16 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         return Ok(mistake_step(rep));
     }
     if today_minutes(ctx)? >= budget {
+        // At work the goal's own words stay with the person.
+        let what = if study::corporate(ctx)? {
+            "today".to_owned()
+        } else {
+            text(field(&goal, "title"))
+        };
         return Ok(step(
             "done",
             "That is today's study time. Well done.",
-            format!(
-                "You used your {budget} minutes for {}.",
-                text(field(&goal, "title"))
-            ),
+            format!("You used your {budget} minutes for {what}."),
             json!({"summary": summary(ctx)?}),
         ));
     }

@@ -10,7 +10,7 @@ import time
 import pytest
 import yaml
 
-from careerbrew import calendar, cli, goals, paths, server, store, teacher
+from careerbrew import approvals, calendar, cli, goals, paths, server, store, teacher
 from careerbrew.jobs import search
 from careerbrew.tutor import cards, engine, exercises
 
@@ -463,3 +463,16 @@ def test_the_whole_course_on_a_corporate_machine(monkeypatch):
     assert {tag: len(ids) for tag, ids in seen.items()} == {tag: sum(tag in c["tags"] for c in deck) for tag in TAGS}
     assert len(crossed) <= days / 10
     assert not hits, "\n".join(sorted(hits))
+
+
+def test_at_work_an_approval_and_the_goals_title_stay_out_of_the_lesson():
+    _corporate()
+    goals.set_upcoming({"kind": "grow", "title": "Canary goal title", "topics": ["ai engineering"], "minutes_per_day": 5})
+    approvals.request("Canary approval", "canary detail")
+    lesson = teacher.next_step()
+    assert lesson["kind"] not in ("approve", "done") and "anary" not in json.dumps(lesson)
+    lesson["started"] = "2020-01-01T00:00:00+00:00"  # the step took longer than the day's minutes
+    done = teacher.complete(lesson, {"confirmed": True, "rating": "easy"})
+    after = teacher.next_step()
+    assert after["kind"] == "done" and "for today." in after["why"]
+    assert "anary" not in json.dumps([done, after])

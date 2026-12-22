@@ -316,7 +316,7 @@ def next_step() -> dict[str, Any]:
     goal = goals.study_goal()
     focus = goals.focus(goal)
     budget = int((goal or {}).get("minutes_per_day") or goals.DEFAULT_MINUTES)
-    for a in approvals.pending()[:1]:
+    for a in approvals.pending()[:1] if machine.role() != "corporate" else []:  # at work they keep to their own view
         return _step("approve", f"Approve or reject: {a['title']}", "An agent is waiting for your decision.", approval=a)
     if not goal:
         # #54: no goal means no measured reason to study; lessons wait until the owner picks one.
@@ -326,7 +326,7 @@ def next_step() -> dict[str, Any]:
     if rep:
         return _step("mistake", f"This mistake repeated: {rep['kind'].replace('-', ' ')} in {rep['pattern']}", "Repeated mistakes get fixed first, so they stop.", mistake=rep)
     if _today_minutes() >= budget:
-        return _step("done", "That is today's study time. Well done.", f"You used your {budget} minutes for {goal['title'] if goal else 'today'}.", summary=summary())
+        return _step("done", "That is today's study time. Well done.", f"You used your {budget} minutes for {'today' if machine.role() == 'corporate' else goal['title']}.", summary=summary())
     if waited := _drill_waited(goal, budget):
         return _drill_step(*waited)
     drill = _week_drill(goal)

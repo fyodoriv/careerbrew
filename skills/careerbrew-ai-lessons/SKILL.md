@@ -14,7 +14,7 @@ Run careerbrew from anywhere as `careerbrew …`.
 1. Read `growth` from `careerbrew day run --json`.
 2. `growth.goal` is null: offer `growth.suggest` in one line and stop. Only the person sets a goal, in their own terminal.
 3. `growth.lane` is null: the goal does not teach AI engineering. Say so in one line and stop.
-4. `lane.state` is `done for today`: say so and stop, unless the person asks for more.
+4. `lane.state` is `done for today`: say so and stop. The person can raise the minutes with their own `careerbrew goals set` command.
 
 ## One session a day
 
@@ -29,7 +29,7 @@ Run careerbrew from anywhere as `careerbrew …`.
 1. `careerbrew teach next --json` gives one step and its `id`.
 2. Teach that one step (below).
 3. The person answers.
-4. `careerbrew teach complete <id> ... --seconds N`. `N` is the real time since you showed the step. `-` reads one file from standard input.
+4. `careerbrew teach complete <id> ... --seconds N`. `N` is the time the person worked on the step, not the time your question waited for them. When you cannot tell, ask them. `-` reads one file from standard input.
 5. Show the message. Repeat until `lane.state` is `done for today` or the step's `kind` is `done`.
 
 Each call to step 1 gives the current id. On "is not the current step", run it again.

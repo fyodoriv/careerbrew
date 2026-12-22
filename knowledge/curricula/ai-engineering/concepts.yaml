@@ -776,7 +776,7 @@ concepts:
     answer: Tools it can call, resources it can read and prompt templates.
   - bloom: understand
     prompt: Why does an MCP server save work when many agents need the same system?
-    answer: The tools are described once in a standard way, and each client can list and call them.
+    answer: The tools are described once in a standard way, and a client calls the ones it supports and is allowed to.
   - bloom: apply
     prompt: Your agent must read tickets and close them. What do you expose as a resource and what as a tool?
     answer: The ticket text as a resource, because it only reads. Closing as a tool, because it changes something.
@@ -1083,7 +1083,7 @@ concepts:
     answer: Simple work does not need the largest model, so routing lowers cost and waiting time.
   - bloom: apply
     prompt: Your main model provider returns rate limit errors. What can the gateway do?
-    answer: Wait and retry with growing pauses, limit how many calls run at once, and switch to a backup model.
+    answer: Cap calls at once and requests or tokens per minute, retry with a set number of growing random waits, then switch to a backup model.
   - bloom: analyze
     prompt: A backup model takes over and answers get worse. What did you miss?
     answer: Run the same evals on the backup model before you rely on it, and record which model answered each call.
@@ -1099,7 +1099,7 @@ concepts:
   questions:
   - bloom: remember
     prompt: What can a cloud AI host run for you?
-    answer: The runtime and its address, an identity for the agent, scaling, and logs or traces.
+    answer: The runtime and its address, an identity for the agent, scaling, request logs and sometimes sampled traces.
   - bloom: understand
     prompt: Why keep conversation state outside the agent process?
     answer: Any copy can then serve any request, and a restart loses nothing.

@@ -1106,7 +1106,7 @@ cards:
 - id: kb-9e90c2b5a941
   question: What can an MCP server give an agent, and why does that save work?
   answer: Tools the agent can call, resources it can read and prompt templates. The server describes them
-    once in a standard way, so every client can list and use them.
+    once in a standard way, so a client can list what it supports and use what it is allowed to.
   topic: ai engineering
   tags:
   - ai engineering
@@ -1114,20 +1114,20 @@ cards:
   explanation: '## In plain words
 
     MCP stands for Model Context Protocol. It is one common plug between assistants and the systems they
-    use. You build the plug once, and any assistant that speaks the protocol can use it.
+    use. You build the plug once, and an assistant that speaks the protocol can use the parts it supports.
 
 
     ## How it works
 
     - An MCP server sits in front of a system, such as a ticket tracker.
 
-    - Tools are actions. Each has a name, a description and a schema for its input and output.
+    - Tools are actions. Each has a name, a description and an input schema. An output schema is optional.
 
     - Resources are data the client can only read, such as a file or a log.
 
     - Prompts are templates for common requests.
 
-    - The client asks the server what it offers, then calls what it needs.
+    - The client asks the server what it offers, then uses what it supports and is allowed to.
 
     - A server can change its list, so pin its version and allow tools by name.
 
@@ -1317,7 +1317,7 @@ cards:
   refreshed: 835056fa
 - id: kb-0265a6339e2d
   question: What does a cloud AI host run for your agent, and what stays your job?
-  answer: It can run your container and give it an address, an identity, scaling and logs. Your prompts,
+  answer: It can run your container and give it an address, an identity, scaling and request logs. Your prompts,
     tools, rights, tests and dependencies stay your job, and no user state should live in the process.
   topic: ai engineering
   tags:
@@ -1334,7 +1334,9 @@ cards:
 
     - The host starts it, gives it an address and an identity, and adds copies when traffic grows.
 
-    - It collects logs and traces, which are records of each step of a request.
+    - It keeps request logs and may keep sampled traces of requests.
+
+    - To see each step inside the agent, add your own tracing.
 
     - You still own the agent logic and keep its libraries up to date.
 
@@ -1420,8 +1422,8 @@ cards:
   refreshed: 835056fa
 - id: kb-734216741da7
   question: What does an LLM gateway do when a model provider slows down or refuses calls?
-  answer: It limits how many calls run at once, retries with growing pauses and switches to a backup model.
-    It records which model answered, so you can check quality.
+  answer: It limits calls at once and requests or tokens per minute, retries passing errors with a cap
+    and random waits, and can switch to a backup model. It stops on a policy refusal.
   topic: ai engineering
   tags:
   - ai engineering
@@ -1436,9 +1438,17 @@ cards:
 
     - Every model call goes through this one service.
 
-    - It caps the number of calls in flight, because providers have rate limits.
+    - It caps the number of calls in flight.
 
-    - On a limit error it waits, then tries again, with a longer pause each time.
+    - A separate limit covers requests or tokens per minute, because providers limit those too.
+
+    - On an error that passes, such as a rate limit or a timeout, it waits and tries again.
+
+    - Each wait is longer, has a random part, and the tries stop at a set number.
+
+    - A policy refusal is final: it does not retry it or send it to another model.
+
+    - It records which model answered, so you can check quality.
 
     - After a few failures it uses a backup model or returns a clear "try later".
 
