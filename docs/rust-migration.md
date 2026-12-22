@@ -3543,7 +3543,7 @@ No route calls the new parts yet.
 - **Hypothesis**: these parts can live in the library and give Python's output.
 - **Measurement**: `cargo test --locked -p careerbrew-day --test log_parts` on hosted Linux.
 - **Success**: 8 of 8 tests pass, with 0 differences from Python's recorded values.
-  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  `uv run python tests/oracles/record_day_log.py` records the values from the pinned Python.
   Where Python raises, Rust returns an error.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
@@ -3558,7 +3558,7 @@ No route calls these parts yet.
 - **Hypothesis**: these parts can live in the library and give Python's output.
 - **Measurement**: `cargo test --locked -p careerbrew-day --test log_detail` on hosted Linux.
 - **Success**: 5 of 5 tests pass, with 0 differences from Python's recorded values.
-  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  `uv run python tests/oracles/record_day_log.py` records the values from the pinned Python.
   Rust hands a task id that is not text back to Python.
   A route must pass the promise view through `public` for a reader who may not see business text.
 - **Pivot**: 1 or more differences keeps the part in Python only.
@@ -3574,7 +3574,7 @@ It writes the shown draft, as Python does.
 - **Hypothesis**: the report can live in the library and give Python's output for a given day dict.
 - **Measurement**: `cargo test --locked -p careerbrew-day --test pm_report` on hosted Linux.
 - **Success**: 1 of 1 test passes, with 0 differences in 7 recorded cases.
-  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  `uv run python tests/oracles/record_day_log.py` records the values from the pinned Python.
   Where Python raises, Rust returns an error.
   Rust also hands back two labels renamed alike when their notes differ.
 - **Pivot**: 1 or more differences keeps the report in Python only.
@@ -9933,7 +9933,7 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 ## Day log (#1368)
 
 - **Hypothesis**: A native `build` of the day log lets `day log` and `GET /api/daylog` run without Python in a home with tasks, results, the work feed, evidence and local calendars.
-- **Measurement**: `uv run python scripts/record-day-log.py`, then `crates/cbcli/tests/day_log.rs` on hosted Linux.
+- **Measurement**: `uv run python tests/oracles/record_day_log.py`, then `crates/cbcli/tests/day_log.rs` on hosted Linux.
 - **Success**: 100% of the 14 recorded homes print, write and log what Python does, and answer `GET /api/daylog` with the same bytes, `updated_at` aside.
 - **Pivot**: 1 mismatch after two fix rounds keeps the route in Python and ships only the command.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

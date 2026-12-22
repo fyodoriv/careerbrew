@@ -2,4 +2,4 @@ crates/day/src/log_parts.rs,port,rust-17,Read the day log's note times and evide
 crates/day/src/pm_text.rs,port,rust-17,Write the PM update's short phrases
 crates/day/tests/log_parts.rs,keep-native,rust-00,Compare the day log parts with Python's recorded outputs
 crates/day/tests/fixtures/log_parts.json,keep-native,rust-00,Hold Python's recorded day log answers
-scripts/record-day-log.py,keep-native,rust-00,Record the day log answers from the pinned Python
+tests/oracles/record_day_log.py,keep-native,rust-00,Record the day log answers from the pinned Python

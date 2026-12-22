@@ -1,6 +1,6 @@
 //! `day log` and `GET /api/daylog` without Python against what the pinned Python prints, writes and
 //! logs for the same synthetic home (#1368). Record `fixtures/day_log.json`
-//! again: `uv run python scripts/record-day-log.py`.
+//! again: `uv run python tests/oracles/record_day_log.py`.
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
