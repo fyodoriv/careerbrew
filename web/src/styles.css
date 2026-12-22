@@ -209,6 +209,8 @@ button.primary:disabled { background: var(--disabled-fill); color: var(--muted);
 .quick-add .error { flex-basis: 100%; }
 .field { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); color: var(--muted); }
 .field input[type="number"] { width: 76px; }
+.field:has(> input[aria-label="event_on"]) { flex-wrap: wrap; }
+.field > input[aria-label="event_on"] { width: min(100%, 16rem); }
 .field.many-field { flex-wrap: wrap; }
 .many-field > input, .many-row input { flex: 1; min-width: 0; }
 .many-field legend { padding: 0; font-size: var(--fs-sm); color: var(--muted); }

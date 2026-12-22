@@ -2036,7 +2036,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given the end of the day, when `careerbrew work session end --all` runs, then each session that wrote its handoff (`work session handoff`, one "Project sessions" item per project) is archived and its claims released, and one without a handoff stays open with exit 1 (tests: `test_end_needs_a_handoff_then_archives_and_releases_claims`, `test_one_handoff_item_per_project`).
   - Given three future bullets in a sent PM update under Tomorrow, a named Tomorrow heading, or Next week, then three idempotent promises are due next workday, `pm_promises` marks their project session coverage (including unmatched promises), a missing sent update is explicit, and the next draft names each recorded outcome; restricted output keeps their text private (#331; `test_issue_331.py`, `us-107-project-sessions.sh`).
   - Every work-day project brief opens with a measurable `/goal` for every item. The child inherits the main session’s effort above the lowest level. On reuse it loads run-goal when the native hook is inactive. The stop judge requires checks for completed items and attempts and a blocker for each open item (#521).
-  - Given a project brief that names only planning, the emitted session contract still requires full ticket scope, ordered delivery, verification, batched approvals, and itemized completion before the next task (#333; `test_issue_333.py`, `us-107-project-sessions.sh`).
+  - Given a project brief that names only planning, the emitted session contract still requires full ticket scope, ordered delivery, verification, batched approvals, and itemized completion before the next task (#333; `step_rust29o::day_run_session_instructions`, `us-107-project-sessions.sh`).
   - Given an inactive or archived project, when `/work` opens or reuses its session, then it refuses and names `work project activate` (or `unarchive`); `activate` restores opens; `archive` maps to `inactive` with reason `archived` and its archive date; `work project add` warns when the new name or parent overlaps an inactive project; and `#/work/projects` lists every project once in Active and Inactive groups and flips status through the registered actions with a required deactivation reason (#520; `test_issue_520.py`, `us-107-project-sessions.sh`, `web/e2e/projects.spec.ts`, `web/visual/us-107-projects.spec.ts`).
   - Given a project quiet until a future date, new session opens are refused, new owner questions wait, matched notifications are held, and existing questions stay open. On the date it resumes from its prior handoff; `none` clears the date (tests: `test_issue_409.py`, `us-107-project-sessions.sh`).
   - Given the day plan, the work-day skill, and `/work`, then they say the main session runs only the work process and name the session commands; project names, handoffs, and claimed resources show only when business data may show (tests: `test_the_contract_says_main_runs_only_the_process_and_sessions_write_through_the_store`, `test_projects_handoffs_and_claims_show_only_when_business_may_show`).
@@ -2349,6 +2349,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a corporate machine with no company plugin, when I run `careerbrew day run --json`, then `mode.tracks` is `corporate-setup`, then `work-day`; with a working plugin it is `work-day` alone; a refused plugin manifest puts `corporate-setup` back first (tests: `test_the_machine_and_settings_pick_the_tracks_in_order`, `test_corporate_machine_with_and_without_a_plugin`).
   - Given a corporate machine, when I run `careerbrew day run --json`, then `indie` and `job-switch` never run, each skipped with why, and `/work indie` or `/work job` is refused in `mode.refused` while the corporate plan stays (tests: `test_a_corporate_machine_says_why_job_switch_and_indie_never_run`, `test_a_corporate_machine_refuses_a_personal_only_track_and_keeps_its_plan`).
   - Given a personal machine, when I run `careerbrew day run --json`, then `mode.tracks` is `indie`; with a job-search or interview goal ahead, or after `careerbrew jobs search-start`, it is `job-switch` (the study session) first, then `indie`; a past goal does not count (tests: `test_a_job_search_goal_ahead_adds_the_study_session_first`, `test_search_start_alone_turns_the_study_session_on`, `test_a_past_job_search_goal_does_not_count`).
+  - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
@@ -2464,6 +2465,26 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 | Case | Test | Log event |
 |---|---|---|
 | save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |
+
+## US-132: Ask what a job pays, and hand the money question to cashcast
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a programmer choosing where and what to work on, **I want** pay, demand and work-permit facts by role, level and city from one place, **so that** a pay question and a savings question use the same rows.
+- **Acceptance criteria**:
+  - Given the public facts, when I run `careerbrew jobs market`, then it shows pay rows, the postings behind each median, and hiring and permit facts with links, and says when the facts are stale (test: `test_the_plain_view_says_when_the_facts_are_stale`).
+  - Given the same facts, when cashcast runs `jobs market --json`, then it gets one `careerbrew.jobs-market/1` object; `--role`, `--level` and `--city` filter pay, postings and hiring, and permits always print (tests: `test_the_json_contract`, `test_filters_keep_permits_and_hiring_rows_with_no_city`).
+  - Given my own `jobs/market.yaml`, when I run `jobs market`, then my rows stay hidden and are only counted, also for a piped `--show`; with `--show` in my terminal or from cashcast my row wins by `id`, a new one is added, and each is marked private; a broken file gives a clear error (tests: `test_private_rows_are_hidden_without_show`, `test_private_rows_win_by_id_and_new_ids_are_added`, `test_a_broken_private_file_is_a_clear_error`).
+  - Given an unknown role, level or city, when I ask for it, then it exits 2 and lists the ones on file (test: `test_an_unknown_value_lists_the_ones_on_file`).
+  - Given a corporate-role machine, when I run `jobs market`, then it is refused (test: `test_a_corporate_machine_is_refused`).
+  - Given the public facts, when the tests read them, then they hold no tax, rent, price or savings field, and each median equals its postings (tests: `test_the_public_facts_hold_no_money_fields`, `test_each_median_matches_its_postings`).
+- **Metric**: pay rows cashcast keeps on its own (`rg -c "careerbrew.jobs-market" ~/apps/cashcast` shows the one reader). **Target**: 0 pay rows in cashcast and 0 tax or rent facts in careerbrew; the pivot line is a call over 3 s, then cashcast caches the reply for a day.
+- **Skill**: `skills/careerbrew-job-market`
+- **Web views**: none (`jobs.market` runs from the Actions view like every action; that view's pictures are US-53's)
+
+| Case | Test | Log event |
+|---|---|---|
+| table, JSON, filters, unknown value, private merge, broken file, corporate refusal | `tests/e2e/us-132-job-market.sh` | `cli.run`, `cli.error` |
 
 ## US-481: Decide what happens to every open item in one project
 

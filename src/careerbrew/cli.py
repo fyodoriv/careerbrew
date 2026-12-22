@@ -5,6 +5,12 @@ Output rule: commands print aggregates, ids, and file paths. Business content
 interactive terminal, unless a plugin policy sets `agent_may_read_business:
 true`. Reason: an agent's transcript goes to its model provider, so a piped
 stdout is a data exit. Every printed line passes through privacy.redact.
+
+Two exceptions, both in `jobs market` (docs/cashcast.md):
+- Redaction: `--json --show` prints unredacted whenever it shows your own rows: in your terminal,
+  the web app, under `agent_may_read_business`, or to cashcast.
+- The pipe rule: `--json --show` with `CAREERBREW_READER=cashcast` in the environment shows them to
+  a pipe. cashcast sets it for its own subprocess and shows the rows behind its consent gate.
 """
 
 from __future__ import annotations
@@ -133,6 +139,27 @@ def cmd_jobs_levels(a: argparse.Namespace) -> int:
         say(f"{slug} ({band.get('location')}, {band.get('family')})")
         for lv in band.get("levels") or []:
             say(f"  {lv.get('level', '')} {lv.get('name') or ''}".rstrip() + f": {lv.get('median'):,.0f} USD a year (median total pay)")
+    return 0
+
+
+def cmd_jobs_market(a: argparse.Namespace) -> int:
+    """Pay, postings, hiring and permit facts by role, level and city; cashcast reads the JSON (docs/cashcast.md)."""
+    from . import calendar
+    from .jobs import market
+
+    machine.guard("jobs")
+    cashcast = a.json and os.environ.get("CAREERBREW_READER") == "cashcast"
+    show = a.show and (cashcast or may_show_business())  # any other piped caller: --show is ignored
+    facts = market.select(market.load(show=show), role=a.role, level=a.level, city=a.city)
+    if a.json:
+        text = json.dumps(facts, indent=2, default=str)
+        if show:
+            print(text)  # asked for by name: cashcast selects a row by its real id and company, never [REDACTED]
+        else:
+            say(text)
+        return 0
+    for line in market.lines(facts, calendar.now().date()):
+        say(line)
     return 0
 
 
@@ -1996,6 +2023,9 @@ def cmd_data_set(a: argparse.Namespace) -> int:
     return 0
 
 
+OFFERS_FILE = "jobs/market.yaml"  # your offers name employers: business data, although it is in a job-hunt folder
+
+
 def _personal_data(rel: Path) -> bool:
     """True when the data file at `rel` holds personal data only: a file at the top of the data root, or one
     in a job-hunt folder (`machine.PERSONAL_DIRS`). Its text may print to an agent.
@@ -2003,6 +2033,8 @@ def _personal_data(rel: Path) -> bool:
     An allowlist, so the gate fails closed: work/, day/, ladders/, cache/ (work git evidence), plugins/,
     out/, any new folder, and a folder named in another case (macOS opens WORK/ as work/) count as business.
     """
+    if rel.as_posix().casefold() == OFFERS_FILE:
+        return False
     return len(rel.parts) == 1 or rel.parts[0] in machine.PERSONAL_DIRS
 
 
@@ -2018,14 +2050,17 @@ def _data_file(name: str) -> Path | None:
 
 def cmd_data_show(a: argparse.Namespace) -> int:
     """Print one data file decrypted (redacted), or with --keys only its structure. It writes nothing (issue #103)."""
+    from .jobs import market
+
     target = _data_file(a.file.removeprefix("private/"))
     if target is None:
         return 1
     rel = target.relative_to(paths.data_root().resolve())
     hidden = not _personal_data(rel) and not may_show_business()
+    offers = rel.as_posix().casefold() == OFFERS_FILE
     try:
         if a.keys:
-            o = store.outline(target, strict=hidden)
+            o = store.outline(target, strict=hidden, known=market.KEYS if hidden and offers else None)
             unit = "record(s)" if o["kind"] == "jsonl" else "line(s)"
             note = " (no keys: not YAML, JSON, or JSONL)" if o["kind"] == "text" else ""
             say(f"{rel.as_posix()}: {o['kind']}, {'encrypted' if o['sealed'] else 'plaintext'} on disk, {o['count']} {unit}{note}")
@@ -2034,9 +2069,10 @@ def cmd_data_show(a: argparse.Namespace) -> int:
             events.emit("data.show", status="keys", items=len(o["keys"]))
             return 0
         if hidden:
+            exception = f" {OFFERS_FILE} is the exception: it holds your offers." if offers else ""
             say(
                 f"{rel.as_posix()} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business."
-                f" Agents can read files at the top of the data root and in {', '.join(f'{d}/' for d in machine.PERSONAL_DIRS)}. For its structure: careerbrew data show {rel.as_posix()} --keys"
+                f" Agents can read files at the top of the data root and in {', '.join(f'{d}/' for d in machine.PERSONAL_DIRS)}.{exception} For its structure: careerbrew data show {rel.as_posix()} --keys"
             )
             events.emit("data.show", status="hidden")
             return 3
@@ -4372,18 +4408,22 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
     sub = a.sub
     if sub == "goal":
         if a.monthly is not None:
+            if not a.yes:
+                raise indie.IndieError("pass --yes with --monthly after the owner confirms")
             indie.set_goal(a.monthly, a.by or "")
         p = indie.progress()
         if a.json:
             print(json.dumps(p))
         elif not p["set"]:
-            say("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --monthly <amount> --by YYYY-MM-DD")
+            say("goal: not set. You type it (it stays encrypted, and is never printed): careerbrew indie goal --yes --monthly <amount> --by YYYY-MM-DD")
         else:
             got = "no income recorded" if p["percent"] is None else f"{p['percent']}% of the target"
             say(f"goal: set{' for ' + p['by'] if p['by'] else ''}; {p['month']}: {got} ({p['months_recorded']} month(s) recorded)")
         return 0
     if sub == "income":
         if a.amount is not None:
+            if not a.yes:
+                raise indie.IndieError("pass --yes with --amount after the owner confirms")
             if not a.month:
                 raise indie.IndieError("pass --month YYYY-MM with --amount")
             indie.add_income(a.month, a.amount, a.bet or "")
@@ -4466,6 +4506,8 @@ def _indie(a: argparse.Namespace, indie: Any, report: Any, runs: Any) -> int:
         say(f"bet {a.id}: {b['state']}")
         return 0
     if sub == "measure":
+        if a.value is not None and not a.yes:
+            raise indie.IndieError("pass --yes with --value after the owner confirms")
         if a.remove_last:
             if not a.yes:
                 raise indie.IndieError("add --yes to remove the latest reading")
@@ -4811,6 +4853,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--token", default="keychain:levels-fyi", help="secret reference to your own levels.fyi sign-in token")
     sp.add_argument("--no-cache", action="store_true", help="ask levels.fyi again even within the 7-day cache")
     sp.add_argument("--json", action="store_true")
+    sp = add(jobs, "market", cmd_jobs_market, "pay, postings, hiring and work-permit facts by role, level and city; no tax or savings (cashcast does that)")
+    sp.add_argument("--role", help="for example ai-engineer")
+    sp.add_argument("--level", help="for example staff")
+    sp.add_argument("--city", help="for example toronto")
+    sp.add_argument("--json", action="store_true", help="the contract cashcast reads")
+    sp.add_argument("--show", action="store_true", help="also print your own rows (offers); an agent never passes this itself")
     add(jobs, "strategy", cmd_jobs_strategy, "build the season plan from your career-ops reports").add_argument("--json", action="store_true")
     sp = add(jobs, "log", cmd_jobs_log, "log an application stage")
     sp.add_argument("company")
@@ -5624,11 +5672,13 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add(ind, "goal", cmd_indie, "your monthly independent-income target; prints progress as a percentage only, never the amount")
     sp.add_argument("--monthly", type=float, help="the target per month (you type it; stored encrypted)")
     sp.add_argument("--by", help="the date you want to reach it, YYYY-MM-DD")
+    sp.add_argument("--yes", action="store_true", help="the owner confirmed --monthly")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "income", cmd_indie, "record a month's independent income (you type it); prints only the percentage of the target")
     sp.add_argument("--month", help="YYYY-MM")
     sp.add_argument("--amount", type=float)
     sp.add_argument("--bet", help="the bet that earned it")
+    sp.add_argument("--yes", action="store_true", help="the owner confirmed --amount")
     sp.add_argument("--json", action="store_true")
     add(ind, "scan", cmd_indie, "find the repos under indie_roots; each new one becomes a proposed bet with no agent time").add_argument("--json", action="store_true")
     add(ind, "bets", cmd_indie, "every bet: state, kind, what it lacks, its metric's last status").add_argument("--json", action="store_true")
@@ -5659,7 +5709,7 @@ def build_parser() -> argparse.ArgumentParser:
     mode = sp.add_mutually_exclusive_group()
     mode.add_argument("--value", type=float)
     mode.add_argument("--remove-last", action="store_true", help="remove this bet's latest reading")
-    sp.add_argument("--yes", action="store_true", help="confirm removal of the latest reading")
+    sp.add_argument("--yes", action="store_true", help="confirm a typed reading or removal of the latest reading")
     sp.add_argument("--json", action="store_true")
     sp = add(ind, "review", cmd_indie, "per week: outcomes, agent-hours, hours per outcome, asks per outcome; each bet's status (numbers only)")
     sp.add_argument("--weeks", type=int, default=4, choices=range(1, 27), metavar="1..26")

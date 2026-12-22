@@ -500,7 +500,6 @@ tests/unit/test_issue_314.py,port,rust-27,Port each assertion/helper with its do
 tests/unit/test_issue_315.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_330.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_331.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
-tests/unit/test_issue_333.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_334.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_336.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
 tests/unit/test_issue_338.py,port,rust-27,Port each assertion/helper with its domain slice; retire remaining harness here
@@ -782,12 +781,10 @@ tests/unit/test_issue_409.py,port,rust-27,Port quiet project and notification li
 web/e2e/project-quiet.spec.ts,keep-ui,,Keep quiet project action and comfort controls in TypeScript
 tests/unit/test_issue_356.py,port,rust-27,Port existing issue controls with their domain slice
 tests/unit/test_issue_385.py,port,rust-27,Port project discovery controls with workday
-tests/unit/test_issue_395_skill.py,port,rust-27,Port agent skill controls with their domain slice
 tests/unit/test_issue_423_metrics_output.py,port,rust-27,Port metrics output boundary controls
 tests/unit/test_issue_423_plugin_source.py,port,rust-27,Port plugin source boundary controls
 web/e2e/health-setup.spec.ts,keep-ui,,Keep health setup browser controls in TypeScript
 web/e2e/health-setup.ts,keep-ui,,Keep health setup browser fixture in TypeScript
-tests/unit/test_issue_437.py,port,rust-27,Port project session continuity contract controls
 tests/unit/test_privacy_index.py,port,rust-27,Port staged privacy scan controls with the privacy boundary
 hooks/lefthook/pre-push/privacy.sh,port,rust-27,Preserve pre-push context and strict scan
 scripts/benchmark-day-start-discovery.py,port,rust-27,Measure isolated update discovery with owned synthetic checkouts

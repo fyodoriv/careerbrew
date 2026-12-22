@@ -104,9 +104,11 @@ __pycache__/
 /crates/day/src/*
 !/crates/day/src/bin/
 /crates/day/src/bin/*
+!/crates/day/src/bin/pm-cut-seed.rs
 !/crates/day/src/bin/pm-sent-coverage.rs
 !/crates/day/tests/
 /crates/day/tests/*
+!/crates/day/tests/pm_cut_seed.rs
 !/crates/day/tests/pm_sent_coverage.rs
 !/crates/web/
 !/crates/voice/
@@ -484,6 +486,8 @@ __pycache__/
 !/xtask/tests/release_guards.rs
 !/xtask/src/bin/release-tree/identity.rs
 !/xtask/src/bin/release-tree/media.rs
+!/xtask/src/bin/release-tree/pattern.rs
+!/xtask/tests/release_pattern.rs
 !/xtask/src/bin/release-tree/reviews.rs
 !/xtask/tests/release_reviews.rs
 !/xtask/tests/release_tree.rs

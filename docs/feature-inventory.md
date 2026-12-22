@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 269 registered actions, 18 web views, 121 user stories, 34 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 270 registered actions, 18 web views, 122 user stories, 35 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -110,14 +110,14 @@ Today's plan uses the time left in the workday, including when you approve a goa
 <a name="job-scan"></a>
 ### Job discovery, reports and shortlist
 
-**Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs choose`. [Workflow guide](career-ops.md).
+**Job search · Rank 5.** Job hunt, `careerbrew ops run scan`, `careerbrew jobs levels`, `careerbrew jobs market`, `careerbrew jobs choose`. [Workflow guide](career-ops.md). [Pay facts and cashcast](cashcast.md).
 
 **Setup (2/5)** — Personal role, career-ops setup and any required source sign-ins. The `ops.install` result shows Git and npm diagnostics.
 
-- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
+- **Actions** — `jobs.choose`, `jobs.unchoose`, `jobs.levels`, `jobs.market`, `ops.coverage`, `ops.install`, `ops.mode`, `ops.run`, `ops.status`
 - **Web views** — `jobs`
-- **Stories** — `US-48`, `US-126`, `US-128`
-- **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`
+- **Stories** — `US-48`, `US-126`, `US-128`, `US-132`
+- **Skills** — `careerbrew-job-hunt`, `careerbrew-career-ops`, `careerbrew-linkedin-search`, `careerbrew-job-market`
 
 <a name="promises"></a>
 ### Personal commitments

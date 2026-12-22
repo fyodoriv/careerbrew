@@ -21,6 +21,11 @@ Evals prove the assistant still does its job after a prompt, skill, or model cha
   when it is missing. Wire it to `promptfoo eval` for an LLM app, or to your
   coding agent's skill-eval runner for a skills-only assistant.
 
+The clean privacy CLI eval stages one synthetic file in a temporary Git
+checkout. Git index refreshes in the checkout that launched the eval cannot
+affect the scan. A change to the fixture's own index still reports
+`scan-incomplete`. The gate's separate leak check scans the real checkout.
+
 ## LLM judge (`EVALS_LLM=1`)
 
 `EVALS_LLM=1 evals/run.sh` also runs every `input:` + `expect:` case on the

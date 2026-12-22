@@ -964,7 +964,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count, repeatable option modes), `notes` (the terminal-only,
     confirm, yes-from-confirm and agent-note maps), `rows` (the exact
-    `careerbrew actions --json` rows) and
+    `careerbrew actions --json` rows),
+    `exclusive` (mutually exclusive CLI options) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
     `<action> <python|native>` line per CLI action; a
@@ -1003,8 +1004,9 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     console script only; `actions.run()` and tests pass argv) calls
     `_native_route` before it builds the parser. In order: `CAREERBREW_NATIVE=off`
     keeps Python. A bare run stays on Python. Startup flags alone use
-    the `start` route. Help routes only with `COLUMNS=80`. The action is the
-    two-word `<cmd>.<sub>` route key when the table has it, else `<cmd>`;
+    the `start` route. At `COLUMNS=80`, root and group help use the catalog
+    route (rust-26). Each action uses the longest matching route key, up to
+    three command words.
     `CAREERBREW_ROUTE_<ACTION>=native|python` (upper case, other characters
     `_`) wins over the table, for rollback; the binary is
     `CAREERBREW_NATIVE_BIN` or `target/release/careerbrew-native`. A missing
@@ -3425,8 +3427,12 @@ and scan history also stay on Python.
   run native (`jobs_choose` and `jobs_unchoose` in
   `crates/cbcli/src/steps/rust19.rs`). They write the same
   `jobs/chosen.json`, print the same lines and log the same `jobs.choose`
-  row as `strategy.choose` and `strategy.unchoose`; an unknown report prints
-  the same message and exits 1. The report ids come from
+  row as `strategy.choose` and `strategy.unchoose`. Before saving a choice,
+  Rust rejects an unknown number, a number shared by multiple files, a
+  report without a valid score, or an interview loop used in the last
+  365 days. Each rejection prints Python's message and exits 1. The score
+  parser and the cooldown calculation are shared with `jobs strategy`.
+  The report ids come from
   `career-ops/reports/*.md` with the same heading rule as
   `career_ops.parse_report` (`_HEADS`, first 40 lines). Python still runs
   them on a corporate machine, for a report number that is not printable
@@ -3434,7 +3440,8 @@ and scan history also stay on Python.
   ASCII or with a `.MD` case variant, for a `*.md` entry that is not a
   plain file, is not UTF-8, or holds another line break, control character
   or whitespace than a space or a tab, and for a `chosen.json` that is not
-  a mapping or repeats a key. Parity: `jobs_choose_matches_python` and
+  a mapping or repeats a key. Parity: `jobs_choose_matches_python`,
+  `jobs_choose_rejects_unusable_reports_like_python` and
   `jobs_unchoose_matches_python` in `crates/cbcli/tests/step_rust19.rs`.
 - **Season strategy (2026-12-15, issue 906)**. `jobs.strategy` runs in
   `crates/cbcli/src/steps/rust19_strategy.rs`. It joins scored reports to
@@ -5071,6 +5078,50 @@ and `day active` (local day, elapsed hours). Redaction inputs, reviews from
 stdin, invalid reviews, missing sessions and unsupported timestamp formats
 still go to Python. The default entry point stays unchanged.
 
+#### Native help for root and group paths (#302, 2026-12-19)
+
+At `COLUMNS=80`, the console uses the catalog route for root and
+group help. The path must match a prefix of a registered command.
+`CAREERBREW_ROUTE_ACTIONS=python` rolls these pages back with the
+catalog. Leaf commands keep their own routes. A bare start and other
+root flags stay on their existing paths.
+
+Rust reads `-h`, `--help`, `--he` and `--hel`. A conflicting option
+on a command prevents a shortened flag from selecting its help page.
+The CLI suite checks 334 pages against argparse and verifies that the
+53 root and group requests avoid the full CLI import. The console
+still uses Python for help when the width is unset or differs from 80.
+
+- **Hypothesis**: The console can use the native catalog for root and
+  group help at 80 columns, and Rust can recognize unambiguous long
+  help prefixes without executing a handler.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: At least 334 stored pages match Python with zero events.
+  Root and 52 group paths avoid importing the Python CLI. Both width
+  and rollback controls use Python. Python files stay at 491.
+- **Pivot**: Forward a form on one output mismatch, ambiguous prefix,
+  unexpected event or handler call. Keep the default launcher unchanged.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Mutually exclusive CLI options (#302, 2026-12-20)
+
+- **Hypothesis**: Rust can reject conflicting options and missing required
+  choices before calling the handler, with the same diagnostics as argparse.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli --test step_rust16 --test step_rust24`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Match exit 2 and stderr for all 16 ordered conflicts across
+  six option groups and one missing choice at 80 columns. No stdout,
+  events or files. Keep the 491 Python files until their remaining uses move.
+- **Pivot**: Retain fallback on any mismatch, write or unsupported width.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The generator records exclusive option groups separately from public
+action rows. Rust checks the flags in input order after parsing the values.
+Repeating one option is valid. Two different options in the same group
+produce a usage error before dispatch. The diagnostic uses only the
+stored usage and flag names. Other widths still fall back to argparse.
+
 #### Question text checks and live stamps (#302)
 
 - **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
@@ -5758,6 +5809,44 @@ The three modules follow the same rules as the parts above.
 
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
+
+#### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
+
+- **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.
+- **Measurement**: `heavy-run cargo test -p careerbrew-cli --test step_rust10 --test step_rust19 --test step_rust23`. Each test compares stdout, exit code, data-root files and event rows with Python (`CAREERBREW_NATIVE=off`). Sources 9d5b27095, 02bc38a21 and 875cf7fc0.
+- **Success**: Each of the three test files requires native service with redacted lines equal to Python's (`lines_are_redacted_as_say_does`): 21 exact texts for `rust10.rs`, 6 for `rust19.rs`, 3 for `rust23.rs`. A home with terms serves as many cases as the same home without them. 0 of the 22 commands refuse only because a profile or a terms file exists.
+- **Pivot**: At one discrepancy that one fix round does not close, that command keeps its refusal for that input.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
+
+The three modules follow the same rules as the parts above.
+
+- The `--json` text of `draft fit`, of `work claim list` and of a saved
+  `draft replace` is printed with `print` and stays as it is.
+- The JSON of `work agent show`, `jobs strategy`, `interview-patterns` and
+  `prep check` is printed with `say`. It is redacted as one text, so a term
+  can hide a key or a value.
+- A note after a write and an `error:` line are one `say` text. An error of
+  `draft replace --json` is a `say` text too.
+- `draft fit`, `jobs strategy`, `prep check` and `day watch status` print
+  more than one text after a write or an event row, or with a known text
+  per line. They redact each text inside the handler (`steps::say_text`).
+- `mail scan` prints one `say` text per line after its event row.
+- A reader whose lines do not show where one `say` text ends uses the
+  guarded form (`work claim list`, `work agent show`, `interview-patterns`,
+  `research stale`, `jobs interview-gaps`). It refuses when a term matches
+  across two texts.
+- A plugin lock still goes to Python.
+
+After this change `Ctx::redact_inputs_present` has 30 calls in 23 step files
+(33 in 26 before, −9.1% and −11.5%).
+
+#### Refuse unusable job choices (#302, #836, #837, 2026-12-21)
+
+- **Hypothesis**: Checking only the report number lets Rust save a choice that Python rejects. Checking the score, duplicate numbers and interview history before writing will prevent those choices.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test step_rust19 jobs_choose`. Compare the exit code, message, files and events with Python in synthetic homes.
+- **Success**: All three refusal cases exit 1 and match Python exactly. No rejected choice changes the saved picks or emits a success event. Valid choices still exit 0.
+- **Pivot**: At one mismatch, narrow the native path for that input before it writes.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.hpl.hp.com/hpjournal/98aug/aug98a4.pdf).
 
 ### rust-28: Retire the old implementation and verify fresh-machine releases
 
@@ -6475,6 +6564,27 @@ contract and the dashboard, then the checkout labels. It still exits 64 for
 a terminal or a redaction run, a plugin's step, a machine record that is
 not a mapping, sent PM text or a PM-update promise, any other file the plan
 home does not hold (goals, sessions), and the forms the day start refuses.
+
+**Day run arguments and session instructions (#452, 2026-12-17).**
+
+- **Hypothesis.** Native dispatch can handle Unicode and multiline `/work`
+  arguments while preserving track selection and session instructions.
+- **Measurement.** Run `heavy-run cargo test -p careerbrew-cli --test step_rust29o`
+  and `git ls-files '*.py' | wc -l`. Compare text, JSON, exit status, files
+  and events with Python in synthetic homes.
+- **Success.** Zero differences and three fewer Python tests (499 to 496
+  tracked Python files at the starting revision).
+- **Pivot.** Keep the fallback or the original test for any case with one
+  or more differences.
+- **Anchor.** [Python 3.12 string methods (2023)](https://docs.python.org/3.12/library/stdtypes.html#str.split)
+  and the route contract in #452 (2026).
+
+The native reader accepts UTF-8 topics and multiline plans. It uses Python's
+whitespace rules to find the first word and keeps the original trimmed
+argument. Invalid UTF-8 still falls back. In `step_rust29o.rs`,
+`day_run_session_instructions` and `project_session_evals_cover_each_instruction`
+replace the Python checks for #333, #395 and #437. The Python plan builder
+still serves fallback cases and supplies the comparison output.
 
 **rust-28h prep, a callable day log (2026-12-02, #452).** The native start
 needs `daylog.save()` from another handler. `steps/rust28c.rs` now exposes
@@ -7711,7 +7821,7 @@ The table records the original assignments. The lists below track retirements.
 
 - `src/careerbrew/workday/` (7): `cron_check.py`, `end.py`, `gate.py`, `plan.py`, `start.py`, `timing.py`, `watch.py`
 - CLI handlers it ports out of `cli.py` (7): `cmd_day_check`, `cmd_day_end`, `cmd_day_history`, `cmd_day_loop`, `cmd_day_question`, `cmd_day_start`, `cmd_day_wrap`
-- Assertions it ports (14 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`, `test_issue_258.py`, `test_issue_305.py`, `test_issue_308.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_330.py`, `test_issue_333.py`, `test_issue_339.py`, `test_issue_356.py`, `test_issue_395_skill.py`, `test_issue_408.py`, `test_issue_426.py`, `test_issue_437.py`
+- Assertions it ports (11 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`, `test_issue_258.py`, `test_issue_305.py`, `test_issue_308.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_330.py`, `test_issue_339.py`, `test_issue_356.py`, `test_issue_408.py`, `test_issue_426.py`
 
 #### rust-17: Port daily planning, results and PM learning (12 files)
 
@@ -7793,9 +7903,9 @@ The table records the original assignments. The lists below track retirements.
 - `web/src/` (2): `act-status.test.tsx`, `act.ts`
 - `cli.py` stays listed here, but `rust-26` ports only the dispatcher, argument parsing, the action registry wiring and the final switch. The 168 domain handlers port in the steps above. Every handler calls a domain module, so none is left for `rust-26`.
 
-#### rust-27: Port developer tools, test harnesses, installers and release checks (437 files)
+#### rust-27: Port developer tools, test harnesses, installers and release checks (434 files)
 
-- **rust-27a, shared test harness** (251 files):
+- **rust-27a, shared test harness** (248 files):
   - `src/careerbrew/work/` (1): `claim_audit.py`
   - `tests/` (1): `__init__.py`
   - `tests/fixtures/claims/candidates/` (1): `records.json`
@@ -7805,7 +7915,7 @@ The table records the original assignments. The lists below track retirements.
   - `tests/fixtures/plugin-acme/bin/` (1): `tickets.py`
   - `tests/fixtures/voice/` (1): `fake-stt.sh`
   - `tests/safety/` (2): `test_issue_327_native.py`, `test_issue_327_native_cleanup.py`
-  - `tests/unit/` (223): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_333.py`, `test_issue_334.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_395_skill.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_432.py`, `test_issue_437.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_judge_completion.py`, `test_learn.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promo_matching.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
+  - `tests/unit/` (220): `__init__.py`, `conftest.py`, `test_action_parity.py`, `test_activation_anchors.py`, `test_agent_skill_declaration.py`, `test_api_cache.py`, `test_batch_gate.py`, `test_browser_test_receipts.py`, `test_check_stories.py`, `test_checkup.py`, `test_checkup_html.py`, `test_claim_audit.py`, `test_clock_reads.py`, `test_connect_wizard.py`, `test_connectors_machines.py`, `test_corporate_exits.py`, `test_corporate_ready.py`, `test_data_show.py`, `test_day.py`, `test_daylog.py`, `test_deployed_commands.py`, `test_doctor_rust_deps.py`, `test_drill_session_input_ends.py`, `test_e2e_lib.py`, `test_e2e_results.py`, `test_e2e_runner.py`, `test_e2e_us52_pipes.py`, `test_eval_case_loading.py`, `test_exercise_cache_runtime_probe.py`, `test_exercise_complexity.py`, `test_exercise_diagnostics.py`, `test_exercises_cache.py`, `test_focus.py`, `test_gate_cache.py`, `test_gate_corporate.py`, `test_gate_inputs.py`, `test_goals.py`, `test_grader_findings.py`, `test_hosted_ci.py`, `test_hot_reload.py`, `test_import_memory_questions.py`, `test_install_prompt.py`, `test_interview_prep.py`, `test_issue_101.py`, `test_issue_110.py`, `test_issue_118.py`, `test_issue_141.py`, `test_issue_145.py`, `test_issue_147.py`, `test_issue_172.py`, `test_issue_175.py`, `test_issue_180.py`, `test_issue_180_threads.py`, `test_issue_183.py`, `test_issue_184.py`, `test_issue_185_feed.py`, `test_issue_185_pm.py`, `test_issue_185_signals.py`, `test_issue_185_teach.py`, `test_issue_186.py`, `test_issue_198.py`, `test_issue_199.py`, `test_issue_200.py`, `test_issue_210.py`, `test_issue_214.py`, `test_issue_214_why.py`, `test_issue_216.py`, `test_issue_223.py`, `test_issue_226.py`, `test_issue_227.py`, `test_issue_229.py`, `test_issue_230.py`, `test_issue_232.py`, `test_issue_238.py`, `test_issue_239.py`, `test_issue_254.py`, `test_issue_258.py`, `test_issue_259.py`, `test_issue_260.py`, `test_issue_261.py`, `test_issue_263.py`, `test_issue_264.py`, `test_issue_265.py`, `test_issue_266.py`, `test_issue_267.py`, `test_issue_268.py`, `test_issue_269.py`, `test_issue_270.py`, `test_issue_271.py`, `test_issue_272.py`, `test_issue_274.py`, `test_issue_276.py`, `test_issue_280.py`, `test_issue_305.py`, `test_issue_307.py`, `test_issue_308.py`, `test_issue_309.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_313.py`, `test_issue_314.py`, `test_issue_315.py`, `test_issue_327.py`, `test_issue_330.py`, `test_issue_331.py`, `test_issue_334.py`, `test_issue_336.py`, `test_issue_338.py`, `test_issue_339.py`, `test_issue_355_owner_steps.py`, `test_issue_356.py`, `test_issue_371.py`, `test_issue_372.py`, `test_issue_377_closed_today.py`, `test_issue_385.py`, `test_issue_389_outcomes.py`, `test_issue_389_resolution.py`, `test_issue_406.py`, `test_issue_408.py`, `test_issue_409.py`, `test_issue_412.py`, `test_issue_422.py`, `test_issue_423.py`, `test_issue_423_bundles.py`, `test_issue_423_eval_inputs.py`, `test_issue_423_eval_output.py`, `test_issue_423_keys.py`, `test_issue_423_metadata_temp.py`, `test_issue_423_metrics_output.py`, `test_issue_423_missing_key.py`, `test_issue_423_plugin_source.py`, `test_issue_426.py`, `test_issue_432.py`, `test_issue_438.py`, `test_issue_52.py`, `test_issue_60.py`, `test_issue_68.py`, `test_issue_70.py`, `test_issue_71.py`, `test_issue_72.py`, `test_issue_73.py`, `test_issue_74.py`, `test_issues_38_39.py`, `test_issues_43_46.py`, `test_judge_completion.py`, `test_learn.py`, `test_learnings_table.py`, `test_linkedin.py`, `test_live_health_seed.py`, `test_llm_evals.py`, `test_mail_linkedin.py`, `test_mcp_browser_fixture.py`, `test_mcp_fix.py`, `test_memory_sync.py`, `test_metrics_report.py`, `test_metrics_share.py`, `test_migrate_history.py`, `test_no_conflict_markers.py`, `test_notion_import.py`, `test_open_prs.py`, `test_open_work.py`, `test_outlook_connector.py`, `test_pinned_clock.py`, `test_playwright_server.py`, `test_plugin_commands.py`, `test_plugins_privacy.py`, `test_pm_send.py`, `test_pm_sent_cache.py`, `test_pm_sent_coverage.py`, `test_pm_sent_reconciliation.py`, `test_pre_push_root_guard.py`, `test_pre_push_secret_range.py`, `test_prior_session_selection.py`, `test_privacy_index.py`, `test_privacy_scan_file.py`, `test_project_import.py`, `test_project_research.py`, `test_project_since.py`, `test_projects.py`, `test_promo_matching.py`, `test_public_cards.py`, `test_public_readiness.py`, `test_public_scrub.py`, `test_push_context.py`, `test_redirect_host_policy.py`, `test_regrade.py`, `test_regrade_notion.py`, `test_repo_health.py`, `test_run_pages.py`, `test_rust_hash_experiment.py`, `test_rust_readiness.py`, `test_rust_vault_base64_parity.py`, `test_rust_vault_interop.py`, `test_second_user.py`, `test_server.py`, `test_slow_start.py`, `test_split_plugin_evidence.py`, `test_story_metrics.py`, `test_task_labels.py`, `test_task_links.py`, `test_teacher.py`, `test_telemetry.py`, `test_tests_affected.py`, `test_time_saved.py`, `test_tutor.py`, `test_v2_grader.py`, `test_vault.py`, `test_vault_plugins.py`, `test_visual_pictures.py`, `test_voice.py`, `test_watch_idle.py`, `test_watch_mail_plan.py`, `test_watch_probe.py`, `test_web_blocks.py`, `test_web_grader.py`, `test_web_seed.py`, `test_wizard.py`, `test_work.py`, `test_workday.py`, `watch_gate_child.py`
   - `xtask/tests/fixtures/capture/` (2): `data_driver.py`, `http_driver.py`
   - `xtask/tests/fixtures/capture/observer/` (1): `sitecustomize.py`
   - `xtask/tests/fixtures/linux-observer/` (4): `child.py`, `export.py`, `parent.py`, `supervisor.py`

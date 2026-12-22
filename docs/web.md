@@ -126,6 +126,8 @@ Every view is built to a measured comfort budget (goal 2026-10-22, the `ui-ux-ra
 
 Each run writes what it found and a screenshot per view to `test-results/comfort/<mode>/` (`found.json`). Before → after on 2026-10-22: axe 3 → 0, kinds of small text 212 → 0, phone targets under 44 px 1,115 → 0. A blind judge (a fresh agent with A/B screenshot pairs in random order, the key kept from it) preferred the new design on 32 of 36 screens; the two real losses (text spilling out of the Week columns, a number broken in Review) became the spill check, and its other findings were fixed: Library sections fold to their heading and count (a section with more than 10 pages starts folded unless you filter or it holds the open page), Setup's settings fold by topic (Work day open; each fold says how many you changed), Practice lists each topic in two lines, Standup folds the report file's path under "Also as a file", a Teach me card shows its question once (the block is "Recall this card"), a goal in another year shows its year ("Sun Jan 17, 2027"), and a run page puts Blockers first, then Next, then Done. Headings show friendly days ("Plan for Mon Oct 19", "Monday, Oct 19"), never an ISO date: use `shortDay` and `longDay` from `web/src/dates.ts`. A number drawn on a bar sits on a soft tint of the accent, so it keeps its contrast in both themes. A link inside running text is underlined, not told apart by colour alone.
 
+Actions gives the event date field room for the full date and optional time hint. The input wraps below its label when the row is too narrow. `web/e2e/project-quiet.spec.ts` checks the hint in both themes on phone and desktop.
+
 Nothing scrolls sideways at any width (issue #67): not the page, and not any part of it. Long text (URLs, paths, ids, code) wraps. A table stacks into one block per row, each value beside its column name, when its box is narrower than 560 px; build every table with `DataTable` (`web/src/views.tsx`), which labels the cells. `web/e2e/app.spec.ts` ("fits its width") opens every view, a company page, a library page with code, and an action's output at 375, 768, and 1280 px, opens every `<details>`, and fails on any element whose content is wider than its box.
 
 ## Architecture
@@ -377,3 +379,23 @@ The native tests check the JSON fields and endpoint order.
 - **Success**: Keep 28 ordered endpoints, all eight report fields, all six fields per row, both 14-view warm checks and every negative control. Reduce the Python count from 457 to 456 at `12c8879e8`.
 - **Pivot**: Keep the reference if one field, endpoint or cache assertion loses coverage or the story fails.
 - **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). US-64 compared independent synthetic servers in #1178 (2026).
+
+### US-59 PM editor seed (#303)
+
+- **Hypothesis**: A Rust fixture can prepare the same encrypted records and learned omission for the real editor, without the Python seed or its shell launcher.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-day --test pm_cut_seed`, hosted US-59 and `git ls-files '*.py' | wc -l`. Compare the raw and displayed drafts with the fixed assertions at `949327ba7`.
+- **Success**: Three saved edits remove exactly the Other line from the two-line draft. One editor case restores the line with zero saves or file changes. Reject every invalid fixture root before seeding. Reduce tracked Python files from 456 to 455.
+- **Pivot**: Retain the old seed on one changed draft, missing warning, unowned write, bypassed check or failed editor case.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The US-59 fixture and browser assertions at `949327ba7` (2026) specify the expected drafts.
+
+Playwright starts `pm-cut-seed` from the repository root in its own US-59
+directory. The directory must be empty except for the ownership marker.
+The process sets an isolated home and clock, then writes an encrypted
+review, task, project and three edits. The app's email preview prints a
+draft link to a discarded stream. It sends nothing. The seed checks the
+raw and displayed drafts saved by the app before starting the server.
+
+The browser test requests Day log, Today and Day log again before it takes
+a snapshot. It checks the learned omission and restores the line in the
+editor. All records and the server token belong to this story invocation.
+The ordinary app still provides the CLI preview and web server.

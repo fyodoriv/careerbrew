@@ -20,6 +20,7 @@ import argparse
 import io
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from collections.abc import Hashable
@@ -114,6 +115,20 @@ def owner(args: argparse.Namespace) -> int:
         return 1
 
 
+def _privacy_fixture(repo: Path) -> list[str]:
+    # A hook or caller can point Git at another checkout even with --repo.
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            del os.environ[key]
+    os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    repo.mkdir()
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q", "--template="], check=True, capture_output=True)
+    (repo / "clean.txt").write_text("Example document.\n", encoding="utf-8")
+    subprocess.run([*git, "add", "--", "clean.txt"], check=True, capture_output=True)
+    return ["privacy", "scan", "--repo", str(repo)]
+
+
 def run_all() -> int:
     from careerbrew import judge
 
@@ -175,11 +190,18 @@ def run_all() -> int:
                     continue
                 os.environ.update(fixture_env)
                 os.environ.update({k: str(v) for k, v in overrides.items()})
+                argv = c["cli"]
+                if argv == ["privacy", "scan"]:
+                    try:
+                        argv = _privacy_fixture(Path(tmp) / "repo")
+                    except (OSError, subprocess.CalledProcessError):
+                        fails.append(f"{c['id']}: could not create the synthetic Git checkout")
+                        continue
                 buf = io.StringIO()
                 with redirect_stdout(buf):
                     if c.get("setup"):
                         cli(c["setup"])
-                    cli(c["cli"])
+                    cli(argv)
                 ran += 1
                 if not re.search(c["expect_regex"], buf.getvalue()):
                     fails.append(f"{c['id']}: output did not match /{c['expect_regex']}/: {buf.getvalue()[:200]!r}")
