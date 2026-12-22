@@ -626,6 +626,67 @@
   "agent_note": null
  },
  {
+  "name": "jobs.market",
+  "command": "careerbrew jobs market",
+  "help": "pay, postings, hiring and work-permit facts by role, level and city; no tax or savings (cashcast does that)",
+  "args": [
+   {
+    "name": "role",
+    "flag": "--role",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "for example ai-engineer",
+    "default": null
+   },
+   {
+    "name": "level",
+    "flag": "--level",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "for example staff",
+    "default": null
+   },
+   {
+    "name": "city",
+    "flag": "--city",
+    "kind": "text",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "for example toronto",
+    "default": null
+   },
+   {
+    "name": "json",
+    "flag": "--json",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "the contract cashcast reads",
+    "default": null
+   },
+   {
+    "name": "show",
+    "flag": "--show",
+    "kind": "flag",
+    "choices": null,
+    "required": false,
+    "many": false,
+    "help": "also print your own rows (offers); an agent never passes this itself",
+    "default": null
+   }
+  ],
+  "ui": true,
+  "terminal_only": null,
+  "confirm": null,
+  "agent_note": null
+ },
+ {
   "name": "jobs.strategy",
   "command": "careerbrew jobs strategy",
   "help": "build the season plan from your career-ops reports",
@@ -6180,7 +6241,7 @@
   "ui": true,
   "terminal_only": null,
   "confirm": null,
-  "agent_note": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents; any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business"
+  "agent_note": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business"
  },
  {
   "name": "backup.create",
