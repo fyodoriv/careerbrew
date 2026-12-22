@@ -9573,3 +9573,25 @@ The answer has private terms redacted, which the Python view did not do.
 A damaged settings file, machine policy or plugin lock, a locked key, and a plugin entry with no version go to Python, which gives its own status and body.
 A forwarded request writes no `secret.missing` row here, so Python's rows are not doubled.
 The Keychain user falls back to the password database, as Python's `getpass.getuser()` does.
+
+#### Day plan page in an initialized home (#1277)
+
+- **Hypothesis**: `day plan` stays with Python in an `init` home only because `run_pages` is on and no shared code writes a day page. A writer in `careerbrew-day` will let the empty plan run natively with the same page bytes.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_day` and `cargo xtask python-need --write` in UTC.
+- **Success**: The `day.plan` `init` row is native, and the page, its summary and the printed lines match Python.
+- **Pivot**: A day with tasks, events or an unreadable report folder stays as before. If the page differs, keep the command with Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+`crates/day/src/page.rs` renders a run page, writes its content-free
+summary and keeps 20 pages of each run. The table of two Python rows
+above now holds `day end` only. Earlier pages in `out/reports/` no longer
+send `day` commands to Python: none of them reads a page.
+
+## Day history, inbox, PM grade and PM send in an initialized home (#1277)
+
+The native CLI serves `day history`, `day inbox`, `day pm-grade` and `day send` without `--yes` in a home as `careerbrew init` leaves it.
+It accepts the empty source lists and the default settings that `init` writes.
+A list with an entry, a plugin lock or an unknown setting goes to Python before any write.
+Each command reads only some of these files, so a change it never reads does not stop it.
+`day send --yes` stays in Python because it posts to Slack.
+A day file with questions also sends `day pm-grade` and `day send` to Python.

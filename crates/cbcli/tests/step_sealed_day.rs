@@ -20,7 +20,17 @@ const CASES: &[(&[&str], &str)] = &[
         WORK,
     ),
     (&["day", "next"], PLAN),
+    (&["day", "plan"], PLAN),
+    (&["day", "plan", "--date", "2026-11-23"], PLAN),
     (&["day", "question", "add", "/careerbrew", "q"], WORK),
+    (&["day", "history"], PLAN),
+    (&["day", "history", "--days", "30", "--json"], PLAN),
+    (&["day", "inbox"], PLAN),
+    (&["day", "pm-grade"], PLAN),
+    (&["day", "pm-grade", "--json"], PLAN),
+    (&["day", "pm-grade", "--record"], PLAN),
+    (&["day", "send"], PLAN),
+    (&["day", "send", "--via", "email"], PLAN),
     (
         &[
             "day",
@@ -53,7 +63,7 @@ const CASES: &[(&[&str], &str)] = &[
 /// The planner, and a second ask with a recheck, hand a seeded day to
 /// Python: those cases seed none.
 fn home(day_file: bool) -> Home {
-    let h = oracle::prepare_setup(&Setup {
+    let h =oracle::prepare_setup(&Setup {
         id: "sealed-day",
         cli: &[],
         files: &[(
@@ -89,10 +99,13 @@ fn home(day_file: bool) -> Home {
 fn day_commands_match_python_in_an_init_home() {
     strict(NOW);
     for (n, &(args, file)) in CASES.iter().enumerate() {
-        let h = home(seeds_day(args, file));
+        let mut h = home(seeds_day(args, file));
+        // `day inbox` serves only the checkout it was built from.
+        common::native_checkout(&mut h);
         oracle::assert_same(&h, args, true, file);
         assert_sealed_texts(&h, args, &format!("text-{n}"));
     }
+    later_page_matches_python();
     run_matches_python();
     unsupported_homes_are_left_alone();
 }
@@ -130,6 +143,22 @@ fn sealed_texts(h: &Home) -> serde_json::Value {
 
 fn seeds_day(args: &[&str], file: &str) -> bool {
     file == WORK && !args.contains(&"--recheck")
+}
+
+/// An earlier page of the same second gives the next one a write number.
+fn later_page_matches_python() {
+    let h = home(false);
+    let snap = h._dir.path().join("snap/data/out/reports");
+    fs::create_dir_all(&snap).unwrap();
+    let id = "day-plan-20261120-090000";
+    let row = format!(r#"{{"at":"{NOW}+00:00","run":"day-plan","seq":3}}"#);
+    fs::write(snap.join(format!("{id}.json")), row).unwrap();
+    fs::write(snap.join(format!("{id}.html")), "old\n").unwrap();
+    oracle::assert_same(&h, &["day", "plan"], true, PLAN);
+    // A summary Python would order another way: refused before any write.
+    let row = r#"{"at":"","run":"day-plan","seq":"3"}"#;
+    fs::write(snap.join(format!("{id}.json")), row).unwrap();
+    assert_untouched(&h, &["day", "plan"], "an odd run summary");
 }
 
 /// `day run` ends each step row with the commit of the checkout that holds
@@ -271,14 +300,33 @@ fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
     CASES.iter().copied().chain([run])
 }
 
+/// The `REFUSED` rows a command serves, because it does not read what the row
+/// changes: there it must match Python.
+fn never_reads(args: &[&str], row: usize) -> bool {
+    match args[1] {
+        // Calendars, mail, the level, the backup folders, the zone, the day file.
+        "inbox" => matches!(row, 0 | 1 | 4 | 5 | 6 | 8),
+        // The backup folders and the zone.
+        "pm-grade" | "send" => matches!(row, 5 | 6),
+        _ => false,
+    }
+}
+
 fn unsupported_homes_are_left_alone() {
     for (n, changes) in REFUSED.iter().enumerate() {
         for (args, file) in commands() {
-            let h = home(seeds_day(args, file));
+            let mut h = home(seeds_day(args, file));
             for change in *changes {
                 apply(&h, change);
             }
-            assert_untouched(&h, args, &format!("row {n}"));
+            if never_reads(args, n) {
+                common::native_checkout(&mut h);
+                // Without the alias the comparison never opens the cut file.
+                h.aliases.pop();
+                oracle::assert_same(&h, args, true, file);
+            } else {
+                assert_untouched(&h, args, &format!("row {n}"));
+            }
         }
     }
 
@@ -293,15 +341,31 @@ fn unsupported_homes_are_left_alone() {
     ];
     assert_untouched(&home(true), &args, "the same ask again");
 
+    // Any installed plugin keeps these on Python.
+    for &(args, _) in CASES {
+        if matches!(args[1], "history" | "inbox" | "pm-grade" | "send") {
+            let h = home(false);
+            let lock = r#"{"plugins":{"sample":{"version":"1"}}}"#;
+            apply(&h, &Change::Write("plugins.lock.json", lock));
+            apply(
+                &h,
+                &Change::Write("plugins/sample/plugin.yaml", "name: sample\n"),
+            );
+            assert_untouched(&h, args, "a plugin lock");
+        }
+    }
+
     // A zone with a clock change: served on a plain day, refused on the day
     // the offset changes.
     strict("2026-10-24T09:00:00");
     for (n, (args, _)) in commands().enumerate() {
-        let h = home(false);
+        let mut h = home(false);
+        common::native_checkout(&mut h);
         std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
         apply(&h, &Change::Write(SETTINGS, PARIS));
-        // These two need a clock in UTC.
-        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"));
+        // These need a clock in UTC.
+        let utc_only = matches!(args[2..].first(), Some(&"stamp") | Some(&"check-text"))
+            || args.contains(&"--date");
         // The commit tag of `day run` differs in a recording.
         if args != ["day", "run"] {
             oracle::assert_same(&h, args, !utc_only, "paris");
@@ -314,10 +378,16 @@ fn unsupported_homes_are_left_alone() {
         let now = "2026-10-25T09:00:00";
         strict(now);
         for (args, _) in commands() {
-            let h = home(false);
+            let mut h = home(false);
             std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
             apply(&h, &Change::Write(SETTINGS, PARIS));
-            assert_untouched(&h, args, now);
+            // These read dates, not the work hours: they follow Python here too.
+            if matches!(args[1], "inbox" | "pm-grade" | "send") {
+                common::native_checkout(&mut h);
+                oracle::assert_same(&h, args, true, now);
+            } else {
+                assert_untouched(&h, args, now);
+            }
         }
     }
 }
