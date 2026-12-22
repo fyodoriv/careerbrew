@@ -154,7 +154,7 @@ pub const ROUTES: &[Route] = &[
     post_prefix("/api/inbox/", Python("rust-17")),
     post_prefix("/api/inbox-group/", Python("rust-17")),
     post("/api/pm/draft", Ported("rust-17")),
-    post("/api/pm/send", Python("rust-17")),
+    post("/api/pm/send", Ported("rust-17")),
     post_prefix("/api/watch/", Python("rust-17")),
     post_prefix("/api/notifications/", Ported("rust-14")),
     post_prefix("/api/promises/", Ported("rust-09")),

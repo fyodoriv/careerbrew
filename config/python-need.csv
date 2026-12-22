@@ -326,7 +326,7 @@ GET /api/indie,init,native,ported
 POST /api/inbox/*,init,python,forwarded
 POST /api/inbox-group/*,init,python,forwarded
 POST /api/pm/draft,init,native,ported
-POST /api/pm/send,init,python,forwarded
+POST /api/pm/send,init,native,ported
 POST /api/watch/*,init,python,forwarded
 POST /api/notifications/*,init,native,ported
 POST /api/promises/*,init,native,ported
@@ -674,7 +674,7 @@ GET /api/indie,plugin,native,ported
 POST /api/inbox/*,plugin,python,forwarded
 POST /api/inbox-group/*,plugin,python,forwarded
 POST /api/pm/draft,plugin,native,ported
-POST /api/pm/send,plugin,python,forwarded
+POST /api/pm/send,plugin,native,ported
 POST /api/watch/*,plugin,python,forwarded
 POST /api/notifications/*,plugin,native,ported
 POST /api/promises/*,plugin,native,ported
@@ -1022,7 +1022,7 @@ GET /api/indie,tty,native,ported
 POST /api/inbox/*,tty,python,forwarded
 POST /api/inbox-group/*,tty,python,forwarded
 POST /api/pm/draft,tty,native,ported
-POST /api/pm/send,tty,python,forwarded
+POST /api/pm/send,tty,native,ported
 POST /api/watch/*,tty,python,forwarded
 POST /api/notifications/*,tty,native,ported
 POST /api/promises/*,tty,native,ported

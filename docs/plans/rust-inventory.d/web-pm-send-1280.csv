@@ -1,0 +1,2 @@
+crates/web/src/pm_send.rs,keep-native,rust-00,Answer POST /api/pm/send: post the PM update to Slack and learn from it
+crates/cbcli/tests/web_pm_send.rs,keep-native,rust-00,Web PM send tests with a fake sender that counts calls

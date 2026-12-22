@@ -10653,3 +10653,16 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## Sending the PM update on the web (#1280)
+
+The web front answers `POST /api/pm/send` itself (`crates/web/src/pm_send.rs`).
+
+A request goes to Python, before anything is sent, when:
+
+- a plugin is installed, a project is ranked, or `work/projects.yaml` exists;
+- the text names a PR or ticket with no link, so Python words the refusal;
+- a proxy or a host policy applies to `slack.com`, or the token does not resolve.
+
+After the send call nothing forwards, so a message is never posted twice.
+The unit tests use a fake sender and count its calls.
