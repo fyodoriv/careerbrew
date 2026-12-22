@@ -18,6 +18,7 @@ use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
 use chrono::{DateTime, FixedOffset, TimeZone};
 use serde_json::Value;
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 /// The native blocks; every other block needs the day planner and is Python's.
@@ -241,7 +242,8 @@ fn stale(ctx: &Context, now: &DateTime<FixedOffset>) -> Option<J> {
     }
     // A stable sort: ties keep the file's order.
     rows.sort_by(|(a, _), (b, _)| match (a, b) {
-        (Some(a), Some(b)) => b.total_cmp(a),
+        // As Python: -0.0 and 0.0 are a tie.
+        (Some(a), Some(b)) => b.partial_cmp(a).unwrap_or(Ordering::Equal),
         _ => a.is_some().cmp(&b.is_some()),
     });
     Some(J::List(rows.into_iter().map(|(_, row)| row).collect()))
@@ -461,7 +463,12 @@ fn ladder_block(
                 .iter()
                 .filter(|r| r.coverage < 1.0 && !in_quarter.contains(&r.id.as_str()))
                 .collect();
-            rows.sort_by(|a, b| short(b).total_cmp(&short(a)).then_with(|| a.id.cmp(&b.id)));
+            rows.sort_by(|a, b| {
+                let by_short = short(b).partial_cmp(&short(a));
+                by_short
+                    .unwrap_or(Ordering::Equal)
+                    .then_with(|| a.id.cmp(&b.id))
+            });
             rows.truncate(2);
             let window = ladder
                 .get("window_months")
@@ -496,8 +503,9 @@ fn ladder_block(
             };
             rows.retain(|_| top > 0.0);
             rows.sort_by(|a, b| {
-                a.coverage
-                    .total_cmp(&b.coverage)
+                let by_coverage = a.coverage.partial_cmp(&b.coverage);
+                by_coverage
+                    .unwrap_or(Ordering::Equal)
                     .then_with(|| a.id.cmp(&b.id))
             });
             rows.truncate(3);

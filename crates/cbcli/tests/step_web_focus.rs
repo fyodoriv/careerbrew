@@ -8,6 +8,8 @@ mod oracle;
 
 use careerbrew_vault::transfer::Context;
 use careerbrew_web::focus_views::{block, BLOCKS};
+use careerbrew_web::http::Request;
+use careerbrew_web::server::{Outcome, State};
 use common::{base, repo, Home, Setup};
 
 const PLUGIN: &[&str] = &["plugin", "add", "tests/fixtures/plugin-acme"];
@@ -142,6 +144,69 @@ fn forwards(home: &Home, id: &str, file: &str, text: &str) {
     }
 }
 
+/// One GET through the front, as the browser sends it.
+fn get(state: &State, target: &str) -> Outcome {
+    let request = Request {
+        method: "GET".into(),
+        target: target.into(),
+        headers: vec![
+            ("Host".into(), "127.0.0.1:8765".into()),
+            ("X-Careerbrew-Token".into(), "synthetic".into()),
+        ],
+        http09: false,
+    };
+    state.handle(&request, b"")
+}
+
+/// The cache mark and the body of a native answer.
+fn cached(state: &State, target: &str) -> (String, String) {
+    let Outcome::Answer(answer) = get(state, target) else {
+        panic!("{target} was forwarded");
+    };
+    assert_eq!(answer.status, 200, "{target}");
+    let mark = answer.header("X-Careerbrew-Cache").unwrap().to_owned();
+    (mark, String::from_utf8(answer.body).unwrap())
+}
+
+/// The response cache keeps blocks and queries apart and sees a changed file.
+fn check_front(home: &Home) {
+    let ctx = Context::from_env().unwrap();
+    let state = State::new(ctx, 8765, Some("synthetic".into()), "web/dist".into());
+    let stale = native("stale").unwrap();
+    let quarter = native("quarter").unwrap();
+    assert_ne!(stale, quarter);
+    let miss = |body: &str| ("miss".to_owned(), body.to_owned());
+    let hit = |body: &str| ("hit".to_owned(), body.to_owned());
+    assert_eq!(cached(&state, "/api/focus/stale"), miss(&stale));
+    assert_eq!(cached(&state, "/api/focus/stale"), hit(&stale));
+    assert_eq!(cached(&state, "/api/focus/quarter"), miss(&quarter));
+    assert_eq!(cached(&state, "/api/focus/stale?x=1"), miss(&stale));
+    assert_eq!(cached(&state, "/api/focus/stale?x=1"), hit(&stale));
+
+    let path = home.data.join("work/projects.yaml");
+    let before = std::fs::read(&path).unwrap();
+    std::fs::write(
+        &path,
+        "projects:\n  only:\n    sources:\n    - {kind: tracker, ref: NEW-1}\n",
+    )
+    .unwrap();
+    let (mark, body) = cached(&state, "/api/focus/stale");
+    assert_eq!(mark, "miss");
+    assert!(body.contains("NEW-1") && body != stale, "{body}");
+    std::fs::write(&path, before).unwrap();
+
+    for target in [
+        "/api/focus/today",
+        "/api/focus/no-such-block",
+        "/api/focus/stale/x",
+    ] {
+        assert!(
+            matches!(get(&state, target), Outcome::Forward("rust-09")),
+            "{target}"
+        );
+    }
+}
+
 /// One test: the view reads the data folder from the process environment.
 #[test]
 fn the_focus_blocks_answer_as_python() {
@@ -206,6 +271,7 @@ fn the_focus_blocks_answer_as_python() {
                     "work/projects.yaml",
                     "projects:\n  a:\n    sources:\n    - {kind: url, ref: 'HTTPS://example.com'}\n",
                 );
+                check_front(&home);
                 std::env::set_var("CAREERBREW_NOW", "2027-03-14T02:30");
                 assert_eq!(native("stale"), None, "a skipped wall time");
             }
