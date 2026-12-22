@@ -575,7 +575,9 @@ fn teach_complete_answers_like_python() {
     let confirmed = "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n";
     let later = "That is fine. Read it once more, then explain it in your own words; it will come back tomorrow.\n";
     let not_yet = format!("{later}{AGAIN}");
-    let skipped = format!("Skipped for now.\n{AGAIN}");
+    // A skipped lesson waits a day, so the next pattern's lesson comes first.
+    let skipped =
+        "Skipped for now.\nnext: Lesson: arrays and hashing\nid: lesson:arrays-and-hashing\n";
     let cases: [(&str, &[&str], i32, &str); 6] = [
         (
             "complete-lesson",
@@ -593,7 +595,7 @@ fn teach_complete_answers_like_python() {
             "complete-skip",
             &["teach", "complete", "lesson:graphs", "--skip", "--seconds", "5"],
             0,
-            &skipped,
+            skipped,
         ),
         (
             "complete-stale",
@@ -630,6 +632,34 @@ fn teach_complete_answers_like_python() {
             .any(|f| f.starts_with("teach/steps.jsonl "));
         assert_eq!(wrote, code == 0, "{id}: {:?}", seen.files);
     }
+}
+
+/// At work a due card outside the AI areas is not served. The text of a card
+/// step stays Python, so serving it here would exit 64.
+#[test]
+fn teach_next_at_work_skips_an_interview_card() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "next-work-cards",
+        cli: &[],
+        files: &[
+            LESSON_FIRST[0],
+            LESSON_FIRST[1],
+            CORPORATE,
+            (
+                "tutor/card-state.json",
+                r#"{"kb-182800cfcc4c": {"card_id": 1, "difficulty": 6.4133, "due": "2026-11-19T09:00:00+00:00", "last_review": "2026-11-19T08:59:00+00:00", "stability": 0.212, "state": 1, "step": 0}}"#,
+            ),
+        ],
+    });
+
+    let seen = common::observe(&home, &["teach", "next"], &common::Side::Native);
+
+    assert_eq!(seen.code, Some(0), "{}", seen.stdout);
+    assert_eq!(
+        seen.stdout,
+        "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+    );
 }
 
 /// Negative control: the comparison sees the approvals and step files.

@@ -324,20 +324,20 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
             json!({"summary": summary(ctx)?}),
         ));
     }
-    let drill = study::week_drill(ctx, &goal)?;
-    if let Some(drill) = drill.as_ref() {
-        if study::drill_waited(ctx, budget, study::drill_minutes(&drill.item))? {
-            return study::drill_step(ctx, drill);
-        }
+    if let Some(waited) = study::drill_waited(ctx, &goal, budget)? {
+        return study::drill_step(ctx, &waited);
     }
+    let drill = study::week_drill(ctx, &goal, None)?;
+    let tags = study::work_tags(ctx)?;
     let topics = list_of(&focus, "card_topics");
-    let due = careerbrew_tutor::cards::queue(
+    let due = careerbrew_tutor::cards::queue_tagged(
         &ctx.root,
         &ctx.public,
         careerbrew_tutor::now(),
         None,
         1,
         &topics,
+        tags.as_ref(),
     )?;
     let low = low_rated_kinds(ctx)?;
     if let Some(back) = retry_due(ctx)? {
@@ -366,7 +366,21 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
         }
     }
     let activities = list_of(&focus, "activities");
-    let retry_later = list_of(&s, "retry_later");
+    // A skipped lesson waits a day.
+    let later = today_rows(ctx)?
+        .iter()
+        .filter(|row| {
+            text(field(row, "kind")) == "lesson" && text(field(row, "outcome")) == "skipped"
+        })
+        .map(|row| text(field(row, "ref")))
+        .collect::<BTreeSet<_>>();
+    let mut retry_later = list_of(&s, "retry_later");
+    retry_later.extend(
+        seams::load(ctx)?
+            .iter()
+            .filter(|e| later.contains(&text(field(e, "pattern"))))
+            .map(|e| text(field(e, "id"))),
+    );
     let ex = if activities.iter().any(|a| a == "exercise") || !has_goal {
         seams::next_exercise(ctx, &list_of(&focus, "patterns"), &retry_later)?
     } else {
@@ -472,6 +486,11 @@ fn next_any(ctx: &Ctx) -> Result<Value> {
     let mine = ordered_cards(ctx)?.into_iter().find(|card| {
         matches!(text(field(card, "deck")).as_str(), "mine" | "notion")
             && !validated.contains(&text(field(card, "id")))
+            && tags.as_ref().is_none_or(|tags| {
+                careerbrew_tutor::strings(field(card, "tags"))
+                    .iter()
+                    .any(|t| tags.contains(t))
+            })
     });
     if let Some(card) = mine {
         let card = careerbrew_tutor::cards::with_explanation(&ctx.root, &ctx.public, card)?;
@@ -634,7 +653,12 @@ fn set_union(value: &mut Value, key: &str, item: String) {
 /// `complete`: record a finished step and return the message and the next step.
 pub fn complete(ctx: &Ctx, step: &Value, result: &Value) -> Result<Value> {
     let kind = text(field(step, "kind"));
-    let seconds = started_seconds(step);
+    // A skipped step earns no time.
+    let seconds = if truthy(field(result, "skip")) {
+        0
+    } else {
+        started_seconds(step)
+    };
     let mut s = state(ctx)?;
     let (mut message, mut outcome) = (String::new(), "done".to_owned());
     let action = if truthy(field(result, "skip")) {
@@ -940,7 +964,7 @@ pub fn step_id(ctx: &Ctx, step: &Value) -> Result<String> {
 }
 
 /// The values a `teach complete` command gave. None means the flag was not set.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Given {
     pub confirm: Option<String>,
     pub rating: Option<String>,

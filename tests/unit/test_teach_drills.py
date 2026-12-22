@@ -3,6 +3,8 @@
 import datetime as dt
 import json
 import re
+import threading
+import time
 
 import pytest
 import yaml
@@ -63,7 +65,7 @@ def _finish(step, seconds=60):
     return teacher.finish(teacher.step_id(step), _given(step), seconds)
 
 
-def test_the_first_drill_comes_after_the_days_exercise_and_is_scored_once():
+def test_the_first_drill_comes_after_the_days_exercise_and_is_scored_once(monkeypatch):
     _goal()
     _confirm(*PATTERNS)
     step = teacher.next_step()
@@ -76,6 +78,7 @@ def test_the_first_drill_comes_after_the_days_exercise_and_is_scored_once():
     assert step["drill"]["topic"] in engine.AI_DRILL_TOPICS and step["drill"]["criteria"]
     assert any(r["kind"] == "exercise" for r in teacher.log()), "exercises come first"
     before = teacher.summary()["minutes"]
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-04T09:20+00:00")  # the time passes, so it can be claimed
     _finish(step, seconds=600)
     assert teacher.summary()["minutes"] == before + 10
     assert [a["item"] for a in engine.attempts()] == [step["drill"]["id"]]
@@ -99,6 +102,7 @@ def test_the_drill_the_plan_names_this_week_is_offered_once():
     step = _until_drill()
     assert (step["kind"], step["drill"]["id"]) == ("drill", "ai-sd-evals-1"), "the plan's drill, after the exercise"
     _finish(step)
+    assert [(a["item"], a["score"]) for a in engine.attempts()] == [("ai-sd-evals-1", 1.0)]
     assert teacher.next_step()["kind"] != "drill"
 
 
@@ -109,6 +113,16 @@ def test_a_drill_that_did_not_fit_is_first_on_the_next_day(monkeypatch):
     _row("exercise", "pass", "x", at="2027-01-04T09:00:00+00:00", seconds=1500)
     monkeypatch.setenv("CAREERBREW_NOW", "2027-01-05T09:00+00:00")
     assert teacher.next_step()["kind"] == "drill"
+
+
+def test_a_drill_that_did_not_fit_on_the_last_day_of_a_week_is_first_in_the_next(monkeypatch):
+    _goal(minutes=30)
+    _plan("ai-sd-evals-1")  # named for the earlier week
+    _confirm(PATTERNS[0])
+    _row("exercise", "pass", "x", at="2027-01-10T09:00:00+00:00", seconds=1500)
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-11T09:00+00:00")
+    step = teacher.next_step()
+    assert (step["kind"], step.get("drill", {}).get("id")) == ("drill", "ai-sd-evals-1")
 
 
 def test_a_corporate_machine_never_reads_the_plan_and_gets_only_ai_drills(monkeypatch):
@@ -154,6 +168,98 @@ def test_finish_refuses_a_stale_id_and_writes_nothing():
     assert teacher.log() == rows
 
 
+def test_two_finishes_of_one_step_record_it_once(monkeypatch):
+    _goal()
+    sid = teacher.step_id(teacher.next_step())
+    write = teacher.complete
+
+    def slow(*args, **kwargs):
+        time.sleep(0.5)  # both calls pass their check before either writes, unless one lock holds them
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(teacher, "complete", slow)
+    refused = []
+
+    def run():
+        try:
+            teacher.finish(sid, {"confirm": "yes"}, 60)
+        except ValueError as error:
+            refused.append(str(error))
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert len(teacher.log()) == 1
+    assert len(refused) == 1 and "is not the current step" in refused[0]
+
+
+@pytest.mark.parametrize(
+    ("now", "saved", "claimed", "credited"),
+    [
+        ("2027-01-04T09:00", "", 86_400, 7_200),  # two hours at most
+        ("2027-01-04T00:10", "", 3_600, 600),  # not before today
+        ("2027-01-04T09:00", "2027-01-04T08:55:00+00:00", 3_600, 300),  # not before the last saved step
+    ],
+)
+def test_a_claimed_time_is_cut_to_what_can_be_true(now, saved, claimed, credited, monkeypatch):
+    (paths.data_root() / "settings.yaml").write_text("timezone: UTC\n", encoding="utf-8")
+    monkeypatch.setenv("CAREERBREW_NOW", f"{now}+00:00")
+    _goal()
+    if saved:
+        _row("card", "good", "x", at=saved)
+    step = teacher.next_step()
+
+    teacher.finish(teacher.step_id(step), _given(step), claimed)
+
+    assert teacher.log()[-1]["seconds"] == credited
+
+
+def test_a_skipped_lesson_earns_no_time_and_comes_back_the_next_day(monkeypatch):
+    _goal()
+    first = teacher.next_step()
+
+    done = teacher.finish(teacher.step_id(first), {}, 14_400, skip=True)
+
+    assert teacher.log()[-1]["seconds"] == 0 and not search.hour_rows()
+    assert done["next"].get("pattern") != first["pattern"]
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-05T09:00+00:00")
+    assert teacher.next_step().get("pattern") == first["pattern"]
+
+
+def test_a_corporate_machine_shows_only_cards_of_the_ai_areas(monkeypatch):
+    _corporate()
+    _goal()
+    cards.review("kb-182800cfcc4c", "again")  # a behavioural card, due again within the day
+    monkeypatch.setenv("CAREERBREW_NOW", "2027-01-06T09:00+00:00")
+
+    step = teacher.next_step()
+
+    assert step["kind"] != "card" or set(step["card"]["tags"]) & set(TAGS)
+
+
+def test_a_bad_date_in_an_old_attempt_does_not_stop_teaching():
+    _goal()
+    store.append_jsonl(engine._attempts_path(), [{"item": "x", "at": "bad-date"}])
+
+    assert teacher.next_step()["kind"] == "lesson"
+
+
+def test_a_refusal_reads_no_file_and_creates_no_folder(tmp_path):
+    _goal()
+    sid = teacher.step_id(teacher.next_step())
+    missing = {"code": str(tmp_path / "missing.py")}
+
+    with pytest.raises(ValueError, match="--confirm"):
+        teacher.finish(sid, {}, 60, files=missing)
+    with pytest.raises(ValueError, match="is not the current step"):
+        teacher.finish("lesson:none", {}, 60, files=missing)
+
+    assert not (paths.data_root() / "teach").exists()
+
+
 def test_finish_names_the_right_flag():
     _goal()
     step = teacher.next_step()
@@ -197,7 +303,7 @@ AGAIN = "next: Lesson: graphs\nid: lesson:graphs#1\n"
     [
         (["lesson:graphs", "--confirm", "yes", "--seconds", "60"], 0, "Confirmed. Now try it on a real problem.\nnext: Count the land masses\nid: exercise:number-of-islands\n"),
         (["lesson:graphs", "--confirm", "not-yet", "--seconds", "60"], 0, LATER + AGAIN),
-        (["lesson:graphs", "--skip", "--seconds", "5"], 0, "Skipped for now.\n" + AGAIN),
+        (["lesson:graphs", "--skip", "--seconds", "5"], 0, "Skipped for now.\nnext: Lesson: arrays and hashing\nid: lesson:arrays-and-hashing\n"),
         (["lesson:graphs#3", "--confirm", "yes", "--seconds", "60"], 2, "error: lesson:graphs#3 is not the current step; it is lesson:graphs. Run `careerbrew teach next --json`.\n"),
         (["lesson:graphs", "--rating", "good", "--seconds", "60"], 2, "error: a lesson step takes --confirm and --explain-file, not --rating\n"),
         (["lesson:graphs", "--confirm", "yes", "--seconds", "86401"], 2, "error: --seconds must be from 0 to 86400\n"),
@@ -218,10 +324,10 @@ def test_the_cli_and_the_web_app_end_in_the_same_step_with_the_same_hours(tmp_pa
 
     def run(home, finish):
         monkeypatch.setenv("CAREERBREW_HOME", str(tmp_path / home))
-        paths.data_root().mkdir(parents=True)
         _goal()
         kinds = []
-        for _ in range(3):
+        for minute in (0, 20, 40):
+            monkeypatch.setenv("CAREERBREW_NOW", f"2027-01-04T09:{minute:02}+00:00")
             step = teacher.next_step()
             kinds.append(step["kind"])
             finish(step)
@@ -246,6 +352,7 @@ def test_the_cli_and_the_web_app_end_in_the_same_step_with_the_same_hours(tmp_pa
     by_web, by_cli = run("web", web), run("cli", terminal)
     assert by_web[0] == ["lesson", "exercise", "card"]
     assert by_cli == by_web
+    assert by_cli[2] == 0.5
 
 
 def _scan(value, hits, where):
@@ -293,7 +400,7 @@ def test_the_whole_course_on_a_corporate_machine(monkeypatch):
                     seen[tag].add(step["card"]["id"])
                 if previous == "card" and spent < 90 * 60 <= spent + took:
                     crossed.add(day)
-            if kind == "exercise" and step["exercise"]["id"] in ai:
+            if kind == "exercise" and step["exercise"]["id"] in ai and teacher.log()[-1]["outcome"] == "pass":
                 solved.add(step["exercise"]["id"])
             spent, previous, step = spent + took, kind, done["next"]
         days += 1

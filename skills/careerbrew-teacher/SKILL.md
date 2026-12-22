@@ -27,7 +27,7 @@ When the owner wants a session in the chat, give one step at a time:
 
 1. `uv run careerbrew teach next --json`. Show the step's text in plain words. Never show the reference solution first.
 2. Wait for the owner's own answer. Never answer, rate or tick criteria for them.
-3. `uv run careerbrew teach complete <id> ... --seconds N`: `--confirm` and `--explain-file` for a lesson, `--code-file` for an exercise, `--rating` for a card, `--answer-file` and `--met` for a drill, `--skip` to skip. `-` reads standard input. `N` is the time since you showed the step.
+3. `uv run careerbrew teach complete <id> ... --seconds N`: `--confirm` and `--explain-file` for a lesson, `--code-file` for an exercise, `--rating` for a card, `--answer-file` and `--met` for a drill, `--skip` to skip. `-` reads standard input. `N` is the time since you showed the step. It counts only back to the last saved step, the start of today, and 2 hours. A skipped step earns no time, and a skipped lesson comes back tomorrow.
 4. Show the message, then the next step. On "is not the current step", run `teach next --json` again.
 
 An approval step is the owner's: point them to `careerbrew approvals decide`.

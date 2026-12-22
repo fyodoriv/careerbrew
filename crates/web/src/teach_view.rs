@@ -408,6 +408,18 @@ pub fn current(vault: &Context, repo: PathBuf, public: PathBuf) -> Option<Curren
     Some(Current { step, id, json })
 }
 
+/// `teacher._started`: when a step claimed to take `seconds` began, and the
+/// seconds to credit.
+pub fn started(
+    vault: &Context,
+    repo: PathBuf,
+    public: PathBuf,
+    seconds: i64,
+) -> Option<(chrono::DateTime<chrono::FixedOffset>, i64)> {
+    let ctx = teacher_ctx(vault, repo, public, Box::new(ReadOnly));
+    careerbrew_teacher::study::started(&ctx, seconds).ok()
+}
+
 /// A field that is missing or text.
 fn optional_text(value: &Value) -> bool {
     value.is_null() || value.is_string()

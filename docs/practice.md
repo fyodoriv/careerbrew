@@ -52,6 +52,9 @@ A lesson asks you to explain the pattern in your own words before **I understand
 
 `careerbrew teach next --json` gives the current step and its `id`.
 `careerbrew teach complete <id> ... --seconds N` finishes it, so a whole session can happen in a chat.
+The time counts only back to the last saved step, the start of today, and 2 hours.
+A skipped step earns no time, and a skipped lesson comes back tomorrow.
+On a corporate machine, only the cards of the AI areas show.
 The progress and the hours are the same as in Teach me on the web.
 
 | Step | What to pass |

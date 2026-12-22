@@ -760,11 +760,10 @@ def cmd_teach_complete(a: argparse.Namespace) -> int:
     files = {"code": a.code_file, "answer": a.answer_file, "explain": a.explain_file}
     if sum(f == "-" for f in files.values()) > 1:
         raise ValueError("read only one value from standard input")
-    given: dict[str, Any] = {k: sys.stdin.read() if f == "-" else Path(f).read_text(encoding="utf-8") for k, f in files.items() if f}
-    given |= {k: v for k, v in (("confirm", a.confirm), ("rating", a.rating)) if v}
+    given: dict[str, Any] = {k: v for k, v in (("confirm", a.confirm), ("rating", a.rating)) if v}
     if a.met is not None:
         given["met"] = [m.strip() for m in a.met.split(",") if m.strip()]
-    done = teacher.finish(a.step_id, given, a.seconds, skip=a.skip)
+    done = teacher.finish(a.step_id, given, a.seconds, skip=a.skip, files={k: f for k, f in files.items() if f})
     if a.json:
         print(json.dumps(done, indent=1, ensure_ascii=False, default=str))
         return 0

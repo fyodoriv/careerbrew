@@ -1131,8 +1131,8 @@ fn universal(text: String) -> String {
     text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-/// `teach complete`. Every refusal comes before standard input is read and
-/// before any write.
+/// `teach complete`. Every refusal comes before a learner's file or standard
+/// input is read and before any record is written.
 fn teach_complete(
     args: &Parsed,
     ctx: &Ctx,
@@ -1165,19 +1165,19 @@ fn teach_complete(
     if piped > 1 {
         return refused("read only one value from standard input");
     }
-    let mut values: [Option<String>; 3] = [None, None, None];
-    for (slot, file) in values.iter_mut().zip(files) {
-        if let Some(path) = file.filter(|path| *path != "-") {
-            *slot = Some(universal(std::fs::read_to_string(path).ok()?));
-        }
-    }
     if !(0..=86_400).contains(&seconds) {
         return refused("--seconds must be from 0 to 86400");
     }
+    // One finish at a time per home, on the file Python locks.
+    let _lock =
+        careerbrew_vault::lock::acquire_exact(&vault.root.join(".teach-complete.lock")).ok()?;
+    let repo = repo()?;
+    let public = public_cards(&repo)?;
+    let (began, seconds) =
+        careerbrew_web::teach_view::started(vault, repo.clone(), public.clone(), seconds)?;
     let mut current = full_teacher(vault)?;
     if sid != current.id {
         // A card can fall due while the learner works. The step that was current when they started still counts.
-        let began = careerbrew_tutor::now() - chrono::Duration::seconds(seconds);
         let then = careerbrew_tutor::as_of(began, || full_teacher(vault))?;
         if then.id == sid {
             current = then;
@@ -1189,16 +1189,29 @@ fn teach_complete(
             current.id
         ));
     }
-    let repo = repo()?;
-    let public = public_cards(&repo)?;
     if current.step["kind"] == "exercise" && !repo.join(".venv/bin/python").is_file() {
         return None;
     }
+    // Wrong flag names are refused before any file is read: the paths stand in for the values.
+    let named = teacher::Given {
+        code: files[0].map(str::to_owned),
+        answer: files[1].map(str::to_owned),
+        explain: files[2].map(str::to_owned),
+        ..given.clone()
+    };
+    if let Err(error) = teacher::result_for(&current.step, &named, skip) {
+        return refused(&error.message);
+    }
+    let mut values: [Option<String>; 3] = [None, None, None];
     for (slot, file) in values.iter_mut().zip(files) {
-        if file == Some("-") {
-            let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text).ok()?;
-            *slot = Some(universal(text));
+        match file {
+            Some("-") => {
+                let mut text = String::new();
+                std::io::stdin().read_to_string(&mut text).ok()?;
+                *slot = Some(universal(text));
+            }
+            Some(path) => *slot = Some(universal(std::fs::read_to_string(path).ok()?)),
+            None => {}
         }
     }
     let [code, answer, explain] = values;

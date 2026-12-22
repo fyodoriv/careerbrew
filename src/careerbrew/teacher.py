@@ -23,8 +23,10 @@ feedback is predicted and fixed before the owner has to write it.
 
 from __future__ import annotations
 
+import fcntl
 import re
 import statistics
+import sys
 from collections import Counter
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -59,19 +61,19 @@ def rules_version() -> str:
 
 
 def _log_path() -> Path:
-    return paths.sub("teach", "steps.jsonl")
+    return paths.data_root() / "teach" / "steps.jsonl"  # reading creates no folder
 
 
 def _state_path() -> Path:
-    return paths.sub("teach", "state.json")
+    return paths.data_root() / "teach" / "state.json"  # reading creates no folder
 
 
 def _drafts_path() -> Path:
-    return paths.sub("teach", "drafts.json")
+    return paths.data_root() / "teach" / "drafts.json"  # reading creates no folder
 
 
 def _explanations_path() -> Path:
-    return paths.sub("teach", "explanations.jsonl")
+    return paths.data_root() / "teach" / "explanations.jsonl"  # reading creates no folder
 
 
 def explanations() -> list[dict[str, Any]]:
@@ -136,6 +138,10 @@ def _design_drill(row: dict[str, Any]) -> bool:
     return row["kind"] == "drill" and row["outcome"] != "skipped" and str(row.get("ref", "")).startswith("ai-sd-")
 
 
+def _areas() -> list[dict[str, Any]]:
+    return yaml.safe_load((paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml").read_text(encoding="utf-8"))["areas"]
+
+
 def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
     """The new card due now, from an AI engineering area whose lesson is confirmed.
 
@@ -150,17 +156,13 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
     rows = log()
     # The last exercise, new card or design drill decides. A review, a lesson or an approval in between does not cancel the card.
     history = [r for r in rows if r["kind"] == "exercise" or r.get("new") or _design_drill(r)]
-    if not history:
+    second = bool(history) and bool(history[-1].get("new"))
+    if len(history) <= second:
         return None
-    last = history[-1]
-    second = bool(last.get("new"))
-    if second:
-        if len(history) < 2:
-            return None
-        last = history[-2]
+    last = history[-1 - second]
     if last["kind"] == "exercise" and last["outcome"] != "pass" or second and last["kind"] != "exercise":
         return None
-    areas = yaml.safe_load((paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml").read_text(encoding="utf-8"))["areas"]
+    areas = _areas()
     known = _confirmed_patterns()
     opened = all(a["pattern"] in known for a in areas if a["pattern"]) or any(_design_drill(r) for r in rows)
     started = [a for a in areas if (a["pattern"] in known if a["pattern"] else opened)]
@@ -176,7 +178,10 @@ def _new_area_card(patterns: list[str]) -> dict[str, Any] | None:
 
 
 def _local_day(at: str) -> date:
-    return datetime.fromisoformat(at).astimezone(calendar.local_tz()).date()
+    try:
+        return datetime.fromisoformat(str(at)).astimezone(calendar.local_tz()).date()
+    except ValueError:
+        return date.min  # a bad saved date counts for no week
 
 
 def _plan_drills(today: date, ids: list[str]) -> list[str]:
@@ -204,17 +209,16 @@ def _plan_drills(today: date, ids: list[str]) -> list[str]:
 
 def _ai_ladder() -> list[str]:
     """AI drills in teaching order: the areas whose lesson is confirmed, then system design once all are."""
-    areas = yaml.safe_load((paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml").read_text(encoding="utf-8"))["areas"]
-    known = _confirmed_patterns()
+    areas, known = _areas(), _confirmed_patterns()
     out = [d for a in areas if a["pattern"] in known for d in a["drills"]]
     if all(a["pattern"] in known for a in areas if a["pattern"]):
         out += [d for a in areas if not a["pattern"] for d in a["drills"]]
     return out
 
 
-def _week_drill(goal: dict[str, Any]) -> tuple[dict[str, Any], str] | None:
-    """This week's drill and why, or None. A corporate machine never reads a plan and gets AI drills only."""
-    today = calendar.now().astimezone(calendar.local_tz()).date()
+def _week_drill(goal: dict[str, Any], day: date | None = None) -> tuple[dict[str, Any], str] | None:
+    """The drill of `day`'s week and why, or None. A corporate machine never reads a plan and gets AI drills only."""
+    today = day or calendar.now().astimezone(calendar.local_tz()).date()
     since = today - timedelta(days=today.weekday())  # Monday
     tried = {a["item"] for a in engine.attempts() if _local_day(a["at"]) >= since}
     tried |= {r["ref"] for r in log() if r["kind"] == "drill" and _local_day(r["at"]) >= since}
@@ -246,18 +250,19 @@ def _drill_minutes(item: dict[str, Any]) -> int:
     return int(item.get("minutes") or DRILL_MINUTES.get(item["topic"], 20))
 
 
-def _drill_waited(budget: int, minutes: int) -> bool:
-    """Nothing studied today, and the last study day had a solved exercise but no room left for the drill."""
+def _drill_waited(goal: dict[str, Any], budget: int) -> tuple[dict[str, Any], str] | None:
+    """That day's drill, when nothing is studied today and the last study day solved an exercise but had no room for it."""
     if any(r["kind"] in ("card", "lesson", "exercise", "drill") for r in _today_rows()):
-        return False
+        return None
     today = calendar.now().astimezone(calendar.local_tz()).date()
     earlier = [r for r in log() if _local_day(r["at"]) < today]
     if not earlier:
-        return False
+        return None
     last = max(_local_day(r["at"]) for r in earlier)
     rows = [r for r in earlier if _local_day(r["at"]) == last]
     solved = any(r["kind"] == "exercise" and r["outcome"] == "pass" for r in rows)
-    return solved and not any(r["kind"] == "drill" for r in rows) and sum(int(r.get("seconds") or 0) for r in rows) // 60 + minutes > budget
+    drill = _week_drill(goal, last) if solved and not any(r["kind"] == "drill" for r in rows) else None
+    return drill if drill and sum(int(r.get("seconds") or 0) for r in rows) // 60 + _drill_minutes(drill[0]) > budget else None
 
 
 def step_id(step: dict[str, Any]) -> str:
@@ -276,9 +281,7 @@ def _ref(step: dict[str, Any]) -> str:
 
 def for_machine(value: Any) -> Any:
     """Every string a step or a message holds, worded for this machine: at work no job-hunt wording shows."""
-    if machine.role() != "corporate":
-        return value
-    return _at_work(value)
+    return _at_work(value) if machine.role() == "corporate" else value
 
 
 def _at_work(value: Any) -> Any:
@@ -314,10 +317,12 @@ def next_step() -> dict[str, Any]:
         return _step("mistake", f"This mistake repeated: {rep['kind'].replace('-', ' ')} in {rep['pattern']}", "Repeated mistakes get fixed first, so they stop.", mistake=rep)
     if _today_minutes() >= budget:
         return _step("done", "That is today's study time. Well done.", f"You used your {budget} minutes for {goal['title'] if goal else 'today'}.", summary=summary())
+    if waited := _drill_waited(goal, budget):
+        return _drill_step(*waited)
     drill = _week_drill(goal)
-    if drill and _drill_waited(budget, _drill_minutes(drill[0])):
-        return _drill_step(*drill)
-    due = cards.queue(limit=1, topics=focus.get("card_topics"))
+    # At work only the cards of the AI areas show: the other decks practise for interviews.
+    tags = {a["card_tag"] for a in _areas()} if machine.role() == "corporate" else None
+    due = cards.queue(limit=1, topics=focus.get("card_topics"), tags=tags)
     low = _low_rated_kinds()
     if (back := _retry_due()) is not None:  # the exercise the solution was shown for comes back, as promised (issue #185)
         return back
@@ -326,7 +331,9 @@ def next_step() -> dict[str, Any]:
         return _step("card", c["question"], "Due cards come before new material, so you keep what you learned.", card=c)
     if not ("card" in low and "exercise" not in low) and (c := _new_area_card(focus["patterns"])) is not None:
         return _step("card", c["question"], "One new card from an area you have started. It comes back later, so you keep it.", card=c)
-    ex = exercises.next_exercise(focus["patterns"], skip=set(state().get("retry_later", []))) if "exercise" in focus["activities"] or not goal else None
+    later = {r["ref"] for r in _today_rows() if r["kind"] == "lesson" and r["outcome"] == "skipped"}  # back tomorrow
+    skip = set(state().get("retry_later", [])) | {e["id"] for e in exercises.load() if e["pattern"] in later}
+    ex = exercises.next_exercise(focus["patterns"], skip=skip) if "exercise" in focus["activities"] or not goal else None
     if drill and (ex is None or any(r["kind"] == "exercise" and r["outcome"] == "pass" for r in _today_rows())):
         # After the day's exercises, when it still fits; a day with no study yet always has room.
         if _today_minutes() + _drill_minutes(drill[0]) <= budget or not _today_rows():
@@ -364,7 +371,7 @@ def next_step() -> dict[str, Any]:
     if due:
         c = due[0]
         return _step("card", c["question"], "A due card." if c["mode"] == "review" else "A new card for your goal.", card=c)
-    mine = [c for c in cards.all_cards().values() if c["deck"] in ("mine", "notion") and c["id"] not in _validated_cards()]
+    mine = [c for c in cards.all_cards().values() if c["deck"] in ("mine", "notion") and c["id"] not in _validated_cards() and (tags is None or tags & set(c.get("tags") or []))]
     if mine:
         c = cards.with_explanation(mine[0])
         return _step("validate", f"Check your card: {c['question']}", "Cards you wrote are checked once against the explanation, so you never memorise a wrong answer.", card=c)
@@ -443,7 +450,7 @@ def complete(step: dict[str, Any], result: dict[str, Any], seconds: int | None =
     if result.get("skip"):
         if kind == "resume":
             s["skipped_jobs"] = sorted({*s.get("skipped_jobs", []), step["job"]["posting_id"]})
-        message, outcome = "Skipped for now.", "skipped"
+        message, outcome, seconds = "Skipped for now.", "skipped", 0
     elif kind == "drill":
         answer = str(result.get("answer") or "").strip()[:20_000]
         if not answer:
@@ -544,39 +551,46 @@ def _result_for(step: dict[str, Any], given: dict[str, Any], skip: bool) -> dict
     need = {"lesson": ("confirm",), "card": ("rating",), "exercise": ("code",), "drill": ("answer", "met"), "resume": ("confirm",)}.get(kind, ())
     if missing := [FLAGS[k] for k in need if k not in given]:
         raise ValueError(f"a {kind} step needs {' and '.join(missing)}")
+    yes = given.get("confirm") == "yes"
     if kind == "lesson":
-        return {"confirmed": given["confirm"] == "yes", "explanation": given.get("explain", "")}
-    if kind == "card":
-        return {"rating": given["rating"]}
-    if kind == "exercise":
-        return {"code": given["code"]}
-    if kind == "drill":
-        return {"answer": given["answer"], "met": given["met"]}
+        return {"confirmed": yes, "explanation": given.get("explain", "")}
     if kind == "resume":
-        return {"sent": given["confirm"] == "yes"}
+        return {"sent": yes}
     if kind == "validate":
-        if given.get("answer"):
-            return {"decision": "fix", "answer": given["answer"]}
-        if given.get("confirm") == "yes":
-            return {"decision": "keep"}
-        raise ValueError("a validate step needs --confirm yes, or the fix in --answer-file, or --skip")
-    return {}
+        if not (given.get("answer") or yes):
+            raise ValueError("a validate step needs --confirm yes, or the fix in --answer-file, or --skip")
+        return {"decision": "fix", "answer": given["answer"]} if given.get("answer") else {"decision": "keep"}
+    return {k: given[k] for k in takes}
 
 
-def finish(sid: str, given: dict[str, Any], seconds: int, skip: bool = False) -> dict[str, Any]:
-    """`teach complete`: finish the current step, only when `sid` still names it. Writes nothing when it refuses."""
+def _started(seconds: int) -> tuple[datetime, int]:
+    """When the step began and the seconds to credit: a claim never reaches before the last saved step, today or two hours."""
+    now = calendar.now_utc()
+    midnight = now.astimezone(calendar.local_tz()).replace(hour=0, minute=0, second=0, microsecond=0)
+    last = datetime.fromisoformat(log()[-1]["at"]) if log() else midnight
+    began = min(now, max(now - timedelta(seconds=min(seconds, 7200)), last, midnight))
+    return began.astimezone(calendar.local_tz()), int((now - began).total_seconds())
+
+
+def finish(sid: str, given: dict[str, Any], seconds: int, skip: bool = False, files: dict[str, str] | None = None) -> dict[str, Any]:
+    """`teach complete`: finish the current step, only when `sid` still names it. Writes no record when it refuses."""
     if not 0 <= seconds <= 86_400:
         raise ValueError("--seconds must be from 0 to 86400")
-    step = next_step()
-    current = step_id(step)
-    if sid != current:
-        # A card can fall due while the learner works. The step that was current when they started still counts.
-        with calendar.as_of(calendar.now() - timedelta(seconds=seconds)):
-            step = next_step()
-    if sid != step_id(step):
-        raise ValueError(f"{sid} is not the current step; it is {current}. Run `careerbrew teach next --json`.")
-    result = _result_for(step, given, skip)
-    done = complete(step, result, seconds)
+    # One finish at a time per home, so two calls never record one step. Rust locks the same file.
+    with (paths.data_root() / ".teach-complete.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        began, seconds = _started(seconds)
+        step = next_step()
+        current = step_id(step)
+        if sid != current:
+            # A card can fall due while the learner works. The step that was current when they started still counts.
+            with calendar.as_of(began):
+                step = next_step()
+        if sid != step_id(step):
+            raise ValueError(f"{sid} is not the current step; it is {current}. Run `careerbrew teach next --json`.")
+        _result_for(step, given | (files or {}), skip)  # wrong flag names are refused before any file is read
+        given = given | {k: sys.stdin.read() if f == "-" else Path(f).read_text(encoding="utf-8") for k, f in (files or {}).items()}
+        done = complete(step, _result_for(step, given, skip), seconds)
     done["next"]["id"] = step_id(done["next"])
     return done
 
@@ -594,7 +608,7 @@ def summary() -> dict[str, Any]:
 
 
 def _feedback_path() -> Path:
-    return paths.sub("teach", "feedback.jsonl")
+    return paths.data_root() / "teach" / "feedback.jsonl"  # reading creates no folder
 
 
 def feedback(text: str, step_kind: str = "", rating: int | None = None) -> dict[str, Any]:

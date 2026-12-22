@@ -173,7 +173,7 @@ function DrillStep({ step, onDone }: { step: Step; onDone: (r: Record<string, un
           <div className="buttons"><button className="primary" onClick={() => void onDone({ answer, met })}>Save score</button></div>
         </>
       ) : (
-        <div className="buttons"><button className="primary" disabled={!answer.trim()} onClick={() => setSent(true)}>Send answer</button><button onClick={() => void onDone({ skip: true })}>Skip this drill</button></div>
+        <div className="buttons"><button className="primary" disabled={!answer.trim()} onClick={() => setSent(true)}>Show checklist</button><button onClick={() => void onDone({ skip: true })}>Skip this drill</button></div>
       )}
     </div>
   );

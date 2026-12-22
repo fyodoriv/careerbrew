@@ -5,7 +5,7 @@ use crate::seams;
 use crate::teacher::{self, list_of, step, today_rows};
 use crate::{err, field, now_local, text, truthy, Ctx, Result};
 use careerbrew_tutor::engine;
-use chrono::{Datelike, Duration, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -71,6 +71,15 @@ fn areas(ctx: &Ctx) -> Result<Vec<Area>> {
             drills: careerbrew_tutor::strings(field(area, "drills")),
         })
         .collect())
+}
+
+/// The card tags a corporate machine may show: the ten AI areas. None elsewhere.
+pub fn work_tags(ctx: &Ctx) -> Result<Option<BTreeSet<String>>> {
+    Ok(if corporate(ctx)? {
+        Some(areas(ctx)?.into_iter().map(|area| area.card_tag).collect())
+    } else {
+        None
+    })
 }
 
 fn confirmed(ctx: &Ctx) -> Result<BTreeSet<String>> {
@@ -180,9 +189,31 @@ pub fn new_area_card(ctx: &Ctx, patterns: &[String]) -> Result<Option<Value>> {
     careerbrew_tutor::cards::next_new(&ctx.root, &ctx.public, &tags, careerbrew_tutor::now())
 }
 
+/// `_local_day`: a bad saved date counts for no week.
 fn local_day(ctx: &Ctx, at: &Value) -> Result<NaiveDate> {
-    let at = careerbrew_tutor::parse_at(&text(Some(at)))?;
-    Ok(at.with_timezone(&teacher::zone(ctx)).date_naive())
+    Ok(
+        careerbrew_tutor::parse_at(&text(Some(at))).map_or(NaiveDate::MIN, |at| {
+            at.with_timezone(&teacher::zone(ctx)).date_naive()
+        }),
+    )
+}
+
+/// `_started`: when the step began and the seconds to credit. A claim never
+/// reaches before the last saved step, today or two hours.
+pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> {
+    let now = careerbrew_tutor::now();
+    let midnight = today(ctx)
+        .and_hms_opt(0, 0, 0)
+        .and_then(|at| at.and_local_timezone(teacher::zone(ctx)).earliest())
+        .map(|at| at.fixed_offset())
+        .unwrap_or(now);
+    let last = match teacher::log(ctx)?.last() {
+        Some(row) => careerbrew_tutor::parse_at(&text(field(row, "at")))?,
+        None => midnight,
+    };
+    let claimed = now - Duration::seconds(seconds.min(7_200));
+    let began = claimed.max(last).max(midnight).min(now);
+    Ok((began, (now - began).num_seconds()))
 }
 
 fn today(ctx: &Ctx) -> NaiveDate {
@@ -195,9 +226,9 @@ fn iso_day(value: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()
 }
 
-/// Whether `text` names `id` as a whole word of `[a-z0-9-]`, and where.
+/// Whether `text` names `id` as a whole word of `[\w-]`, and where.
 fn named_at(text: &str, id: &str) -> Option<usize> {
-    let part = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     text.match_indices(id).map(|(i, _)| i).find(|&i| {
         !text[..i].chars().next_back().is_some_and(part)
             && !text[i + id.len()..].chars().next().is_some_and(part)
@@ -264,9 +295,10 @@ fn plugin(ctx: &Ctx, kind: &str) -> Result<Vec<(String, std::path::PathBuf)>> {
     engine::resources(&ctx.root, &ctx.repo, kind)
 }
 
-/// `_week_drill`: a corporate machine never reads a plan and gets AI drills only.
-pub fn week_drill(ctx: &Ctx, goal: &Value) -> Result<Option<Drill>> {
-    let today = today(ctx);
+/// `_week_drill`: the drill of `day`'s week. A corporate machine never reads a
+/// plan and gets AI drills only.
+pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Option<Drill>> {
+    let today = day.unwrap_or_else(|| today(ctx));
     let since = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
     let attempts = engine::attempts(&ctx.root)?;
     let mut tried = BTreeSet::new();
@@ -386,9 +418,9 @@ pub fn drill_step(ctx: &Ctx, drill: &Drill) -> Result<Value> {
     ))
 }
 
-/// `_drill_waited`: nothing studied today, and the last study day had a solved
-/// exercise but no room left for the drill.
-pub fn drill_waited(ctx: &Ctx, budget: i64, minutes: i64) -> Result<bool> {
+/// `_drill_waited`: that day's drill, when nothing is studied today and the
+/// last study day solved an exercise but had no room for it.
+pub fn drill_waited(ctx: &Ctx, goal: &Value, budget: i64) -> Result<Option<Drill>> {
     let studied = |row: &Value| {
         matches!(
             text(field(row, "kind")).as_str(),
@@ -396,7 +428,7 @@ pub fn drill_waited(ctx: &Ctx, budget: i64, minutes: i64) -> Result<bool> {
         )
     };
     if today_rows(ctx)?.iter().any(studied) {
-        return Ok(false);
+        return Ok(None);
     }
     let today = today(ctx);
     let mut days = BTreeMap::<NaiveDate, Vec<Value>>::new();
@@ -406,17 +438,21 @@ pub fn drill_waited(ctx: &Ctx, budget: i64, minutes: i64) -> Result<bool> {
             days.entry(day).or_default().push(row);
         }
     }
-    let Some((_, rows)) = days.into_iter().next_back() else {
-        return Ok(false);
+    let Some((last, rows)) = days.into_iter().next_back() else {
+        return Ok(None);
     };
     let spent = rows
         .iter()
         .map(teacher::seconds_of)
         .sum::<i64>()
         .div_euclid(60);
-    Ok(rows.iter().any(exercise_passed)
-        && !rows.iter().any(|row| text(field(row, "kind")) == "drill")
-        && spent + minutes > budget)
+    if !rows.iter().any(exercise_passed)
+        || rows.iter().any(|row| text(field(row, "kind")) == "drill")
+    {
+        return Ok(None);
+    }
+    let drill = week_drill(ctx, goal, Some(last))?;
+    Ok(drill.filter(|drill| spent + drill_minutes(&drill.item) > budget))
 }
 
 /// The drill part of `complete`: save the score and the typed answer.
@@ -458,4 +494,15 @@ pub fn record_drill(
     )?;
     let lines = engine::feedback(&ctx.root, &ctx.repo, &knowledge, &rubrics, &row)?;
     Ok((lines.join(" "), text(field(&row, "rating"))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_at;
+
+    #[test]
+    fn a_drill_id_inside_a_longer_word_is_not_named() {
+        assert_eq!(named_at("draft_ai-sd-evals-1", "ai-sd-evals-1"), None);
+        assert_eq!(named_at("Drill (ai-sd-evals-1)", "ai-sd-evals-1"), Some(7));
+    }
 }

@@ -479,11 +479,31 @@ pub fn queue(
     limit: usize,
     topics: &[String],
 ) -> Result<Vec<Value>> {
+    queue_tagged(root, public_dir, at, cap, limit, topics, None)
+}
+
+/// `queue(tags=...)`: the same queue over the cards with one of `tags` only.
+pub fn queue_tagged(
+    root: &Path,
+    public_dir: &Path,
+    at: DateTime<FixedOffset>,
+    cap: Option<i64>,
+    limit: usize,
+    topics: &[String],
+    tags: Option<&BTreeSet<String>>,
+) -> Result<Vec<Value>> {
     let cap = match cap {
         Some(cap) => cap,
         None => new_per_day(root)?,
     };
-    let cards = all_cards(root, public_dir)?;
+    let mut cards = all_cards(root, public_dir)?;
+    if let Some(tags) = tags {
+        cards.retain(|_, card| {
+            strings(field(card, "tags"))
+                .iter()
+                .any(|t| tags.contains(t))
+        });
+    }
     let states = states(root)?;
     let suspended = suspended(root)?;
     let mut due = cards
