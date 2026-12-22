@@ -4912,6 +4912,20 @@ Evidence limits (not observable as a differential case):
   `models.complete` returns `null` where Python returns the float.
 - Like the old client, `ureq` here reads no `HTTP_PROXY` or `HTTPS_PROXY`.
 
+#### Project archive and unarchive (#1542, #303)
+
+- **Hypothesis** — The same locked writer can save archive and activation changes for ordinary projects while preserving each command's message.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted `native-cli`. Compare stdout, status, events and saved files with Python on new and previously archived records.
+- **Success** — Both commands save ordinary projects with zero differences. Repeating archive keeps the original date. Unsupported kinds perform zero native writes.
+- **Pivot** — Forward any case with different output, stored status or events to Python before the write.
+- **Anchor** — [Project archive rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
+The CLI saves archive and unarchive changes under the same project lock
+as activation and deactivation. Archiving an already inactive project
+retains its original status date. Prep projects still need readiness
+checks and promises have a separate closure state. Rust forwards both
+kinds to Python before changing the file, including when given `--force`.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.

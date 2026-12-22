@@ -198,6 +198,8 @@ The [native command](rust-migration.md#native-project-updates-1538-303) saves pr
 - **Stories** — `US-51`, `US-68`, `US-69`, `US-93`
 - **Skills** — `careerbrew-project-push`
 
+The [native archive commands](rust-migration.md#project-archive-and-unarchive-1542-303) take an ordinary project off the watch list and put it back. The record and notes stay in place.
+
 <a name="promotion"></a>
 ### Promotion case and ladder gaps
 

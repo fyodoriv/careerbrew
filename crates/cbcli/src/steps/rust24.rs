@@ -189,18 +189,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     match name {
-        "work.project.deactivate" => project_status(args, ctx, true),
-        "work.project.activate" => project_status(args, ctx, false),
+        "work.project.deactivate"
+        | "work.project.activate"
+        | "work.project.archive"
+        | "work.project.unarchive" => project_status(name, args, ctx),
         "time.baseline" => time_baseline(args, ctx),
         "checklist" => checklist(ctx),
         "work.project.list" => project_list(args, ctx),
         "work.project.rules" => project_rules(args, ctx),
         "work.project.rules-set" => project_rules_set(args, ctx),
         "work.project.remove" => project_remove(args, ctx),
-        "work.project.archive" | "work.project.unarchive" => {
-            let name = printable_name(args)?;
-            writer_error(ctx, |every| unknown(every, name))
-        }
         "work.project.quiz" | "work.project.gate" => {
             let name = printable_name(args)?;
             writer_error(ctx, |every| not_prep(every, name))
@@ -956,13 +954,14 @@ fn project_write(ctx: &Ctx, plan: impl Fn(&Store) -> Option<Change>) -> Option<O
     }
 }
 
-/// The project-only forms of projects.archive. Prep readiness stays in Python.
-fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
+/// Ordinary project status changes share one writer. Python checks prep readiness.
+fn project_status(command: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    let reason = if inactive {
-        args.text("reason")?.trim()
-    } else {
-        ""
+    let (inactive, reason) = match command {
+        "work.project.archive" => (true, "archived"),
+        "work.project.deactivate" => (true, args.text("reason")?.trim()),
+        "work.project.unarchive" | "work.project.activate" => (false, ""),
+        _ => return None,
     };
     if reason.chars().any(|c| ('\u{1c}'..='\u{1f}').contains(&c)) {
         return None;
@@ -978,6 +977,10 @@ fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
         }
         let record = record_mut(&mut every, name)?;
         match shown_text(record, "kind")?.as_str() {
+            // Archiving a promise also sets its closure state.
+            "promise" if matches!(command, "work.project.archive" | "work.project.unarchive") => {
+                return None
+            }
             "promise" => {
                 return Some(Change::Error(
                     "use the promise commands to change a commitment".into(),
@@ -1031,7 +1034,11 @@ fn project_status(args: &Parsed, ctx: &Ctx, inactive: bool) -> Option<Outcome> {
         put(record, "status_since", Canon::Str(since));
         Some(Change::Save {
             yaml: save_yaml(&every)?,
-            out: format!("{name} is now {status}\n"),
+            out: match command {
+                "work.project.archive" => format!("{name} archived: off the watch list, never stale; its record and notes stay (undo: careerbrew work project unarchive {name})\n"),
+                "work.project.unarchive" => format!("{name} is watched again: its sources go stale after their limit\n"),
+                _ => format!("{name} is now {status}\n"),
+            },
             event: Some(vec![("action", quoted(action)), ("status", quoted("ok"))]),
         })
     })
