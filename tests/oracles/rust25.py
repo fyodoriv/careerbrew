@@ -53,8 +53,6 @@ def seed(root: Path) -> None:
     for f in fx["files"]:
         target = root / f["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            target.rename(held(root, f["path"]))
         if f["sealed"]:
             store.write_text(target, f["text"])
         else:
@@ -70,12 +68,7 @@ def seed(root: Path) -> None:
 
 
 def held(root: Path, path: str) -> Path:
-    """Where a seeded file waits while a case overwrites it. Moving it back keeps the inode and mtime the change version hashes."""
-    return root / ("held-" + path.replace("/", "-"))
-
-
-def held(root: Path, path: str) -> Path:
-    """Where a seeded file waits while a case overwrites it: moving it back keeps the inode and mtime the change version hashes."""
+    """Where a seeded work file waits while a case overwrites it: moving it back keeps the inode and mtime the change version hashes."""
     return root / ("held-" + path.replace("/", "-"))
 
 
@@ -91,6 +84,8 @@ def apply_setup(root: Path, setup: dict[str, Any] | None) -> None:
     for f in setup.get("files", []):
         target = root / f["path"]
         target.parent.mkdir(parents=True, exist_ok=True)
+        if f["path"].startswith("work/") and target.exists():
+            target.rename(held(root, f["path"]))
         if f["sealed"]:
             store.write_text(target, f["text"])
         else:

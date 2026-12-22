@@ -79,7 +79,7 @@ pub fn seed(ctx: &Context) -> Result<(), String> {
     Ok(())
 }
 
-/// Where a seeded file waits while a case overwrites it. Moving it back keeps
+/// Where a seeded work file waits while a case overwrites it. Moving it back keeps
 /// the inode and mtime the change version hashes.
 fn held(root: &Path, path: &str) -> std::path::PathBuf {
     root.join(format!("held-{}", path.replace('/', "-")))
@@ -102,7 +102,7 @@ fn apply_setup(ctx: &Context, setup: &Value) -> Result<(), String> {
     for file in setup["files"].as_array().into_iter().flatten() {
         let target = ctx.root.join(text(file, "path"));
         std::fs::create_dir_all(target.parent().unwrap()).map_err(|_| "cannot make a setup dir")?;
-        if target.exists() {
+        if text(file, "path").starts_with("work/") && target.exists() {
             std::fs::rename(&target, held(&ctx.root, text(file, "path")))
                 .map_err(|_| "cannot hold a seed file")?;
         }

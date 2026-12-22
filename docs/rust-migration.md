@@ -6921,9 +6921,18 @@ Cases: `feed-asks-*`, `indie-*`, `promises-close-*` and
 `notifications-act-*` in `tests/fixtures/web/rust25-cases.json`, checked with
 no Python at all in
 `test_work_rest_answers_and_writes_like_python_with_no_python_at_all`. Still
-answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
+answered by the Python handler: `/api/work`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
+
+**Standup view (#1280):** the native web front answers `GET /api/standup`
+(`crates/web/src/standup_view.rs`). The settings, window and stored inputs
+moved from the CLI binary to `crates/day/src/standup.rs`, so
+`careerbrew work standup` and the route share them. `career::standup` now also
+returns the rows and groups the page reads. `GET /api/feed/health` is native
+with saved rows too: it computes the row review itself. Every text in the
+standup answer passes `privacy.redact`. A shape Rust does not serve stays
+with Python: the route only reads.
 
 **rust-29e, tutor views (2026-12-03, #452):** the native web front now
 answers seven tutor GET routes and one control itself

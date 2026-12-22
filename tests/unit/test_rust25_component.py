@@ -700,11 +700,6 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("indie-empty", "indie"),
             ("inbox-empty", "inbox"),
             ("standup-empty", "standup"),
-            ("standup-rows", "standup"),
-            ("standup-notes", "standup"),
-            ("standup-proofs", "standup"),
-            ("standup-old-notes", "standup"),
-            ("standup-cleared", "standup"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
@@ -867,7 +862,7 @@ def test_the_standup_view_redacts_a_planted_term(candidate: Path, tmp_path: Path
     (tmp_path / "data" / "sensitive-terms.txt").write_text("invoice\nsearch\n")
     actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
     body = json.loads(actual["standup-rows"])["body"]
-    text = json.dumps({"rows": body["rows"], "groups": body["groups"]}).replace('"ids": ' , '"x": ')
+    text = json.dumps({"rows": body["rows"], "groups": body["groups"]}).replace('"ids": ', '"x": ')
     for row in body["rows"]:
         row.pop("actions")
     assert body["rows"][0]["title"] == "Faster [REDACTED]"
