@@ -10,7 +10,7 @@ use crate::work_views::{read_stored, truthy};
 use careerbrew_reports::review::{get, Clock, Pairs};
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::transfer::Context;
-use careerbrew_workexec::watch::{day_watcher_running, signal_target};
+use careerbrew_workexec::watch::{day_watcher_running, signal_loop, LOOP_LOCK};
 use std::time::{Duration, Instant};
 
 const STATE: &str = "day/watch.json";
@@ -85,16 +85,13 @@ fn running(ctx: &Context) -> Option<bool> {
 
 /// `_signal`: only the live watcher loop gets it, so a pid left in the file
 /// after a hard kill never reaches another process.
-fn signal(ctx: &Context, recorded: Option<i32>, number: libc::c_int) {
-    let Some(pid) = signal_target(&ctx.root, recorded) else {
-        return;
-    };
-    // SAFETY: `kill` takes two integers; `pid` is positive, so no group.
-    unsafe {
-        if libc::kill(pid, 0) == 0 {
+fn signal(ctx: &Context, number: libc::c_int) {
+    signal_loop(&ctx.root, |pid| {
+        // SAFETY: `kill` takes two integers; `pid` is positive, so no group.
+        unsafe {
             libc::kill(pid, number);
         }
-    }
+    })
 }
 
 /// `watch.update_state(lambda _: fields)`, under the watcher's state lock.
@@ -151,6 +148,10 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
         "reload" => (Vec::new(), running.then_some(libc::SIGUSR2)),
         _ => return None,
     };
+    // Python words the refusal of a folder in the loop file's place (#1498).
+    if ctx.root.join(LOOP_LOCK).is_dir() {
+        return None;
+    }
     // What `status()` reads, checked before anything changes.
     pid(&read_state(ctx)?)?;
     answer(ctx)?;
@@ -168,10 +169,8 @@ pub fn post(ctx: &Context, path: &str) -> Option<Answer> {
         return unsaved(unchanged);
     }
     if let Some(number) = number {
-        // The pid as it is after the write, as Python reads it.
-        let recorded = read_state(ctx).and_then(|state| pid(&state)).flatten();
         careerbrew_vault::write_mark::mark();
-        signal(ctx, recorded, number);
+        signal(ctx, number);
     }
     if action == "off" {
         let deadline = Instant::now() + STOP_WAIT;

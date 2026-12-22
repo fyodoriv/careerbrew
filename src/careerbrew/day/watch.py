@@ -535,6 +535,7 @@ def loop(interval: int | None = None, max_cycles: int | None = None) -> None:
 
 
 def start(interval: int | None = None) -> dict[str, Any]:
+    _check_loop_file()
     if running():
         st = write_state(state="on")
         _signal(signal.SIGUSR1)
@@ -566,31 +567,27 @@ def _announce() -> IO[str]:
     return fh
 
 
-def _signal_target() -> int | None:
-    """The pid a control may signal: the live loop's own, never one that only `watch.json` remembers."""
-    try:
-        with loop_lock_path().open() as fh:
-            try:
-                fcntl.flock(fh, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            except BlockingIOError:
-                text = fh.read().strip()
-                return int(text) if text.isdigit() else None
-            fcntl.flock(fh, fcntl.LOCK_UN)
-            return None
-    except FileNotFoundError:  # a watcher from an older build has no such file
-        pid = read_state().get("pid")
-        return int(pid) if pid and running() else None
+def _check_loop_file() -> None:
+    """Refuse a control before its first write when the loop's pid file cannot be a file."""
+    if loop_lock_path().is_dir():
+        raise RuntimeError(f"{loop_lock_path()} is a folder: remove it, then repeat the command")
 
 
 def _signal(sig: int) -> None:
-    pid = _signal_target()
-    if pid and pid_alive(pid):
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(pid, sig)
+    """Signal the live loop: the pid in the file that only the loop keeps locked. A watcher without that file reads
+    `watch.json` each pass, so it gets no signal (#1498)."""
+    with contextlib.suppress(FileNotFoundError, ProcessLookupError, PermissionError), loop_lock_path().open() as fh:
+        pid = fh.read().strip()
+        try:
+            fcntl.flock(fh, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:  # held, so the loop lives. The kill follows the probe at once: macOS has no pidfd.
+            if pid.isdigit() and int(pid) > 0:
+                os.kill(int(pid), sig)
 
 
 def reload() -> dict[str, Any]:
     """Ask the running watcher to switch to the current code at the next safe point (between sources)."""
+    _check_loop_file()
     if not running():
         return {**read_state(), "note": "not running"}
     _signal(signal.SIGUSR2)
@@ -598,18 +595,21 @@ def reload() -> dict[str, Any]:
 
 
 def pause() -> dict[str, Any]:
+    _check_loop_file()
     st = write_state(state="paused", paused_at=datetime.now().isoformat(timespec="seconds"))
     _signal(signal.SIGUSR1)
     return st
 
 
 def resume() -> dict[str, Any]:
+    _check_loop_file()
     st = write_state(state="on")
     _signal(signal.SIGUSR1)
     return st
 
 
 def stop(timeout: float = 10.0) -> dict[str, Any]:
+    _check_loop_file()
     write_state(state="off")
     _signal(signal.SIGTERM)
     deadline = time.monotonic() + timeout

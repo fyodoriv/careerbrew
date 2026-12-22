@@ -585,23 +585,25 @@ fn held(file: &File) -> bool {
     matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock))
 }
 
-/// `watch._signal_target`: the pid a control may signal. `recorded` is the
-/// pid in `watch.json`, for a watcher from an older build that has no
-/// `LOOP_LOCK`.
-pub fn signal_target(root: &Path, recorded: Option<i32>) -> Option<i32> {
-    let pid = match File::open(root.join(LOOP_LOCK)) {
-        Ok(mut file) if held(&file) => {
-            let mut text = String::new();
-            std::io::Read::read_to_string(&mut file, &mut text).ok()?;
-            text.trim().parse().ok()
-        }
-        Ok(_) => None,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            recorded.filter(|_| File::open(root.join("day/watch.lock")).is_ok_and(|f| held(&f)))
-        }
-        Err(_) => None,
+/// `watch._signal`: give `send` the pid in `LOOP_LOCK`, only while the loop
+/// holds that file. A watcher without the file reads `watch.json` each pass,
+/// so it gets no signal (#1498). The probe is the last step before `send`:
+/// macOS has no pidfd, so a loop that dies between the two could in theory
+/// leave its pid to another process.
+pub fn signal_loop(root: &Path, send: impl FnOnce(i32)) {
+    let Ok(mut file) = File::open(root.join(LOOP_LOCK)) else {
+        return;
     };
-    pid.filter(|pid| *pid > 0)
+    let mut text = String::new();
+    if std::io::Read::read_to_string(&mut file, &mut text).is_err() {
+        return;
+    }
+    let Some(pid) = text.trim().parse().ok().filter(|pid| *pid > 0) else {
+        return;
+    };
+    if held(&file) {
+        send(pid);
+    }
 }
 
 /// True when the background day watcher holds its lock (a shared-lock probe, like Python).
@@ -984,7 +986,7 @@ mod tests {
 
 #[cfg(test)]
 mod loop_file_tests {
-    use super::{is_loop_file, signal_target, LOOP_LOCK};
+    use super::{is_loop_file, signal_loop, LOOP_LOCK};
     use std::fs::File;
 
     #[test]
@@ -1001,18 +1003,23 @@ mod loop_file_tests {
     }
 
     #[test]
-    fn only_the_live_loop_is_a_signal_target() {
+    fn only_a_held_loop_file_names_a_signal_target() {
         let home = tempfile::tempdir().unwrap();
         let day = home.path().join("day");
         std::fs::create_dir(&day).unwrap();
-        // A child of a killed loop holds the watcher lock.
+        let sent = || {
+            let mut got = None;
+            signal_loop(home.path(), |pid| got = Some(pid));
+            got
+        };
+        // An older watcher, or a killed loop's child, holds the watcher lock.
         let watcher = File::create(day.join("watch.lock")).unwrap();
         watcher.lock().unwrap();
-        assert_eq!(signal_target(home.path(), Some(7)), Some(7));
+        assert_eq!(sent(), None);
         std::fs::write(home.path().join(LOOP_LOCK), "7").unwrap();
-        assert_eq!(signal_target(home.path(), Some(7)), None);
+        assert_eq!(sent(), None);
         let loop_file = File::open(home.path().join(LOOP_LOCK)).unwrap();
         loop_file.lock().unwrap();
-        assert_eq!(signal_target(home.path(), Some(9)), Some(7));
+        assert_eq!(sent(), Some(7));
     }
 }
