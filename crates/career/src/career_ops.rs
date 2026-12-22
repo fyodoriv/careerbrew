@@ -506,6 +506,13 @@ fn link_id(link: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn reconcile_reply_aliases_count_as_a_screen() {
+        assert_eq!(stage("respondida"), Some("screen"));
+        assert_eq!(stage("Contestada"), Some("screen"));
+        assert_eq!(stage("evaluado"), None);
+    }
+
     /// Each line with the `_heading(line).group(1).strip()` Python 3.12
     /// printed for it (None: no `_HEADS` kind matches).
     #[test]
