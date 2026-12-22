@@ -9281,3 +9281,14 @@ To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
 This reads the emitter and locked dependencies from the commit named
 in the script. Keep that revision and `PIN` in the Rust test in sync.
 Review the changed records and replay before committing them.
+
+### PM draft clock comparison (#303)
+
+**Hypothesis.** A minute-precision local clock should give the PM draft
+the same saved time as Python in the configured time zone.
+**Measurement.** Run `scripts/web-oracle.sh record` with the offset-free
+PM save case. Replay with `TZ=UTC` and `TZ=Asia/Tokyo`.
+**Success.** The new save matches in both zones. All 520 prior observations
+stay unchanged.
+**Pivot.** Investigate any other changed answer before shipping the fix.
+**Anchor.** Python 3.12 (2023), [datetime.fromisoformat](https://docs.python.org/3.12/library/datetime.html#datetime.datetime.fromisoformat).
