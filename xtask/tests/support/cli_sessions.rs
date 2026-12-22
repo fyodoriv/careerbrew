@@ -40,6 +40,10 @@ impl Drop for Session {
 
 impl Session {
     fn launch(home: &Home, cmd: &mut Command) -> Self {
+        Self::launch_at(home, cmd, "2026-11-02T09:00:00-04:00")
+    }
+
+    fn launch_at(home: &Home, cmd: &mut Command, now: &str) -> Self {
         let out = home.path().join("stdout");
         let err = home.path().join("stderr");
         let child = cmd
@@ -47,7 +51,7 @@ impl Session {
             .env("CAREERBREW_ENCRYPT", "on")
             .env("CAREERBREW_NATIVE", "off")
             .env("CAREERBREW_NOTIFY", "off")
-            .env("CAREERBREW_NOW", "2026-11-02T09:00:00-04:00")
+            .env("CAREERBREW_NOW", now)
             .env("DO_NOT_TRACK", "1")
             .stdin(Stdio::piped())
             .stdout(File::create(&out).unwrap())
@@ -138,6 +142,81 @@ fn ready() -> Home {
     Session::cli(&home, &["init"]).finish("", 0);
     home
 }
+
+#[test]
+fn today_read_keeps_version() {
+    let home = ready();
+    let read = |now: &str| {
+        // Use the same response handlers as the warmer, without its background thread.
+        let output = Session::launch_at(
+            &home,
+            home.command(python()).args([
+                "-I",
+                "-B",
+                "-c",
+                r#"from careerbrew import server
+from urllib.parse import urlsplit
+cache = server.ResponseCache()
+for path in ("/api/today", "/api/changes"):
+    print(server.respond(cache, urlsplit(path))[0].decode())"#,
+            ]),
+            now,
+        )
+        .finish("", 0);
+        let mut rows = output
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap());
+        let today = rows.next().unwrap();
+        let changes = rows.next().unwrap();
+        (
+            today["plan"].clone(),
+            changes["version"].as_str().unwrap().to_owned(),
+        )
+    };
+    let first = "2026-11-02T10:00:00-04:00";
+    let later = "2026-11-02T10:01:00-04:00";
+    let (plan, version) = read(first);
+    let (idle, unchanged) = read(later);
+    assert_eq!(plan["free_minutes"], 450);
+    assert_eq!(idle["free_minutes"], 449);
+    assert_eq!(plan["focus_minutes"], 360);
+    assert_eq!(idle["focus_minutes"], 359);
+    assert_eq!(version, unchanged, "only the clock advanced");
+
+    Session::launch_at(
+        &home,
+        home.command(python())
+            .env("CAREERBREW_TEST_OWNER", "1")
+            .args([
+                "-I",
+                "-B",
+                "-m",
+                "careerbrew",
+                "work",
+                "task",
+                "Review draft",
+                "--hours",
+                "1",
+            ]),
+        later,
+    )
+    .finish("", 0);
+    let (updated, changed) = read(later);
+    assert_ne!(changed, version);
+    assert_eq!(updated["schedule"][0]["task"], "t001");
+    // The task file itself changes the version. Check the stored plan separately.
+    with_store(&home, |store, root| {
+        let text = store
+            .read_text(&root.join("day/plan-2026-11-02.json"), None, false)
+            .unwrap()
+            .unwrap();
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(saved["schedule"][0]["task"], "t001");
+        assert_eq!(saved["free_minutes"], idle["free_minutes"]);
+    });
+    assert_eq!(read(later).1, changed);
+}
+
 fn drill(home: &Home, count: &str) -> Session {
     Session::cli(home, &["drill", "session", "--count", count])
 }

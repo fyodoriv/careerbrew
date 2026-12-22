@@ -17,6 +17,7 @@ block it fits in. Sources for each rule: knowledge/strategy.yaml
 
 from __future__ import annotations
 
+import json
 import math
 import statistics
 from dataclasses import dataclass
@@ -24,7 +25,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from .. import calendar, config, events, goals, paths, store
+from .. import calendar, config, events, goals, paths, store, vault
 from ..work import feed, priorities, projects, promo
 from . import results
 
@@ -172,7 +173,15 @@ def build(day: date | None = None, now: datetime | None = None, persist: bool = 
         "calendar_connected": bool(calendar.configured()),
     }
     if persist:
-        store.write_json_if_changed(plan_path(day), plan)  # a read must not look like new data (issue #117)
+        # Today returns live minutes. Only a change to the plan should wake other pages (#1234).
+        path = plan_path(day)
+        try:
+            saved = store.read_json(path)
+        except (json.JSONDecodeError, vault.VaultError):
+            saved = None  # Rebuild an unreadable plan as before.
+        fields = ("day", "schedule", "unplaced", "meetings", "calendar_connected", "calendar_errors")
+        if not isinstance(saved, dict) or any(saved.get(field) != plan[field] for field in fields):
+            store.write_json(path, plan)
     events.emit("day.plan", status="ok", tasks=len(schedule), meetings=len(meetings))
     return plan
 
