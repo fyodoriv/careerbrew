@@ -392,7 +392,7 @@ fn work_project_rules_set_matches_python() {
         ],
         "work.project.rules-set real write",
     );
-    refused(
+    same(
         &home,
         &[
             "work",

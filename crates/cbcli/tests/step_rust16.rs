@@ -195,7 +195,12 @@ fn day_wrap_refuses_what_it_cannot_match() {
     let label = "day.wrap";
     let plain = prepare_setup(&PLAIN);
     // argparse's mutually exclusive group.
-    refuses(&plain, &["day", "wrap", "--at", "16:30", "--hold"], label);
+    assert_same(
+        &plain,
+        &["day", "wrap", "--at", "16:30", "--hold"],
+        true,
+        label,
+    );
     refuses(&prepare_setup(&REDACTION), &["day", "wrap"], label);
     // The day file is written back whole, and it holds a float.
     let float = prepare_setup(&FLOAT_DAY);
