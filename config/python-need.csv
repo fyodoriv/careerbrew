@@ -180,7 +180,7 @@ serve,init,python,python-exec
 settings.team,init,python,exit-64
 signals,init,native,handled
 start,init,python,python-exec
-sync.export,init,python,exit-64
+sync.export,init,native,handled
 sync.import,init,native,handled
 teach.feedback,init,native,handled
 teach.improvements,init,native,handled
@@ -876,7 +876,7 @@ serve,tty,python,python-exec
 settings.team,tty,python,exit-64
 signals,tty,python,exit-64
 start,tty,python,python-exec
-sync.export,tty,python,exit-64
+sync.export,tty,native,handled
 sync.import,tty,native,handled
 teach.feedback,tty,native,handled
 teach.improvements,tty,native,handled
