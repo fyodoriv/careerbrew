@@ -9265,7 +9265,8 @@ and modification times. Replay checks that the three successful
 replacing that field. The shared-home comparison still compares those
 values exactly. Both Linux and macOS use a browser stub and a path with
 no desktop applications. The no-offset clock applies to the four inbox
-cases from #1255. Forwarding and live baseline measurements still run
+cases from #1255 and `pm-draft-save`. A minute-precision local clock
+uses the settings zone when the feed saves the draft timestamp. Forwarding and live baseline measurements still run
 the Python handler.
 
 Only recording compares native web responses with Python in this suite.
@@ -9786,3 +9787,14 @@ must still run on all eleven sets and report the same failures.
 case, a Unicode mismatch and a stale input must each fail.
 **Pivot.** Keep the live driver for any uncovered set or missed fault.
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### PM draft clock comparison (#303)
+
+**Hypothesis.** A minute-precision local clock should give the PM draft
+the same saved time as Python in the configured time zone.
+**Measurement.** Run `scripts/web-oracle.sh record` with the offset-free
+PM save case. Replay with `TZ=UTC` and `TZ=Asia/Tokyo`.
+**Success.** The new save matches in both zones. All 520 prior observations
+stay unchanged.
+**Pivot.** Investigate any other changed answer before shipping the fix.
+**Anchor.** Python 3.12 (2023), [datetime.fromisoformat](https://docs.python.org/3.12/library/datetime.html#datetime.datetime.fromisoformat).

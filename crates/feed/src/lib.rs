@@ -201,6 +201,7 @@ pub fn now() -> DateTime<FixedOffset> {
         .and_then(|value| {
             DateTime::parse_from_rfc3339(&value).ok().or_else(|| {
                 chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M:%S%.f")
+                    .or_else(|_| chrono::NaiveDateTime::parse_from_str(&value, "%Y-%m-%dT%H:%M"))
                     .ok()
                     .and_then(|naive| {
                         careerbrew_memory::memory_sync::local_naive(local_zone(), naive)
