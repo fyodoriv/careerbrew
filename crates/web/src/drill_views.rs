@@ -109,22 +109,37 @@ fn plain_id(item: &str) -> bool {
         .all(|c| c.is_ascii_alphanumeric() || " _.-".contains(c))
 }
 
+/// `server.BAD_INPUT` and its subclasses, as the answer path raises them.
+const BAD_INPUT: &[&str] = &[
+    "ValueError",
+    "UnicodeDecodeError",
+    "TypeError",
+    "AttributeError",
+    "OverflowError",
+    "RecursionError",
+];
+
 /// Run a call that may write or start the speech engine: it always answers,
-/// so the request is never forwarded after it.
-fn finish(run: impl FnOnce() -> Result<Value, Error>, terms: &[String]) -> Answer {
-    let failed = || (500, "server error: the drill did not finish".to_owned());
-    match catch_unwind(AssertUnwindSafe(run)) {
-        Ok(Ok(value)) => Ok(out(&value, terms)),
-        Ok(Err(error)) => {
-            let message = careerbrew_policy::outputs::redact(&error.message, terms);
-            Err(match error.class.as_str() {
-                "VoiceError" | "ValueError" => (400, message),
-                "KeyError" => (404, message.trim_matches(['\'', '"']).to_owned()),
-                _ => failed(),
-            })
-        }
-        Err(_) => Err(failed()),
-    }
+/// so the request is never forwarded after it. `confirmed` picks the confirm
+/// path, where Python answers a ValueError with its bare message.
+fn finish(run: impl FnOnce() -> Result<Value, Error>, terms: &[String], confirmed: bool) -> Answer {
+    let error = match catch_unwind(AssertUnwindSafe(run)) {
+        Ok(Ok(value)) => return Ok(out(&value, terms)),
+        Ok(Err(error)) => error,
+        Err(_) => return Err((500, "server error: the drill did not finish".to_owned())),
+    };
+    let message = careerbrew_policy::outputs::redact(&error.message, terms);
+    // `f"{prefix}: {exc}"[:300]` of `do_POST`.
+    let worded =
+        |prefix: &str| -> String { format!("{prefix}: {message}").chars().take(300).collect() };
+    let class = error.class.as_str();
+    Err(match class {
+        "VoiceError" => (400, message),
+        "KeyError" => (404, message.trim_matches(['\'', '"']).to_owned()),
+        "ValueError" | "UnicodeDecodeError" if confirmed => (400, message),
+        _ if BAD_INPUT.contains(&class) => (400, worded("bad request")),
+        _ => (500, worded("server error")),
+    })
 }
 
 /// `seconds` of a confirmed attempt: None forwards, Err is Python's refusal.
@@ -169,6 +184,7 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         return Some(finish(
             || voice::confirm(&practice, item, &met, source, seconds),
             &terms,
+            true,
         ));
     }
     let audio = body
@@ -195,6 +211,7 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
         return Some(finish(
             || voice::answer(&practice, item, None, Some(&file), None),
             &terms,
+            false,
         ));
     }
     let typed = match body.get("text") {
@@ -204,5 +221,6 @@ fn act(ctx: &Context, body: &Map<String, Value>) -> Option<Answer> {
     Some(finish(
         || voice::answer(&practice, item, Some(typed), None, None),
         &terms,
+        false,
     ))
 }

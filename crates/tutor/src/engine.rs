@@ -488,7 +488,9 @@ pub fn target_topics(level: &str) -> Vec<String> {
         .map(str::to_owned)
         .into();
     let level = level.to_lowercase();
-    if level.split([' ', '-', '_']).any(|part| {
+    // `str.split()` also splits on the four information separators.
+    let gap = |c: char| c.is_whitespace() || matches!(c, '-' | '_' | '\u{1c}'..='\u{1f}');
+    if level.split(gap).any(|part| {
         matches!(
             part,
             "staff" | "staff+" | "principal" | "distinguished" | "fellow"

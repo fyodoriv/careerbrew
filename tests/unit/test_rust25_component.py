@@ -850,6 +850,10 @@ DRILL_CASES = {
     "drill-voice-bad-source": 400,
     "drill-voice-unknown-criterion": 400,
     "drill-voice-confirm": 200,
+    "drill-voice-bad-transcript": 400,
+    "drill-voice-confirm-unknown-item": 404,
+    "drill-corporate": 403,
+    "drill-staff-tab": 200,
 }
 
 
@@ -867,6 +871,8 @@ def test_drill_routes_answer_and_record_like_python_with_no_python_at_all(candid
     assert (body["drill-new"]["item"]["mode"], body["drill-review"]["item"]["mode"], body["drill-new"]["stt"]) == ("learn", "review", False)
     assert body["drill-voice-typed"]["recorded"] is False and body["drill-voice-typed"]["met"]
     assert body["drill-voice-confirm"]["row"]["graded_by"] == "voice-typed"
+    assert body["drill-voice-bad-transcript"]["error"].startswith("bad request: 'utf-8' codec can't decode byte 0xff")
+    assert body["drill-staff-tab"] == body["drill-staff"]
 
 
 def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) -> None:
