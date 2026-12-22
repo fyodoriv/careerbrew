@@ -2191,8 +2191,8 @@ fn afternoon_day_plan_matches_python() {
 fn day_plan_refuses_what_it_cannot_match() {
     strict(NOW);
     let label = "day.plan";
-    // Run pages on (the default): the page holds the run's lines.
-    native_refuses(&prepare_setup(&PLAIN), &["day", "plan"], label);
+    // Run pages on (the default): the native run writes the same page.
+    assert_same(&prepare_setup(&PLAIN), &["day", "plan"], true, label);
     assert_same(&prepare_setup(&PLAN_SEALED), &["day", "plan"], true, label);
     refuses(&prepare_setup(&PLAN_OTHER_SETTING), &["day", "plan"], label);
     let zone = prepare_setup(&PLAN_ZONE);
