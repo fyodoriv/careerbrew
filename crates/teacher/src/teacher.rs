@@ -137,14 +137,11 @@ fn sent_jobs(ctx: &Ctx) -> Result<BTreeSet<String>> {
 }
 
 /// `teacher._lesson_name`: the course's own name for an AI engineering pattern; else the pattern.
-fn lesson_name(ctx: &Ctx, pattern: &str) -> Result<String> {
+pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
     if !seams::AI_PATTERNS.contains(&pattern) {
         return Ok(pattern.to_string());
     }
-    let data = std::fs::read_to_string(
-        ctx.repo
-            .join("knowledge/curricula/ai-engineering/areas.yaml"),
-    )?;
+    let data = std::fs::read_to_string(repo.join("knowledge/curricula/ai-engineering/areas.yaml"))?;
     let canon = careerbrew_vault::json_yaml::yaml_read(&data)
         .map_err(|_| err("ValueError", "invalid areas file"))?;
     let areas = careerbrew_setup::value::from_canon(&canon);
@@ -395,7 +392,7 @@ pub fn next_step(ctx: &Ctx) -> Result<Value> {
             }
             return Ok(step(
                 "lesson",
-                format!("Lesson: {}", lesson_name(ctx, &pattern)?),
+                format!("Lesson: {}", lesson_name(&ctx.repo, &pattern)?),
                 format!("You are about to start {pattern} exercises; learn the idea first."),
                 data,
             ));
