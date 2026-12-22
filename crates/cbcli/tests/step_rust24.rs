@@ -658,6 +658,87 @@ fn work_project_add_and_check_write_as_python() {
 
 const WATCH_URL: &str = "https://example.com/doc?q='abc'&version=1";
 
+fn mask_uuid(yaml: &str, token: &str) -> String {
+    // A UUID made only of digits needs quotes in YAML. They belong
+    // to the generated value, not to the rest of the saved document.
+    yaml.replace(&format!("'{token}'"), "<token>")
+        .replace(token, "<token>")
+}
+
+#[test]
+fn quoted_numeric_and_plain_uuid_tokens_compare_equally() {
+    let numeric = "12345678901240008012345678901234";
+    assert_eq!(
+        mask_uuid(&format!("token: '{numeric}'"), numeric),
+        "token: <token>"
+    );
+}
+
+const SOURCE_FILE: (&str, &str) = (
+    "work/projects.yaml",
+    "projects:\n  demo:\n    sources: [{kind: doc, ref: abc}]\n",
+);
+const REMOVE_DOC: &[&str] = &["work", "project", "source", "demo", "--remove", "abc"];
+
+#[test]
+fn trace_failure_after_removal_still_prints_a_working_undo() {
+    strict(NOW);
+    let mut home = prepare_setup(&Setup {
+        id: "source-trace",
+        cli: &[],
+        files: &[PLAIN, ZONE, SOURCE_FILE],
+    });
+    with_env(&mut home, "CAREERBREW_RUST13_WRITE_TRACE", ".");
+    for side in [Side::Native, Side::Console] {
+        restore(&home);
+        let (command, _, _) = take_removal(&home, REMOVE_DOC, &side);
+        let undo: Vec<_> = command[1..].iter().map(String::as_str).collect();
+        let seen = observe_current(&home, &undo, &side);
+        assert_eq!(seen.code, Some(0), "{seen:?}");
+        let text = std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&text).unwrap();
+        assert_eq!(saved["projects"]["demo"]["sources"][0]["ref"], "abc");
+    }
+}
+
+#[test]
+fn failed_project_lock_does_not_create_a_key() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "source-lock",
+        cli: &[],
+        files: &[ZONE, SOURCE_FILE],
+    });
+    restore(&home);
+    assert!(!std::path::Path::new(&home.key).exists());
+    std::fs::create_dir(home.data.join("work/.projects.yaml.lock")).unwrap();
+    let seen = observe_current(&home, REMOVE_DOC, &Side::Native);
+    assert_eq!(seen.code, Some(64), "{seen:?}");
+    assert!(!std::path::Path::new(&home.key).exists());
+    assert_eq!(
+        std::fs::read_to_string(home.data.join(SOURCE_FILE.0)).unwrap(),
+        SOURCE_FILE.1
+    );
+}
+
+#[test]
+fn source_edits_leave_shared_or_incomplete_rows_to_python() {
+    strict(NOW);
+    const FILES: &[&[(&str,&str)]] = &[
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n  other: {sources: *watch}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: &watch [{kind: doc, ref: abc}]}\n")],
+        &[ZONE,PLAIN,("work/projects.yaml","projects:\n  demo: {sources: [{kind: doc, ref: abc}, {kind: doc, ref: abc}, {kind: doc}]}\n")],
+    ];
+    for &files in FILES {
+        let home = prepare_setup(&Setup {
+            id: "source-shape",
+            cli: &[],
+            files,
+        });
+        assert_refused_unwritten(&home, REMOVE_DOC, "unsafe project source edit");
+    }
+}
+
 fn take_removal(home: &Home, args: &[&str], side: &Side) -> (Vec<String>, Observed, String) {
     let mut seen = observe_current(home, args, side);
     assert_eq!(seen.code, Some(0), "{args:?}: {seen:?}");
@@ -682,7 +763,7 @@ fn take_removal(home: &Home, args: &[&str], side: &Side) -> (Vec<String>, Observ
     assert!(yaml.contains(&token));
     seen.stdout = seen.stdout.replace(&token, "<token>");
     seen.files.retain(|f| !f.starts_with("work/projects.yaml "));
-    (command, seen, yaml.replace(&token, "<token>"))
+    (command, seen, mask_uuid(&yaml, &token))
 }
 
 #[test]
@@ -813,7 +894,7 @@ fn a_removal_cannot_overwrite_a_later_removal_or_a_readded_source() {
             stale,
             added.stdout,
             duplicate,
-            read().replace(&second[5], "<token>"),
+            mask_uuid(&read(), &second[5]),
         )
     };
     let python = run(Side::Python);
