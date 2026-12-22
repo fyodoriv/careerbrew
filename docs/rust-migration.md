@@ -70,6 +70,24 @@ The existing parity harness compares synthetic homes with and without
 terms against forced Python. It checks stdout, status, files and event
 rows. The supported command forms and their routing keys stay the same.
 
+## Native commands with an installed plugin (#1249)
+
+The first part removes four lock-only refusals. Exercise commands and the
+no-change connector repair read the plugin's terms through the native terms
+reader. Ladder listings and assessments use the native plugin ladder reader.
+Work plan, standup and log check the native business-reading policy before a
+form that could show business text. Those forms hand over when policy grants
+access and Rust serves only the hidden view. Commands that read team settings
+hand over when a plugin declares team settings. The task planner still owns
+the inputs to a new day log.
+
+Session artifact links need only terms. Rendering a session page can also
+use team settings, so that form keeps the team-settings check. The synthetic
+cases compare installed-plugin output, status, files and event rows with
+Python. They also cover task-backed day plans, next actions and focus with
+terms, checkout update text and JSON, a public card with a personal match,
+and a note with a multiline term.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

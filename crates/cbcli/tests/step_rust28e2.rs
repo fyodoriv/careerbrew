@@ -322,3 +322,25 @@ fn session_url_success_is_plain_and_errors_are_redacted() {
         assert_same(&h, args, true, "session URL with matching terms");
     }
 }
+
+#[test]
+fn sessions_page_is_served_with_a_plugin() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "sessions-page-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[SETTINGS, PLAIN],
+    });
+    same_in(&h, HOST, "sessions page with a plugin");
+    assert_same(
+        &h,
+        &[
+            "day",
+            "sessions-page",
+            "--save-url",
+            "https://example.com/PROJECTZEBRA",
+        ],
+        true,
+        "save a session URL with a plugin",
+    );
+}

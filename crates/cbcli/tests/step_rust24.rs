@@ -1202,8 +1202,17 @@ fn cards_publish_refuses_what_it_cannot_prove() {
     refused(
         &redact,
         &["cards", "publish", &path, "--dry-run"],
-        "cards.publish redact inputs",
+        "cards.publish personal match",
     );
+    let args = ["cards", "publish", &path, "--dry-run"];
+    let verdict = observe(&redact, &args, &Side::Python);
+    assert_eq!(verdict.code, Some(1));
+    assert!(verdict.stdout.contains("personal data ("));
+    let native = observe(&redact, &args, &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert!(!redact.data.join("tutor").exists());
+
     let corporate = prepare_setup(&Setup {
         id: "cards-corporate",
         cli: &[],

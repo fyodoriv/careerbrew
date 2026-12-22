@@ -154,9 +154,6 @@ fn maybe_github(server: &Value) -> bool {
 
 /// `day start --fix`, with or without `--yes` and `--json`.
 pub fn fix(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
-        return None;
-    }
     let terms = ctx.say_terms()?;
     let out = repair(args)?;
     if out.code == 0 && args.flag("json") {
