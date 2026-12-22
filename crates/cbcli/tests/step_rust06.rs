@@ -976,3 +976,31 @@ fn backup_create_refuses_what_python_must_run() {
         assert!(bundles(&home).is_empty(), "{id}");
     }
 }
+
+/// A restore reads nothing from a plugin but its terms.
+#[test]
+fn backup_restore_matches_python_in_a_plugin_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "restore-plugin",
+        cli: BACKED_UP,
+        files: &[
+            (".plaintext", ""),
+            ("notes/synthetic.md", "synthetic note\n"),
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+            ),
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "restored\n"),
+        ],
+    });
+    let dest = home.data.join("restored").display().to_string();
+    assert!(restore_case(&home, &dest, true));
+    let file = backup_path(&home);
+    let native = observe(&home, &["backup", "restore", &file, &dest], &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+}

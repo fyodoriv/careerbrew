@@ -49,7 +49,17 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.plugins_present() {
+    // A plugin adds feed sources, connector policy and the right to show
+    // business data: these two commands read them.
+    if matches!(name, "work.feed.pull" | "work.review-ask") && ctx.plugins_present() {
+        return None;
+    }
+    // `project_priority` is a workflow setting a plugin or team can default.
+    if name.starts_with("work.priority.")
+        && ctx
+            .team_layers()
+            .is_none_or(|layers| layers.contains_key("project_priority"))
+    {
         return None;
     }
     // Read before any write: `say` prints through `privacy.redact`.

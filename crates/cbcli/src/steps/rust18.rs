@@ -50,6 +50,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.redact_inputs_present() || !same_repo() {
         return None;
     }
+    // These read a workflow setting, so Python raises on a bad saved team.
+    if matches!(
+        name,
+        "work.gaps" | "work.plan" | "work.standup" | "ladder.levels"
+    ) && ctx.team_defaults_present()
+    {
+        return None;
+    }
     match name {
         "work.note" => work_note(args, ctx),
         "work.gaps" => work_gaps(args, ctx),

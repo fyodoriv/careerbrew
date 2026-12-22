@@ -70,12 +70,36 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     pub fn team_defaults_present(&self) -> bool {
-        self.root.join("plugins.lock.json").is_file()
+        let team_plugin = self.root.join("plugins.lock.json").is_file()
             && careerbrew_setup::plugins::installed_with_check(false).map_or(true, |plugins| {
                 plugins
                     .iter()
                     .any(|p| p.manifest.get("team_settings").is_some())
-            })
+            });
+        team_plugin || self.team_layers().is_none()
+    }
+
+    /// The team layers of the saved settings (`team_settings.layers`). None:
+    /// Python raises on them, or Rust cannot read them. A `settings.yaml`
+    /// that is not a readable map is the handler's to refuse.
+    pub fn team_layers(&self) -> Option<careerbrew_setup::team_settings::Layers> {
+        use careerbrew_vault::canon::Canon;
+        let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
+        if vault.root != self.root {
+            return None;
+        }
+        let settings =
+            vault
+                .store()
+                .read_yaml(&self.root.join("settings.yaml"), Canon::Null, false);
+        let selected = match &settings {
+            Ok(Canon::Map(items)) => items
+                .iter()
+                .find(|(key, _)| matches!(key, Canon::Str(key) if key == "selected_team"))
+                .map(|(_, value)| value),
+            _ => None,
+        };
+        careerbrew_setup::team_settings::layers(&vault, selected, false).ok()
     }
 
     /// The terms Python's `say` redacts (`privacy.sensitive_terms()`), for a

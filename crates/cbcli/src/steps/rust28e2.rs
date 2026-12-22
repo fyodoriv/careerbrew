@@ -132,6 +132,9 @@ fn odd_char(c: char) -> bool {
 // ---------- the three forms ----------
 
 fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    if ctx.team_defaults_present() {
+        return None;
+    }
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today().format("%Y-%m-%d").to_string();

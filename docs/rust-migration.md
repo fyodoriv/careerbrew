@@ -6720,6 +6720,16 @@ plugin. It still refuses where Python raises, and for a `standup_tz` default,
 which needs tzdata. Other handlers that refuse a saved team or a team-aware
 plugin keep that refusal until their own change.
 
+**Narrower plugin guards (#1248).** In a home with a plugin, `backup restore`,
+`init`, `machine set personal` and the `work` task-set, done, impact and
+priority commands now run natively: they use nothing from a plugin but its
+terms. The priority commands still refuse when a plugin or team defaults
+`project_priority`. `work feed pull` and `work review-ask` keep the refusal
+(feed sources and connector policy), as do `backup create` and `sync export`
+and `import` (policy and ladders). `work gaps`, `work plan`, `work standup`,
+`ladder levels` and `day sessions-page` now refuse a saved team that Python
+cannot layer.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;

@@ -533,6 +533,101 @@ fn config_show_refuses_team_settings_it_cannot_layer() {
     }
 }
 
+/// A base that is not installed, or a cycle, orders nothing; a plugin with
+/// no `team_settings` gives no default; a sealed store reads the same.
+#[test]
+fn config_show_orders_and_skips_plugins_as_python() {
+    strict(NOW);
+    let unknown = prepare_setup(&Setup {
+        id: "extends-unknown",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1","extends":"nosuch"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+        ]),
+    });
+    let cycle = prepare_setup(&Setup {
+        id: "extends-cycle",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"aa-squad":{"name":"aa-squad","version":"1","extends":"base-co"},"base-co":{"name":"base-co","version":"1","extends":"aa-squad"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+        ]),
+    });
+    let no_teams = prepare_setup(&Setup {
+        id: "defaults-without-teams",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            (
+                "plugins/base-co/careerbrew-plugin.yaml",
+                "name: base-co\nversion: '1'\nsettings_defaults: {work_start: '08:00'}\n",
+            ),
+        ]),
+    });
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-team-settings",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![
+            TEAM_LOCK,
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+            ("settings.yaml", "selected_team: team-a\n"),
+        ]),
+    });
+    for home in [&unknown, &cycle, &no_teams, &sealed] {
+        assert!(assert_same(home, &["config", "show"], true, "config.show"));
+    }
+}
+
+#[test]
+fn config_show_refuses_a_missing_or_invalid_team_file() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        ("team-file-missing", &[]),
+        (
+            "team-file-invalid",
+            &[("plugins/base-co/teams.yaml", "- not\n- a map\n")],
+        ),
+    ];
+    for (id, team_file) in cases {
+        let mut list = vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            BASE_MANIFEST,
+        ];
+        list.extend_from_slice(team_file);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files(list),
+        });
+        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
+        assert_same(&home, &["config", "show"], false, "config.show");
+    }
+}
+
 #[test]
 fn config_set_matches_python() {
     strict(NOW);

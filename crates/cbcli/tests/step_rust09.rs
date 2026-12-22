@@ -862,3 +862,73 @@ fn review_ask_comparison_detects_a_planted_difference() {
     assert_eq!(other.code, Some(2));
     assert_ne!(link.stdout, other.stdout);
 }
+
+const PLUGIN_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"example-plugin":{"name":"example-plugin","version":"1"}}}"#,
+);
+const PLUGIN_TERMS: (&str, &str) = ("plugins/example-plugin/terms.txt", "parser\n");
+
+/// The task and priority commands read nothing from a plugin but its terms.
+#[test]
+fn work_commands_match_python_in_a_plugin_home() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-plugin",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", PRIORITY_TASKS),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            PLUGIN_TERMS,
+        ],
+    });
+    for words in [
+        &["work", "task-set", "t001", "--impact", "2"][..],
+        &["work", "done", "t001", "1"],
+        &["work", "impact", "t002", "--who", "ops"],
+        &["work", "priority", "show"],
+        &["work", "priority", "set", "parser", "--match", "*parser*"],
+    ] {
+        assert!(check(&home, words, true, "plugin home"));
+    }
+    let native = observe(
+        &home,
+        &["work", "priority", "set", "parser", "--match", "*parser*"],
+        &Side::Native,
+    );
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    // Feed sources and connector policy are the plugin's: Python reads them.
+    for words in [
+        &["work", "feed", "pull"][..],
+        &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+    ] {
+        assert_refused(&home, words, "plugin home");
+    }
+}
+
+/// A team-aware plugin that defaults `project_priority` gives the priority
+/// commands a value only Python reads.
+#[test]
+fn work_priority_refuses_a_plugin_priority_default() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "work-plugin-priority",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("work/tasks.yaml", PRIORITY_TASKS),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {project_priority: [parsers]}\n",
+            ),
+            ("plugins/example-plugin/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    assert_refused(&home, &["work", "priority", "show"], "plugin default");
+}

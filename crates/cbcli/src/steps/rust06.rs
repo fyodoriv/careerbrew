@@ -798,7 +798,7 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::fs::MetadataExt;
     // The output lines go through `privacy.redact`. Relative or `~` paths
     // depend on the working folder or the home, and go to Python.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
