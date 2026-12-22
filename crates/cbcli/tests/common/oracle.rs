@@ -201,19 +201,22 @@ pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -
     if recording() {
         // These handlers require the console and binary to share a checkout
         // for local knowledge. The frozen console runs in a different tree.
-        let (want, served) =
-            if must_serve && matches!(args, ["ladder", "import", ..] | ["prep", "check", ..]) {
-                let want = common::observe(home, args, &Side::Python);
-                let native = common::observe(home, args, &Side::Native);
-                assert_ne!(native.code, Some(64), "{label}: native refusal");
-                assert_eq!(native, want, "{label} natively");
-                let mut console = common::observe(home, args, &Side::Console);
-                assert!(console.events.remove(0).contains("cli.native_unsupported"));
-                assert_eq!(console, want, "{label} via the frozen console");
-                (want, true)
-            } else {
-                common::compare_live(home, args, must_serve, label)
-            };
+        let (want, served) = if must_serve
+            && matches!(
+                args,
+                ["ladder", "import", ..] | ["prep", "check", ..] | ["day", "inbox"]
+            ) {
+            let want = common::observe(home, args, &Side::Python);
+            let native = common::observe(home, args, &Side::Native);
+            assert_ne!(native.code, Some(64), "{label}: native refusal");
+            assert_eq!(native, want, "{label} natively");
+            let mut console = common::observe(home, args, &Side::Console);
+            assert!(console.events.remove(0).contains("cli.native_unsupported"));
+            assert_eq!(console, want, "{label} via the frozen console");
+            (want, true)
+        } else {
+            common::compare_live(home, args, must_serve, label)
+        };
         record(
             &key,
             json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),

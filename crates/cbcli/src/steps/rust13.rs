@@ -27,10 +27,9 @@
 //!   and no transcript file,
 //! - `work feed cycle` with no required source anywhere.
 //!
-//! Wave 8 adds `day inbox` (and `--group G`) when names are hidden, the
-//! data folder is plaintext, and no input but the inbox, the settings and
-//! the ladders exists: the goal proposal for the top promotion gap, the
-//! decided and expired items kept, and the `day.inbox` event row.
+//! Wave 8 adds `day inbox` (and `--group G`) when names are hidden.
+//! Plaintext and encrypted homes use the same goal and task proposals,
+//! retain decided and expired items and emit the `day.inbox` event.
 //!
 //! #1255 adds `day accept`, `dismiss`, `reopen`, `answer`, `accept-all` and
 //! `dismiss-all` over `careerbrew_day::inbox`. It refuses the accept of a
@@ -1321,8 +1320,8 @@ fn complete_proposals(
     Some((expired, maybe))
 }
 
-/// Refresh the promotion goal and ungrouped agent proposals in a plaintext
-/// inbox. Leave unsupported sources, grouping and learned order to Python.
+/// Refresh the promotion goal and ungrouped agent proposals.
+/// Leave unsupported sources, grouping and learned order to Python.
 fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if !hidden(ctx) || !super::rust18::same_repo() {
         return None;
@@ -1338,9 +1337,6 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     }
     let context = vault_context()?;
     let store = context.store();
-    if store.encryption_enabled() {
-        return None;
-    }
     if !dirs_ok(root, &["day"]) || !dirs_ok(root, &["work", "feed"]) {
         return None;
     }
@@ -1471,11 +1467,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
     }
+    // All inputs have been opened. The vault refuses to replace a lost
+    // key when sealed data exists. Prepare the write before taking the lock.
+    store.prepare_write_key().ok()?;
     // `paths.sub` makes each folder the reads touch.
     make_dirs(root, &["day"])?;
     make_dirs(root, &["work", "feed"])?;
     let saved = careerbrew_vault::lock::with_exact_lock(&lock, || {
-        let again = store.read_text(&path, None, true).ok()?;
+        let again = store.read_text(&path, None, false).ok()?;
         if again != before {
             return None;
         }

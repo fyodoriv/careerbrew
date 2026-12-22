@@ -3459,7 +3459,8 @@ to Python.
 - **Pivot**: At 1 mismatch, duplicate or mistaken closure, keep the unverified input on Python and revise the merge.
 - **Anchor**: [Python inbox merge (2026)](../src/careerbrew/day/inbox.py#L385-L420) and [completion evidence (2026)](../src/careerbrew/day/done_elsewhere.py#L159-L200).
 
-The plaintext inbox refresh reuses the proposal built by `work task`.
+The inbox refresh reuses the proposal built by `work task` in plaintext
+and encrypted homes.
 It checks pull request references in a task title, links and reason.
 A matching merge can expire a request to merge. A reference only in the
 reason can suggest completion. It cannot expire the request. The owner
@@ -8356,6 +8357,14 @@ The table records the original assignments. The lists below track retirements.
 - **Success**: 8 of 8 fresh and existing inbox refreshes match Python across plaintext and encrypted homes with and without terms. Expect 0 unsealed inboxes in encrypted homes and 0 changes on missing or wrong keys.
 - **Pivot**: Stop on 1 unsafe write or 1 change to an unsupported candidate source.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A supported `day inbox` now uses the vault for either storage mode.
+Rust reads the old inbox and candidate inputs, prepares the write key
+and checks the inbox again under the lock. All eight recorded refreshes
+matched Python. The four encrypted saves matched the plaintext bytes
+after decryption. Missing or wrong keys on the inbox, tasks, evidence,
+settings, feed events and user ladders left every path and byte unchanged
+in 12 cases. Unsupported candidate sources and grouping still use Python.
 
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
