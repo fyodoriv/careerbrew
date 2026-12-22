@@ -54,7 +54,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
     let blocked = if matches!(
         name,
-        "work.live.stop" | "notify.list" | "notify.status" | "work.session.list" | "work.session.end"
+        "work.live.stop"
+            | "notify.list"
+            | "notify.status"
+            | "work.session.list"
+            | "work.session.end"
     ) {
         ctx.plugins_grant_business()
     } else {

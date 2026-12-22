@@ -5,7 +5,7 @@
 //!
 //! Each handler refuses (exit 64, Python runs it) before any write when a
 //! case could differ from Python:
-//! - a plugin lock on a guarded command, or unreadable redaction terms;
+//! - a business grant on data show, plugin history on review, or unreadable redaction terms;
 //! - a run page summary Python would read, sort or print differently (an
 //!   unsure JSON form, a duplicate key, a number Python re-spells, a tie in
 //!   the sort, a missing field Python would crash on);
@@ -50,7 +50,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if name == "data.decrypt" && args.flag("yes") {
         return data_decrypt(args, ctx);
     }
-    if ctx.plugins_present() {
+    // The restricted display cannot render a grant. The fresh-home review
+    // cannot account for plugin setup time.
+    if (name == "data.show" && ctx.plugins_grant_business())
+        || (name == "review" && !careerbrew_setup::redaction::installed()?.is_empty())
+    {
         return None;
     }
     let terms = ctx.say_terms()?;
