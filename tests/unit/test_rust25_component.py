@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
@@ -882,15 +883,16 @@ def _standup_native(candidate: Path, env: dict[str, str], python: str = sys.exec
     token = "synthetic-standup-token"
     port = oracle._free_port()
     env = env | {"CAREERBREW_SERVE_TOKEN": token}
-    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", python], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True) as proc:  # noqa: S603
         try:
-            assert proc.stdout and b"(native)" in proc.stdout.readline()
+            assert proc.stdout and select.select([proc.stdout], [], [], 30)[0], "the native server printed nothing in 30 s"
+            assert b"(native)" in proc.stdout.readline()
             if python != "/nonexistent":
                 oracle._wait(port, token, proc)  # ping is forwarded: it answers once the Python child listens
             case = {"method": "GET", "path": "/api/standup", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
             raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
         finally:
-            proc.terminate()
+            os.killpg(proc.pid, signal.SIGTERM)  # the front and the Python child it started
             proc.communicate(timeout=10)
     head, _, body = raw.partition(b"\r\n\r\n")
     return int(head.split()[1]), body.decode()
@@ -909,17 +911,52 @@ def test_the_standup_view_keeps_the_key_order_and_text_of_python(candidate: Path
 
 
 def test_the_standup_view_with_a_company_plugin_shows_a_private_term_like_python(candidate: Path, tmp_path: Path) -> None:
-    """#1280: with a company plugin the request goes to Python, so both show the same text."""
+    """#1280: the feed health of the answer is not native with a plugin lock, so the whole request goes to Python."""
     env = synthetic_env(tmp_path)
     plugin = tmp_path / "demo-plugin"
     plugin.mkdir()
     (plugin / "careerbrew-plugin.yaml").write_text("name: demo-co\nversion: 1.0.0\nprovides: {}\nsensitive_terms: terms.txt\n")
     (plugin / "terms.txt").write_text("billing\n")
     _standup_setup(tmp_path, env, "standup-rows", plugin)
+    status, _ = _standup_native(candidate, env, "/nonexistent")
+    assert status != 200, "Rust must not answer a home with a company plugin"
     status, body = _standup_native(candidate, env)
     assert status == 200
     assert json.loads(body, object_pairs_hook=list) == _standup_python(env)
     assert "Billing cleanup" in body
+
+
+@pytest.mark.parametrize(
+    ("now", "zone", "updated"),
+    [
+        ("2026-11-20T10:00:00.123456+00:00", "UTC", "updated 02:00"),
+        ("2026-11-20T10:00:00.000000+00:00", "UTC", "updated 02:00"),
+        # 02:30 UTC on 11-20 is 21:30 on 11-19 in New York.
+        ("2026-11-20T02:30:00+00:00", "America/New_York", "updated 21:00"),
+    ],
+)
+def test_the_standup_view_sends_the_bytes_python_sends(candidate: Path, tmp_path: Path, now: str, zone: str, updated: str) -> None:
+    """#1280: the raw body, with a fraction in the clock, an action at the window's end and a local date."""
+    env = synthetic_env(tmp_path) | {"CAREERBREW_NOW": now}
+    _standup_setup(tmp_path, env, "standup-rows")
+    code = (
+        "import json, sys; from careerbrew import paths, store\n"
+        "now, zone = sys.argv[1], sys.argv[2]\n"
+        "store.write_yaml(paths.data_root() / 'settings.yaml', {'timezone': zone})\n"
+        "path = paths.data_root() / 'work' / 'standup.json'\n"
+        "data = json.loads(store.read_text(path)); data['saved_at'] = '2026-11-20T02:00:00+00:00'\n"
+        "store.write_text(path, json.dumps(data))\n"
+        "row = {'id': 'at-the-end', 'kind': 'commit', 'title': 'SRCH-12 rank results', 'at': now, 'url': '', 'repo': 'acme/search'}\n"
+        "store.write_text(paths.data_root() / 'work' / 'evidence.jsonl', json.dumps(row) + chr(10))\n"
+    )
+    run([sys.executable, "-B", "-c", code, now, zone], env)
+    status, body = _standup_native(candidate, env, "/nonexistent")
+    assert status == 200
+    python = "import sys; from careerbrew import server; sys.stdout.write(server._encode(server.standup_view()).decode())"
+    assert body == run([sys.executable, "-B", "-c", python], env)
+    answer = json.loads(body)
+    assert answer["updated"] == updated
+    assert "SRCH-12 rank results" in body, "an action at the end of the window counts"
 
 
 def test_a_clock_change_on_the_start_day_goes_to_python_before_any_write(candidate: Path, tmp_path: Path) -> None:
