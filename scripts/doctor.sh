@@ -78,6 +78,12 @@ sys.exit(0 if len(deps) == 1 and deps[0]["req"] == "=0.12.2" and deps[0].get("ki
   fi
 fi
 
+if [ -f Cargo.toml ] && [ -f scripts/build-native.sh ]; then
+  if bash scripts/build-native.sh --check; then ok "native program built and as new as the source"
+  elif [ "${SETUP_SKIP_DEPS:-0}" = 1 ] || [ "${SETUP_SKIP_RELEASE:-0}" = 1 ]; then echo "note  native program not built (setup skipped the build)"
+  else fail "native program missing or older than the source" "scripts/build-native.sh"; fi
+fi
+
 if [ -f .env.example ]; then
   for key in $(grep -E '^[A-Z][A-Z0-9_]*=.*# required' .env.example | cut -d= -f1); do
     if grep -qE "^$key=.+" .env 2>/dev/null || [ -n "${!key:-}" ]; then ok "env $key set"
