@@ -438,8 +438,7 @@ fn readiness(ctx: &Ctx, io: &Io, now: when::At) -> Option<f64> {
         }
     }
     let topics = ["data structures", "system design", "behavioral"].map(String::from);
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let items = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    let items = plugin_tutor_knowledge()?;
     let ready = careerbrew_tutor::engine::readiness(
         &ctx.root,
         knowledge().parent()?,

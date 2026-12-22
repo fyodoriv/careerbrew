@@ -244,7 +244,8 @@ missing plugin folders, unreadable rubrics, and the order of overrides.
 The interview and job strategy commands now read installed plugin terms.
 Interview readers load company files from plugin knowledge after the base
 companies. Job strategy uses plugin tutor items when it computes readiness
-and hands over when a team can change the target level.
+and hands over when a team can change the target level. Strategy and prep
+also hand over before writing if a plugin item has no ID or topic.
 
 ## Contents
 

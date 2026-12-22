@@ -2071,6 +2071,32 @@ fn prep_slug(company: &str) -> String {
     }
 }
 
+/// Guard the native tutor reader's permissive defaults for plugin items.
+/// Python needs both keys before it can calculate mastery.
+fn plugin_tutor_knowledge() -> Option<Vec<(String, PathBuf)>> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let resources = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
+    for (_, path) in &resources {
+        if !matches!(
+            path.extension().and_then(|ext| ext.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            continue;
+        }
+        let data = careerbrew_tutor::read_yaml_abs(path, serde_json::json!({})).ok()?;
+        if data.is_null() {
+            continue;
+        }
+        if let Some(items) = data.as_object()?.get("items") {
+            for item in items.as_array()? {
+                item.get("id")?.as_str()?;
+                item.get("topic")?.as_str()?;
+            }
+        }
+    }
+    Some(resources)
+}
+
 /// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
 /// run whose stdin is not a terminal).
 fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
@@ -2084,13 +2110,7 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Out
     if company.is_empty() {
         return None;
     }
-    let plugins = careerbrew_setup::redaction::installed()?;
-    let items = careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?;
-    let repo = knowledge();
-    let repo = repo.parent()?;
-    if !items.is_empty() {
-        careerbrew_tutor::engine::items(&ctx.root, repo, &items).ok()?;
-    }
+    plugin_tutor_knowledge()?;
     let level = args.int("level")?;
     let top = args.int("top")?;
     let json = args.flag("json");
