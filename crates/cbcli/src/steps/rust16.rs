@@ -305,6 +305,22 @@ fn local_now(root: &Path) -> Option<(String, String, i32)> {
     got
 }
 
+/// A pinned time without a zone becomes local time. None for a pin that
+/// is not a time: Python answers that with its own error.
+pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
+    let pin = match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => pin,
+        Ok(_) | Err(std::env::VarError::NotPresent) => return Some(()),
+        Err(_) => return None,
+    };
+    if stamp_form(&pin)? {
+        chrono::DateTime::parse_from_rfc3339(&pin).ok()?;
+    } else {
+        pin_clock(root)?;
+    }
+    Some(())
+}
+
 fn restore_now(pinned: Option<&str>) {
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),

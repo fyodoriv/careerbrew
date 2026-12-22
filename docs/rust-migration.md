@@ -8963,6 +8963,20 @@ native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Answers for missing records and naive pinned times (#1278)
+
+**Hypothesis.** Many initialized-home rows need Python's answer text, not a new feature.
+**Measurement.** Run `scripts/step-oracle.sh record step_unported_answers` and `cargo xtask python-need --write`.
+**Success.** The 37 rows of #1278 become 5 or fewer. Each command keeps a recorded valid case where its output is repeatable.
+**Pivot.** More than 10 commands refuse their valid case.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A pinned `CAREERBREW_NOW` without a zone is local time.
+`rust16::pin_naive_clock` writes it back with the zone's offset.
+A value that is not a time stays with Python, which prints its own error.
+`Ctx::python_error` prints the answer of an error that `cli.main` catches.
+`backup verify` with a backup is not recorded: the backup name holds the wall clock.
+
 **Narrower plugin guards, second part (#1248).** A plugin lock alone no longer
 sends these to Python: the `rust04` commands, `draft` and `work claim` /
 `work agent` commands, `notify list` and `status`, `work live stop`, the `work

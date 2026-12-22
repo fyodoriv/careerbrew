@@ -398,13 +398,14 @@ fn learn_status_and_next_refuse_what_they_cannot_repeat() {
     strict(NOW);
     let home = learn_home("status-refusals", CONCEPTS, PRETESTS, None);
     assert_same(&home, &["learn", "next"], true, "missing project usage");
-    let refused: [&[&str]; 5] = [
+    // No manifest: Python's error (status) or its "build" line (next).
+    for args in [&["learn", "status", "nobody"], &["learn", "next", "nobody"]] {
+        assert_same(&home, args, true, "learn.status/next unknown project");
+    }
+    let refused: [&[&str]; 3] = [
         // `json.dumps(..., indent=2)` keeps insertion order; not ported.
         &["learn", "status", "alpha", "--json"],
         &["learn", "next", "alpha", "--json"],
-        // No manifest: Python's own error (status) or its own reading (next).
-        &["learn", "status", "nobody"],
-        &["learn", "next", "nobody"],
         &["learn", "status", "alpha", "extra"],
     ];
     for args in refused {

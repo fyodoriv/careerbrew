@@ -134,10 +134,6 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
             ][..],
         ),
         (
-            "unknown session",
-            &["work", "session", "handoff", "sess-9", "status"][..],
-        ),
-        (
             "long text",
             &["work", "session", "handoff", "sess-1", long.as_str()][..],
         ),
@@ -152,12 +148,18 @@ fn work_session_handoff_refuses_what_it_cannot_copy() {
         cli: &[],
         files: &[],
     });
-    assert!(!assert_same(
+    assert_same(
         &none,
         &["work", "session", "handoff", "sess-1", "status"],
-        false,
-        HANDOFF
-    ));
+        true,
+        HANDOFF,
+    );
+    assert_same(
+        &home,
+        &["work", "session", "handoff", "sess-9", "status"],
+        true,
+        &format!("{HANDOFF} unknown session"),
+    );
     let redact = prepare_setup(&Setup {
         id: "handoff-redaction",
         cli: OPEN,
@@ -1515,12 +1517,12 @@ fn route302_session_pr_state() {
         true,
         "clear",
     );
-    assert!(!assert_same(
+    assert_same(
         &ready,
         &["work", "session", "pr-state", "bad", "ready"],
-        false,
-        "missing"
-    ));
+        true,
+        "missing",
+    );
 }
 
 #[test]

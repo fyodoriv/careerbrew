@@ -236,6 +236,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let target = args.text("id")?;
     let raw = args.text("text")?;
     let link = args.text("link").unwrap_or("");
+    super::rust16::pin_naive_clock(root)?;
     if !utc_clock() || [target, raw, link].iter().any(|text| odd_space(text)) {
         return None;
     }
@@ -246,6 +247,11 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         || !(link.is_empty() || link.starts_with("https://") || link.starts_with("http://"))
     {
         return None;
+    }
+    if find(&ask_sessions(root)?, target).is_none() {
+        let terms = ctx.say_terms()?;
+        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        return store_error(root, message);
     }
     if !root.join("work/sessions.json").exists()
         || careerbrew_sessions::sessions::load(root).is_err()
@@ -489,12 +495,30 @@ fn lock_beside(root: &Path, dir: &str, name: &str) -> Option<std::fs::File> {
 /// exit 2, after `projects.locked()` made its lock file.
 fn session_error(root: &Path, message: String) -> Option<Outcome> {
     let _lock = lock_beside(root, "work", "projects.yaml")?;
+    refused_session(message)
+}
+
+/// The same from a writer that locks only the session store (`_changing`).
+fn store_error(root: &Path, message: String) -> Option<Outcome> {
+    let _lock = lock_beside(root, "work", "sessions.json")?;
+    refused_session(message)
+}
+
+fn refused_session(message: String) -> Option<Outcome> {
     Some(Outcome {
         stdout: format!("error: {message} (breaks US-107)\n"),
         stderr: String::new(),
         code: 2,
         emit_event: true,
     })
+}
+
+/// `sessions._must` on an unknown target. None for a target whose `repr`
+/// needs escapes.
+pub(super) fn no_session(target: &str) -> Option<String> {
+    let shown: String = target.chars().take(64).collect();
+    let shown = plain_repr(&shown)?;
+    Some(format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"))
 }
 
 /// The saved sessions as `sessions._load` accepts them (none when the file
@@ -634,16 +658,12 @@ fn session_ask(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return None;
     }
+    super::rust16::pin_naive_clock(root)?;
     let (stamp, today) = ask_clock()?;
     let sessions = ask_sessions(root)?;
     // `live`: `_must`, then `state`, then `projects.quiet`.
     let Some(session) = find(&sessions, target) else {
-        let shown: String = target.chars().take(64).collect();
-        let shown = plain_repr(&shown)?;
-        return session_error(
-            root,
-            format!("no open session {shown}: open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them)"),
-        );
+        return session_error(root, no_session(target)?);
     };
     let sid = string(session, "id")?;
     let day = string(session, "day")?;
@@ -2078,7 +2098,11 @@ fn session_pr_state(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_sessions::sessions;
     let target = args.text("id")?;
     let state = args.text("state")?;
-    find(&ask_sessions(&ctx.root)?, target)?;
+    if find(&ask_sessions(&ctx.root)?, target).is_none() {
+        let terms = ctx.say_terms()?;
+        let message = careerbrew_policy::outputs::redact(&no_session(target)?, &terms);
+        return store_error(&ctx.root, message);
+    }
     // Resolve again under the session lock. A reused id can also name an
     // ended session, so match the exact row returned by find.
     let changed = sessions::changing(&ctx.root, |data| {

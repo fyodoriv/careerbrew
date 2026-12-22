@@ -510,6 +510,10 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     // form `Fernet.generate_key` writes.
     let pair = pair_key_path(&home)?;
     careerbrew_vault::keyfile::require_outside_data_root(&pair, &ctx.root).ok()?;
+    if matches!(pair.try_exists(), Ok(false)) {
+        let message = "this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)";
+        return ctx.python_error("sync.import", "syncerror", message);
+    }
     let key = std::fs::read_to_string(&pair).ok()?;
     let key = key.trim();
     if key.len() != 44

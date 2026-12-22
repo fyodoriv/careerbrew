@@ -390,19 +390,20 @@ fn sync_import_refuses_what_python_must_run() {
         files: &[("in.cbsync", FULL)],
     });
     let file = unpaired.data.join("in.cbsync").display().to_string();
-    assert!(!assert_same(
+    assert_same(
         &unpaired,
         &["sync", "import", &file],
-        false,
-        "sync.import"
-    ));
+        true,
+        "sync.import unpaired",
+    );
     let missing = unpaired.data.join("missing.cbsync").display().to_string();
-    assert!(!assert_same(
+    // The pairing key is read before the file.
+    assert_same(
         &unpaired,
         &["sync", "import", &missing],
-        false,
-        "sync.import"
-    ));
+        true,
+        "sync.import unpaired, no file",
+    );
 }
 
 /// Negative controls: two bundles give different settings files and

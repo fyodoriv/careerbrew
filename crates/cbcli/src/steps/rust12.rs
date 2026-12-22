@@ -526,11 +526,38 @@ fn cards_ok(root: &Path, slug: &str, ids: &[&str]) -> Option<()> {
     Some(())
 }
 
+/// True when `learn/<slug(project)>` does not exist.
+fn no_folder(root: &Path, project: &str) -> bool {
+    let folder = root.join("learn").join(lp::slug(project));
+    matches!(folder.try_exists(), Ok(false))
+}
+
+/// `learn status` on a project with no folder: Python's `KeyError`. Its text holds the name in quotes, so the `repr` of the
+/// whole message takes double quotes. None when the project has a folder or
+/// the name needs escapes: the caller's own checks then decide.
+fn unknown_project(ctx: &Ctx, project: &str) -> Option<Outcome> {
+    let plain = project
+        .chars()
+        .all(|c| (' '..='~').contains(&c) && !matches!(c, '\'' | '"' | '\\'));
+    if !plain || !no_folder(&ctx.root, project) {
+        return None;
+    }
+    super::rust16::pin_naive_clock(&ctx.root)?;
+    let message = format!(
+        "\"no learn project '{project}'; start with `careerbrew learn start {project} --repo PATH`\""
+    );
+    ctx.python_error("learn.status", "keyerror", &message)
+}
+
 /// The checks `learn status` and `learn next` share: the clock and key, the
 /// records `project_shape` checks, a plain `stale` list, and the card files.
 /// Returns the concepts in file order.
 fn study_shape(root: &Path, slug: &str) -> Option<Vec<Value>> {
-    if !(clock_ok() && key_present()) {
+    super::rust16::pin_naive_clock(root)?;
+    // A plaintext store needs no key to be read.
+    let plaintext = careerbrew_vault::transfer::Context::from_env()
+        .is_ok_and(|ctx| !ctx.store().encryption_enabled());
+    if !(clock_ok() && (plaintext || key_present())) {
         return None;
     }
     project_shape(root, slug)?;
@@ -562,6 +589,9 @@ fn status(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
+    if let Some(outcome) = unknown_project(ctx, project) {
+        return Some(outcome);
+    }
     let concepts = study_shape(root, &slug)?;
     let st = lp::status(root, project, None).ok()?;
     let sections = st.get("sections")?.as_object()?;
@@ -657,6 +687,12 @@ fn next(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let project = args.text("project")?;
     let root = &ctx.root;
     let slug = lp::slug(project);
+    // No folder means no concepts: Python says so, and makes the folder.
+    if no_folder(root, project) {
+        super::rust16::pin_naive_clock(root)?;
+        touch_dirs(root, &[root.join("learn").join(&slug)])?;
+        return done("build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n".into());
+    }
     let concepts = study_shape(root, &slug)?;
     next_shape(root, &slug, &concepts)?;
     let out = careerbrew_learn::cli::learn_next(root, project).ok()?;

@@ -751,17 +751,6 @@ fn work_commands_refuse_what_they_do_not_port() {
     let home = work_setup();
     let refused: Vec<(Vec<&str>, &str)> = vec![
         (
-            vec![
-                "work",
-                "claim",
-                "take",
-                "browser:sso",
-                "--session",
-                "nobody",
-            ],
-            "work.claim.take: an unknown session (repr message)",
-        ),
-        (
             vec!["work", "claim", "take", "file:a b", "--session", "sess-1"],
             "work.claim.take: a bad resource (repr message)",
         ),
@@ -826,6 +815,20 @@ fn work_commands_refuse_what_they_do_not_port() {
     for (words, label) in &refused {
         check(&home, words, false, label);
     }
+    let unknown = vec![
+        "work",
+        "claim",
+        "take",
+        "browser:sso",
+        "--session",
+        "nobody",
+    ];
+    assert!(check(
+        &home,
+        &unknown,
+        true,
+        "work.claim.take: an unknown session"
+    ));
     // A store holding a float or a duplicate key refuses.
     let odd = prepare_setup(&Setup {
         id: "work-odd-records",

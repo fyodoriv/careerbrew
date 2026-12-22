@@ -1041,6 +1041,17 @@ pub(crate) mod work {
         }
         let path = ctx.root.join(SESSIONS);
         let (raw, st) = load_sessions(&store, &path)?;
+        let known = list(&st, "sessions").iter().any(|s| {
+            matches!(s, Canon::Map(s) if text(s, "ended") == Some("")
+                && [text(s, "id"), text(s, "project")].contains(&Some(session)))
+        });
+        if !known {
+            let terms = ctx.say_terms()?;
+            let message = super::super::rust15::no_session(session)?;
+            let line = format!("error: {message} (breaks US-107)");
+            let line = careerbrew_policy::outputs::redact(&line, &terms);
+            return served(format!("{line}\n"), 2);
+        }
         let s = match live(session, &st, &b.today, &store, &ctx.root)? {
             Live::Session(s) => s,
             Live::Refused(message) => {

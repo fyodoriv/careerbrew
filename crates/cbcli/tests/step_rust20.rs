@@ -376,9 +376,10 @@ fn cards_unsuspend_matches_python() {
         cli: SEED,
         files: &[],
     };
-    refuses(
-        &unknown,
+    assert_same(
+        &prepare_setup(&unknown),
         &["cards", "unsuspend", "mine-0000000000"],
+        true,
         "cards.unsuspend unknown",
     );
     let corporate = Setup {
@@ -459,7 +460,12 @@ fn library_matches_python() {
         cli: &[],
         files,
     };
-    refuses(&miss, &["library", "show", "zz"], "library.show unknown");
+    assert_same(
+        &prepare_setup(&miss),
+        &["library", "show", "zz"],
+        true,
+        "library.show unknown",
+    );
     let bad = Setup {
         id: "library-bad",
         cli: &[],
@@ -1605,9 +1611,10 @@ fn cards_grade_refuses_what_python_must_run() {
         cli: SEED,
         files: &[PLAIN],
     };
-    refuses(
-        &unknown,
+    assert_same(
+        &prepare_setup(&unknown),
         &["cards", "grade", "no-such-card", "good"],
+        true,
         "cards.grade unknown",
     );
     let suspended = Setup {

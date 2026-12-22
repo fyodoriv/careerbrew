@@ -1,0 +1,343 @@
+//! Answers for bad input, missing records and a pinned time without a zone
+//! (#1278). Each command has its refusal case and a valid case, in sealed
+//! and plaintext homes, with and without terms to redact.
+mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
+
+use careerbrew_vault::{store::Store, synthetic::key_for_data};
+use common::{strict, Home, Observed, Setup, Side};
+use serde_json::{json, Value};
+use std::path::Path;
+
+const NOW: &str = "2026-11-20T09:00:00";
+const TERMS: (&str, &str) = (
+    "sensitive-terms.txt",
+    "unknown\ncard\nsession\nalpha\nbackup\nmachine\n",
+);
+
+/// Runs `check` in the four homes of one setup.
+fn homes(
+    cli: &'static [&'static [&'static str]],
+    files: &[(&'static str, &'static str)],
+    check: impl Fn(&Home),
+) {
+    for (sealed, terms) in [(true, false), (true, true), (false, false), (false, true)] {
+        let mut all = files.to_vec();
+        if !sealed {
+            all.push((".plaintext", ""));
+        }
+        if terms {
+            all.push(TERMS);
+        }
+        let home = oracle::prepare_setup(&Setup {
+            id: "native-answers",
+            cli,
+            files: Box::leak(all.into_boxed_slice()),
+        });
+        check(&home);
+    }
+}
+
+fn served(home: &Home, args: &[&str]) {
+    oracle::assert_same(home, args, true, "native answer");
+}
+
+const CONCEPTS: &str = "concepts:\n  - {id: queue, section: core, title: The queue, cites: [file:readme], questions: [{bloom: understand, prompt: \"Why a queue?\", answer: Decoupling.}]}\n";
+
+#[test]
+fn learn_reads_a_time_without_a_zone() {
+    strict(NOW);
+    let files = [
+        ("learn/alpha/manifest.json", "{\"sources\": []}\n"),
+        ("learn/alpha/concepts.yaml", CONCEPTS),
+    ];
+    homes(&[&["init"]], &files, |home| {
+        served(home, &["learn", "status", "alpha"]);
+        served(home, &["learn", "next", "alpha"]);
+        served(home, &["learn", "status", "nobody"]);
+        served(home, &["learn", "next", "nobody"]);
+    });
+}
+
+/// One project with one open session, as files: replay runs without Python.
+const SESSION: &[(&str, &str)] = &[
+    (
+        "work/projects.yaml",
+        "projects:\n  alpha:\n    incarnation_id: '00000000000000000000000000000000'\n    created_at: '2026-11-19T10:00:00+00:00'\n    memory: ''\n    stale_after_days: 14\n    sources: []\n    tasks: []\n",
+    ),
+    (
+        "work/sessions.json",
+        "{\"claims\": [], \"sessions\": [{\"day\": \"2026-11-20\", \"ended\": \"\", \"id\": \"sess-1\", \"project\": \"alpha\", \"started\": \"2026-11-20T08:00:00+00:00\"}]}",
+    ),
+];
+
+#[test]
+fn session_writes_read_a_time_without_a_zone() {
+    strict(NOW);
+    homes(&[], SESSION, |home| {
+        served(
+            home,
+            &[
+                "work",
+                "session",
+                "ask",
+                "sess-1",
+                "Ship it now?",
+                "--recheck",
+                "https://example.com/x",
+            ],
+        );
+        served(
+            home,
+            &["work", "session", "handoff", "sess-1", "Next is review."],
+        );
+    });
+}
+
+#[test]
+fn an_unknown_session_and_a_valid_one() {
+    strict(NOW);
+    homes(&[], SESSION, |home| {
+        served(home, &["work", "session", "pr-state", "nope", "ready"]);
+        served(home, &["work", "session", "handoff", "nope", "Next."]);
+        served(home, &["work", "session", "pr-state", "sess-1", "ready"]);
+        served(
+            home,
+            &["work", "claim", "take", "browser:sso", "--session", "nope"],
+        );
+        served(
+            home,
+            &[
+                "work",
+                "claim",
+                "take",
+                "browser:sso",
+                "--session",
+                "sess-1",
+            ],
+        );
+    });
+}
+
+#[test]
+fn an_unknown_card_and_a_public_one() {
+    strict(NOW);
+    homes(&[], &[], |home| {
+        served(home, &["cards", "grade", "nope", "good"]);
+        served(home, &["cards", "unsuspend", "nope"]);
+        // The scheduler spreads due dates at random: compare the written state
+        // only where it is sealed (size only).
+        if !home.data.join(".plaintext").exists() {
+            served(home, &["cards", "grade", "kb-b34d21ae5816", "good"]);
+        }
+        served(home, &["cards", "unsuspend", "kb-b34d21ae5816"]);
+    });
+}
+
+#[test]
+fn an_unknown_library_page_and_a_saved_one() {
+    strict(NOW);
+    let files = [
+        (
+            "library/notion/index.json",
+            "[{\"id\": \"a1b2c3d4e5f6\", \"section\": \"guides\", \"title\": \"Graph notes\", \"file\": \"graph.md\"}]",
+        ),
+        ("library/notion/graph.md", "BFS uses a queue.\n"),
+    ];
+    homes(&[], &files, |home| {
+        served(home, &["library", "show", "zz"]);
+        served(home, &["library", "show", "a1b2c3d4e5f6"]);
+    });
+}
+
+/// A new backup has a wall-clock name, so only the answer with none is
+/// recorded here.
+#[test]
+fn verify_without_a_backup() {
+    strict(NOW);
+    homes(&[], &[], |home| served(home, &["backup", "verify"]));
+}
+
+const PAIR_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+/// `{"ladder": "generic-swe", "target_level": "senior"}` from personal.
+const BUNDLE: &str = "gAAAAABrCk8VrawBtXrKv-XKzm3zpEi_Xj1BviNvXm_pum1ysLSlcpkScYs1zgYKO2Efwxa8iD1nIrChIY4sJtFOHtNdAf6sCfbHWqfhem5xsrhevOH5ouA5lFMxCREiB3Qx40nYPiryZOQFOr-AFlQr_HM-7LwdaYemQwD_WZDrvVuEI95Ibse-InDPNcB9NzLSvO01J6zN_tX3xvF7uLGwnblwmpwXbSbcpeW_Vt94NNS08DW_QoJjMNReSnEELnJhycIZnpOE";
+
+#[test]
+fn import_without_and_with_a_pairing_key() {
+    strict(NOW);
+    let files = [("in.cbsync", BUNDLE)];
+    let import = |home: &Home| {
+        let file = home.data.join("in.cbsync").display().to_string();
+        served(home, &["sync", "import", &file]);
+    };
+    homes(&[], &files, import);
+    // The valid import stays with Python while there are terms or a sealed
+    // store: `step_rust06` covers the served form.
+    let home = oracle::prepare_setup(&Setup {
+        id: "native-answers-paired",
+        cli: &[
+            &["pair", "join", PAIR_KEY],
+            &["machine", "set", "corporate"],
+        ],
+        files: &[("in.cbsync", BUNDLE)],
+    });
+    import(&home);
+}
+
+const NOTIFICATIONS: &str = r#"{"items": [
+ {"id": "n-0004", "key": "chat:dm-1", "kind": "dm", "sub": "", "source": "chat", "headline": "a direct message asks you", "why": "it was sent to you directly", "next": "reply in chat", "priority": 4, "priority_why": "", "item": "", "refs": ["f-1"], "count": 1, "at": "2026-11-20T08:00:00+00:00", "status": "new", "popup": null, "created_at": "2026-11-20T08:00:00+00:00", "updated_at": "2026-11-20T08:00:00+00:00", "acted_at": "", "snooze_until": "", "resolved": ""}
+], "popups": []}
+"#;
+
+#[test]
+fn an_unknown_notification_and_a_stored_one() {
+    strict(NOW);
+    homes(&[], &[("day/notifications.json", NOTIFICATIONS)], |home| {
+        served(home, &["notify", "act", "n-9999", "read"]);
+        served(home, &["notify", "act", "n-9999", "accept"]);
+        served(home, &["notify", "act", "n-0004", "read"]);
+    });
+}
+
+const ASK: &[&str] = &[
+    "work",
+    "session",
+    "ask",
+    "sess-1",
+    "Ship it now?",
+    "--recheck",
+    "https://example.com/x",
+];
+
+/// A home of `files`, sealed unless `files` marks it as plaintext.
+fn home_of(files: &[(&'static str, &'static str)]) -> Home {
+    oracle::prepare_setup(&Setup {
+        id: "native-answers-one",
+        cli: &[],
+        files: Box::leak(files.to_vec().into_boxed_slice()),
+    })
+}
+
+/// One run in the home as it stands, with extra environment variables.
+fn run_with(home: &Home, args: &[&str], side: &Side, env: &[(&str, &str)]) -> Observed {
+    common::observe_configured(home, args, side, |cmd| {
+        cmd.envs(env.iter().copied());
+    })
+}
+
+/// The day records and the session store, opened with the home's key.
+fn opened(home: &Home) -> Value {
+    let keys = |create| key_for_data(&home.data, Path::new(&home.key), create);
+    let store = Store::new(&home.data, true, &keys);
+    let mut names: Vec<_> = std::fs::read_dir(home.data.join("day"))
+        .map(|dir| dir.map(|e| e.unwrap().file_name()).collect())
+        .unwrap_or_default();
+    names.sort();
+    let days = names
+        .into_iter()
+        .map(|name| format!("day/{}", name.to_str().unwrap()))
+        .filter(|name| name.ends_with(".json"));
+    let mut out = serde_json::Map::new();
+    for name in days.chain(["work/sessions.json".to_owned()]) {
+        let text = store
+            .read_text(&home.data.join(&name), None, false)
+            .unwrap()
+            .unwrap();
+        out.insert(name, serde_json::from_str(&text).unwrap());
+    }
+    Value::Object(out)
+}
+
+/// The answer and the opened records of one question, against Python's.
+fn same_records(home: &Home, key: &str, env: &[(&str, &str)]) {
+    let shown = |side: &Side| {
+        common::restore(home);
+        let got = run_with(home, ASK, side, env);
+        json!({"code": got.code, "stdout": got.stdout, "records": opened(home)})
+    };
+    let want = oracle::answer(key, || shown(&Side::Python));
+    assert_eq!(shown(&Side::Native), want, "{key}");
+}
+
+#[test]
+fn a_sealed_question_holds_what_python_writes() {
+    strict(NOW);
+    let home = home_of(SESSION);
+    same_records(&home, "sealed-ask", &[]);
+    let day = std::fs::read(home.data.join("day/work-2026-11-20.json")).unwrap();
+    assert!(
+        day.starts_with(b"CBV1\n"),
+        "the day record must stay sealed"
+    );
+}
+
+#[test]
+fn a_sealed_home_without_its_key_is_left_to_python() {
+    strict(NOW);
+    let home = home_of(SESSION);
+    let today = home.data.join("day/work-2026-11-20.json");
+    let mut again = ASK.to_vec();
+    again[4] = "Merge it now?";
+    // Sealed data in today's record, then only in a file the command never reads.
+    for moved in [false, true] {
+        common::restore(&home);
+        assert_eq!(run_with(&home, ASK, &Side::Native, &[]).code, Some(0));
+        if moved {
+            std::fs::rename(&today, home.data.join("work/elsewhere.json")).unwrap();
+        }
+        std::fs::remove_file(&home.key).unwrap();
+        let got = run_with(&home, &again, &Side::Native, &[]);
+        assert_eq!(got.code, Some(64), "moved={moved}: {}", got.stdout);
+        assert!(!Path::new(&home.key).exists(), "moved={moved}: a new key");
+        assert_eq!(today.exists(), !moved, "moved={moved}: a new record");
+    }
+}
+
+#[test]
+fn a_naive_time_follows_the_zone() {
+    strict(NOW);
+    let plain: Vec<_> = SESSION
+        .iter()
+        .copied()
+        .chain([(".plaintext", "")])
+        .collect();
+    let home = home_of(&plain);
+    same_records(&home, "toronto-ask", &[("TZ", "America/Toronto")]);
+    // The clocks of Toronto change on this day: Python decides.
+    common::restore(&home);
+    let change = [
+        ("TZ", "America/Toronto"),
+        ("CAREERBREW_NOW", "2026-11-01T10:00:00"),
+    ];
+    let got = run_with(&home, ASK, &Side::Native, &change);
+    assert_eq!(got.code, Some(64), "{}", got.stdout);
+    // The `timezone` setting differs from the machine's zone.
+    let set: Vec<_> = plain
+        .iter()
+        .copied()
+        .chain([("settings.yaml", "timezone: Asia/Tokyo\n")])
+        .collect();
+    same_records(&home_of(&set), "tokyo-setting-ask", &[]);
+}
+
+#[test]
+fn an_unreadable_time_is_left_to_python() {
+    strict(NOW);
+    let home = home_of(&[("day/notifications.json", NOTIFICATIONS)]);
+    let garbage = [("CAREERBREW_NOW", "garbage")];
+    for args in [
+        &["learn", "next", "nobody"][..],
+        &["learn", "status", "nobody"][..],
+        &["notify", "act", "n-9999", "read"][..],
+    ] {
+        common::restore(&home);
+        let got = run_with(&home, args, &Side::Native, &garbage);
+        assert_eq!(got.code, Some(64), "{args:?}: {}", got.stdout);
+        assert!(!home.data.join("learn/nobody").exists(), "{args:?}");
+        assert!(
+            !home.data.join("day/notifications.lock").exists(),
+            "{args:?}"
+        );
+    }
+}

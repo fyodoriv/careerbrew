@@ -57,6 +57,8 @@ pub fn command_of(args: &[String]) -> Option<&'static str> {
 }
 
 /// Runs a routed command, or returns None when `args` names none.
+const NO_BACKUP: &str = "no backup found (run `careerbrew backup create`)";
+
 pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
     let name = command_of(args)?;
     let Some(root) = env.caps.data_root() else {
@@ -92,6 +94,9 @@ pub fn run(args: &[String], env: &Env) -> Option<Outcome> {
             };
             return Some(match out {
                 Ok(stdout) => said(name, &root, stdout, 0),
+                Err(error) if error.message == NO_BACKUP => {
+                    said(name, &root, format!("{NO_BACKUP}\n"), 1)
+                }
                 Err(_) => refuse(name),
             });
         }
