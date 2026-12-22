@@ -1,6 +1,7 @@
 //! `time_saved`: manual minutes an action replaces, minus careerbrew's own
 //! time, per local ISO week. Reads only action ids, steps, seconds and stamps.
 
+use crate::review::{py_sum, Num};
 use crate::{float, int, number, py_round, truthy, Result};
 use careerbrew_vault::canon::Canon;
 use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDateTime, TimeZone, Utc};
@@ -173,6 +174,14 @@ struct Cell {
     minutes_spent: f64,
 }
 
+/// Python's `round(sum(values), 1)`: the int 0 for no values.
+fn total(values: &[Num]) -> Value {
+    if values.is_empty() {
+        return int(0);
+    }
+    float(py_round(py_sum(values).f(), 1))
+}
+
 /// `time_saved.compute`: numbers and ids only.
 pub fn compute(log: &Path) -> Result<Value> {
     let settings = crate::settings()?;
@@ -211,12 +220,12 @@ pub fn compute(log: &Path) -> Result<Value> {
         cell.minutes_saved += minutes - row.minutes;
     }
     let mut history = Vec::new();
-    let mut saved_total: Option<f64> = None;
+    let mut saved_weeks: Vec<Num> = Vec::new();
     let mut runs_total = 0;
     for (week, cells) in &weeks {
         let mut actions = Map::new();
         let mut week_runs = 0;
-        let mut week_saved: Option<f64> = None;
+        let mut week_saved: Vec<Num> = Vec::new();
         for (action, cell) in cells {
             if cell.runs == 0 && cell.opened == 0 {
                 continue;
@@ -238,12 +247,11 @@ pub fn compute(log: &Path) -> Result<Value> {
                 }),
             );
             week_runs += cell.runs;
-            week_saved = Some(week_saved.map_or(saved, |sum| sum + saved));
+            week_saved.push(Num::Float(saved));
         }
-        let week_saved_value = week_saved.map_or(int(0), |sum| float(py_round(sum, 1)));
-        if let Some(sum) = week_saved {
-            let rounded = py_round(sum, 1);
-            saved_total = Some(saved_total.map_or(rounded, |total| total + rounded));
+        let week_saved_value = total(&week_saved);
+        if !week_saved.is_empty() {
+            saved_weeks.push(Num::Float(py_round(py_sum(&week_saved).f(), 1)));
         }
         runs_total += week_runs;
         history.push(json!({
@@ -268,7 +276,7 @@ pub fn compute(log: &Path) -> Result<Value> {
         "measured_baselines": int(measured),
         "baselines": baselines,
         "weeks": history,
-        "minutes_saved_total": saved_total.map_or(int(0), |sum| float(py_round(sum, 1))),
+        "minutes_saved_total": total(&saved_weeks),
         "runs_total": int(runs_total),
     }))
 }
