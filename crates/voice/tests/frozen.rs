@@ -105,6 +105,12 @@ fn only_addresses_outside_the_example_domains_count() {
         "write to a.b+c@corp.test now",
         "<x@example.co>",
         "x@notexample.com",
+        "Name at corp dot com",
+        "name [at] corp (dot) io",
+        "name\\@corp\\.test",
+        "name%40corp.test",
+        "name@\ncorp.test",
+        "name @ corp . test",
     ] {
         assert!(host::holds_address(text), "{text}");
     }
@@ -113,6 +119,12 @@ fn only_addresses_outside_the_example_domains_count() {
         "a@example.com, b@mail.example.org.",
         "user@host",
         "@handle",
+        "a@example.com. Then stop",
+        "name at example dot com",
+        "look at models.yaml",
+        "Reply to @alex. Then wait",
+        "open it at github.com/o/r",
+        "use @pytest.fixture",
     ] {
         assert!(!host::holds_address(text), "{text}");
     }
@@ -236,6 +248,59 @@ impl Repo {
 const CLOSED: &str = "http://127.0.0.1:9/v1";
 
 #[test]
+fn grade_records_the_case_shown_last_and_skip_moves_it_to_the_end() {
+    let repo = Repo::new();
+    assert!(repo.run(&["grade"], CLOSED).1.contains("case: two "));
+    assert_eq!(repo.run(&["show", "one"], CLOSED).0, Some(0));
+    let (code, out) = repo.run(&["grade", "pass"], CLOSED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("recorded pass for one") && out.contains("case: two "),
+        "{out}"
+    );
+
+    let repo = Repo::new();
+    assert!(repo.run(&["grade"], CLOSED).1.contains("case: two "));
+    let (code, out) = repo.run(&["grade", "skip"], CLOSED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("skipped two") && out.contains("case: one "),
+        "{out}"
+    );
+    let (_, out) = repo.run(&["grade", "fail"], CLOSED);
+    assert!(
+        out.contains("recorded fail for one") && out.contains("case: two "),
+        "{out}"
+    );
+}
+
+#[test]
+fn a_case_refused_twice_moves_to_the_end_of_the_queue() {
+    let repo = Repo::new();
+    let good = repo.read("claude");
+    let bad = good.replace("synthetic answer", "mail synthetic.person@corp.test");
+    let body = |script: &str| script.trim_start_matches("#!/bin/sh\n").to_owned();
+    // The fake agent refuses the input of case two only.
+    repo.put(
+        "claude",
+        &format!(
+            "#!/bin/sh\nif grep -q 'ask two'; then\n{}else\n{}fi\n",
+            body(&bad),
+            body(&good)
+        ),
+    );
+    let (code, out) = repo.run(&["grade"], CLOSED);
+    assert_eq!(code, Some(1), "{out}");
+    let (code, out) = repo.run(&["grade"], CLOSED);
+    assert_eq!(code, Some(0), "{out}");
+    assert!(
+        out.contains("case two: its answer was refused twice") && out.contains("case: one "),
+        "{out}"
+    );
+    assert!(!out.contains("synthetic.person"), "{out}");
+}
+
+#[test]
 fn an_answer_with_an_address_is_never_shown_cached_or_saved() {
     let repo = Repo::new();
     repo.claude("mail synthetic.person@corp.test about it");
@@ -295,6 +360,7 @@ fn grade_hides_the_judge_and_report_waits_for_the_last_grade() {
     let (code, early) = repo.run(&["agreement"], CLOSED);
     assert_eq!(code, Some(0), "{early}");
     assert!(early.contains("not measured yet"), "{early}");
+    assert!(early.contains("frozen set: 1/2 labels"), "{early}");
     assert!(!early.contains("disagree"), "{early}");
 
     // `show` and `label` take the native path for a frozen case.

@@ -33,12 +33,15 @@ affect the scan. A change to the fixture's own index still reports
 ```
 evals/run.sh grade          # show the next case
 evals/run.sh grade pass     # record your verdict and show the next one (or: grade fail)
+evals/run.sh grade skip     # put this case at the end of the queue
 evals/run.sh report         # after the last grade: write .metrics/evals/report.md
 ```
 
 The judge never runs while you grade. Before you start, write down what makes an answer wrong.
 `report` and `agreement` give no verdict until all 60 are graded.
-`show` and `label` of a frozen case use the same native path as `grade`.
+`show` and `label` of a frozen case use the same native path as `grade`, and `grade pass|fail` records the case shown last.
+A case whose answer is refused twice moves to the end of the queue by itself. The report still needs all 60.
+`EVALS_LLM=1 evals/run.sh` leaves the frozen cases out: it prints no verdict for them and counts no label of them.
 Claude Code answers these cases (`judge.frozen_answer_model` in `config/models.yaml`), because the coding agent is what runs the skills for users.
 The judge stays on the local route.
 Commit `evals/labels.jsonl`. Publish a result only after the owner says yes.
@@ -46,7 +49,7 @@ Commit `evals/labels.jsonl`. Publish a result only after the owner says yes.
 What the answering agent receives: it runs in safe mode, with no tools, in an empty folder, so your instructions, memory and files are not loaded.
 Claude Code still adds context about the signed-in account, including its email address, and the model can repeat it. A probe on Claude Code 2.1.354 found the address with these flags, with attachments turned off and with a stand-in email variable, so the refusal of such an answer is the protection.
 An answer that holds an email address outside `example.com`, `example.org` and `example.net` is never shown, cached or saved; the error names the case.
-The check finds addresses written in the usual form only, so read an answer before you commit it.
+The check also reads escaped, line-broken and spelled forms such as "name at corp dot com". It can miss others, so read an answer before you commit it.
 
 A label counts when its answer came from Claude Code and the case's `input`, `should`, `expect` and the answer text are unchanged.
 A changed skill file does not stale a label: the answer and the label stay as a dated result for that skill version, and the report names its hash.
@@ -84,7 +87,7 @@ own call). Code: `src/careerbrew/judge.py`.
 - **Label** (you, the owner): `evals/run.sh show` prints the next unlabeled
   case, its criteria, and its answer. Read it, then run
   `evals/run.sh label <case> pass` (it meets every criterion) or `... fail`.
-  `evals/run.sh agreement` prints the agreement report only. Commit
+  `evals/run.sh agreement` prints the frozen set's label count, and its agreement after the last grade. Commit
   `evals/labels.jsonl`.
 - **Labels file** `evals/labels.jsonl`, one JSON object per line: `case`,
   `label` (`pass` or `fail`), `answer` (the text you read), `answer_sha`,

@@ -214,10 +214,10 @@ def run_all() -> int:
         print(f"FAIL  judge: {exc}")
         return 1
     fails += problems + judge.check_labels(labels, cases)
-    judged = False
+    judged, skip = False, os.environ.get("EVALS_SKIP", "").split()
     if os.environ.get("EVALS_LLM") == "1":
         try:
-            lines, llm_fails = judge.run(cases, judge.Judge.from_config(), labels, progress=lambda s: print(s, file=sys.stderr, flush=True))
+            lines, llm_fails = judge.run([c for c in cases if c.get("id") not in skip], judge.Judge.from_config(), [r for r in labels if r["case"] not in skip], progress=lambda s: print(s, file=sys.stderr, flush=True))
             print("\n".join(lines))
             fails += llm_fails
             judged = True

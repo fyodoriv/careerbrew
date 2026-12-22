@@ -198,12 +198,27 @@ pub fn counted(list: &[Entry], labels: &[judge::Label], cases: &[Value]) -> Vec<
         .collect()
 }
 
-/// The first frozen case with no label that counts.
-pub fn next(list: &[Entry], labels: &[judge::Label], cases: &[Value]) -> Option<Value> {
+/// The first frozen case with no label that counts. The `skipped` ids come
+/// last, in the order they were skipped.
+pub fn next(
+    list: &[Entry],
+    labels: &[judge::Label],
+    cases: &[Value],
+    skipped: &[String],
+) -> Option<Value> {
     let done = counted(list, labels, cases);
     let llm = judge::llm_cases(cases);
-    list.iter()
+    let mut open: Vec<_> = list
+        .iter()
         .filter(|e| !done.iter().any(|row| label_of(row, "case") == e.id))
+        .collect();
+    open.sort_by_key(|e| {
+        skipped
+            .iter()
+            .position(|id| *id == e.id)
+            .map_or(0, |at| at + 1)
+    });
+    open.iter()
         .find_map(|e| llm.iter().find(|c| text(c, "id") == e.id).cloned())
 }
 

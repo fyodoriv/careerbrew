@@ -15,11 +15,41 @@ pub const PROVIDER: &str = "claude-code";
 /// answer is public, so a reply with a real-looking address is refused.
 pub const ADDRESS_REFUSED: &str = "the answer holds an email address outside example.com, example.org and example.net; it was not shown or saved";
 
+/// Top domains that count when an address is written with spaces or words, so
+/// that "look at models.yaml" is not one.
+const SPELLED_TLDS: [&str; 14] = [
+    "com", "org", "net", "io", "dev", "me", "co", "ai", "edu", "test", "ca", "uk", "de", "ru",
+];
+
 pub fn holds_address(text: &str) -> bool {
-    let address = regex::Regex::new(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})")
-        .expect("valid pattern");
-    let found = address.captures_iter(text).any(|hit| {
-        let domain = hit[1].to_ascii_lowercase();
+    let pattern = |p: &str| regex::Regex::new(p).expect("valid pattern");
+    let plain = text
+        .to_ascii_lowercase()
+        .replace("%40", "@")
+        .replace("\\@", "@")
+        .replace("\\.", ".");
+    let plain = pattern(r"\s*[\[(]\s*at\s*[\])]\s*|\s+at\s+").replace_all(&plain, " @ ");
+    let plain = pattern(r"\s*[\[(]\s*dot\s*[\])]\s*|\s+dot\s+").replace_all(&plain, " . ");
+    let address = pattern(r"[a-z0-9._%+-]+\s*@\s*([a-z0-9-]+(?:\s*\.\s*[a-z0-9-]+)+)");
+    let sentence_end = pattern(r"\.\s");
+    let found = address.captures_iter(&plain).any(|hit| {
+        let (all, raw) = (hit.get(0).expect("match"), hit.get(1).expect("domain"));
+        // "a@example.com. Then" ends at the sentence.
+        let end = sentence_end
+            .find_iter(raw.as_str())
+            .map(|m| m.start())
+            .find(|at| raw.as_str()[..*at].contains('.'))
+            .unwrap_or(raw.len());
+        let domain: String = raw.as_str()[..end].split_whitespace().collect();
+        let written = &plain[all.start()..raw.start() + end];
+        let tld = domain.rsplit('.').next().unwrap_or_default();
+        if written.contains(char::is_whitespace) {
+            // A web path, as in "at github.com/o/r", is not an address.
+            let path = plain[raw.start() + end..].starts_with('/');
+            if path || !SPELLED_TLDS.contains(&tld) {
+                return false;
+            }
+        }
         !["example.com", "example.org", "example.net"]
             .iter()
             .any(|ok| domain == *ok || domain.ends_with(&format!(".{ok}")))

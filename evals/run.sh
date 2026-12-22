@@ -17,6 +17,11 @@ case "${1:-}" in
     fi
     ;;
 esac
+# The regression run leaves frozen cases out: no verdict and no label of them.
+if [ -z "${1:-}" ] && [ "$frozen" != off ] && [ -f "$frozen" ]; then
+  EVALS_SKIP="$(tr -c 'A-Za-z0-9_-' ' ' <"$frozen")"
+  export EVALS_SKIP
+fi
 if [ -n "$native" ]; then
   [ -z "${EVALS_BIN:-}" ] || exec "$EVALS_BIN" "$@"
   exec cargo run --quiet --locked -p careerbrew-voice --bin eval-cases -- "$@"
