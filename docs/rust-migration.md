@@ -8366,6 +8366,14 @@ The table records the original assignments. The lists below track retirements.
 
 - Native crate it adds (`port` in the inventory): `crates/workday/` (`lib.rs`, `status.rs`, `questions.rs`, `steps.rs`, `stages.rs`, `work_session.rs`, `synthetic.rs` and `bin/workday-component.rs`), plus `crates/workday/tests/component.rs`, `tests/oracles/rust15.py`, `xtask/tests/component_parity.rs`, `xtask/src/rust15.rs` and `xtask/tests/rust15.rs`. The canonical Agentfile adapter is `crates/setup/src/workflow.rs`.
 
+#### Session questions in encrypted homes (#1277)
+
+- **Hypothesis**: Checking the session, project and carried days before taking the project lock will let Rust save a new question with the existing vault writer.
+- **Measurement**: Record `scripts/step-oracle.sh record step_sealed_ask` and refresh `cargo xtask python-need --write`. Compare the saved bytes after decryption with the plaintext case. Run the full `step_rust15` suite on hosted Linux.
+- **Success**: 4 of 4 new questions match Python across both storage modes with and without terms. No plaintext day record in a sealed home and 0 writes across 8 missing or wrong key cases.
+- **Pivot**: Keep the guard if 1 protected record reaches disk as plaintext or 1 unreadable record causes a change.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 
 - `src/careerbrew/workday/` (7): `cron_check.py`, `end.py`, `gate.py`, `plan.py`, `start.py`, `timing.py`, `watch.py`
