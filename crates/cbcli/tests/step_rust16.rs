@@ -2203,6 +2203,32 @@ fn day_plan_refuses_what_it_cannot_match() {
     native_refuses(&utc, &["day", "plan", "--date", "2026-02-30"], label);
 }
 
+/// A page file the run cannot replace refuses before the plan file and the
+/// `day.plan` event row.
+#[test]
+fn day_plan_refuses_a_read_only_page_before_it_writes() {
+    strict(NOW);
+    let home = prepare_setup(&PLAIN);
+    for name in ["latest.html", "latest.json"] {
+        restore(&home);
+        let page = home.data.join("out/reports").join(name);
+        std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+        std::fs::write(&page, "{}").unwrap();
+        let mut mode = std::fs::metadata(&page).unwrap().permissions();
+        mode.set_readonly(true);
+        std::fs::set_permissions(&page, mode).unwrap();
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        let got = observe_current(&home, &["day", "plan"], &Side::Native);
+        assert_eq!(got.code, Some(64), "{name}: served");
+        assert!(got.stdout.is_empty() && got.events.is_empty(), "{name}");
+        let mut after = got.files;
+        before.sort();
+        after.sort();
+        assert_eq!(after, before, "{name}: wrote");
+    }
+}
+
 /// The comparison sees a difference the handlers must not hide: an
 /// answer after work end and one with free minutes differ in stdout, and
 /// a stored plan and a built one differ in files and events.

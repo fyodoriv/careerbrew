@@ -55,7 +55,8 @@ fn the_pm_report_reads_and_writes_like_python() {
         let shown: Value = serde_json::from_str(&shown).unwrap();
         assert_eq!(shown, case["shown"], "case {index}");
     }
-    errors_leave_no_file(&cases[0], &workday);
+    raises_match_python(&record, &workday);
+    a_late_error_leaves_no_file(&record["alike"], &workday);
     an_encrypted_home_reads_the_same(&cases[0], &workday);
 }
 
@@ -92,34 +93,40 @@ fn settings_of(case: &Value) -> Settings<'_> {
     }
 }
 
-fn errors_leave_no_file(case: &Value, workday: &dyn Fn(NaiveDate) -> bool) {
-    let day = str_of(&case["d"]["day"]).to_owned();
-    let shown = format!("day/pm-shown-{day}.json");
-    let ranked = case["ranked"].as_array().unwrap();
-    let mut missing = case["d"].clone();
-    missing.as_object_mut().unwrap().remove("done");
-    let mut null_group = case["d"].clone();
-    null_group["done"]["Shipped"] = Value::Null;
-    let mut listed = case["d"].clone();
-    listed["details"] = json!([1]);
-    let mut blockers = case["d"].clone();
-    blockers["blockers"] = Value::Null;
-    blockers["details"]["blockers"] = json!([]);
-    for d in [missing, null_group, listed, blockers] {
+/// Every day Python raises on is an error here before the draft is kept;
+/// `lines` answers where Python's `pm_lines` does.
+fn raises_match_python(record: &Value, workday: &dyn Fn(NaiveDate) -> bool) {
+    let cases = record["raises"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let d = &case["d"];
+        assert!(case["error"].is_string(), "Python answered: {d}");
         let (_temp, root) = home_of(case, None);
-        std::fs::remove_file(root.join(&shown)).ok();
-        let error = pm_report::report(&root, &d, &settings_of(case), ranked, workday).unwrap_err();
-        assert_eq!(error.class, pm_report::PYTHON_RAISES, "{error:?}");
-        assert!(!root.join(&shown).exists(), "{d}");
+        let ranked = case["ranked"].as_array().unwrap();
+        let error = pm_report::report(&root, d, &settings_of(case), ranked, workday).unwrap_err();
+        assert_eq!(error.class, pm_report::PYTHON_RAISES, "{error:?} {d}");
+        let shown = format!("day/pm-shown-{}.json", str_of(&d["day"]));
+        assert!(!root.join(shown).exists(), "{d}");
+        let lines = pm_report::lines(&root, d, ranked, workday, false);
+        match case["plain"].get("want") {
+            Some(want) => assert_eq!(&json!(lines.unwrap()), want, "{d}"),
+            None => assert_eq!(lines.unwrap_err().class, pm_report::PYTHON_RAISES, "{d}"),
+        }
     }
+}
 
-    // Two labels the owner renamed alike: Rust cannot pick a note.
-    let learned = json!({"rename": {"atlas": "Core", "ledger": "Core"}});
-    let notes = [("atlas", "one"), ("ledger", "two")]
-        .map(|(label, note)| (label.to_owned(), note.to_owned()))
-        .into();
-    let error = pm_report::why_shown("Core: 1 PR.", &notes, &learned, None).unwrap_err();
+/// Two labels the owner renamed alike: Python answers, but Rust cannot pick
+/// a note. The error comes after the draft is built, and leaves no file.
+fn a_late_error_leaves_no_file(case: &Value, workday: &dyn Fn(NaiveDate) -> bool) {
+    assert!(case.get("want").is_some(), "Python answers");
+    let (_temp, root) = home_of(case, None);
+    let ranked = case["ranked"].as_array().unwrap();
+    let got = pm_report::report(&root, &case["d"], &settings_of(case), ranked, workday);
+    let error = got.unwrap_err();
     assert_ne!(error.class, pm_report::PYTHON_RAISES, "{error:?}");
+    assert!(error.message.contains("renamed alike"), "{error:?}");
+    let shown = format!("day/pm-shown-{}.json", str_of(&case["d"]["day"]));
+    assert!(!root.join(shown).exists());
 }
 
 fn an_encrypted_home_reads_the_same(case: &Value, workday: &dyn Fn(NaiveDate) -> bool) {
