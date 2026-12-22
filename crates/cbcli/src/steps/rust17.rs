@@ -1215,9 +1215,8 @@ fn accept_cmd(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// only (a repo source asks git), `learn tour add`, and the replay commands'
 /// errors before any git call (no staged repo, no replay task).
 ///
-/// Every write needs a plaintext data folder (a sealed write differs on
-/// every run). Each handler checks all it reads first and refuses before
-/// any write; helpers copied from `rust12` are private here.
+/// Read existing records through the vault before any write. A missing
+/// key for an existing record must not trigger creation of a new key.
 mod learnw {
     use super::super::rust16::pin_clock;
     use super::super::{said, say_text, Ctx, Said};
@@ -1385,10 +1384,6 @@ mod learnw {
 
     fn context() -> Option<careerbrew_vault::transfer::Context> {
         careerbrew_vault::transfer::Context::from_env().ok()
-    }
-
-    fn sealed() -> Option<bool> {
-        Some(context()?.store().encryption_enabled())
     }
 
     /// A string `str.strip` and `str::trim` read the same way and that the
@@ -1615,7 +1610,7 @@ mod learnw {
             Arg::Int(n) => Canon::Int((*n).into()),
             _ => return None,
         };
-        if sealed()? || !plain_text(project) || !plain_text(concept) {
+        if !plain_text(project) || !plain_text(concept) {
             return None;
         }
         let root = ctx.root.as_path();
@@ -1716,9 +1711,13 @@ mod learnw {
         ]);
         let context = context()?;
         let store = context.store();
+        store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
-        store.write_json(&model_path, &Canon::Map(model)).ok()?;
-        store.append_jsonl(&log_path, &[new_row]).ok()?;
+        if store.write_json(&model_path, &Canon::Map(model)).is_err()
+            || store.append_jsonl(&log_path, &[new_row]).is_err()
+        {
+            return fail(ctx, "learn.answer", "oserror", "could not save the answer");
+        }
         emit(ctx, "learn.answer", &[("status", F::S(result))]);
         let mut out = format!("{concept}: {result}");
         if is_mastered {
@@ -1816,9 +1815,6 @@ mod learnw {
                 "name at least one source: --repo PATH, --doc LABEL:FILE, --web URL:FILE, --context LABEL:FILE, or --file LABEL:FILE",
             );
         }
-        if sealed()? {
-            return None;
-        }
         // `old`: the stored sources by key (unique string keys).
         let mut new: Vec<(String, Canon)> = Vec::new();
         for source in manifest_sources(&manifest)? {
@@ -1914,20 +1910,38 @@ mod learnw {
         }
         let context = context()?;
         let store = context.store();
-        touch_dirs(root, std::slice::from_ref(&folder))?;
-        for (spec, same) in writes {
-            if !same {
-                store
-                    .write_text(&folder.join(&spec.file), &spec.text)
-                    .ok()?;
+        // Even a source whose hash is unchanged must be readable before
+        // --consume can remove the user's input file.
+        for (spec, _) in &writes {
+            if !dirs_ok(&folder, &["inputs", spec.kind]) {
+                return None;
             }
-            if consume {
-                std::fs::remove_file(&spec.src).ok()?;
+            store.read_bytes(&folder.join(&spec.file), false).ok()?;
+        }
+        store.prepare_write_key().ok()?;
+        touch_dirs(root, std::slice::from_ref(&folder))?;
+        for (spec, same) in &writes {
+            if !same
+                && store
+                    .write_text(&folder.join(&spec.file), &spec.text)
+                    .is_err()
+            {
+                return fail(ctx, "learn.start", "oserror", "could not save the source");
             }
         }
-        store
+        if store
             .write_json(&folder.join("manifest.json"), &record)
-            .ok()?;
+            .is_err()
+        {
+            return fail(ctx, "learn.start", "oserror", "could not save the manifest");
+        }
+        if consume {
+            for (spec, _) in writes {
+                if std::fs::remove_file(&spec.src).is_err() {
+                    return fail(ctx, "learn.start", "oserror", "could not remove the source");
+                }
+            }
+        }
         emit(
             ctx,
             "learn.start",
@@ -2224,9 +2238,6 @@ mod learnw {
                 "a tour name is lowercase letters, digits, and hyphens",
             );
         }
-        if sealed()? {
-            return None;
-        }
         let mut record = tour.to_vec();
         match record
             .iter_mut()
@@ -2241,20 +2252,20 @@ mod learnw {
         };
         let context = context()?;
         let store = context.store();
+        let path = folder.join("tours").join(format!("{name}.json"));
+        store.read_bytes(&path, false).ok()?;
+        store.prepare_write_key().ok()?;
         touch_dirs(root, std::slice::from_ref(&folder))?;
-        store
-            .write_json(
-                &folder.join("tours").join(format!("{name}.json")),
-                &Canon::Map(record),
-            )
-            .ok()?;
+        if store.write_json(&path, &Canon::Map(record)).is_err() {
+            return fail(ctx, "learn.tour", "oserror", "could not save the tour");
+        }
         emit(
             ctx,
             "learn.tour",
             &[("action", F::S("add")), ("steps", F::I(steps as i64))],
         );
-        if consume {
-            std::fs::remove_file(file).ok()?;
+        if consume && std::fs::remove_file(file).is_err() {
+            return fail(ctx, "learn.tour", "oserror", "could not remove the source");
         }
         done(format!(
             "tour {name}: {steps} step(s), not yet approved; a maintainer runs: careerbrew learn tour approve {project} {name} --by NAME\n"

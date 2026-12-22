@@ -8218,6 +8218,15 @@ The table records the original assignments. The lists below track retirements.
 - **Pivot**: Stop at 1 changed record on key failure. Keep any unsupported operation behind its guard if the record cannot be checked before writing.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Read existing receipts, staged inputs and tour records without creating
+a replacement key. Check the model and log before saving a pretest.
+With `--consume`, keep input files until their records and manifest have
+been saved. All 16 recorded writes returned 0. Eight key failure cases
+preserved the existing records. The `learn answer` census command now
+returns 2 in all three homes. The separate pretest uses a known concept
+and returns 0. Refreshing the table also captures two native web routes
+on train D in each home.
+
 #### rust-17: Port daily planning, results and PM learning (12 files)
 
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`

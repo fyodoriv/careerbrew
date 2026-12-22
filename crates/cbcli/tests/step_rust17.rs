@@ -1186,6 +1186,26 @@ fn learn_answer_pretest_matches_python() {
     for (label, args) in cases {
         assert_same(&home, &args, true, label);
     }
+    let sealed = learn_studied("answer-sealed", &[]);
+    assert_same(
+        &sealed,
+        &[
+            "learn",
+            "answer",
+            "alpha",
+            "deploy",
+            "--result",
+            "correct",
+            "--confidence",
+            "high",
+            "--level",
+            "apply",
+            "--mode",
+            "pretest",
+        ],
+        true,
+        "learn.answer sealed",
+    );
 }
 
 #[test]
@@ -1211,26 +1231,6 @@ fn learn_answer_refuses_what_it_cannot_match() {
             "quiz",
         ],
         "learn.answer quiz",
-    );
-    // A sealed data folder: the writes differ on every run.
-    let sealed = learn_studied("answer-sealed", &[]);
-    refuses(
-        &sealed,
-        &[
-            "learn",
-            "answer",
-            "alpha",
-            "deploy",
-            "--result",
-            "correct",
-            "--confidence",
-            "high",
-            "--level",
-            "apply",
-            "--mode",
-            "pretest",
-        ],
-        "learn.answer sealed",
     );
 }
 
@@ -1297,7 +1297,7 @@ fn learn_start_matches_python() {
         true,
         "learn.start sealed error",
     );
-    refuses(&sealed, LEARN_START, "learn.start sealed write");
+    assert_same(&sealed, LEARN_START, true, "learn.start sealed write");
     // A repo source asks git for its commit.
     let repo = repo();
     let repo = repo.to_str().unwrap();
