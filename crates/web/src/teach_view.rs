@@ -466,7 +466,8 @@ pub fn complete(vault: &Context, repo: PathBuf, public: PathBuf, body: &Value) -
     let since = Instant::now();
     // Every file the next step reads must be one Rust reads.
     read(vault, repo.clone(), public.clone())?.ok()?;
-    let interpreter = repo.join(".venv/bin/python");
+    // The runner starts it from an empty folder, so a relative path is lost.
+    let interpreter = std::path::absolute(repo.join(".venv/bin/python")).ok()?;
     if step["kind"] == "exercise" && !interpreter.is_file() {
         return None;
     }
