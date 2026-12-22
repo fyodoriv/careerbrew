@@ -102,7 +102,7 @@ FILLED = {
 }
 
 # Files whose modification time the view reads, as seconds since 1970.
-MTIMES = {"career-ops/data/pipeline.md": 1794700000, "career-ops/data/scan-history.tsv": 1794000000, "jobs/strategy.json": 1795000000}
+MTIMES = {"career-ops/data/pipeline.md": 1794700000, "career-ops/data/scan-history.tsv": 1794000000, "jobs/strategy.json": 1795000000, "career-ops/data/liveness-checks.tsv": 1794000000}
 
 
 def variant(changes):
@@ -114,10 +114,28 @@ def prefs(text):
     return variant({"jobs/preferences-2027.yaml": text})
 
 
+def busy(hours):
+    """A home where the plan step is one of the 3 actions, with these hours this week of a 10 h plan capped at 8."""
+    return variant(
+        {
+            "jobs/applications.jsonl": None,
+            "career-ops/data/pipeline.md": "# Inbox\n- [x] https://example.com/done\n",
+            "jobs/search-hours.jsonl": lines({"day": "2026-11-17", "hours": hours}),
+        }
+    )
+
+
+def company(name):
+    return variant({"jobs/strategy.json": json.dumps({"tiers": {"dream": [{"company": name, "want": 90.0}]}})})
+
+
 PLUGIN = {
     "plugins.lock.json": json.dumps({"plugins": {"demo": {"version": "1"}}}),
     "plugins/demo/careerbrew-plugin.yaml": "name: demo\nversion: '1'\n",
 }
+
+# A UTC stamp on 20 November that is still the 19th in Toronto.
+NIGHT = lines(app("Zorblatt Labs", "screen", "2026-11-20T04:30:00+00:00"))
 
 CASES = {
     "new": (BASE, False),
@@ -151,10 +169,23 @@ CASES = {
     "preferences idle": (prefs("current_pay_cad_year: 5\ncurrent_hours_week: 0\n"), False),
     "preferences unpaid": (prefs("current_pay_cad_year: 0\ncurrent_hours_week: 40\n"), False),
     "preferences weeks": (prefs("current_pay_cad_year: 90000\ncurrent_hours_week: 40\nworking_weeks_year: 60\n"), False),
+    "planned hours left under the cap": (busy(7.5), False),
+    "planned hours done at the cap": (busy(9), False),
+    "liveness older than the strategy": (variant({"career-ops/data/liveness-checks.tsv": "url\tverdict\tchecked\nhttps://example.com/h\texpired\t2026-11-10\n"}), False),
+    "no timezone": (variant({"settings.yaml": "{}\n", "jobs/applications.jsonl": NIGHT}), False),
+    "just after midnight": (variant({"jobs/applications.jsonl": NIGHT}), False),
+    "baseline funnel": (variant({"jobs/search.json": json.dumps({"started": "2026-10-05", "baseline_funnel": {"applied": 40, "screen": 10, "onsite": 4, "offer": 1}})}), False),
+    "accented company in the strategy": (company("Z\u00f6rblatt Labs"), False),
+    "accented company applied": (variant({"jobs/applications.jsonl": lines(app("Z\u00f6rblatt Labs", "applied", "2026-11-10"))}), False),
 }
 
+# The native front must forward these; Python's answer is recorded all the same.
+FORWARDED = {"baseline funnel", "accented company in the strategy", "accented company applied"}
+# Cases that ask at another time than NOW.
+NOWS = {"just after midnight": "2026-11-20T00:00:30"}
 
-def record(files, sealed, scratch):
+
+def record(files, sealed, now, scratch):
     home, data = scratch / "home", scratch / "data"
     home.mkdir()
     files = dict(files)
@@ -171,7 +202,7 @@ def record(files, sealed, scratch):
         "HOME": str(home),
         "CAREERBREW_HOME": str(data),
         "CAREERBREW_KEY_FILE": str(scratch / "key"),
-        "CAREERBREW_NOW": NOW,
+        "CAREERBREW_NOW": now,
         "CAREERBREW_NATIVE": "off",
         "DO_NOT_TRACK": "1",
         "TZ": ZONE,
@@ -187,11 +218,12 @@ def record(files, sealed, scratch):
 def main():
     cases = []
     for name, (files, sealed) in CASES.items():
+        now = NOWS.get(name, NOW)
         with tempfile.TemporaryDirectory() as scratch:
-            body = record(files, sealed, Path(scratch))
-        cases.append({"name": name, "sealed": sealed, "files": files, "want": body})
+            body = record(files, sealed, now, Path(scratch))
+        cases.append({"name": name, "sealed": sealed, "native": name not in FORWARDED, "now": now, "files": files, "want": body})
     FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-    FIXTURE.write_text(json.dumps({"now": NOW, "zone": ZONE, "mtimes": MTIMES, "cases": cases}, indent=1) + "\n", encoding="utf-8")
+    FIXTURE.write_text(json.dumps({"zone": ZONE, "mtimes": MTIMES, "cases": cases}, indent=1) + "\n", encoding="utf-8")
     print(f"{len(cases)} cases")
 
 

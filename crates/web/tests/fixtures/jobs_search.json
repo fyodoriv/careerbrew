@@ -1,15 +1,17 @@
 {
- "now": "2026-11-20T10:00:00",
  "zone": "America/Toronto",
  "mtimes": {
   "career-ops/data/pipeline.md": 1794700000,
   "career-ops/data/scan-history.tsv": 1794000000,
-  "jobs/strategy.json": 1795000000
+  "jobs/strategy.json": 1795000000,
+  "career-ops/data/liveness-checks.tsv": 1794000000
  },
  "cases": [
   {
    "name": "new",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n"
@@ -19,6 +21,8 @@
   {
    "name": "filled",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -39,6 +43,8 @@
   {
    "name": "encrypted",
    "sealed": true,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -59,6 +65,8 @@
   {
    "name": "plugin",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -81,6 +89,8 @@
   {
    "name": "suggestions",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -96,6 +106,8 @@
   {
    "name": "milestone",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -115,6 +127,8 @@
   {
    "name": "undated goal",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -135,6 +149,8 @@
   {
    "name": "offer",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -155,6 +171,8 @@
   {
    "name": "no preferences",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -174,6 +192,8 @@
   {
    "name": "empty preferences",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -194,6 +214,8 @@
   {
    "name": "preferences list",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -214,6 +236,8 @@
   {
    "name": "preferences no hours",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -234,6 +258,8 @@
   {
    "name": "preferences triple",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -254,6 +280,8 @@
   {
    "name": "preferences backwards",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -274,6 +302,8 @@
   {
    "name": "preferences range",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -294,6 +324,8 @@
   {
    "name": "preferences bool",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -314,6 +346,8 @@
   {
    "name": "preferences idle",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -334,6 +368,8 @@
   {
    "name": "preferences unpaid",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -354,6 +390,8 @@
   {
    "name": "preferences weeks",
    "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
    "files": {
     "machine.yaml": "role: personal\n",
     "settings.yaml": "timezone: America/Toronto\n",
@@ -370,6 +408,181 @@
     "career-ops/data/scan-history.tsv": "url\tseen\n"
    },
    "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": \"screen\", \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": \"applied\", \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 4, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.25, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15\", \"tier\": \"dream\", \"origin\": \"user\", \"quiet_days\": 5, \"follow_up\": false}, {\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"tier\": null, \"origin\": \"notion\", \"quiet_days\": 19, \"follow_up\": true}, {\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20\", \"tier\": \"practice\", \"origin\": \"user\", \"quiet_days\": 31, \"follow_up\": true}, {\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null, \"tier\": null, \"origin\": \"user\", \"quiet_days\": null, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": null, \"why\": \"working_weeks_year must be between 1 and 52\"}}, \"next\": [{\"id\": \"prep-zorblatt labs inc.\", \"do\": \"Prep for Zorblatt Labs Inc. screen\", \"why\": \"screen logged 5 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"follow-up-acme widgets\", \"do\": \"Follow up with Acme Widgets\", \"why\": \"applied with no change for 19 days\", \"command\": \"careerbrew jobs log 'Acme Widgets' target <stage>\", \"link\": null}]}"
+  },
+  {
+   "name": "planned hours left under the cap",
+   "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-11-17\", \"hours\": 7.5}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [x] https://example.com/done\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 0}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 0, \"screen\": 0, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.0, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"on-track\", \"lines\": [], \"live\": []}, \"hours\": {\"week\": 7.5, \"plan\": 8.0, \"cap\": 8.0, \"total\": 7.5, \"target_total\": 78.0, \"used_pct\": 9.6, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"plan-step\", \"do\": \"Send two applications\", \"why\": \"week 2 (starter): 7.5 of 8 planned hours done\", \"command\": \"careerbrew jobs log\", \"link\": null}, {\"id\": \"news\", \"do\": \"Refresh this week's job news\", \"why\": \"no news page yet\", \"command\": null, \"link\": null, \"skill\": \"careerbrew-job-hunt\"}]}"
+  },
+  {
+   "name": "planned hours done at the cap",
+   "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-11-17\", \"hours\": 9}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [x] https://example.com/done\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 0}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 0, \"screen\": 0, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.0, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"on-track\", \"lines\": [], \"live\": []}, \"hours\": {\"week\": 9.0, \"plan\": 8.0, \"cap\": 8.0, \"total\": 9.0, \"target_total\": 78.0, \"used_pct\": 11.5, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"news\", \"do\": \"Refresh this week's job news\", \"why\": \"no news page yet\", \"command\": null, \"link\": null, \"skill\": \"careerbrew-job-hunt\"}]}"
+  },
+  {
+   "name": "liveness older than the strategy",
+   "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Zorblatt Labs\", \"stage\": \"applied\", \"at\": \"2026-10-06T12:00:00+00:00\", \"tier\": \"dream\"}\n{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15T12:00:00Z\"}\n{\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20T12:00:00+00:00\", \"tier\": \"practice\"}\n{\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"origin\": \"notion\"}\n{\"company\": \"Gone Co\", \"stage\": \"rejected\", \"at\": \"2026-10-20\"}\n{\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null}\n{\"company\": \"Odd Stage Co\", \"stage\": \"maybe\", \"at\": \"2026-10-20\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n",
+    "career-ops/data/liveness-checks.tsv": "url\tverdict\tchecked\nhttps://example.com/h\texpired\t2026-11-10\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": \"screen\", \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": \"applied\", \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 4, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.25, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15\", \"tier\": \"dream\", \"origin\": \"user\", \"quiet_days\": 5, \"follow_up\": false}, {\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"tier\": null, \"origin\": \"notion\", \"quiet_days\": 19, \"follow_up\": true}, {\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20\", \"tier\": \"practice\", \"origin\": \"user\", \"quiet_days\": 31, \"follow_up\": true}, {\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null, \"tier\": null, \"origin\": \"user\", \"quiet_days\": null, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"prep-zorblatt labs inc.\", \"do\": \"Prep for Zorblatt Labs Inc. screen\", \"why\": \"screen logged 5 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"follow-up-acme widgets\", \"do\": \"Follow up with Acme Widgets\", \"why\": \"applied with no change for 19 days\", \"command\": \"careerbrew jobs log 'Acme Widgets' target <stage>\", \"link\": null}]}"
+  },
+  {
+   "name": "no timezone",
+   "sealed": false,
+   "native": true,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "{}\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Zorblatt Labs\", \"stage\": \"screen\", \"at\": \"2026-11-20T04:30:00+00:00\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": \"screen\", \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 1, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 1.0, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs\", \"stage\": \"screen\", \"at\": \"2026-11-19\", \"tier\": null, \"origin\": \"user\", \"quiet_days\": 1, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"prep-zorblatt labs\", \"do\": \"Prep for Zorblatt Labs screen\", \"why\": \"screen logged 1 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"evaluate\", \"do\": \"Evaluate 3 new postings from the last scan\", \"why\": \"the scan left them unscored in career-ops's inbox (data/pipeline.md)\", \"command\": \"careerbrew ops mode pipeline\", \"link\": null}]}"
+  },
+  {
+   "name": "just after midnight",
+   "sealed": false,
+   "native": true,
+   "now": "2026-11-20T00:00:30",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Zorblatt Labs\", \"stage\": \"screen\", \"at\": \"2026-11-20T04:30:00+00:00\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": \"screen\", \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 1, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 1.0, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs\", \"stage\": \"screen\", \"at\": \"2026-11-19\", \"tier\": null, \"origin\": \"user\", \"quiet_days\": 1, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"prep-zorblatt labs\", \"do\": \"Prep for Zorblatt Labs screen\", \"why\": \"screen logged 1 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"evaluate\", \"do\": \"Evaluate 3 new postings from the last scan\", \"why\": \"the scan left them unscored in career-ops's inbox (data/pipeline.md)\", \"command\": \"careerbrew ops mode pipeline\", \"link\": null}]}"
+  },
+  {
+   "name": "baseline funnel",
+   "sealed": false,
+   "native": false,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"baseline_funnel\": {\"applied\": 40, \"screen\": 10, \"onsite\": 4, \"offer\": 1}}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Zorblatt Labs\", \"stage\": \"applied\", \"at\": \"2026-10-06T12:00:00+00:00\", \"tier\": \"dream\"}\n{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15T12:00:00Z\"}\n{\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20T12:00:00+00:00\", \"tier\": \"practice\"}\n{\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"origin\": \"notion\"}\n{\"company\": \"Gone Co\", \"stage\": \"rejected\", \"at\": \"2026-10-20\"}\n{\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null}\n{\"company\": \"Odd Stage Co\", \"stage\": \"maybe\", \"at\": \"2026-10-20\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": \"screen\", \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": \"applied\", \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 4, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.25, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15\", \"tier\": \"dream\", \"origin\": \"user\", \"quiet_days\": 5, \"follow_up\": false}, {\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"tier\": null, \"origin\": \"notion\", \"quiet_days\": 19, \"follow_up\": true}, {\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20\", \"tier\": \"practice\", \"origin\": \"user\", \"quiet_days\": 31, \"follow_up\": true}, {\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null, \"tier\": null, \"origin\": \"user\", \"quiet_days\": null, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 6.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"prep-zorblatt labs inc.\", \"do\": \"Prep for Zorblatt Labs Inc. screen\", \"why\": \"screen logged 5 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"follow-up-acme widgets\", \"do\": \"Follow up with Acme Widgets\", \"why\": \"applied with no change for 19 days\", \"command\": \"careerbrew jobs log 'Acme Widgets' target <stage>\", \"link\": null}]}"
+  },
+  {
+   "name": "accented company in the strategy",
+   "sealed": false,
+   "native": false,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Zorblatt Labs\", \"stage\": \"applied\", \"at\": \"2026-10-06T12:00:00+00:00\", \"tier\": \"dream\"}\n{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15T12:00:00Z\"}\n{\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20T12:00:00+00:00\", \"tier\": \"practice\"}\n{\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"origin\": \"notion\"}\n{\"company\": \"Gone Co\", \"stage\": \"rejected\", \"at\": \"2026-10-20\"}\n{\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null}\n{\"company\": \"Odd Stage Co\", \"stage\": \"maybe\", \"at\": \"2026-10-20\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"tiers\": {\"dream\": [{\"company\": \"Z\\u00f6rblatt Labs\", \"want\": 90.0}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Z\\u00f6rblatt Labs\", \"tier\": \"dream\", \"title\": null, \"want\": 90.0, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": null, \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 4, \"screen\": 1, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.25, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}, {\"id\": \"low-screen-to-onsite\", \"from_week\": 6, \"rule\": \"from week 6, screen-to-onsite below 0.25 with observations\", \"tripped\": true}], \"live\": [{\"company\": \"Zorblatt Labs Inc.\", \"stage\": \"screen\", \"at\": \"2026-11-15\", \"tier\": \"dream\", \"origin\": \"user\", \"quiet_days\": 5, \"follow_up\": false}, {\"company\": \"Acme Widgets\", \"stage\": \"applied\", \"at\": \"2026-11-01\", \"tier\": null, \"origin\": \"notion\", \"quiet_days\": 19, \"follow_up\": true}, {\"company\": \"O'Quib Labs\", \"stage\": \"applied\", \"at\": \"2026-10-20\", \"tier\": \"practice\", \"origin\": \"user\", \"quiet_days\": 31, \"follow_up\": true}, {\"company\": \"No Day Co\", \"stage\": \"applied\", \"at\": null, \"tier\": null, \"origin\": \"user\", \"quiet_days\": null, \"follow_up\": false}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"prep-zorblatt labs inc.\", \"do\": \"Prep for Zorblatt Labs Inc. screen\", \"why\": \"screen logged 5 day(s) ago: run career-ops interview-prep, then careerbrew drills\", \"command\": \"careerbrew ops mode interview-prep\", \"link\": null, \"skill\": \"careerbrew-interview-drill\"}, {\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"follow-up-acme widgets\", \"do\": \"Follow up with Acme Widgets\", \"why\": \"applied with no change for 19 days\", \"command\": \"careerbrew jobs log 'Acme Widgets' target <stage>\", \"link\": null}]}"
+  },
+  {
+   "name": "accented company applied",
+   "sealed": false,
+   "native": false,
+   "now": "2026-11-20T10:00:00",
+   "files": {
+    "machine.yaml": "role: personal\n",
+    "settings.yaml": "timezone: America/Toronto\n",
+    "goals.yaml": "queue:\n- {id: learn, title: Learn Rust, kind: learn, date: '2026-12-01'}\n- {id: later, title: Later role, kind: job-search, date: '2027-09-01'}\n- {id: next, title: \"Staff Quibblefrost Engineer\", kind: job-search, date: '2027-03-01'}\n",
+    "jobs/target.yaml": "notice_weeks: 4\nloop_weeks: 99\nnegotiate_weeks: true\nmax_gap_weeks: 2.5\nresponse_weeks:\n",
+    "jobs/search.json": "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+    "jobs/search-hours.jsonl": "{\"day\": \"2026-10-06\", \"hours\": 9, \"kind\": \"apply\"}\n{\"day\": \"2026-10-14\", \"hours\": 9.5, \"kind\": \"prep\"}\n{\"day\": \"2026-11-19\", \"hours\": 1.25, \"kind\": \"research\"}\n{\"day\": \"2026-13-01\", \"hours\": 3}\n{\"day\": \"2026-11-18\", \"hours\": 40}\n",
+    "jobs/applications.jsonl": "{\"company\": \"Z\\u00f6rblatt Labs\", \"stage\": \"applied\", \"at\": \"2026-11-10\"}\n",
+    "jobs/search-plan.json": "{\"weeks\": [{\"week\": 1, \"from\": \"2026-11-09\", \"to\": \"2026-11-15\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Old step\"}]}, {\"week\": 2, \"from\": \"2026-11-16\", \"to\": \"2026-11-22\", \"phase\": \"starter\", \"steps\": [{\"do\": \"Send two applications\", \"command\": \"careerbrew jobs log\", \"minutes\": 30}]}, {\"week\": 3, \"from\": \"2027-02-15\", \"to\": \"2027-02-21\", \"phase\": \"negotiation\", \"steps\": []}]}",
+    "jobs/strategy.json": "{\"phase\": \"practice\", \"suggested\": {\"target\": [{\"company\": \"Hidden Co\", \"title\": \"Engineer\", \"want\": 90.0, \"ev\": 30.5, \"url\": \"https://example.com/h\", \"expired\": false}]}, \"tiers\": {\"dream\": [{\"company\": \"Zorblatt Labs Inc.\", \"title\": \"Engineer\", \"want\": 92.0, \"ev\": 12.4, \"url\": \"https://example.com/z\", \"expired\": true}], \"target\": [{\"company\": \"zorblatt labs\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0}, {\"company\": \"Example Org\", \"title\": \"Developer\", \"want\": 80, \"url\": null}], \"practice\": [{\"company\": \"Acme Widgets\", \"want\": 40.0, \"ev\": 0}, {\"company\": \"\"}]}}",
+    "jobs/chosen.json": "{\"1\": \"dream\", \"7\": \"target\"}",
+    "jobs/preferences-2027.yaml": "current_pay_cad_year: [100000, 130000]\ncurrent_hours_week: 41.5\n",
+    "career-ops/data/pipeline.md": "# Inbox\n- [ ] https://example.com/a\n- [ ] ~~https://example.com/gone~~\n- [x] https://example.com/done\n- [ ]  ~~kept by the pattern\n- [ ] https://example.com/b\n",
+    "career-ops/data/scan-history.tsv": "url\tseen\n"
+   },
+   "want": "{\"today\": \"2026-11-20\", \"target\": {\"role\": \"Staff Quibblefrost Engineer\", \"start\": \"2027-03-01\", \"weeks_left\": 14.4, \"settings\": {\"notice_weeks\": 4.0, \"max_gap_weeks\": 2.5, \"negotiate_weeks\": 1.0, \"loop_weeks\": 3.0, \"response_weeks\": 2.0}, \"problems\": [\"negotiate_weeks must be a number of weeks from 0 to 8\", \"loop_weeks must be a number of weeks from 1 to 12\", \"response_weeks must be a number of weeks from 0 to 12\"], \"milestones\": [{\"id\": \"apply\", \"label\": \"Applications out to your target companies\", \"date\": \"2026-12-21\", \"days\": 31, \"state\": \"next\"}, {\"id\": \"screen\", \"label\": \"First screens done\", \"date\": \"2027-01-04\", \"days\": 45, \"state\": \"later\"}, {\"id\": \"onsite\", \"label\": \"Last onsites done\", \"date\": \"2027-01-25\", \"days\": 66, \"state\": \"later\"}, {\"id\": \"offer\", \"label\": \"Offer signed; give notice\", \"date\": \"2027-02-01\", \"days\": 73, \"state\": \"later\"}, {\"id\": \"leave\", \"label\": \"Earliest last day at your current job (longest gap you accept)\", \"date\": \"2027-02-11\", \"days\": 83, \"state\": \"later\"}, {\"id\": \"start\", \"label\": \"First day at the new job\", \"date\": \"2027-03-01\", \"days\": 101, \"state\": \"later\"}], \"plan_end\": \"2027-02-21\", \"plan_late_days\": 20}, \"companies\": [{\"company\": \"Example Org\", \"tier\": \"target\", \"title\": \"Developer\", \"want\": 80, \"ev\": null, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"zorblatt labs\", \"tier\": \"target\", \"title\": \"Lead\", \"want\": 70.0, \"ev\": 20.0, \"url\": null, \"stage\": null, \"expired\": false}, {\"company\": \"Acme Widgets\", \"tier\": \"practice\", \"title\": null, \"want\": 40.0, \"ev\": 0, \"url\": null, \"stage\": null, \"expired\": false}], \"companies_chosen\": true, \"picked\": 2, \"phase\": \"practice\", \"openings\": {\"scanned\": null, \"days_old\": null, \"scan\": {\"date\": \"2026-11-14\", \"days_old\": 6, \"pending\": 3}, \"total\": 0, \"by_source\": {}, \"rows\": []}, \"news\": null, \"switch\": null, \"pipeline\": {\"funnel\": {\"applied\": 1, \"screen\": 0, \"onsite\": 0, \"offer\": 0}, \"rates\": {\"applied-to-screen\": 0.0, \"screen-to-onsite\": 0.0, \"onsite-to-offer\": 0.0}, \"status\": \"watch\", \"lines\": [{\"id\": \"over-cap\", \"from_week\": 1, \"rule\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"tripped\": true}], \"live\": [{\"company\": \"Z\\u00f6rblatt Labs\", \"stage\": \"applied\", \"at\": \"2026-11-10\", \"tier\": null, \"origin\": \"user\", \"quiet_days\": 10, \"follow_up\": true}]}, \"hours\": {\"week\": 1.25, \"plan\": 8.0, \"cap\": 8.0, \"total\": 19.75, \"target_total\": 78.0, \"used_pct\": 25.3, \"weeks_elapsed\": 6.71, \"started\": \"2026-10-05\", \"set\": true, \"income_per_hour\": {\"value\": 57.73, \"why\": null}}, \"next\": [{\"id\": \"line-over-cap\", \"do\": \"Review the approach: a pivot line is crossed\", \"why\": \"two weeks in a row over 8 h: cut scope, do not add hours\", \"command\": \"careerbrew jobs week\", \"link\": null}, {\"id\": \"follow-up-z\\u00f6rblatt labs\", \"do\": \"Follow up with Z\\u00f6rblatt Labs\", \"why\": \"applied with no change for 10 days\", \"command\": \"careerbrew jobs log 'Z\\u00f6rblatt Labs' target <stage>\", \"link\": null}, {\"id\": \"evaluate\", \"do\": \"Evaluate 3 new postings from the last scan\", \"why\": \"the scan left them unscored in career-ops's inbox (data/pipeline.md)\", \"command\": \"careerbrew ops mode pipeline\", \"link\": null}]}"
   }
  ]
 }

@@ -54,13 +54,13 @@ fn write(data: &Path, name: &str, text: &str) {
 }
 
 /// The variables are process-wide, so one test runs every case.
-fn front(recorded: &Value, home: &Home) -> State {
+fn front(recorded: &Value, now: &str, home: &Home) -> State {
     let root = home.dir.path();
     for (name, value) in [
         ("HOME", root.join("home").into_os_string()),
         ("CAREERBREW_HOME", home.data.clone().into_os_string()),
         ("CAREERBREW_KEY_FILE", root.join("key").into_os_string()),
-        ("CAREERBREW_NOW", recorded["now"].as_str().unwrap().into()),
+        ("CAREERBREW_NOW", now.into()),
         ("TZ", recorded["zone"].as_str().unwrap().into()),
         ("DO_NOT_TRACK", "1".into()),
     ] {
@@ -100,6 +100,16 @@ fn ask(state: &State) -> Option<(u16, String, String)> {
     }
 }
 
+/// The server logs each answered read; the view itself must log nothing.
+fn only_read_rows(home: &Home, name: &str) {
+    let log = fs::read_to_string(home.data.join("logs/events.jsonl")).unwrap_or_default();
+    for line in log.lines() {
+        let row: Value = serde_json::from_str(line).unwrap();
+        let event = row["event"].as_str().unwrap();
+        assert!(["web.api", "web.view"].contains(&event), "{name}: {event}");
+    }
+}
+
 #[test]
 fn the_command_center_answers_like_python_or_forwards() {
     let recorded: Value = serde_json::from_str(include_str!("fixtures/jobs_search.json")).unwrap();
@@ -107,7 +117,12 @@ fn the_command_center_answers_like_python_or_forwards() {
     for case in cases {
         let name = case["name"].as_str().unwrap();
         let home = home(&recorded, &case["files"], case["sealed"] == true);
-        let state = front(&recorded, &home);
+        let state = front(&recorded, case["now"].as_str().unwrap(), &home);
+        if case["native"] == false {
+            assert_eq!(ask(&state), None, "{name}");
+            assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
+            continue;
+        }
         let want = case["want"].as_str().unwrap();
         for cache in ["miss", "hit"] {
             assert_eq!(
@@ -116,6 +131,7 @@ fn the_command_center_answers_like_python_or_forwards() {
                 "{name}"
             );
         }
+        only_read_rows(&home, name);
     }
 
     let filled = &cases.iter().find(|case| case["name"] == "filled").unwrap()["files"];
@@ -158,7 +174,8 @@ fn the_command_center_answers_like_python_or_forwards() {
     ] {
         let home = home(&recorded, filled, false);
         write(&home.data, file, text);
-        assert_eq!(ask(&front(&recorded, &home)), None, "{name}");
+        let now = cases[0]["now"].as_str().unwrap();
+        assert_eq!(ask(&front(&recorded, now, &home)), None, "{name}");
         assert!(!home.data.join("logs/events.jsonl").exists(), "{name}");
     }
 }
