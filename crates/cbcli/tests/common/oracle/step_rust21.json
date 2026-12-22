@@ -899,7 +899,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
       },
@@ -923,7 +923,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 185 0cd31dbdd70f1d17"
+          "teach/feedback.jsonl 185 4e2e855a8a73183b"
         ],
         "stdout": "thanks: it becomes a [REDACTED] in `careerbrew teach [REDACTED]s`\n"
       },
@@ -981,7 +981,7 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "plugins.lock.json 480 398484f789ad76ce",
+          "plugins.lock.json 480 1ec888400430c492",
           "plugins/acme/careerbrew-plugin.yaml 551 8eefbaa513a7e279",
           "plugins/acme/evidence.yaml 64 f65c5a6faea793f8",
           "plugins/acme/job-sources.yaml 12 fd2d907f303b13ff",
@@ -1013,7 +1013,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "error: '[REDACTED] nosuch (see `careerbrew drill list`)'\n"
       },
@@ -1036,7 +1036,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "[REDACTED] nosuch (see `careerbrew drill list`)\n"
       },
@@ -1060,7 +1060,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
       },
@@ -1083,7 +1083,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "only you set [REDACTED]: run this in your own terminal, or use [REDACTED] in the web app\n"
       },
@@ -1105,7 +1105,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "long-term: Reach [REDACTED] (by 2027-06-01)\nlong-term: Give a talk\n  Old goal [learn] · 2026-11-01\n  Promo case [promotion] · 2026-12-15\n→ Learn [REDACTED] [learn] · 2026-11-25\n  Undated thing [custom]\nupcoming: Learn [REDACTED] [learn] · 5 day(s) left · 90 min/day\nfocus: your learning topics\n"
       },
@@ -1127,7 +1127,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "[written] You wrote: first synthetic note\n1 [REDACTED](s) proposed · teaching rules 9a7c5856\n"
       },
@@ -1155,7 +1155,7 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: approach\nPractice: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot [REDACTED]: the keyword grade is a [REDACTED]. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met approach --seconds 0\n"
       },
@@ -1177,13 +1177,13 @@
           "goals.yaml 499 8d3ae42f356d3f02",
           "sensitive-terms.txt 122 2c0dfd4ceb8a0d7d",
           "teach/.feedback.jsonl.lock 0 cbf29ce484222325",
-          "teach/feedback.jsonl 96 7a1d5d16ec983884"
+          "teach/feedback.jsonl 96 0c2d0c21b873cd92"
         ],
         "stdout": "[learn] arrays-two-pointers-1 · topic: data structures · round: coding\n[REDACTED]: Two pointers walk a sorted array from both ends (or at two speeds) to find pairs in O(n) instead of O(n^2).\n[REDACTED]: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nRubric (binary): clarify: Asked clarifying [REDACTED]s or stated assumptions and edge cases before coding; approach: Explained a brute-force idea and an improved approach before coding; correct: Final code is correct on normal and edge cases; complexity: Stated correct time and space complexity; test: Walked through at least one test case by hand\nAnswer out loud or on paper, then press Enter to grade... \n[REDACTED]: 0 item(s). Progress: careerbrew drill progress\n"
       },
       "served": true
     },
-    "plugin/say-terms-plugin": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T14:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T14:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
+    "plugin/say-terms-plugin": "{\n  \"plugins\": {\n    \"acme\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-20T09:00:00+00:00\",\n      \"local_path\": \"<repo>/tests/fixtures/plugin-acme\",\n      \"name\": \"acme\",\n      \"origin\": \"plugin:acme\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"e8ea3746c19dd3efd645e45049c056a2df688f5fcafe7161c414a9fbded914c8\",\n      \"version\": \"1.0.0\"\n    }\n  }\n}",
     "teach_feedback_matches_python#0": {
       "args": [
         "teach",
