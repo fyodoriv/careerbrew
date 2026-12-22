@@ -1831,7 +1831,7 @@ the crate until the rust-05 and rust-07 closure is native, so
     lock.
   - `events.emit` is `events.record` (the clean row) then `events.write_row`
     (the append). The `ts` stamp stays on the wall clock.
-  - Tests: `tests/unit/test_rust05a_provider_seams.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b` (Python hardening, done first):** the Python oracle
   now holds the contract the Rust port must match.
   - `vault._rewrite` uses a temp name unique to each writer and removes it
@@ -1842,12 +1842,12 @@ the crate until the rust-05 and rust-07 closure is native, so
     root) across read, change and write.
   - A plaintext `store.append_jsonl` takes the same `.<name>.lock` that
     `upsert_jsonl` takes.
-  - Tests: `tests/unit/test_rust05b_storage_hardening.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b2` (Python hardening):** `approvals.request` and
   `approvals.decide` hold `.approvals.json.lock` (data root) across load,
   change and save, like `upsert_jsonl`. Readers take no lock. The event is
   emitted after the lock is released. Tests:
-  `tests/unit/test_rust05b2_approvals_lock.py`.
+  `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05c` (native key provider, component only):**
   `crates/vault/src/keyfile.rs` ports `keyfile.key_path` and
   `keyfile.load_key`. The caller supplies the facts Python reads from its
