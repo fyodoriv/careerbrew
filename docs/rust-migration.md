@@ -2280,6 +2280,21 @@ the crate until the rust-05 and rust-07 closure is native, so
   facts from `check_facts`; `plugins.installed()` re-checks every installed
   manifest with `validate_manifest` and refuses an invalid one (`remove` skips
   the check so the owner can still uninstall it).
+- **Native rust-07c checks (#303).** `crates/setup/tests/plugin_lock.rs`
+  replaces the last rust-07 setup suite. It checks installed manifests
+  and removal in a temporary home. For preflight without repair, injected
+  probes supply facts for `check_rows`. The JSON keeps only absent, empty
+  or set for each variable. Credential comparison still uses separate
+  facts on the repair path.
+  **Hypothesis.** Installed manifests
+  and MCP rows can be tested without a Python process or a real connection.
+  **Measurement.** Run `cargo test --locked -p careerbrew-setup --test plugin_lock`
+  and compare the six original cases with `test_rust07c_leftovers.py`.
+  **Success.** Reject both invalid manifests, uninstall the damaged plugin,
+  load the valid plugin, and reproduce all three MCP results after a JSON
+  round trip. Retire one Python file with zero unassigned paths.
+  **Pivot.** Keep the file if one case differs or a probe reads the host.
+  **Anchor.** [Python 3.12, unittest.mock (2023)](https://docs.python.org/3.12/library/unittest.mock.html).
 - **Component oracle baseline before native implementation (2026-11-23, macOS):**
   clean source revision `acd35d36be893766d0653385c2308dec4b12f5c3`; 30 runs;
   CPU p50/p95 260,867/276,440 microseconds and tree-RSS p50/p95
