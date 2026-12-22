@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OUT = ROOT / "crates" / "cbcli" / "tests" / "common" / "oracle" / "watch_loop.json"
+OUT = ROOT / "crates" / "cbcli" / "tests" / "fixtures" / "watch_loop.json"
 NOW = "2026-12-03T10:00:00"
 ZONE = "America/New_York"
 

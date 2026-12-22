@@ -153,6 +153,47 @@ fn row(table: &mut String, command: &str, home: &str, reason: &str) -> usize {
     usize::from(needs)
 }
 
+/// `day watch on`, then the loop's first turn: the loop runs on after the
+/// command returns, so its Python starts are read once that turn ended.
+/// The loop is stopped before the next home.
+fn watcher(h: &common::Home, kind: &str) -> &'static str {
+    let on = ["day", "watch", "on", "--interval", "1"];
+    let reason = home::run(h, Command::new(common::BIN).args(on), "watcher", kind);
+    if reason != "ok" && reason != "python-exec" {
+        return reason;
+    }
+    let status = || {
+        let mut cmd = Command::new(common::BIN);
+        common::base(&mut cmd, h);
+        let out = cmd.args(["day", "watch", "status"]).output().unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let marker = std::path::Path::new(&h.path).join("attempt");
+    let mut python = reason == "python-exec";
+    let mut text = String::new();
+    for _ in 0..300 {
+        python |= marker.exists();
+        text = status();
+        if python || text.lines().any(|l| l.starts_with("last cycle: 2")) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let pid: i32 = text
+        .split_once("pid: ")
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .and_then(|pid| pid.parse().ok())
+        .expect("a running watcher");
+    // SAFETY: the pid is the watcher this home just started.
+    unsafe { libc::kill(pid, libc::SIGKILL) };
+    let _ = fs::remove_file(marker);
+    if python {
+        "python-exec"
+    } else {
+        "ok"
+    }
+}
+
 fn measure(cases: &Cases) -> String {
     let mut table = HEADER.to_owned();
     for kind in ["init", "plugin", "tty"] {
@@ -185,7 +226,7 @@ fn measure(cases: &Cases) -> String {
         // day.watch in the step tests asks for status. Starting the separate
         // loop is the operation in us-23-day-watch.sh.
         common::restore(&h);
-        let reason = home::watcher(&h, kind);
+        let reason = watcher(&h, kind);
         if reason == "exit-2" {
             usage.push("watcher");
         }

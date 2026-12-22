@@ -1,0 +1,2 @@
+crates/cbcli/tests/watch_loop.rs,keep-native,rust-00,Native watcher loop tests against recorded Python answers (issue 1421)
+tests/oracles/day_watch_loop.py,keep-native,rust-00,Recorder of the Python watcher loop answers (issue 1421)

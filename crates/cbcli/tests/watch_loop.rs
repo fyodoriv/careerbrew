@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_careerbrew-native");
 
 fn record() -> Value {
-    serde_json::from_str(include_str!("common/oracle/watch_loop.json")).unwrap()
+    serde_json::from_str(include_str!("fixtures/watch_loop.json")).unwrap()
 }
 
 fn repo() -> PathBuf {
