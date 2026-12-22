@@ -549,14 +549,14 @@ work.claim.take,plugin,native,handled
 work.collect,plugin,native,handled
 work.done,plugin,native,handled
 work.feed.add,plugin,native,handled
-work.feed.analyze,plugin,python,exit-64
+work.feed.analyze,plugin,native,handled
 work.feed.cycle,plugin,native,handled
 work.feed.links,plugin,native,handled
 work.feed.mark,plugin,native,handled
 work.feed.open,plugin,native,handled
 work.feed.pending,plugin,native,handled
 work.feed.pull,plugin,python,exit-64
-work.feed.research,plugin,python,exit-64
+work.feed.research,plugin,native,handled
 work.feed.retriage,plugin,native,handled
 work.feed.rules,plugin,native,handled
 work.feed.show,plugin,native,handled
