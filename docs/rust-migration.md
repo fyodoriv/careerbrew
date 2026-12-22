@@ -8781,7 +8781,8 @@ Rust stops, names the plugin, and does not hand the command to Python.
 
 The test replays the answers of `privacy.sensitive_terms()` and `privacy.redact` for the same made-up home.
 Record them again with `heavy-run scripts/step-oracle.sh record step_one_reader`.
-The test also fails when a source outside the reader names one of its inputs and gives no reason.
+The test also counts how often each source names one of the reader's inputs, and fails above the allowed count.
+An error names the input that failed and how to repair it, and holds no term.
 Python does not treat a Cyrillic look-alike letter as the Latin one, so Rust does not either.
 
 ## Recorded plugin, connector and proof tests (#1236 package 1)
