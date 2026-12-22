@@ -262,7 +262,7 @@ Python still runs it when a plugin is installed, when a team sets the defaults, 
 - **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
 - **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
 - **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
-- **Anchor** — The original [ladder checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_issue_216.py) and [matching checks](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_promo_matching.py) (2026).
+- **Anchor** — The [ladder grader](../src/careerbrew/work/ladder_grade.py) and [promotion matcher](../src/careerbrew/work/promo.py) at `49a1ad70b` (2026).
 
 Four isolated cases cover the two original suites. The privacy check first
 finds the synthetic task in the saved draft. It then checks that the agent
