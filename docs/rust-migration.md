@@ -6776,6 +6776,23 @@ error (exit 2). Every printed line is redacted with the same terms, so a
 terms list or a profile is served too. Python still runs: `--pack`, a
 plugin, a `--max` below 0, and an error before the model step.
 
+**Redaction in `rust04`, `06`, `07`, `09`, `14`, `15`, `16` (#1238).** A
+`profile.yaml` or a `sensitive-terms.txt` no longer makes these commands
+exit 64. This replaces the "redaction input" refusals named above for them.
+Each reads the terms before any write and redacts the `say` lines as Python
+does: `draft route` and `draft judge` (not `draft route --json`, a plain
+`print`), `privacy scan --file` (also its term findings, one line per match),
+`approvals request` with a blank title, `data edit`, `secret set`,
+`sync export` and `import`, `backup create` and `restore`, `init`,
+`machine set personal`, the empty `plugin refresh` and
+`machine split-plugin-evidence`, the `work` task, priority, impact, feed pull
+and review-ask commands, `day render` (with `run_pages` off) and `day end`
+on an ended day. What still goes to Python: terms Python could read another
+way, any plugin lock, and `privacy scan --show` with a term match (it writes
+the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
+redaction input for `rust28b2` and `rust28b_day`, which do not redact these
+runs yet.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;
