@@ -1,5 +1,21 @@
 {
   "cases": {
+    "day-run": {
+      "code": 0,
+      "events": [
+        "command\": \"day.run\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+      ],
+      "files": [
+        "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+        "day/calendars.yaml 105",
+        "day/work-2026-11-20.json 337",
+        "mail.yaml 105",
+        "settings.yaml 98 63cb0987bf5c49f8",
+        "work/feed/.lock 0 cbf29ce484222325",
+        "work/sources.yaml 105"
+      ],
+      "stdout": "Work day Fri Nov 20 (personal machine): 1 step(s); 0 done, 0 running, 1 waiting, 0 blocked, 0 failed, 0 need(s) you\nPersonal machine: no company content on this machine. Every public issue, PR, message, or comment stays a draft until the user says yes; show the exact text first.\n  1. /careerbrew              waiting  stage 1\nstages: 1; why each step waits: careerbrew day run --json (steps[].why)\nquestions: 1 open; ask them once after the last step: careerbrew day question recheck\nagents: careerbrew day run --json; update a row: careerbrew day update <step> --status <status>; the page: careerbrew day render\n"
+    },
     "day_commands_match_python_in_an_init_home#0": {
       "args": [
         "day",

@@ -9043,14 +9043,18 @@ check the written key and file mode.
 The three lists (`day/calendars.yaml`, `mail.yaml`, `work/sources.yaml`)
 pass only while they hold no entry, so no calendar event is read here
 (#1256 owns events). `ladder`, `target_level` and `backup_targets` pass
-only for commands that are not `day start`. A naive `CAREERBREW_NOW` in
-UTC now counts as a UTC clock, as `calendar.now` reads it.
+only for commands that are not `day start`. Settings with one of those
+keys are served only in the machine's own time zone, and never on a day
+with a clock change. `stamp` and `check-text` now read a naive
+`CAREERBREW_NOW` as local time before they check for UTC.
 
-Seven rows now run natively: `check`, `next`, `update` and
-`question add`, `recheck`, `check-text` and `stamp`. `day run` improves
-too. Its output shows a commit tag from the checkout, so the recording
-cannot hold it. It was compared once: output, files and events matched
-apart from that tag. Two rows stay with Python:
+The table moves eight `init` rows to native: `check`, `next`, `update`,
+`run`, and `question add`, `recheck`, `check-text` and `stamp`. Seven are
+rows of the original nine; `day run` is the eighth. It moves six terminal
+rows: `check`, `next`, `update`, and `question add`, `check-text` and
+`stamp`. The `day run` output ends each step with the commit of its
+checkout, so its comparison masks that tag and nothing else. Two of the
+nine rows stay with Python:
 
 | Row | Why |
 | --- | --- |

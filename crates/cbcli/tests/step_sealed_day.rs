@@ -4,8 +4,8 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 
-use common::{strict, Home, Setup};
-use std::fs;
+use common::{strict, Home, Setup, Side};
+use std::{fs, path::Path};
 
 const NOW: &str = "2026-11-20T09:00:00";
 const WORK: &str = "day/work-2026-11-20.json";
@@ -89,11 +89,173 @@ fn home(day_file: bool) -> Home {
 fn day_commands_match_python_in_an_init_home() {
     strict(NOW);
     for &(args, file) in CASES {
-        oracle::assert_same(
-            &home(file == WORK && !args.contains(&"--recheck")),
-            args,
-            true,
-            file,
-        );
+        oracle::assert_same(&home(seeds_day(args, file)), args, true, file);
+    }
+    run_matches_python();
+    unsupported_homes_are_left_alone();
+}
+
+fn seeds_day(args: &[&str], file: &str) -> bool {
+    file == WORK && !args.contains(&"--recheck")
+}
+
+/// `day run` ends each step row with the commit of the checkout that holds
+/// the step. The recording runs from a tree with no Git folder, so only that
+/// tag is masked.
+fn run_matches_python() {
+    let h = home(true);
+    let args = ["day", "run"];
+    let want = oracle::answer("day-run", || {
+        oracle::result(&common::observe(&h, &args, &Side::Python))
+    });
+    let mut got = oracle::result(&common::observe(&h, &args, &Side::Native));
+    let masked: String = got["stdout"]
+        .as_str()
+        .unwrap()
+        .split_inclusive('\n')
+        .map(without_commit)
+        .collect();
+    got["stdout"] = masked.into();
+    assert_eq!(got, want, "{args:?}");
+}
+
+fn without_commit(line: &str) -> String {
+    let body = line.trim_end_matches('\n');
+    if let Some((head, tail)) = body.rsplit_once("  [") {
+        if let Some(commit) = tail.strip_suffix(']') {
+            if commit.len() == 8 && commit.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return format!("{head}{}", &line[body.len()..]);
+            }
+        }
+    }
+    line.to_owned()
+}
+
+/// Every folder, and every file with its bytes, under the case's home.
+fn tree(dir: &Path, out: &mut Vec<(String, Vec<u8>)>) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let name = path.display().to_string();
+        if path.is_dir() {
+            out.push((name, Vec::new()));
+            tree(&path, out);
+        } else {
+            out.push((name, fs::read(&path).unwrap()));
+        }
+    }
+    out.sort();
+}
+
+enum Change {
+    /// Replace a file of the data root; sealed unless it is the settings.
+    Write(&'static str, &'static str),
+    NoKey,
+    WrongKey,
+}
+
+const SETTINGS: &str = "settings.yaml";
+const PARIS: &str = "timezone: Europe/Paris\nladder: generic-swe\n";
+const OTHER_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+const REFUSED: &[&[Change]] = &[
+    &[Change::Write(
+        "day/calendars.yaml",
+        "calendars:\n- name: synthetic\n",
+    )],
+    &[Change::Write("mail.yaml", "accounts:\n- name: synthetic\n")],
+    &[Change::Write(
+        "work/sources.yaml",
+        "sources:\n- kind: url\n  ref: https://example.com/s\n",
+    )],
+    &[Change::Write(SETTINGS, "ladder: other\n")],
+    &[Change::Write(SETTINGS, "target_level: staff\n")],
+    &[Change::Write(SETTINGS, "backup_targets: [1]\n")],
+    &[Change::Write(SETTINGS, PARIS)],
+    &[
+        Change::Write(
+            "plugins.lock.json",
+            r#"{"plugins":{"sample":{"version":"1"}}}"#,
+        ),
+        Change::Write(
+            "plugins/sample/ladders/generic-swe.yaml",
+            "levels: [senior]\n",
+        ),
+    ],
+    &[Change::NoKey],
+    &[Change::WrongKey],
+];
+
+fn apply(h: &Home, change: &Change) {
+    let snap = h._dir.path().join("snap");
+    let key = snap.join("home/backup.key");
+    match change {
+        Change::Write(file, text) => {
+            let bytes = if *file == SETTINGS || file.starts_with("plugins") {
+                text.as_bytes().to_vec()
+            } else {
+                let key = fs::read_to_string(&key).unwrap();
+                careerbrew_vault::seal(key.trim(), text.as_bytes()).unwrap()
+            };
+            let path = snap.join("data").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, bytes).unwrap();
+        }
+        Change::NoKey => fs::remove_file(key).unwrap(),
+        Change::WrongKey => fs::write(key, OTHER_KEY).unwrap(),
+    }
+}
+
+/// The native binary exits 64 and changes nothing: no folder, no file, no
+/// event row and no key.
+fn assert_untouched(h: &Home, args: &[&str], label: &str) {
+    common::restore(h);
+    let mut before = Vec::new();
+    tree(&h.data, &mut before);
+    let had_key = Path::new(&h.key).exists();
+    common::assert_refused(h, args, label);
+    let mut after = Vec::new();
+    tree(&h.data, &mut after);
+    assert!(before == after, "{label}: {args:?} wrote");
+    assert_eq!(
+        Path::new(&h.key).exists(),
+        had_key,
+        "{label}: {args:?} made a key"
+    );
+}
+
+fn commands() -> impl Iterator<Item = (&'static [&'static str], &'static str)> {
+    let run: (&'static [&'static str], &'static str) = (&["day", "run"], WORK);
+    CASES.iter().copied().chain([run])
+}
+
+fn unsupported_homes_are_left_alone() {
+    for (n, changes) in REFUSED.iter().enumerate() {
+        for (args, file) in commands() {
+            let h = home(seeds_day(args, file));
+            for change in *changes {
+                apply(&h, change);
+            }
+            assert_untouched(&h, args, &format!("row {n}"));
+        }
+    }
+
+    // A zone with a clock change: served on a plain day, refused on the day
+    // the offset changes.
+    for (now, served) in [
+        ("2026-10-24T09:00:00", true),
+        ("2026-10-25T09:00:00", false),
+    ] {
+        strict(now);
+        for (args, _) in commands() {
+            let h = home(false);
+            std::env::set_var("CAREERBREW_TEST_ZONE", "Europe/Paris");
+            apply(&h, &Change::Write(SETTINGS, PARIS));
+            if !served {
+                assert_untouched(&h, args, now);
+            } else if args == ["day", "check"] {
+                let seen = common::observe(&h, args, &Side::Native);
+                assert_eq!(seen.code, Some(0), "{now}: {}", seen.stdout);
+            }
+        }
     }
 }

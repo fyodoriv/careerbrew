@@ -150,11 +150,7 @@ fn one_line(text: &str) -> String {
 /// zone at offset zero now.
 fn utc_clock() -> bool {
     match std::env::var("CAREERBREW_NOW") {
-        // A naive pin is local time, as in `calendar.now`.
-        Ok(value) => match iso(&value) {
-            Some(None) => careerbrew_workday::now().offset().local_minus_utc() == 0,
-            offset => offset == Some(Some(0)) && value.ends_with("+00:00"),
-        },
+        Ok(value) => iso(&value) == Some(Some(0)) && value.ends_with("+00:00"),
         Err(std::env::VarError::NotPresent) => {
             careerbrew_feed::now().offset().local_minus_utc() == 0
         }
@@ -895,6 +891,27 @@ pub(super) fn initial_setting_ok(key: &str, value: &Value) -> bool {
     }
 }
 
+/// Settings with a key `careerbrew init` writes are served only with its
+/// values, in the machine's own time zone.
+pub(super) fn init_settings_ok(settings: &Value) -> bool {
+    let mut present = false;
+    for key in ["ladder", "target_level", "backup_targets"] {
+        if let Some(value) = settings.get(key) {
+            if !initial_setting_ok(key, value) {
+                return false;
+            }
+            present = true;
+        }
+    }
+    let zone = settings
+        .get("timezone")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let utc = |name: &str| matches!(name, "UTC" | "Etc/UTC");
+    let machine = || careerbrew_tutor::system_zone().name();
+    !present || zone.is_empty() || zone == machine() || (utc(zone) && utc(machine()))
+}
+
 /// `plan_home_ok`: every file under the data root is one `plan_file_ok`
 /// names, with no symbolic link.
 fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
@@ -1196,7 +1213,7 @@ pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     }
     plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
     let settings = pin_clock(root)?;
-    if !plan_settings_ok(&settings, opts) {
+    if !plan_settings_ok(&settings, opts) || !init_settings_ok(&settings) {
         return None;
     }
     let day = careerbrew_workday::today();
@@ -1872,7 +1889,9 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    if !init_settings_ok(&pin_clock(root)?) {
+        return None;
+    }
     carried_days_ok(root)?;
     let day = careerbrew_workday::today();
     let open = careerbrew_workday::questions::open_records(root, day).ok()?;
@@ -2169,11 +2188,14 @@ const STAMP_MINUTES: i64 = 15;
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
-    if !plan_store_ok(root)? || !utc_clock() {
+    if !plan_store_ok(root)? {
         return None;
     }
     plan_home_ok(root, root)?;
-    pin_clock(root)?;
+    // `pin_clock` turns a naive pin into local time, as `calendar.now` does.
+    if !init_settings_ok(&pin_clock(root)?) || !utc_clock() {
+        return None;
+    }
     carried_days_with(
         root,
         Opts {
