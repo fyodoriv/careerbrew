@@ -551,16 +551,109 @@ fn work_project_update_source_check_and_prd_match_python() {
             "work.project.update real write",
         ),
         (
-            vec!["work", "project", "check", "alpha"],
-            "work.project.check real stamp",
-        ),
-        (
             vec!["work", "project", "prd", "alpha", "--slot", "2"],
             "work.project.prd scaffold",
         ),
     ] {
         refused(&home, &args, label);
     }
+}
+
+/// What one side did, with the new record's random id masked.
+fn added(home: &Home, args: &[&str], side: &Side) -> (Option<i32>, String, Vec<String>, String) {
+    let seen = observe(home, args, side);
+    let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap_or_default();
+    let masked = yaml
+        .lines()
+        .map(|line| match line.split_once("incarnation_id: ") {
+            Some((head, id)) if id.len() >= 32 => format!("{head}incarnation_id: <id>"),
+            _ => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    (seen.code, seen.stdout, seen.events, masked)
+}
+
+/// #1279: `work project add` and `work project check` write natively.
+#[test]
+fn work_project_add_and_check_write_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "add-write",
+        cli: PROJECTS,
+        files: &[ZONE, PLAIN],
+    });
+    for args in [
+        &["work", "project", "add", "gamma"][..],
+        &["work", "project", "add", "delta", "--stale-after", "2w"],
+        &[
+            "work",
+            "project",
+            "add",
+            "epsilon",
+            "--title",
+            " Synthetic ",
+            "--group",
+            "team",
+            "--parent",
+            "alpha",
+            "--link",
+            "beta",
+            "--link",
+            "beta",
+            "--kind",
+            "none",
+        ],
+    ] {
+        let python = added(&home, args, &Side::Python);
+        let native = added(&home, args, &Side::Native);
+        assert_eq!(native.0, Some(0), "{args:?}");
+        assert_eq!(native, python, "{args:?}");
+    }
+    for args in [
+        &["work", "project", "add", "zeta", "--memory", "notes.md"][..],
+        &["work", "project", "add", "zeta", "--kind", "prep"],
+    ] {
+        // Python saves these with a random id, so only the refusal is checked.
+        let direct = observe(&home, args, &Side::Native);
+        assert_eq!(direct.code, Some(64), "{args:?}");
+        assert!(
+            direct.stdout.is_empty() && direct.events.is_empty(),
+            "{args:?}"
+        );
+    }
+    let sourced = prepare_setup(&Setup {
+        id: "check-write",
+        cli: &[
+            &["work", "project", "add", "alpha"],
+            &["work", "project", "add", "bare"],
+            &["work", "project", "source", "alpha", "doc", "synthetic-one"],
+            &["work", "project", "source", "alpha", "doc", "synthetic-two"],
+        ],
+        files: &[ZONE, PLAIN],
+    });
+    for args in [
+        &["work", "project", "check", "alpha"][..],
+        &["work", "project", "check", "alpha", "synthetic-two"],
+        &[
+            "work",
+            "project",
+            "check",
+            "alpha",
+            "synthetic-one",
+            "--status",
+            "read",
+        ],
+        &["work", "project", "check", "bare"],
+        &["work", "project", "check", "nope"],
+    ] {
+        same(&sourced, args, "work.project.check");
+    }
+    refused(
+        &sourced,
+        &["work", "project", "check", "alpha", "synthetic-three"],
+        "work.project.check an unknown ref may be an alias",
+    );
 }
 
 /// Negative controls: the comparison sees a real difference between two
@@ -1350,12 +1443,6 @@ fn work_project_add_errors_match_python() {
 fn work_project_add_refuses_what_it_cannot_prove() {
     strict(NOW);
     let home = projects_home("add-refusals");
-    // A new record holds a random id: Python saves it.
-    refused(
-        &home,
-        &["work", "project", "add", "gamma"],
-        "work.project.add success",
-    );
     refused(
         &home,
         &[
