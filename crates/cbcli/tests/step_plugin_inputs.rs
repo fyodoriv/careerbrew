@@ -411,6 +411,33 @@ fn plugin_term_blocks_peer_export() {
 }
 
 #[test]
+fn day_inbox_defers_for_plugin_evidence_or_proofs() {
+    common::strict(NOW);
+    for (kind, contents) in [
+        ("evidence_sources", "sources: []\n"),
+        ("proofs", "proofs: []\n"),
+    ] {
+        let h = plugin_policy_home(&format!("provides:\n  {kind}: {kind}.yaml"));
+        let plugin = h._dir.path().join("snap/data/plugins/demo");
+        fs::write(plugin.join(format!("{kind}.yaml")), contents).unwrap();
+        refuses(&h, &["day", "inbox"]);
+    }
+}
+
+#[test]
+fn feed_mark_and_retriage_defer_for_a_plugin_roster() {
+    common::strict(NOW);
+    let h = plugin_policy_home("live:\n  team: members.yaml");
+    fs::write(
+        h._dir.path().join("snap/data/plugins/demo/members.yaml"),
+        "team: []\n",
+    )
+    .unwrap();
+    refuses(&h, &["work", "feed", "mark", "ev-1", "done"]);
+    refuses(&h, &["work", "feed", "retriage"]);
+}
+
+#[test]
 fn plugin_files_and_team_defaults_defer_before_writes() {
     common::strict(NOW);
     let h = policy("live:\n  sources: inputs.yaml\n  team: members.yaml");
