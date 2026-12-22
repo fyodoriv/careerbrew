@@ -1,0 +1,2 @@
+xtask/src/bin/release-tree/guards.rs,keep-native,rust-00,Check a trusted checkout and the publication guards
+xtask/tests/release_guards.rs,keep-native,rust-00,Compare the owner checks against synthetic checkout and tool fixtures

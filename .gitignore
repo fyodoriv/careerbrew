@@ -476,6 +476,8 @@ __pycache__/
 !/xtask/src/bin/release-tree.rs
 !/xtask/src/bin/release-tree/
 !/xtask/src/bin/release-tree/audit.rs
+!/xtask/src/bin/release-tree/guards.rs
+!/xtask/tests/release_guards.rs
 !/xtask/src/bin/release-tree/identity.rs
 !/xtask/src/bin/release-tree/media.rs
 !/xtask/src/bin/release-tree/reviews.rs

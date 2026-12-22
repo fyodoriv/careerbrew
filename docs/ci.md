@@ -578,6 +578,15 @@ Keep every rule when you change a workflow.
 - **Pivot**: Keep the script in control and revise on 1 mismatch, missed guard, disclosure or unintended execution.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+From the root of a **trusted checkout**, run
+`cargo run --locked -p careerbrew-xtask --bin release-tree -- --owner-guards`.
+Add `--tree <commit>` to select a revision or `--released` for a release commit.
+S2 checks the working tree and index before running the tracked executable
+`scripts/leak-check.sh`. S14 reads the text guard, push list and pre-push hook
+without executing them. The JSON contains each status, count and note.
+Exit 0 means both passed, 1 means a check did not pass and 2 means a request
+or tree error. This mode cannot approve a release. The hosted gate stays unchanged.
+
 ### Native release tree (#303)
 
 From the repository root, try `cargo run -p careerbrew-xtask --bin release-tree -- --released --list-dangling` to list files that refer to excluded paths. Use `--tree <commit>` to select a committed snapshot. Omit `--released` only for an input that still contains excluded files.
