@@ -4,7 +4,7 @@
 //! loop status`, `add`, `stop`, `end`, busy passes and current catch-ups) and
 //! the step history (`day history`, only in a home that holds nothing else
 //! its plan could read), and closing a promise or recording one of its
-//! steps (`work promise done`, `dropped` and `step`, only in a plaintext
+//! steps (`work promise done`, `dropped` and `step`, only in a
 //! data folder whose `work/projects.yaml` is exactly what PyYAML's
 //! `safe_dump` writes for the value read back), a promise scan that tracks
 //! nothing new (`work promise scan`), and `work promise add`: its errors,
@@ -14,7 +14,7 @@
 //! handoff (`day handoff show`, with text hidden and the live promise
 //! items; `add` and `done` in a plaintext data folder, and their errors;
 //! `done promise-<name>` closes the promise as `work promise done` does),
-//! and (wave 9) `day next` and `day plan` in a plaintext home that holds
+//! and (wave 9) `day next` and `day plan` in a home that holds
 //! only settings, logs and that day's plan: no calendar, task, project,
 //! goal, evidence, feed or result file (see `planner_home`).
 //!
@@ -201,8 +201,7 @@ pub(crate) fn out(stdout: String, code: i32) -> Outcome {
 }
 
 /// True when Python's `may_show_business()` is false for sure: no terminal
-/// stdout and no plugin lock. The caller still redacts what it prints, or
-/// refuses a redaction input (`rust14::inputs_ok`).
+/// stdout and no plugin lock. The caller still redacts what it prints.
 pub(crate) fn business_hidden(ctx: &Ctx) -> bool {
     !ctx.terminal() && !ctx.plugins_present()
 }
@@ -1564,21 +1563,17 @@ fn odd_projects_yaml(text: &str) -> bool {
         })
 }
 
-/// What `projects._load()` returns, as pairs, read from a plaintext data
-/// folder; None (refuse) for an encrypted folder, a file that is not
+/// What `projects._load()` returns, as pairs. Refuse a file that is not
 /// exactly `safe_dump` of what it parses to, or any shape Python would read
 /// differently or fail on.
 pub(super) fn projects_load(
     store: &careerbrew_vault::store::Store,
     path: &Path,
 ) -> Option<Vec<(Canon, Canon)>> {
-    if store.encryption_enabled() {
-        return None;
-    }
     if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
         return None;
     }
-    let Some(text) = store.read_text(path, None, true).ok()? else {
+    let Some(text) = store.read_text(path, None, false).ok()? else {
         return Some(Vec::new());
     };
     if odd_projects_yaml(&text) {
@@ -1951,7 +1946,7 @@ fn promise_scan(ctx: &Ctx) -> Option<Outcome> {
 
 /// `work promise add`: its errors (a due day `date.fromisoformat` is sure
 /// to reject, a link that is not http(s), an empty text or an unknown
-/// parent), and (#291) the add itself in a plaintext data folder whose
+/// parent), and (#291) the add itself in a folder whose
 /// `work/projects.yaml` is what `safe_dump` writes, when any due day is a
 /// plain `YYYY-MM-DD`. The new record holds a fresh random `incarnation_id`,
 /// as `projects.new_record()` makes one. Other due forms (`20261123`, a
@@ -3060,7 +3055,7 @@ fn handoff_done(ctx: &Ctx, id: &str) -> Option<Outcome> {
 
 /// `done promise-<name>` with no such handoff item: `handoff.done` takes
 /// the day's lock and drops nothing, then `promises.close(name, "done")`
-/// writes as `work promise done` does (plaintext data folder only).
+/// writes as `work promise done` does.
 fn handoff_promise_done(
     ctx: &Ctx,
     store: &careerbrew_vault::store::Store,
@@ -3252,11 +3247,8 @@ fn hhmm_seconds(text: &str) -> i64 {
     (n(0) * 10 + n(1)) * 3600 + (n(3) * 10 + n(4)) * 60
 }
 
-/// The checks both commands share: no redaction input, a naive (or no)
-/// clock pin that `pin_clock` accepts, a plaintext data
-/// folder, and only settings the planner reads the same way. A promotion
-/// replan (`promotion`) also serves a sealed folder: it reads and writes
-/// every record through the same store as Python.
+/// Both commands use Store for plans, a naive clock pin or no pin,
+/// and only settings the planner reads the same way.
 fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let root = ctx.root.as_path();
     // An aware pin keeps its own offset, which `_at` does not use.
@@ -3266,9 +3258,6 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
         }
     }
     let plaintext = root.join(".plaintext").is_file();
-    if !plaintext && !promotion {
-        return None;
-    }
     let settings = pin_clock(root)?;
     let mut start = "09:00".to_owned();
     let mut end = "17:30".to_owned();
@@ -3297,9 +3286,7 @@ fn plan_ctx(ctx: &Ctx, promotion: bool) -> Option<PlanCtx> {
     let at = careerbrew_workday::now();
     let context = inbox_vault()?;
     let sealed = context.store().encryption_enabled();
-    // Only a promotion replan serves a sealed folder; any other folder
-    // must carry the plaintext marker.
-    if (sealed && !promotion) || (!sealed && !plaintext) {
+    if !sealed && !plaintext {
         return None;
     }
     Some(PlanCtx {

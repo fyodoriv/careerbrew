@@ -13,8 +13,8 @@
 //!   roster has the plain shape `team.load` reads.
 //!
 //! Wave 4 adds, each only in the case described at its handler:
-//! - `work team add` and `work team remove` (a plain roster, no feed data, a
-//!   plaintext data folder for a write; their errors in any folder),
+//! - `work team add` and `work team remove` (a plain roster, no feed data
+//!   for a write, their errors in any folder),
 //! - `work team feed` and `work feed retriage` with no feed data,
 //! - `work feed mark` and `work feed research` with no feed events (their
 //!   `FeedError` lines).
@@ -683,8 +683,8 @@ fn ids_of(row: &[String; 4]) -> String {
 }
 
 /// `work team add NAME [--chat] [--email] [--login]` with names hidden:
-/// its `TeamError` lines in any folder; a change only when the data folder
-/// is plaintext and the feed has nothing to retriage.
+/// its `TeamError` lines in any folder; a change only when the feed
+/// has nothing to retriage.
 fn team_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !hidden(ctx) {
         return None;
@@ -760,8 +760,7 @@ fn team_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     let changed = added || rows[at] != before;
     let text = if changed {
-        // A sealed write differs on every run; leave it to Python.
-        if store.encryption_enabled() || !retriage_trivial(&ctx.root) {
+        if !retriage_trivial(&ctx.root) {
             return None;
         }
         Some(team_yaml(&rows)?)
@@ -788,8 +787,7 @@ fn team_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 /// `work team remove NAME`: the "not on your team" error in any folder; a
-/// removal only when the data folder is plaintext and the feed has nothing
-/// to retriage.
+/// removal only when the feed has nothing to retriage.
 fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let given = args.text("name")?;
     if !printable(given) {
@@ -815,7 +813,7 @@ fn team_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ),
         );
     }
-    if store.encryption_enabled() || !retriage_trivial(&ctx.root) {
+    if !retriage_trivial(&ctx.root) {
         return None;
     }
     let text = team_yaml(&kept)?;
@@ -1697,7 +1695,7 @@ fn plain_date(text: &str) -> bool {
 
 type Pairs = Vec<(Canon, Canon)>;
 
-/// `priorities.load()` in a plaintext data root (copied from `rust09`,
+/// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or its text
 /// is exactly what `safe_dump` writes for the value it reads, a mapping
 /// whose `tasks` is a list of mappings, each with an `id` and no old `link`
@@ -1818,7 +1816,7 @@ fn agent_task_item(tid: &str, title: &str, why: &str) -> Option<(String, Pairs)>
 /// owner (stdin is not a terminal, no `CAREERBREW_TEST_OWNER=1`): an agent
 /// proposal (`priorities.add` with `source="agent"`, then
 /// `inbox.offer_task`), the `--source user` refusal, and the missing
-/// `--why` error. A write needs a plaintext data folder, and every text
+/// `--why` error. Every text
 /// must be printable ASCII. Anything else refuses before any write.
 fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use super::rust10::work;
@@ -1898,9 +1896,6 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         )?;
         out.stdout = stdout + &out.stdout;
         return Some(out);
-    }
-    if store.encryption_enabled() {
-        return None;
     }
     let settings = work::read_map_yaml(&store, &root.join("settings.yaml"))?;
     let added_at = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);

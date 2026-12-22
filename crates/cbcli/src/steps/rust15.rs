@@ -1146,18 +1146,22 @@ pub(super) struct Opts {
     pub(super) pages_off: bool,
     /// The `day start` home: day files may hold a start record whose
     /// sign-in did not fail (`start.late` then moves no step), the folder
-    /// may be sealed, and it may hold the files `start_file_ok` names.
+    /// may hold the files `start_file_ok` names.
     pub(super) started: bool,
     /// Questions may hold `questions.stamp`'s `checkedAt` and `evidence`.
     pub(super) stamped: bool,
 }
 
+/// Keep the explicit marker requirement when encryption is disabled.
+fn plan_store_ok(root: &Path) -> Option<bool> {
+    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
+    Some(context.store().encryption_enabled() || root.join(".plaintext").is_file())
+}
+
 /// `plan`, with the extra records `opts` names.
 pub(super) fn plan_with(ctx: &Ctx, opts: Opts) -> Option<Plan> {
     let root = ctx.root.as_path();
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if !opts.started && (context.store().encryption_enabled() || !root.join(".plaintext").is_file())
-    {
+    if !opts.started && !plan_store_ok(root)? {
         return None;
     }
     plan_home_with(root, root, &|rel| opts.started && start_file_ok(rel))?;
@@ -1834,8 +1838,7 @@ fn question_recheck(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcom
         return None;
     }
     let root = ctx.root.as_path();
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() {
+    if !plan_store_ok(root)? {
         return None;
     }
     plan_home_ok(root, root)?;
@@ -2136,8 +2139,7 @@ const STAMP_MINUTES: i64 = 15;
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    if context.store().encryption_enabled() || !root.join(".plaintext").is_file() || !utc_clock() {
+    if !plan_store_ok(root)? || !utc_clock() {
         return None;
     }
     plan_home_ok(root, root)?;

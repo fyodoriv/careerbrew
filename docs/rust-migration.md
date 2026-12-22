@@ -6047,6 +6047,13 @@ After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 - **Pivot**: Stop on any unsafe write. If fewer than 6 probes improve, identify the next guard for each remaining probe before extending the port.
 - **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
 
+The first group removed 7 of 19 initialized-home fallbacks. Task and team
+writes and four promise commands now run in Rust. Seven day commands
+still reject files outside the day reader's list, and two reject extra
+settings (#1256). The three priority commands require settings in the
+exact YAML form the writer produces. The example uses an inline list
+for `backup_targets`. These checks still apply to both types of home.
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
@@ -6076,7 +6083,7 @@ watcher startup by the guard that sent each to Python.
 
 - **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
 - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
-- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 2 malformed term sources refuse before a write. The feed also refuses every plugin lock. A direct reader test checks a malformed lock.
 - **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
