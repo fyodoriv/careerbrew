@@ -17,7 +17,8 @@
    "when": "Warm-up · Mon Jan 25",
    "post_date": "2026-12-15",
    "checked": "2026-12-21",
-   "canada_url": "https://jobs.example.com/fabrikam"
+   "canada_url": "https://jobs.example.com/fabrikam",
+   "rounds": "Recruiter screen, coding, system design, behavioral"
   },
   {
    "company": "Northwind",
@@ -35,7 +36,8 @@
    "when": "Top pick · Mon Feb 22",
    "post_date": "2026-12-10",
    "checked": "2026-12-21",
-   "canada_url": "https://jobs.example.com/northwind"
+   "canada_url": "https://jobs.example.com/northwind",
+   "rounds": "Recruiter screen, live coding, system design, AI system design, behavioral"
   },
   {
    "company": "Contoso",
@@ -68,8 +70,47 @@
    "canada": "ask",
    "role": "Staff Engineer",
    "stage": "",
-   "when": "Ask first",
-   "ask_by": "2027-01-18"
+   "when": "Yes by Mon Jan 18: Top pick wave, Mon Mar 1. No: dropped",
+   "ask_by": "2027-01-18",
+   "rounds": "Recruiter screen, coding, AI practical, system design"
+  },
+  {
+   "company": "Tailspin",
+   "fit": {
+    "pay": 1,
+    "ai": 1,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "yes",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, deep dive",
+   "post_date": "2026-12-14",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/tailspin"
+  },
+  {
+   "company": "Wingtip",
+   "fit": {
+    "pay": 1,
+    "ai": 0,
+    "dev": 1,
+    "world": 1,
+    "remote": 2
+   },
+   "pay_known": true,
+   "canada": "region",
+   "role": "Staff Engineer",
+   "stage": "Warm-up",
+   "when": "Warm-up · Mon Jan 25",
+   "rounds": "Recruiter screen, coding, system design",
+   "post_date": "2026-12-18",
+   "checked": "2026-12-21",
+   "canada_url": "https://jobs.example.com/wingtip"
   }
  ],
  "weeks": [
@@ -77,98 +118,98 @@
    "week": 1,
    "date": "2027-01-04",
    "stage": "Warm-up",
-   "main": "System design: worked example of a rate limiter, then redo it from memory",
-   "side": "Behavioral: write 3 stories about scope",
-   "check": "Rate limiter design redone without notes",
+   "main": "Coding: arrays and hash maps, 4 timed exercises (2 h)",
+   "side": "System design: worked example of a rate limiter, then redo it from memory (2 h); resume rewrite (1 h)",
+   "check": "Rate limiter redone without notes; resume draft done",
    "hours": 5
   },
   {
    "week": 2,
    "date": "2027-01-11",
    "stage": "Warm-up",
-   "main": "Coding: 4 timed array and map exercises",
-   "side": "System design: design a job queue",
-   "check": "3 of 4 exercises pass their tests",
+   "main": "Coding: heaps and intervals, 4 timed exercises (2 h)",
+   "side": "Behavioral: write one conflict, one influence and one failure story (2 h); 30-minute recruiter-screen and pay-talk drill, resume edits (1 h)",
+   "check": "3 stories written; recruiter and pay answers said aloud; 5 study hours this week (hours-week)",
    "hours": 5
   },
   {
    "week": 3,
    "date": "2027-01-18",
    "stage": "Warm-up",
-   "main": "System design: mock interview on a notification service",
-   "side": "Behavioral: rehearse a conflict story",
-   "check": "Mock scored 3 of 5 or better",
+   "main": "System design: mock interview on a notification service (3 h)",
+   "side": "Coding: binary search, 3 timed exercises (2 h)",
+   "check": "A study partner scores the mock 3 of 5 or better on requirements, design, trade-offs and clarity; decide Litware by Mon Jan 18",
    "hours": 5
   },
   {
    "week": 4,
    "date": "2027-01-25",
    "stage": "Warm-up",
-   "main": "Deep dive: draw the architecture of your own sync tool",
-   "side": "Coding: 3 timed tree exercises",
-   "check": "One-page deep dive written",
+   "main": "Coding: dynamic programming, 3 timed exercises (2 h)",
+   "side": "Deep dive: draw your sync tool's architecture (2 h); apply to Fabrikam, Tailspin and Wingtip (1 h)",
+   "check": "All three posts still open on Jan 25 (fallback: the next Yes company on the shortlist); deep dive page written",
    "hours": 5
   },
   {
    "week": 5,
    "date": "2027-02-01",
    "stage": "Warm-up",
-   "main": "System design: design a feed",
-   "side": "Coding: 3 timed graph exercises",
-   "check": "Feed design covers storage and fan-out",
+   "main": "Coding: mock interview, 45 minutes of timed live coding on trees (2 h)",
+   "side": "System design: design a feed (2 h); warm-up screens (1 h)",
+   "check": "A study partner scores the mock 3 of 5 or better on correctness, tests, talking aloud and time",
    "hours": 5
   },
   {
    "week": 6,
    "date": "2027-02-08",
    "stage": "Warm-up",
-   "main": "Coding: 4 timed exercises",
-   "side": "Behavioral: rehearse an influence story aloud",
-   "check": "Story told in under 3 minutes",
+   "main": "System design: rehearse an AI design round, a retrieval assistant with evals (3 h)",
+   "side": "Coding: graphs, 3 timed exercises (1 h); warm-up screens (1 h)",
+   "check": "The design names its retrieval, eval set, cost and failure cases",
    "hours": 5
   },
   {
    "week": 7,
    "date": "2027-02-15",
    "stage": "Warm-up",
-   "main": "Deep dive: present the sync tool aloud",
-   "side": "System design: design a file store",
-   "check": "Deep dive told in 20 minutes",
+   "main": "Behavioral: mock interview on conflict, influence and failure (2 h)",
+   "side": "Coding: heaps and binary search, 3 timed exercises (2 h); warm-up screens (1 h)",
+   "check": "A friend outside work scores the mock 3 of 5 or better on situation, action, result and length. Go / no-go: drill score 0.70; 0 screens from 3 warm-ups (applied-to-screen) means rewrite the resume from their answers before Mon Feb 22",
    "hours": 5
   },
   {
    "week": 8,
    "date": "2027-02-22",
    "stage": "Top pick",
-   "main": "System design: mock interview on a chat service",
-   "side": "Coding: 3 timed exercises",
-   "check": "Mock scored 4 of 5",
+   "main": "System design: mock interview on a chat service (2 h)",
+   "side": "Coding: dynamic programming, 2 timed exercises (2 h); apply to Northwind (1 h)",
+   "check": "Northwind post still open on Feb 22 (fallback: Contoso); a study partner scores the mock 4 of 5 on the same design rubric",
    "hours": 5
   },
   {
    "week": 9,
    "date": "2027-03-01",
    "stage": "Top pick",
-   "main": "Coding: 4 timed exercises",
-   "side": "System design: design a search index",
-   "check": "3 of 4 exercises pass their tests",
+   "main": "Coding: trees and graphs, 3 timed exercises (2 h)",
+   "side": "System design: design a search index (2 h); apply to Contoso, and Litware if the answer was yes (1 h)",
+   "check": "Contoso post still open on Mar 1 (fallback: the next Yes company on the shortlist)",
    "hours": 5
   },
   {
    "week": 10,
    "date": "2027-03-08",
    "stage": "Top pick",
-   "main": "Behavioral: mock interview on scope and influence",
-   "side": "Coding: 3 timed exercises",
-   "check": "Every story has a number",
+   "main": "Behavioral: mock interview on scope and influence (2 h)",
+   "side": "Coding: intervals, 3 timed exercises (2 h); screens (1 h)",
+   "check": "A friend outside work scores the mock 4 of 5 on situation, action, result and length",
    "hours": 5
   },
   {
    "week": 11,
    "date": "2027-03-15",
    "stage": "Top pick",
-   "main": "System design: design a metrics pipeline",
-   "side": "Deep dive: answer 10 follow-up questions",
+   "main": "System design: design a metrics pipeline (3 h)",
+   "side": "Deep dive: answer 10 follow-up questions (1 h); screens (1 h)",
    "check": "10 answers written",
    "hours": 5
   },
@@ -176,9 +217,9 @@
    "week": 12,
    "date": "2027-03-22",
    "stage": "Top pick",
-   "main": "Coding: 4 timed exercises",
-   "side": "System design: redo the weakest design",
-   "check": "Weakest design scored 4 of 5",
+   "main": "Coding: binary search and dynamic programming, 4 timed exercises (2 h)",
+   "side": "System design: redo the weakest design (2 h); screens (1 h)",
+   "check": "A study partner scores the weakest design 4 of 5 on the design rubric",
    "hours": 5
   }
  ],
@@ -187,51 +228,56 @@
    "weeks": "1-7",
    "dates": "Mon Jan 4 to Sun Feb 21",
    "stage": "Warm-up",
-   "do": "Practice every round type; apply to warm-up companies on Mon Jan 25",
-   "check": "Mock scored 3 of 5"
+   "do": "Practice every round type; apply to the 3 warm-up companies on Mon Jan 25",
+   "check": "Go / no-go on Mon Feb 15: at least 1 screen from 3 warm-ups before any top pick is sent"
   },
   {
    "weeks": "8-12",
    "dates": "Mon Feb 22 to Sun Mar 28",
    "stage": "Top pick",
    "do": "Apply to top picks; run the loops",
-   "check": "At least 1 recruiter reply by week 10, else rewrite the resume"
+   "check": "At least 1 top-pick screen by week 11, else send the next shortlist wave"
   }
  ],
  "measures": [
   {
    "metric": "Study hours per week",
-   "baseline": "0 h on 2026-12-21",
-   "target": "5 h by week 2",
+   "baseline": "2 h in the week of 2026-12-14",
+   "target": "5 h by week 2, Jan 11 (+150%)",
    "pivot": "under 3 h two weeks in a row: drop a resource",
    "command": "careerbrew jobs metric hours-week"
   },
   {
    "metric": "Drill score",
-   "baseline": "0.40 on 2026-12-21",
-   "target": "0.70 by week 7",
+   "baseline": "0.40 on 2026-12-21 (4 of 10 drills)",
+   "target": "0.70 by week 7, Feb 15 (+75%)",
    "pivot": "under 0.55 in week 5: drill only the weakest round",
    "command": "careerbrew jobs metric drill-score"
   },
   {
    "metric": "Applied to screen",
-   "baseline": "0.20 in the last search",
-   "target": "0.30 by week 12",
-   "pivot": "under 0.15 after 10 applications: rewrite the resume",
+   "baseline": "2 of 10 on 2026-06-30",
+   "target": "1 of 3 warm-ups by week 7, Feb 15 (+67%)",
+   "pivot": "0 screens from 3 warm-ups by week 7: rewrite the resume before Mon Feb 22",
    "command": "careerbrew jobs metric applied-to-screen"
   }
  ],
  "open_questions": [
   {
    "question": "Does Litware hire remote in Canada?",
-   "next": "Ask a recruiter",
+   "next": "Ask a recruiter; yes: Top pick wave on Mon Mar 1, no: drop it",
    "by": "2027-01-18"
+  },
+  {
+   "question": "What are Contoso's interview rounds?",
+   "next": "Read the careers page and ask the recruiter",
+   "by": "2027-02-15"
   }
  ],
  "resources": [
   {
    "gap": "System design",
-   "resource": "A design primer",
+   "resource": "A design primer, in weeks 1, 3, 5, 6, 8, 9, 11 and 12",
    "cost": "free",
    "hours": "20 h",
    "link": "https://learn.example.com/design"
@@ -240,24 +286,21 @@
  "loop_coverage": {
   "system_design": [
    1,
-   2,
    3,
    5,
-   7,
+   6,
    8,
    9,
    11,
    12
   ],
   "behavioral": [
-   1,
-   3,
-   6,
+   2,
+   7,
    10
   ],
   "deep_dive": [
    4,
-   7,
    11
   ]
  },
@@ -268,5 +311,5 @@
    "source": "https://rules.example.com/spacing"
   }
  ],
- "before_start": "Day 1: run `careerbrew teach next` (30 min). First applications Mon Jan 25; top pick Northwind on Mon Feb 22."
+ "before_start": "Mon Dec 28: run `careerbrew teach next` (30 min). First applications Mon Jan 25; top pick Northwind on Mon Feb 22."
 }

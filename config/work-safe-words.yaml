@@ -65,4 +65,4 @@ allowed:
 allowed_patterns:
   # "resume" as a verb: at the start of a sentence or after a word that takes a verb, and followed by a word that
   # cannot continue a phrase about the document. "Update your resume from home" stays blocked.
-  - '(?:^\s*(?:[-*]\s+)?|[.!?;:]\s+|\b(?:to|will|can|should|must|may|could|would|then|not|we|you|they|it|worker|job|run|process)\s+)resumes?\s+(?:(?:the|a|an|it|its|where|later|after|when|processing|work)\b|from\s+(?:the|a|an|its|where|saved|checkpoint)\b)'
+  - '(?:^\s*(?:[-*]\s+)?|[.!?;:]\s+|\b(?:to|will|can|should|must|may|could|would|then|not|we|you|they|it|worker|job|run|process)\s+)resumes?\s+(?:(?:the|a|an|it|its|where|later|after|when|processing|work|indexing|syncing|training|deploying|polling|streaming|downloading|uploading)\b|from\s+(?:the|a|an|its|where|saved|checkpoint)\b)'

@@ -7,6 +7,7 @@ use careerbrew_setup::redaction::py_space;
 use chrono::{Datelike, Duration, NaiveDate};
 use regex::{Captures, Regex};
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
 
@@ -128,7 +129,14 @@ fn practises(text: &str) -> bool {
 
 fn asks_the_employer(sentence: &str) -> bool {
     let rules = rules();
-    rules.employer_topic.is_match(sentence)
+    // "resume" the verb is work talk, not the document.
+    let topic = words()
+        .allowed_patterns
+        .iter()
+        .fold(sentence.to_owned(), |text, verb| {
+            verb.replace_all(&text, " | ").into_owned()
+        });
+    rules.employer_topic.is_match(&topic)
         && any_match(&rules.employer_ask, sentence, |found| {
             let start = found.get(0).expect("a match").start();
             !middle_has(found, "hiring") && !rules.negation.is_match(&sentence[..start])
@@ -156,14 +164,27 @@ fn refusal(place: &str) -> String {
     format!("{place}: asks the person to go to their employer; use their own records, or leave the claim out")
 }
 
+/// The plan's own field names. Any other key is supplied text, so a refusal names it by position.
+const FIELDS: &str = "version companies weeks phases measures open_questions resources loop_coverage learning_rules \
+before_start company fit pay ai dev world remote canada pay_known role fit_note where_remote canada_url canada_label \
+canada_note evidence post_date ask_by checked when rounds judge prep story next stage loop_source loop_source_kind \
+misses week date main side check hours dates do metric baseline target pivot command question by gap resource cost \
+link system_design behavioral deep_dive rule cite source";
+
 fn walk(part: &Value, place: &str) -> Result<(), String> {
     match part {
-        Value::String(text) if sentences(text).into_iter().any(asks_the_employer) => {
+        // One form for accented letters, so that a combining accent reads as the letter it makes.
+        Value::String(text) if sentences(&nfc(text)).into_iter().any(asks_the_employer) => {
             Err(refusal(place))
         }
-        Value::Object(items) => items
-            .iter()
-            .try_for_each(|(key, value)| walk(value, &format!("{place}.{key}"))),
+        Value::Object(items) => items.iter().enumerate().try_for_each(|(i, (key, value))| {
+            let name = if FIELDS.split_whitespace().any(|field| field == key) {
+                key.clone()
+            } else {
+                format!("#{}", i + 1)
+            };
+            walk(value, &format!("{place}.{name}"))
+        }),
         Value::Array(items) => items
             .iter()
             .enumerate()
@@ -334,6 +355,20 @@ fn study_weeks(data: &Map<String, Value>) -> Vec<Week> {
     weeks
 }
 
+/// A week whose date the checks cannot read is left out of them, so it is named.
+fn unread_dates(data: &Map<String, Value>) -> impl Iterator<Item = String> + '_ {
+    list(data, "weeks")
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| {
+            row["date"].as_str().is_some_and(|text| {
+                let head: String = text.chars().take(10).collect();
+                NaiveDate::parse_from_str(&head, "%Y-%m-%d").is_err()
+            })
+        })
+        .map(|(i, _)| format!("weeks[{i}].date: write it as YYYY-MM-DD, so that the schedule checks can read this week"))
+}
+
 fn spans(numbers: &[i64]) -> String {
     match numbers {
         [one] => one.to_string(),
@@ -413,15 +448,23 @@ fn written_day(text: &str, start: NaiveDate) -> Option<NaiveDate> {
 fn last_top_pick(weeks: &[Week], data: &Map<String, Value>) -> Option<NaiveDate> {
     let top = &rules().top_pick;
     let start = weeks[0].date;
+    // As the Command center reads them: the first readable row of each name counts, then only an eligible one.
+    let mut seen = HashSet::new();
     let dated = list(data, "companies")
         .iter()
-        .filter(|row| matches!(row["canada"].as_str(), Some("yes" | "region")))
         .filter(|row| {
-            !field(row.get("company")).is_empty()
+            let name = field(row.get("company"));
+            !name.is_empty()
+                && matches!(
+                    row["canada"].as_str(),
+                    Some("yes" | "region" | "ask" | "no")
+                )
                 && ["pay", "ai", "dev", "world", "remote"]
                     .iter()
                     .all(|part| row["fit"][part].as_u64().is_some_and(|n| n <= 2))
+                && seen.insert(careerbrew_tutor::casefold(&name))
         })
+        .filter(|row| matches!(row["canada"].as_str(), Some("yes" | "region")))
         .filter_map(|row| {
             let when = field(row.get("when"));
             (top.is_match(&field(row.get("stage"))) || top.is_match(&when))
@@ -481,7 +524,7 @@ fn undated_drill_score(data: &Map<String, Value>) -> Option<String> {
 /// A part the file does not have is never required here.
 pub fn gaps(data: &Map<String, Value>) -> Vec<String> {
     let weeks = study_weeks(data);
-    let mut problems = Vec::new();
+    let mut problems: Vec<String> = unread_dates(data).collect();
     if !weeks.is_empty() {
         problems.extend(quiet_behavioral(&weeks, data));
         problems.extend(late_practice(&weeks, data));
@@ -755,6 +798,71 @@ mod tests {
             work_words("Job_search block, then the hiring managers"),
             ["job search", "hiring manager"]
         );
+    }
+
+    #[test]
+    fn a_refusal_never_prints_a_supplied_key() {
+        let plan = json!({"Sample private note": "Ask HR about your CV."});
+        assert_eq!(employer(&plan.to_string()), Err(refusal("plan.#1")));
+    }
+
+    #[test]
+    fn a_combining_accent_is_read_as_the_letter() {
+        let line = "Ask your manager about your re\u{301}sume\u{301}.";
+        assert_eq!(employer(line), Err(refusal("text.line.1")));
+    }
+
+    #[test]
+    fn the_employer_check_tells_the_verb_from_the_document() {
+        assert_eq!(
+            employer("Ask your manager to resume the stalled build."),
+            Ok(())
+        );
+        for line in [
+            "Ask your manager about your resume.",
+            "Ask your manager about your résumé.",
+        ] {
+            assert_eq!(employer(line), Err(refusal("text.line.1")), "{line}");
+        }
+    }
+
+    #[test]
+    fn resume_before_a_work_verb_is_work_talk() {
+        assert_eq!(
+            work_words("Resume indexing after the update."),
+            Vec::<&str>::new()
+        );
+        for text in [
+            "Update your resume indexing.",
+            "Send your résumé after the update.",
+        ] {
+            assert!(!work_words(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_repeated_company_counts_once_as_the_command_center_reads_it() {
+        let mut plan = last_day_on("Mon Feb 15", &[]);
+        let dated = plan["companies"][0].clone();
+        let mut asked = dated.clone();
+        asked["canada"] = json!("ask");
+        asked["company"] = json!(dated["company"].as_str().unwrap().to_uppercase());
+        plan["companies"] = json!([asked, dated]);
+        plan["phases"] = json!([]);
+        assert_eq!(problems(&plan), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_week_date_in_another_form_is_named() {
+        for date in ["20270104", "٢٠٢٧-٠١-٠٤"] {
+            let mut plan = sample();
+            plan["weeks"][0]["date"] = json!(date);
+            let got = problems(&plan);
+            assert!(
+                got[0].starts_with("weeks[0].date: write it as YYYY-MM-DD"),
+                "{date}"
+            );
+        }
     }
 
     #[test]
