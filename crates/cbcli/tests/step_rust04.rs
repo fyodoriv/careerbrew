@@ -193,18 +193,6 @@ fn draft_judge_matches_python() {
 fn draft_commands_refuse_what_they_cannot_match() {
     strict(NOW);
     let home = home();
-    let redaction = prepare_setup(&Setup {
-        id: "redaction-input",
-        cli: &[],
-        files: &[
-            ("inputs/directory.json", DIRECTORY),
-            (
-                "inputs/ask-link.txt",
-                "I need access to the database, permission denied\n",
-            ),
-            ("profile.yaml", "name: Synthetic Person\n"),
-        ],
-    });
     let mut cases = Vec::new();
     for directory in ["invalid.json", "float.json", "twice.json", "nan.json"] {
         cases.push(route(&home, "ask-link.txt", directory, &["--json"]));
@@ -229,14 +217,6 @@ fn draft_commands_refuse_what_they_cannot_match() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         same(&home, args, false, "draft.route");
     }
-    let args = route(&redaction, "ask-link.txt", "directory.json", &[]);
-    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-    assert_eq!(observe(&redaction, &argv, &Side::Native).code, Some(64));
-    same(&redaction, &args, false, "draft.route");
-    let args = judge(&redaction, "ask-link.txt", "C100", "directory.json", &[]);
-    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-    assert_eq!(observe(&redaction, &argv, &Side::Native).code, Some(64));
-    same(&redaction, &args, false, "draft.judge");
 }
 
 // ---------- "privacy.scan" --file ----------
@@ -358,16 +338,6 @@ fn privacy_scan_refuses_what_it_cannot_match() {
     for args in &cases[..8] {
         same(&home, args, false, "privacy.scan");
     }
-    let redaction = prepare_setup(&Setup {
-        id: "scan-redaction",
-        cli: &[],
-        files: &[("profile.yaml", "name: Synthetic Person\n")],
-    });
-    let draft = outside(&redaction, "clean.md", b"Synthetic notes\n");
-    let args = scan(&[&draft], &[]);
-    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-    assert_eq!(observe(&redaction, &argv, &Side::Native).code, Some(64));
-    same(&redaction, &args, false, "privacy.scan");
 }
 
 /// Negative control for the scan: a clean draft and a leaking one differ
@@ -499,16 +469,20 @@ fn secret_set_from_a_pipe_matches_python() {
     );
 }
 
-/// The wave-10b handlers refuse when a redaction input exists.
+/// With terms to redact, the wave-10b lines come out as Python's `say`
+/// writes them.
 #[test]
-fn wave10b_refuses_with_a_redaction_input() {
+fn wave10b_redacts_as_python() {
     strict(NOW);
     let home = prepare_setup(&Setup {
         id: "wave10b-redact",
         cli: &[],
         files: &[
             (".plaintext", ""),
-            ("profile.yaml", "name: Synthetic Person\n"),
+            (
+                "sensitive-terms.txt",
+                "approval\ndata file\nread a secret\n",
+            ),
         ],
     });
     for argv in [
@@ -516,12 +490,75 @@ fn wave10b_refuses_with_a_redaction_input() {
         &["data", "edit", "missing.yaml"],
         &["secret", "set", "synthetic-service"],
     ] {
-        assert_eq!(
-            observe(&home, argv, &Side::Native).code,
-            Some(64),
-            "{argv:?}"
-        );
+        assert_same(&home, argv, true, "wave10b terms");
+        let native = observe(&home, argv, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
     }
+}
+
+/// With a profile and a terms list, `draft` lines are redacted and `draft
+/// route --json` stays as `print` writes it.
+#[test]
+fn draft_commands_redact_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "draft-redact",
+        cli: &[],
+        files: &[
+            ("inputs/directory.json", DIRECTORY),
+            (
+                "inputs/ask-link.txt",
+                "I need access to the database, permission denied\n",
+            ),
+            ("inputs/draft-name.txt", "cc @sam we need database access\n"),
+            ("profile.yaml", "name: Synthetic Person\nemployer: C100\n"),
+            ("sensitive-terms.txt", "t-0001\ndraft\nbreaks\n"),
+        ],
+    });
+    for args in [
+        route(&home, "ask-link.txt", "directory.json", &[]),
+        judge(&home, "draft-name.txt", "C100", "directory.json", &[]),
+        judge(&home, "missing.txt", "C100", "directory.json", &[]),
+    ] {
+        same(&home, &args, true, "draft terms");
+        let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+        let native = observe(&home, &argv, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    }
+    let json = route(&home, "ask-link.txt", "directory.json", &["--json"]);
+    same(&home, &json, true, "draft.route --json terms");
+}
+
+/// `privacy scan --file` with terms: one line per match with its line and
+/// kind, a path finding beside it, and `--show` left to Python.
+#[test]
+fn privacy_scan_reports_terms_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "scan-terms",
+        cli: &[],
+        files: &[
+            ("profile.yaml", "name: Synthetic Person\n"),
+            ("sensitive-terms.txt", "zebrafish\nZebraFish\nsee each\n"),
+        ],
+    });
+    let hits = outside(
+        &home,
+        "hits.md",
+        b"Synthetic Person here\nz3brafish and prezebrafishes, zebra\nfish\nsee private/notes\nzebrafish zebrafish\n",
+    );
+    let clean = outside(&home, "clean.md", b"Synthetic notes\n");
+    for args in [
+        scan(&[&hits], &[]),
+        scan(&[&hits, &clean, &hits], &[]),
+        scan(&[&clean], &[]),
+        scan(&[&clean], &["--show"]),
+    ] {
+        same(&home, &args, true, "privacy.scan terms");
+    }
+    let shown = scan(&[&hits], &["--show"]);
+    let argv: Vec<&str> = shown.iter().map(String::as_str).collect();
+    assert_eq!(observe(&home, &argv, &Side::Native).code, Some(64));
 }
 
 /// Negative control: a missing and an existing data file differ in output.

@@ -1,5 +1,8 @@
 //! Native CLI handlers owned by `rust-06` (see `steps/mod.rs`).
 //!
+//! Each line is redacted as Python's `say` does it (`Ctx::say_terms`, read
+//! before any write). A plugin lock refuses.
+//!
 //! `sync export <file>` writes the encrypted personal → corporate settings
 //! bundle, as Python's `sync.export` does. Only the success path is served:
 //! every case where Python prints `error:` (a corporate machine, a bundle
@@ -36,7 +39,7 @@
 //! only regular files and folders (Python's `rglob` and the native walk
 //! then pick the same files). The member order and gzip header may differ
 //! from Python's; `backup verify` and `backup restore` read either.
-use super::Ctx;
+use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -232,11 +235,11 @@ fn export_row() -> String {
 }
 
 fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
-    // The output line goes through `privacy.redact`; with none of its
-    // inputs present it reads no term and prints the line unchanged.
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // The output line goes through `privacy.redact`.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     // Python writes to the path as typed but checks it with `~` expanded;
     // a relative path depends on the working folder. Both go to Python.
     if !file.starts_with('/') || !plain_path(file) {
@@ -328,9 +331,12 @@ fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     Some(Outcome {
-        stdout: format!(
-            "exported from personal machine: level=settings items={} -> {file}\n",
-            picked.len()
+        stdout: say_text(
+            &format!(
+                "exported from personal machine: level=settings items={} -> {file}",
+                picked.len()
+            ),
+            &terms,
         ),
         stderr: String::new(),
         code: 0,
@@ -484,11 +490,12 @@ fn import_row(items: usize) -> String {
 }
 
 fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
-    // The output lines go through `privacy.redact`; with none of its inputs
-    // present it reads no term (and no plugin ladder exists).
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // The output lines go through `privacy.redact`. A plugin can add a
+    // ladder: Python reads it.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let root_text = ctx.root.to_str()?;
     if !root_text.starts_with('/') {
         return None;
@@ -627,10 +634,14 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
-    let mut stdout = format!("imported bundle from {from} machine: {added} new record(s)\n");
+    let mut stdout = say_text(
+        &format!("imported bundle from {from} machine: {added} new record(s)"),
+        &terms,
+    );
     if ignored > 0 {
-        stdout.push_str(&format!(
-            "ignored {ignored} setting(s): only a known ladder and one of its levels are accepted on a corporate machine\n"
+        stdout.push_str(&say_text(
+            &format!("ignored {ignored} setting(s): only a known ladder and one of its levels are accepted on a corporate machine"),
+            &terms,
         ));
     }
     Some(Outcome {
@@ -785,12 +796,12 @@ fn restore_row(files: usize) -> String {
 
 fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
     use std::os::unix::fs::MetadataExt;
-    // The output lines go through `privacy.redact`; with none of its inputs
-    // present it reads no term. Relative or `~` paths depend on the working
-    // folder or the home, and go to Python.
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // The output lines go through `privacy.redact`. Relative or `~` paths
+    // depend on the working folder or the home, and go to Python.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     if !plain_absolute(file) || !plain_absolute(dest) {
         return None;
     }
@@ -881,9 +892,11 @@ fn restore(file: &str, dest: &str, ctx: &Ctx) -> Option<Outcome> {
         }
     }
     Some(Outcome {
-        stdout: format!(
-            "restored {count} file(s) to {dest}\nthe machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`\n"
-        ),
+        stdout: say_text(&format!("restored {count} file(s) to {dest}"), &terms)
+            + &say_text(
+                "the machine role is not part of a backup: a folder restored on a corporate machine is marked corporate; check with `CAREERBREW_HOME=<folder> careerbrew machine show`",
+                &terms,
+            ),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -995,10 +1008,11 @@ fn absent_path(path: &Path) -> Option<bool> {
 
 fn create(ctx: &Ctx) -> Option<Outcome> {
     // The output lines go through `privacy.redact`; a plugin's policy may
-    // limit the targets (and its lock is a redaction input).
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // limit the targets.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     if !absent_path(&ctx.root.join("plugins.lock.json"))?
         || !absent_path(&ctx.root.join("plugins"))?
     {
@@ -1054,9 +1068,9 @@ fn create(ctx: &Ctx) -> Option<Outcome> {
     }
     let mut stdout = String::new();
     for path in &written {
-        stdout.push_str(&format!(
-            "backup written and verified: {}\n",
-            path.display()
+        stdout.push_str(&say_text(
+            &format!("backup written and verified: {}", path.display()),
+            &terms,
         ));
     }
     Some(Outcome {

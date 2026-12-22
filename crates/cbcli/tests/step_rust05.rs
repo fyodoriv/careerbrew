@@ -455,6 +455,84 @@ fn config_show_refuses_what_it_cannot_match() {
     assert_same(&empty, extra, false, "config.show");
 }
 
+const TEAM_LOCK: (&str, &str) = (
+    "plugins.lock.json",
+    r#"{"plugins":{"aa-squad":{"name":"aa-squad","version":"1","extends":"base-co"},"base-co":{"name":"base-co","version":"1"}}}"#,
+);
+const BASE_MANIFEST: (&str, &str) = (
+    "plugins/base-co/careerbrew-plugin.yaml",
+    "name: base-co\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {work_start: '08:00', work_end: '16:00', standup_days: [0, 2], work_wrap_minutes: 45, serve_port: 1}\n",
+);
+const BASE_TEAMS: (&str, &str) = (
+    "plugins/base-co/teams.yaml",
+    "team-a: {work_start: '07:30', target_level: staff}\nboth: {}\nbad: {work_start: wrong}\nzone: {standup_tz: Europe/Paris}\n",
+);
+const SQUAD_MANIFEST: (&str, &str) = (
+    "plugins/aa-squad/careerbrew-plugin.yaml",
+    "name: aa-squad\nversion: '1'\nextends: base-co\nteam_settings: teams.yaml\nsettings_defaults: {work_end: '18:00'}\n",
+);
+const SQUAD_TEAMS: (&str, &str) = ("plugins/aa-squad/teams.yaml", "both: {}\n");
+
+fn team_home(id: &'static str, settings: &'static str) -> Home {
+    prepare_setup(&Setup {
+        id,
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            TEAM_LOCK,
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+            ("settings.yaml", settings),
+        ]),
+    })
+}
+
+/// `team_settings.layers` under `config show`: base plugin first, then the
+/// one that extends it, then the saved team; a saved key wins over all.
+#[test]
+fn config_show_layers_team_settings_as_python() {
+    strict(NOW);
+    let cases = [
+        ("no-team", "serve_port: 9000\n"),
+        ("team", "selected_team: team-a\n"),
+        ("saved-wins", "selected_team: team-a\nwork_start: '10:00'\n"),
+        ("unknown-team", "selected_team: nosuch\n"),
+    ];
+    for (id, settings) in cases {
+        let home = team_home(id, settings);
+        assert!(assert_same(&home, &["config", "show"], true, "config.show"));
+        let native = observe(&home, &["config", "show"], &Side::Native);
+        assert!(native.stdout.contains("plugin"), "{id}: {}", native.stdout);
+        assert!(!native.stdout.contains("selected_team"), "{id}");
+    }
+    let lone = prepare_setup(&Setup {
+        id: "saved-team-no-plugin",
+        cli: &[],
+        files: files(vec![PLAIN, ("settings.yaml", "selected_team: team-a\n")]),
+    });
+    assert!(assert_same(&lone, &["config", "show"], true, "config.show"));
+}
+
+/// Where Python raises, and for `standup_tz`, which needs tzdata, the native
+/// binary refuses.
+#[test]
+fn config_show_refuses_team_settings_it_cannot_layer() {
+    strict(NOW);
+    let cases = [
+        ("ambiguous-team", "selected_team: both\n"),
+        ("invalid-default", "selected_team: bad\n"),
+        ("zone-default", "selected_team: zone\n"),
+        ("team-not-text", "selected_team: 7\n"),
+    ];
+    for (id, settings) in cases {
+        let home = team_home(id, settings);
+        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
+        assert_same(&home, &["config", "show"], false, "config.show");
+    }
+}
+
 #[test]
 fn config_set_matches_python() {
     strict(NOW);
