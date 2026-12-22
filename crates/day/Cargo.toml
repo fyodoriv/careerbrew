@@ -8,6 +8,7 @@ publish = false
 
 [dependencies]
 careerbrew-vault = { path = "../vault" }
+careerbrew-career = { path = "../career" }
 careerbrew-setup = { path = "../setup" }
 careerbrew-projects = { path = "../projects" }
 careerbrew-feed = { path = "../feed" }

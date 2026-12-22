@@ -9,6 +9,7 @@ pub mod difflib;
 pub mod done_elsewhere;
 pub mod handoff;
 pub mod log_view;
+pub mod planner;
 pub mod pm_checks;
 pub mod pm_learn;
 mod promise_target;
