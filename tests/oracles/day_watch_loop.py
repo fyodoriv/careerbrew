@@ -41,6 +41,7 @@ def waits(base: int, added: list[int]) -> list[int]:
     seen: list[float] = []
     now = [0.0]
     turns = iter(added)
+    done: list[bool] = []
     real_time = watch.time
 
     class Clock:
@@ -51,11 +52,13 @@ def waits(base: int, added: list[int]) -> list[int]:
         @staticmethod
         def sleep(seconds: float) -> None:
             now[0] += seconds
-            seen[-1] += seconds
+            if not done:  # the sleep after the last call belongs to no turn
+                seen[-1] += seconds
 
     def turn(interval: int | None = None) -> dict[str, int] | None:
         n = next(turns, None)
         if n is None:
+            done.append(True)
             watch.write_state(state="off")
             return None
         seen.append(0)
