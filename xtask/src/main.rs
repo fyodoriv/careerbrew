@@ -23,6 +23,7 @@ mod metrics;
 mod noise_floor;
 mod normalize;
 mod observer_probe;
+mod phase_oracle;
 mod push_context;
 mod repository_checks;
 mod resources;
@@ -528,8 +529,8 @@ fn main() -> ExitCode {
     eprintln!("       cargo xtask migration measure --step <id> --python <absolute-path> --out <new-file> [--pairs <n>] [--test-allow-few-pairs] [--test-candidate <absolute-path>]");
     eprintln!("       cargo xtask migration decide --step <id> --baseline <file> --verify <file> --measure <file> --out <new-file> [--test-noise-floor <absolute-file>]");
     eprintln!("       cargo xtask migration noise-floor --baseline <absolute-file>");
-    eprintln!("       cargo xtask migration vector-check --python <absolute-path> --generator <repo-path> --driver <repo-path> (--candidate <absolute-path> | --test-candidate-script <repo-path>) --out <new-file> [--test-plant <remove-case|change-byte|unicode-mismatch>]");
-    eprintln!("       cargo xtask migration verify --step <id> --python <absolute-path> --out <new-file> [--test-candidate <absolute-path>] [--test-oracle <absolute-path>] [--test-wrong-vector <set>] [--test-plant-home-write <file-name>] [--test-scope <full|allow-python>]");
+    eprintln!("       cargo xtask migration vector-check [--python <absolute-path> --generator <repo-path> --driver <repo-path>] (--candidate <absolute-path> | --test-candidate-script <repo-path>) --out <new-file> [--test-plant <remove-case|change-byte|unicode-mismatch>]");
+    eprintln!("       cargo xtask migration verify --step <id> [--python <absolute-path>] --out <new-file> [--test-candidate <absolute-path>] [--test-oracle <absolute-path>] [--test-wrong-vector <set>] [--test-plant-home-write <file-name>] [--test-scope <full|allow-python>]");
     eprintln!("       cargo xtask migration toolchain-identity --rustc <absolute-path>");
     eprintln!(
         "       cargo xtask migration capture-actions --python <absolute-path> --out <new-file>"
@@ -989,8 +990,8 @@ fn verify_command(rest: &[std::ffi::OsString]) -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    let (Some(step), Some(python), Some(output)) = (step, python, output) else {
-        eprintln!("migration verify: --step, --python and --out are required");
+    let (Some(step), Some(output)) = (step, output) else {
+        eprintln!("migration verify: --step and --out are required");
         return ExitCode::from(2);
     };
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -999,7 +1000,7 @@ fn verify_command(rest: &[std::ffi::OsString]) -> ExitCode {
     match verify::run(
         root,
         &step.to_string_lossy(),
-        std::path::Path::new(&python),
+        python.as_deref().map(std::path::Path::new),
         candidate.as_deref().map(std::path::Path::new),
         oracle.as_deref().map(std::path::Path::new),
         verify::Plants {
@@ -1071,9 +1072,8 @@ fn vector_check_command(rest: &[std::ffi::OsString]) -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    let [Some(python), Some(generator), Some(driver), binary, script, Some(output), plant] = slots
-    else {
-        eprintln!("migration vector-check: --python, --generator, --driver and --out are required");
+    let [python, generator, driver, binary, script, Some(output), plant] = slots else {
+        eprintln!("migration vector-check: --out is required");
         return ExitCode::from(2);
     };
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1100,9 +1100,20 @@ fn vector_check_command(rest: &[std::ffi::OsString]) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let (generator, driver) = match (generator, driver) {
+        (Some(g), Some(d)) => (g, d),
+        (None, None) if python.is_none() => (
+            vecdriver::RUST_04.generator.into(),
+            vecdriver::RUST_04.driver.into(),
+        ),
+        _ => {
+            eprintln!("migration vector-check: provide both --generator and --driver");
+            return ExitCode::from(2);
+        }
+    };
     let result = vecdriver::record(
         root,
-        std::path::Path::new(&python),
+        python.as_deref().map(std::path::Path::new),
         std::path::Path::new(&generator),
         std::path::Path::new(&driver),
         candidate,

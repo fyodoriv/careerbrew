@@ -15,6 +15,9 @@ use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_career::{evidence, ladder_grade, promo, py, standup, when};
+use careerbrew_day::clock;
+pub(super) use careerbrew_day::clock::{as_map, read_map_yaml};
+use careerbrew_day::standup as assembly;
 use careerbrew_vault::canon::Canon;
 use std::io::Write;
 use std::path::Path;
@@ -107,54 +110,14 @@ pub(super) fn same_repo() -> bool {
     }
 }
 
-/// `store.read_yaml(path, {}) or {}` as a mapping, or None when Python would
-/// crash on `.get` (a truthy value that is not a mapping) or the read fails.
-pub(super) fn read_map_yaml(path: &Path) -> Option<Map> {
-    let value = careerbrew_career::read_yaml(path, Map::new().into()).ok()?;
-    as_map(&value)
-}
-
 /// `read_map_yaml` for a check before a refusal: it never creates a key.
 pub(super) fn peek_map_yaml(path: &Path) -> Option<Map> {
     let value = careerbrew_career::peek_yaml(path, Map::new().into()).ok()?;
     as_map(&value)
 }
 
-/// `value or {}` as a mapping (None for a truthy non-mapping).
-pub(super) fn as_map(value: &Value) -> Option<Map> {
-    if let Some(map) = value.as_object() {
-        Some(map.clone())
-    } else if !careerbrew_career::truthy(Some(value)) {
-        Some(Map::new())
-    } else {
-        None
-    }
-}
-
-/// The zone name `calendar.local_tz()` uses: the `timezone` setting, else
-/// `TZ`, else the `/etc/localtime` link. None when Python would raise or fall
-/// back to UTC with a warning, or when the name is not one the Rust zone
-/// table holds.
 pub(super) fn zone_name(ctx: &Ctx) -> Option<String> {
-    let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let setting = settings.get("timezone");
-    let name = if careerbrew_career::truthy(setting) {
-        setting?.as_str()?.to_owned()
-    } else {
-        let env = std::env::var("TZ").unwrap_or_default();
-        let env = env.trim_start_matches(':').to_owned();
-        if env.is_empty() {
-            let link = std::fs::canonicalize("/etc/localtime").ok()?;
-            let link = link.to_str()?.to_owned();
-            link.split_once("/zoneinfo/")?.1.to_owned()
-        } else {
-            env
-        }
-    };
-    if name.is_empty() || when::zone(&name).is_err() {
-        return None;
-    }
-    Some(name)
+    clock::zone_name(&ctx.root)
 }
 
 /// `zone_name` for a zone this machine also has a file for, so Python's
@@ -164,26 +127,8 @@ pub(super) fn zone_file_name(ctx: &Ctx) -> Option<String> {
     super::rust20::zone_ok(&name, &name).then_some(name)
 }
 
-/// `calendar.now()`, truncated to whole seconds (every caller here prints
-/// `isoformat(timespec="seconds")` or a date).
 pub(super) fn py_now(ctx: &Ctx) -> Option<when::At> {
-    let pinned = std::env::var("CAREERBREW_NOW")
-        .ok()
-        .filter(|value| !value.is_empty());
-    if let Some(pinned) = pinned {
-        let (naive, offset) = when::parse(&pinned).ok()?;
-        return Some(match offset {
-            Some(offset) => when::fixed(naive, offset),
-            None => when::attach(naive, when::zone(&zone_name(ctx)?).ok()?),
-        });
-    }
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
-    let (naive, offset) = when::parse(&crate::events::stamp(secs)).ok()?;
-    let utc = when::fixed(naive, offset?);
-    Some(when::into(&utc, when::zone(&zone_name(ctx)?).ok()?))
+    clock::py_now(&ctx.root)
 }
 
 /// `calendar.now_utc()`.
@@ -999,35 +944,6 @@ footer { margin-top: 32px; font-size: 0.85rem; }
 const STANDUP_HIDDEN: &str =
     "titles hidden: stdout is not a terminal and no plugin policy allows agents to read business data";
 
-/// The standup settings `standup.window` reads, in the forms served here.
-struct StandupCfg {
-    days: Vec<i64>,
-    hh: u32,
-    mm: u32,
-    minutes: i64,
-    mode: &'static str,
-    tz: String,
-    proof_minutes: i64,
-    me: Vec<String>,
-}
-
-/// The window `standup.window` returns, as the report prints it.
-struct StandupWindow {
-    range: standup::Window,
-    end_day: String,
-    since: String,
-    until: String,
-    compares: String,
-    tz_name: String,
-}
-
-/// Text that is printable ASCII only, so every Python string operation on
-/// it (`split`, `strip`, `\d`, `json.dumps`, `yaml.safe_load`) agrees with
-/// the byte operations here.
-fn printable(text: &str) -> bool {
-    text.bytes().all(|b| (0x20..0x7f).contains(&b))
-}
-
 /// True when `pathlib.Path` prints `path` unchanged.
 fn plain_root(path: &str) -> bool {
     !(path.is_empty()
@@ -1039,190 +955,6 @@ fn plain_root(path: &str) -> bool {
         || path.ends_with("/..")
         || (path.len() > 1 && path.ends_with('/'))
         || path == ".")
-}
-
-/// `standup.window`'s settings, or None for a value Python could read
-/// another way or crash on.
-fn standup_cfg(ctx: &Ctx) -> Option<StandupCfg> {
-    let settings = read_map_yaml(&ctx.root.join("settings.yaml"))?;
-    let falsy = |key: &str| !careerbrew_career::truthy(settings.get(key));
-    let days: Vec<i64> = match settings.get("standup_days") {
-        None => vec![0, 1, 2, 3, 4],
-        Some(value) => value
-            .as_array()?
-            .iter()
-            .map(|d| if d.is_boolean() { None } else { d.as_i64() })
-            .collect::<Option<_>>()?,
-    };
-    if days.is_empty() {
-        return None;
-    }
-    let time = match settings.get("standup_time") {
-        None => "10:00",
-        Some(value) => value.as_str()?,
-    };
-    let (h, m) = time.split_once(':')?;
-    let short =
-        |part: &str| (1..=2).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit());
-    if !short(h) || !short(m) {
-        return None;
-    }
-    let (hh, mm): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
-    if hh > 23 || mm > 59 {
-        return None;
-    }
-    let minutes = match settings.get("standup_minutes") {
-        None => 15,
-        Some(value) if !value.is_boolean() => value.as_i64()?,
-        Some(_) => return None,
-    };
-    if !(0..=100_000).contains(&minutes) {
-        return None;
-    }
-    let mode = if falsy("standup_window") {
-        "previous-day"
-    } else {
-        match settings.get("standup_window")?.as_str()? {
-            "previous-day" => "previous-day",
-            "since-last" => "since-last",
-            _ => return None,
-        }
-    };
-    let proof_minutes = match settings.get("standup_proof_minutes") {
-        None => 60,
-        Some(v) => v.as_i64()?,
-    };
-    let me = if falsy("standup_me") {
-        vec![]
-    } else {
-        strings(settings.get("standup_me"))?
-    };
-    if !falsy("project_priority") {
-        strings(settings.get("project_priority"))?;
-    }
-    let tz = if falsy("standup_tz") {
-        zone_name(ctx)?
-    } else {
-        let name = settings.get("standup_tz")?.as_str()?;
-        let shape = name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_+-/".contains(&b));
-        if !shape || when::zone(name).is_err() {
-            return None;
-        }
-        name.to_owned()
-    };
-    Some(StandupCfg {
-        days,
-        hh,
-        mm,
-        minutes,
-        mode,
-        tz,
-        proof_minutes,
-        me,
-    })
-}
-
-/// `standup.window(now)`, or None when Python would raise or when the
-/// start day has a UTC offset change (its wall time could read two ways).
-fn standup_window(ctx: &Ctx, cfg: &StandupCfg) -> Option<StandupWindow> {
-    let tz = when::zone(&cfg.tz).ok()?;
-    let end = when::into(&py_now(ctx)?, tz);
-    let end_naive = end.naive_local();
-    let end_wall = end_naive.and_utc().timestamp();
-    let mut day = end.date_naive();
-    if cfg.mode == "previous-day" {
-        day = day.pred_opt()?;
-    }
-    for _ in 0..15 {
-        let weekday: i64 = day.format("%u").to_string().parse::<i64>().ok()? - 1;
-        if cfg.days.contains(&weekday) {
-            let start_naive = day.and_hms_opt(cfg.hh, cfg.mm, 0)?;
-            let start_wall = start_naive.and_utc().timestamp();
-            if start_wall + cfg.minutes * 60 <= end_wall {
-                let start = when::attach(start_naive, tz);
-                let offsets: Vec<i32> = [day.and_hms_opt(0, 0, 0)?, day.and_hms_opt(23, 59, 59)?]
-                    .into_iter()
-                    .map(|naive| when::attach(naive, tz).offset().local_minus_utc())
-                    .collect();
-                if offsets
-                    .iter()
-                    .any(|o| *o != start.offset().local_minus_utc())
-                {
-                    return None;
-                }
-                let label = "%a %b %d, %H:%M";
-                return Some(StandupWindow {
-                    range: standup::Window {
-                        start,
-                        end,
-                        zone: tz,
-                        minutes: cfg.proof_minutes,
-                    },
-                    end_day: end.date_naive().to_string(),
-                    since: when::strftime(&start, label),
-                    until: when::strftime(&end, label),
-                    compares: when::strftime(&start, "%a %b %d"),
-                    tz_name: cfg.tz.clone(),
-                });
-            }
-        }
-        day = day.pred_opt()?;
-    }
-    None
-}
-
-/// The rows of a JSONL store file, or None when a line break, a read or a
-/// row could read another way in Python.
-fn standup_jsonl(path: &Path) -> Option<Vec<Value>> {
-    let context = careerbrew_vault::transfer::Context::from_env().ok()?;
-    let store = context.store();
-    let text = store
-        .read_text(path, Some(""), true)
-        .ok()?
-        .unwrap_or_default();
-    if text.chars().any(|c| {
-        matches!(
-            c,
-            '\r' | '\u{0b}'
-                | '\u{0c}'
-                | '\u{1c}'
-                | '\u{1d}'
-                | '\u{1e}'
-                | '\u{85}'
-                | '\u{2028}'
-                | '\u{2029}'
-        )
-    }) {
-        return None;
-    }
-    Some(
-        store
-            .read_jsonl(path, true)
-            .ok()?
-            .iter()
-            .map(careerbrew_setup::value::from_canon)
-            .collect(),
-    )
-}
-
-/// `standup.updated(saved_at, w)`, for a saved time with an offset.
-fn standup_updated(saved_at: &str, w: &StandupWindow, cfg: &StandupCfg) -> Option<String> {
-    if saved_at.is_empty() {
-        return Some(String::new());
-    }
-    let b = saved_at.as_bytes();
-    if b.len() != 25 || !printable(saved_at) || b[10] != b'T' || !matches!(b[19], b'+' | b'-') {
-        return None;
-    }
-    let (naive, offset) = when::parse(saved_at).ok()?;
-    let at = when::into(&when::fixed(naive, offset?), when::zone(&cfg.tz).ok()?);
-    Some(if at.date_naive().to_string() == w.end_day {
-        format!("updated {}", when::strftime(&at, "%H:%M"))
-    } else {
-        format!("updated {}", when::strftime(&at, "%a %b %d, %H:%M"))
-    })
 }
 
 /// `html.escape(text, quote=True)`.
@@ -1307,8 +1039,8 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     if !plain_root(root) {
         return None;
     }
-    let cfg = standup_cfg(ctx)?;
-    let w = standup_window(ctx, &cfg)?;
+    let cfg = assembly::cfg(&ctx.root)?;
+    let w = assembly::window(&ctx.root, &cfg)?;
     let stamp = when::iso_seconds(&py_now(ctx)?);
     let rows_path = ctx.root.join("work/standup.json");
     let saved = match inputs.get("rows") {
@@ -1319,7 +1051,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     if !saved.is_null() && rows.is_none() {
         return None;
     }
-    let updated = standup_updated(
+    let updated = assembly::updated(
         match saved.get("saved_at") {
             None | Some(Value::Null) => "",
             Some(v) => v.as_str()?,
@@ -1346,17 +1078,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
             return None;
         }
     }
-    let report = standup::build(
-        &w.range,
-        standup::Inputs {
-            saved: &saved,
-            notes: &notes,
-            evidence: &standup_jsonl(&ctx.root.join("work/evidence.jsonl"))?,
-            feed: &standup_jsonl(&ctx.root.join("work/feed/events.jsonl"))?,
-            ranked: &careerbrew_projects::project_priority::entries(&ctx.root).ok()?,
-            me: &cfg.me,
-        },
-    )?;
+    let report = assembly::report(&ctx.root, &cfg, &w, &saved, &notes)?;
     for dir in ["work", "work/feed", "out"] {
         standup_dir_ok(&ctx.root.join(dir))?;
     }
@@ -1378,6 +1100,7 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         gated,
         failed,
         groups,
+        ..
     } = report;
     let has_rows = rows.is_some_and(|r| !r.is_empty());
     let cleared = rows.is_some_and(Vec::is_empty) || (gated && shown == 0 && !failed.is_empty());

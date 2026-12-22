@@ -158,10 +158,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The `error:` line of `cli.main`, or one refusal line.
         _ if out.code == 2 => Said::One,
         // A plain `print`: nothing is redacted.
-        "metrics.time-saved" | "indie.review" if json => return Some(out),
+        "metrics.time-saved" if json => return Some(out),
+        // The JSON is a plain `print`; the text form redacts its own lines.
+        "indie.review" => return Some(out),
         // One `say` per line after a write. Each text is one line: counts,
         // fixed words and printable names.
         "work.project.add"
+        | "work.project.check"
         | "work.project.sync"
         | "work.project.source"
         | "metrics.time-saved"
@@ -760,10 +763,69 @@ fn project_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 fn project_check(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
-    if !args.flag("since") || !args.text("status").is_some_and(|s| !s.is_empty()) {
+    let status = args.text("status").unwrap_or("");
+    if args.flag("since") {
+        if status.is_empty() {
+            return None;
+        }
+        return project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"));
+    }
+    if !printable(status) || status.len() > 200 {
         return None;
     }
-    project_error(ctx, &format!("--since stamps nothing, so it takes no --status (fix: read what changed, then `careerbrew work project check {name} <ref> --status ...`)"))
+    let wanted = args.text("ref");
+    if wanted.is_some_and(|r| !printable(r)) {
+        return None;
+    }
+    super::rust16::pin_clock(&ctx.root)?;
+    let stamp = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let record = record_mut(&mut every, name)?;
+        let Canon::List(sources) = get_mut(record, "sources")? else {
+            return None;
+        };
+        let mut hits = 0_usize;
+        for source in sources.iter_mut() {
+            let Canon::Map(source) = source else {
+                return None;
+            };
+            if let Some(wanted) = wanted {
+                if !matches!(get(source, "ref"), Some(Canon::Str(r)) if r == wanted) {
+                    continue;
+                }
+            }
+            put(source, "checked_at", Canon::Str(stamp.clone()));
+            pop(source, "stale_reason");
+            if !status.is_empty() {
+                put(source, "status", Canon::Str(status.into()));
+            }
+            hits += 1;
+        }
+        if hits == 0 {
+            // A ref with no literal match may be an alias: Python resolves it.
+            if wanted.is_some() {
+                return None;
+            }
+            return Some(Change::Error(format!(
+                "{name} has no sources yet (fix: `careerbrew work project source {name} <kind> <ref>`)"
+            )));
+        }
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("checked {hits} source(s) of {name}\n"),
+            event: Some(vec![
+                ("action", quoted("check")),
+                ("count", hits.to_string()),
+                ("status", quoted("ok")),
+            ]),
+        })
+    })
 }
 
 /// Python's `format(x, "g")` for a plain decimal, when Rust's shortest form
@@ -2489,7 +2551,7 @@ fn graph_messages(every: &[(String, Canon)]) -> Option<Vec<String>> {
 /// The `ProjectError` `projects.add` raises for these records, or None
 /// when it raises none (the add then saves a random id: Python runs it).
 #[allow(clippy::too_many_arguments)]
-fn add_error(
+fn add_record(
     every: &[(String, Canon)],
     name: &str,
     stale: &str,
@@ -2499,22 +2561,27 @@ fn add_error(
     links: &[String],
     kind: &str,
     event_on: &str,
-) -> Option<String> {
+) -> Option<Result<Pairs, String>> {
     if !every.iter().all(|(n, _)| !n.is_empty() && printable(n)) {
         return None;
     }
     if every.iter().any(|(n, _)| n == name) {
-        return Some(format!(
+        return Some(Err(format!(
             "project {name} already exists (see `careerbrew work project show {name}`)"
-        ));
+        )));
     }
     if let Err(message) = parse_days(stale)? {
-        return Some(message);
+        return Some(Err(message));
     }
+    let mut fresh: Pairs = Vec::new();
     for (value, key, limit) in [(title, "title", 200), (group, "group", 60)] {
         if !value.is_empty() && value != "none" {
-            if let Err(message) = label(value, key, limit)? {
-                return Some(message);
+            match label(value, key, limit)? {
+                Err(message) => return Some(Err(message)),
+                Ok(text) if !text.is_empty() => {
+                    fresh.push((Canon::Str(key.into()), Canon::Str(text)));
+                }
+                Ok(_) => {}
             }
         }
     }
@@ -2526,9 +2593,9 @@ fn add_error(
     let mut kind_now = "";
     if !kind.is_empty() {
         if kind != "prep" && kind != "none" {
-            return Some(format!(
+            return Some(Err(format!(
                 "unknown project kind {kind}; use prep (or none to clear it)"
-            ));
+            )));
         }
         kind_now = if kind == "none" { "" } else { kind };
     }
@@ -2539,14 +2606,16 @@ fn add_error(
         }
         match iso_day(event_on.trim_matches(' ')) {
             Day::Invalid => {
-                return Some(format!(
+                return Some(Err(format!(
                     "the event day looks like 2026-11-03, not {}",
                     py_repr(event_on)?
-                ))
+                )))
             }
             Day::Unsure => return None,
             Day::Valid if kind_now != "prep" => {
-                return Some("only a prep project has an event day (fix: add --kind prep)".into())
+                return Some(Err(
+                    "only a prep project has an event day (fix: add --kind prep)".into(),
+                ))
             }
             Day::Valid => {}
         }
@@ -2558,7 +2627,6 @@ fn add_error(
             unique.push(link);
         }
     }
-    let mut fresh: Pairs = Vec::new();
     if !parent.is_empty() {
         fresh.push((Canon::Str("parent".into()), Canon::Str(parent.into())));
     }
@@ -2566,13 +2634,18 @@ fn add_error(
         fresh.push((Canon::Str("links".into()), Canon::List(unique)));
     }
     let mut with_new = every.to_vec();
-    with_new.push((name.to_owned(), Canon::Map(fresh)));
+    with_new.push((name.to_owned(), Canon::Map(fresh.clone())));
     let problems = graph_messages(&with_new)?;
-    (!problems.is_empty()).then(|| problems.join("; "))
+    if !problems.is_empty() {
+        return Some(Err(problems.join("; ")));
+    }
+    // A prep project prints its study plan, which stays Python.
+    if kind_now == "prep" || (!event_on.is_empty() && event_on != "none") {
+        return None;
+    }
+    Some(Ok(fresh))
 }
 
-/// `work project add`: served only when `projects.add` raises
-/// `ProjectError`, which it does before any write but the lock.
 fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let name = printable_name(args)?;
     let text = |key: &str| args.text(key).unwrap_or("");
@@ -2602,10 +2675,55 @@ fn project_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             "a project name uses lowercase letters, digits, and dashes (max 40)",
         );
     }
-    writer_error(ctx, |every| {
-        add_error(
-            every, name, stale, title, group, parent, links, kind, event_on,
-        )
+    // `--memory` may create a research log, which stays Python.
+    let memory = !text("memory").is_empty();
+    super::rust16::pin_clock(&ctx.root)?;
+    let created = careerbrew_teacher::now_local(&ctx.root)
+        .to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    // One `uuid4().hex`, drawn here so the plan made before and under the
+    // lock is the same.
+    let id = careerbrew_projects::projects::new_record()["incarnation_id"]
+        .as_str()?
+        .to_owned();
+    project_write(ctx, |store| {
+        let mut every = load_projects(store, &ctx.root)?;
+        let fields = match add_record(
+            &every, name, stale, title, group, parent, links, kind, event_on,
+        )? {
+            Err(message) => return Some(Change::Error(message)),
+            Ok(fields) => fields,
+        };
+        // An inactive project may draw a warning first: Python decides.
+        let inactive = every.iter().any(|(_, record)| {
+            plain_map(record).is_none_or(|record| {
+                get(record, "archived_at").is_some_and(truthy)
+                    || get(record, "status")
+                        .is_some_and(|status| !matches!(status, Canon::Str(s) if s == "active"))
+            })
+        });
+        if memory || inactive {
+            return None;
+        }
+        let days = parse_days(stale)?.ok()?;
+        let mut record: Pairs = vec![
+            (Canon::Str("incarnation_id".into()), Canon::Str(id.clone())),
+            (Canon::Str("created_at".into()), Canon::Str(created.clone())),
+            (Canon::Str("memory".into()), Canon::Str(String::new())),
+            (
+                Canon::Str("stale_after_days".into()),
+                Canon::Int(days.into()),
+            ),
+            (Canon::Str("sources".into()), Canon::List(Vec::new())),
+            (Canon::Str("tasks".into()), Canon::List(Vec::new())),
+        ];
+        record.extend(fields);
+        every.push((name.to_owned(), Canon::Map(record)));
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out: format!("project {name} added (stale after {days}d)\n"),
+            event: Some(vec![("action", quoted("add")), ("status", quoted("ok"))]),
+        })
     })
 }
 
@@ -4489,13 +4607,11 @@ fn no_active_bet(store: &Store, root: &Path) -> Option<()> {
     Some(())
 }
 
-/// `indie review --json` with no active bet: every week has no outcome and
-/// no recorded hours, there is no bet row, and the trend has only zeros
-/// and nulls. The text form writes a run page: Python runs it.
+/// `indie review` with no active bet: every week has no outcome and no
+/// recorded hours, there is no bet row, and the trend has only zeros and
+/// nulls. The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !args.flag("json") {
-        return None;
-    }
+    let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
         Value::Missing => 4,
         Value::Text(text) | Value::Number(text) => text.parse().ok()?,
@@ -4526,15 +4642,17 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let goal = indie_progress_json(&store, &ctx.root, year, month)?;
     let today = civil_days(year, month, day)?;
-    let mut rows = Vec::new();
+    let mut days = Vec::new();
     for k in (0..weeks).rev() {
         let end = u64::try_from(today - 7 * k).ok()?;
-        let stamp = events::stamp(end * 86_400);
-        rows.push(format!(
-            "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
-            quoted(&stamp[..10])
-        ));
+        days.push(events::stamp(end * 86_400).get(..10)?.to_owned());
     }
+    // Everything the run page depends on is read before the first write.
+    let page = if json {
+        None
+    } else {
+        Some((super::run_page::open(ctx)?, ctx.say_terms()?))
+    };
     make_dirs(&ctx.root, &["indie"])?;
     emit_json(
         ctx,
@@ -4545,6 +4663,18 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ("bets", "0".to_owned()),
         ],
     );
+    if let Some((pages, terms)) = page {
+        return indie_review_text(ctx, pages, &days, &terms);
+    }
+    let rows: Vec<String> = days
+        .iter()
+        .map(|day| {
+            format!(
+                "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
+                quoted(day)
+            )
+        })
+        .collect();
     said(
         format!(
             "{{\"weeks\": [{}], \"bets\": [], \"trend\": {{\"outcomes\": {{\"earlier\": 0.0, \"recent\": 0.0}}, \"hours_per_outcome\": {{\"earlier\": null, \"recent\": null}}, \"asks_per_outcome\": {{\"earlier\": null, \"recent\": null}}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
@@ -4552,4 +4682,73 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         0,
     )
+}
+
+/// The text form with no active bet: `runs.indie_review` of weeks that hold
+/// nothing, or the step lines with `run_pages` off.
+fn indie_review_text(
+    ctx: &Ctx,
+    pages: super::run_page::Pages,
+    days: &[String],
+    terms: &[String],
+) -> Option<Outcome> {
+    use super::run_page::{Count, Item, Run};
+    let n = days.len();
+    let count = |name: &'static str, value: usize| Count {
+        name,
+        shown: value.to_string(),
+        json: value.to_string(),
+    };
+    let headline = format!(
+        "indie review: 0 outcome(s) in {n} week(s); agent-hours per outcome no-data -> no-data"
+    );
+    let run = Run {
+        run: "indie-review",
+        title: "Indie review",
+        done: days
+            .iter()
+            .map(|day| Item {
+                label: format!("Week to {day}: 0 outcome(s)"),
+                id: format!("week-{day}"),
+                evidence: "no agent-hours recorded; 0 ask(s)".into(),
+                ..Default::default()
+            })
+            .collect(),
+        blockers: Vec::new(),
+        next: Vec::new(),
+        counts: vec![count("weeks", n), count("outcomes", 0), count("bets", 0)],
+        commands: &["careerbrew indie review"],
+        tables: Vec::new(),
+        page_headline: headline.clone(),
+        headline,
+    };
+    let mut stdout = String::new();
+    if !pages.on() {
+        for day in days {
+            stdout.push_str(&super::say_text(
+                &format!("  week to {day}: 0 outcome(s), no-data agent-hour(s), no-data h per outcome, 0 ask(s)"),
+                terms,
+            ));
+        }
+        stdout.push_str(&super::say_text(
+            &format!("indie review: 0 outcome(s) in {n} week(s)"),
+            terms,
+        ));
+    }
+    let done = pages.finish(&run, terms)?;
+    stdout.push_str(&done.stdout);
+    if let Some(e) = done.event {
+        emit_json(
+            ctx,
+            "report.write",
+            &[
+                ("command", quoted(e.command)),
+                ("status", quoted(e.status)),
+                ("done", e.done.to_string()),
+                ("blockers", e.blockers.to_string()),
+                ("next", e.next.to_string()),
+            ],
+        );
+    }
+    said(stdout, 0)
 }
