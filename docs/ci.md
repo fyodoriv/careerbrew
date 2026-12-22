@@ -689,9 +689,12 @@ Resource measurements wait for the hosted migration batch.
 ## Record step answers on Linux
 
 Push the test changes to a branch. Keep the pull request in draft.
-Supply one to five Cargo suite names, separated by spaces. A suite whose
-source or recording mentions Darwin, macOS or `target_os` needs platform
-review. The Linux recorder rejects it to preserve the Mac observations.
+Supply one to five Cargo suite names, separated by spaces. To preserve
+Mac observations, the recorder refuses a Rust `cfg` branch on `target_os`
+or a Darwin or macOS marker in saved answers. Comments about the Mac are safe.
+The hosted controls use the suite selection loop and the staging step.
+Both platform examples must fail with exit 2. All four machine paths must
+stop staging before it reports a result. Stop recording on any missed case.
 
 ```sh
 branch=$(git branch --show-current)
