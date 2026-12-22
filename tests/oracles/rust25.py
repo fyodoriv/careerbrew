@@ -171,6 +171,8 @@ def normalize(case_id: str, raw: bytes, port: int) -> dict[str, Any]:
         parsed = {"text": body.decode("utf-8", "replace")}
     if isinstance(parsed, dict) and isinstance(parsed.get("key"), str) and len(parsed["key"]) == 44:
         parsed["key"] = "<tab-key>"
+    if isinstance(parsed, dict) and isinstance(parsed.get("step"), dict) and "started" in parsed["step"]:
+        parsed["step"]["started"] = "<started>"
     return {"case": case_id, "status": status, "reason": reason, "headers": headers, "body": parsed}
 
 

@@ -232,6 +232,9 @@ pub fn normalize(id: &str, raw: &[u8], port: u16) -> Value {
     } else {
         json!({"text": String::from_utf8_lossy(body)})
     };
+    if let Some(started) = body.pointer_mut("/step/started") {
+        *started = json!("<started>");
+    }
     if let Some(key) = body.get_mut("key") {
         if key.as_str().is_some_and(|k| k.len() == 44) {
             *key = json!("<tab-key>");

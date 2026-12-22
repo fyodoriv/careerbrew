@@ -14,6 +14,7 @@ pub mod pyjson;
 pub mod reads;
 mod response_cache;
 pub mod server;
+pub mod teach_view;
 pub mod token;
 pub mod tutor_views;
 pub mod version;

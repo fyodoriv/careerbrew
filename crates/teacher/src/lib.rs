@@ -4,6 +4,7 @@
 //! component harness, with the providers in [`seams`].
 
 pub mod goals;
+pub mod interview;
 pub mod seams;
 pub mod synthetic;
 pub mod teacher;

@@ -135,6 +135,7 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
         "/api/library" => library_view(ctx, dist).map(Ok),
         "/api/cards" => cards_view(ctx, dist).map(Ok),
+        "/api/teach" => crate::teach_view::read(ctx, repo(dist)?, public_dir(dist)?),
         "/api/teach/improvements" => improvements_view(ctx, dist).map(Ok),
         _ => None,
     }

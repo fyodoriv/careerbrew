@@ -6925,6 +6925,14 @@ answered by the Python handler: `/api/work`, `/api/standup`, `/api/review`,
 `/api/focus`, `/api/feed/asks` with feed events, and `/api/indie` with a
 live bet or a goal.
 
+**Teach view (#1280):** the native web front answers `GET /api/teach`
+(`crates/web/src/teach_view.rs`) from the teacher component.
+`interview.loop_for` moved from the CLI binary to
+`crates/teacher/src/interview.rs`, so `careerbrew interview`, `prep check`
+and the study focus share it. A home or a knowledge file Rust does not read
+goes to Python: the route only reads. Cases: `teach-*` in
+`tests/fixtures/web/rust25-cases.json`.
+
 **rust-29e, tutor views (2026-12-03, #452):** the native web front now
 answers seven tutor GET routes and one control itself
 (`crates/web/src/tutor_views.rs`): `/api/mistakes`, `/api/goals`,
@@ -6940,8 +6948,7 @@ stamp that is not `YYYY-MM-DDTHH:MM:SS[.ffffff]+HH:MM`, an FSRS state the
 `careerbrew_tutor` parser refuses, a hidden or non-file `*.yaml` entry, a
 Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
-by the Python handler: `GET /api/teach` (the step timer and the next-step
-seams), `GET /api/drill` (FSRS mastery of every drill item),
+by the Python handler: `GET /api/drill` (FSRS mastery of every drill item),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
 re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
 ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,

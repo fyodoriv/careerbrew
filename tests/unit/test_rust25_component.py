@@ -835,6 +835,68 @@ def test_tutor_views_answer_like_python_with_no_python_at_all(candidate: Path, t
     assert (body["cards-review-negative-base"]["review"]["lapses"], body["cards-review-negative-base"]["review"]["leech"]) == (3, True)
 
 
+TEACH_CASES = ("teach-no-goal", "teach-interview-sourced-loop", "teach-interview-unknown-company", "teach-approval-waits", "teach-exercise", "teach-done-new-york")
+
+
+def test_the_teach_view_answers_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: `GET /api/teach` takes the same step natively, with the interview loop from the knowledge files."""
+    env = synthetic_env(tmp_path)
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case in TEACH_CASES:
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == 200, case
+    body = {case: json.loads(actual[case])["body"] for case in TEACH_CASES}
+    kinds = {case: body[case]["step"]["kind"] for case in TEACH_CASES}
+    assert kinds["teach-no-goal"] == "goal"
+    assert kinds["teach-approval-waits"] == "approve"
+    assert kinds["teach-exercise"] == "exercise"
+    assert (kinds["teach-done-new-york"], body["teach-done-new-york"]["summary"]["steps"]) == ("done", 1)
+
+
+def _teach_setup(env: dict[str, str], case_id: str) -> None:
+    """Write one case's files into the data home, as the parity harness does."""
+    code = (
+        "import importlib.util, sys; from pathlib import Path\n"
+        "spec = importlib.util.spec_from_file_location('o', sys.argv[1]); o = importlib.util.module_from_spec(spec); spec.loader.exec_module(o)\n"
+        "root = Path(sys.argv[2]); o.seed(root)\n"
+        "o.apply_setup(root, next(c for c in o.fixture()['cases'] if c['id'] == sys.argv[3]).get('setup'))\n"
+    )
+    run([sys.executable, "-B", "-c", code, str(ORACLE), env["CAREERBREW_HOME"], case_id], env)
+
+
+def _teach_native(candidate: Path, env: dict[str, str]) -> str:
+    """The raw body of `GET /api/teach` from a native server that has no Python to forward to."""
+    oracle = _oracle_module()
+    token = "synthetic-teach-token"
+    port = oracle._free_port()
+    env = env | {"CAREERBREW_SERVE_TOKEN": token}
+    with subprocess.Popen([str(candidate), "serve", "--port", str(port), "--python", "/nonexistent"], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:  # noqa: S603
+        try:
+            assert proc.stdout and b"(native)" in proc.stdout.readline()
+            case = {"method": "GET", "path": "/api/teach", "headers": [["Host", "127.0.0.1:{port}"], ["X-Careerbrew-Token", "{token}"]]}
+            raw = oracle.send_raw(port, oracle.request_bytes(case, port, token))
+        finally:
+            proc.terminate()
+            proc.communicate(timeout=10)
+    head, _, body = raw.partition(b"\r\n\r\n")
+    assert head.split()[1] == b"200", raw[:300]
+    return body.decode()
+
+
+def test_the_teach_view_keeps_the_key_order_of_python(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the raw answer lists the step's keys as Python builds them."""
+    env = synthetic_env(tmp_path)
+    _teach_setup(env, "teach-exercise")
+    raw = _teach_native(candidate, env)
+    code = "from careerbrew import server; print(server._encode(server.teach_view()).decode())"
+    python, native = (dict(json.loads(text, object_pairs_hook=list)) for text in (run([sys.executable, "-B", "-c", code], env), raw))
+    assert [k for k, _ in native["step"]] == [k for k, _ in python["step"]]
+    assert [k for k, _ in native["summary"]] == [k for k, _ in python["summary"]]
+    assert [k for k, _ in dict(native["step"])["exercise"]] == [k for k, _ in dict(python["step"])["exercise"]]
+    assert list(native) == list(python)
+
+
 def test_the_native_view_routes_are_the_python_view_routes() -> None:
     """rust-28i: `server::VIEW_ROUTES` (which views write `web.view`) is `telemetry.VIEW_ROUTES`."""
     from careerbrew import telemetry
