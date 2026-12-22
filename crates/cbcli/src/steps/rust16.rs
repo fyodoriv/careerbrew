@@ -2730,6 +2730,8 @@ fn handoff_latest_before(
 
 /// One promise record as `promises.view` reads it, for the handoff.
 struct LivePromise {
+    /// The handoff item's text; None when it is hidden.
+    text: Option<String>,
     name: String,
     due: String,
     made_at: String,
@@ -2778,7 +2780,7 @@ fn dict_of(value: &Canon) -> Option<&[(Canon, Canon)]> {
 /// project file that is not exactly `safe_dump` of what it parses to, or a
 /// record Python would read differently or fail on (`handoff_items` adds a
 /// text title).
-fn live_promises(root: &Path) -> Option<Vec<LivePromise>> {
+fn live_promises(root: &Path, show: bool) -> Option<Vec<LivePromise>> {
     let context = careerbrew_vault::transfer::Context::from_env().ok()?;
     let store = context.store();
     let path = root.join("work/projects.yaml");
@@ -2834,11 +2836,26 @@ fn live_promises(root: &Path) -> Option<Vec<LivePromise>> {
         // `next_step`: `steps` must be a dict (or falsy) for `in`.
         falsy_or_map(pget(promise, "steps").ok()?)?;
         // `r["title"] + ...` in `handoff_items` needs text.
-        text_or_empty(pget(p, "title").ok()?)?;
+        let title = text_or_empty(pget(p, "title").ok()?)?;
         text_or_empty(pget(p, "parent").ok()?)?;
         ptruthy(pget(promise, "to").ok()?)?;
         ptruthy(pget(promise, "closed").ok()?)?;
+        // `handoff_items`: what the owner's terminal reads for this promise.
+        let text = if show {
+            let mut text = title;
+            let to = text_or_empty(pget(promise, "to").ok()?)?;
+            if !to.is_empty() {
+                text.push_str(&format!(" (to {to})"));
+            }
+            if !due.is_empty() {
+                text.push_str(&format!(", due {due}"));
+            }
+            Some(text)
+        } else {
+            None
+        };
         rows.push(LivePromise {
+            text,
             name: name.clone(),
             due,
             made_at: text_or_empty(pget(promise, "made_at").ok()?)?,
@@ -2881,8 +2898,11 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
         let mut pairs = vec![
             (ckey("id"), ckey(&p.name)),
             (ckey("section"), ckey("promises")),
-            (ckey("live"), Canon::Bool(true)),
         ];
+        if let Some(text) = &p.text {
+            pairs.push((ckey("text"), ckey(text)));
+        }
+        pairs.push((ckey("live"), Canon::Bool(true)));
         if !p.url.is_empty() {
             pairs.push((ckey("link"), ckey(&p.url)));
         }
@@ -2892,8 +2912,8 @@ fn with_live_promises(items: Vec<Canon>, promises: &[LivePromise]) -> Vec<Canon>
 }
 
 fn handoff(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
-    // `show` hides text only when `may_show_business()` is false.
-    if ctx.terminal() {
+    // Python cannot print stored text where stdout is not UTF-8.
+    if ctx.terminal() && !super::unowned::utf8_stdout() {
         return None;
     }
     let action = args.text("action")?;
@@ -3098,6 +3118,8 @@ fn handoff_promise_done(
 }
 
 fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    // `show` hides text only when `may_show_business()` is false.
+    let show = ctx.shows_business()?;
     let root = ctx.root.as_path();
     pin_clock(root)?;
     let today = careerbrew_workday::today().to_string();
@@ -3112,7 +3134,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     } else {
         handoff_latest_before(&store, root, &today)?
     };
-    let promises = live_promises(root)?;
+    let promises = live_promises(root, show)?;
     let items = with_live_promises(items, &promises);
     let day = day.or_else(|| (!items.is_empty()).then(|| today.clone()));
     checked_days(root)?;
@@ -3139,7 +3161,7 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             };
             let shown: Vec<(Canon, Canon)> = pairs
                 .iter()
-                .filter(|(k, _)| !matches!(k, Canon::Str(k) if k == "text"))
+                .filter(|(k, _)| show || !matches!(k, Canon::Str(k) if k == "text"))
                 .cloned()
                 .collect();
             canon_json(&Canon::Map(shown), &mut stdout)?;
@@ -3173,7 +3195,19 @@ fn handoff_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         stdout.push_str(&format!("{title} ({}):\n", mine.len()));
         for i in mine {
-            stdout.push_str(&format!("- [{}] (text hidden)", item_text(i, "id")));
+            let body = if show {
+                // Python stops on an item with no text.
+                let Canon::Map(pairs) = i else {
+                    return None;
+                };
+                match pget(pairs, "text").ok()? {
+                    Some(Canon::Str(text)) => text.as_str(),
+                    _ => return None,
+                }
+            } else {
+                "(text hidden)"
+            };
+            stdout.push_str(&format!("- [{}] {body}", item_text(i, "id")));
             let link = item_text(i, "link");
             if !link.is_empty() {
                 stdout.push(' ');
