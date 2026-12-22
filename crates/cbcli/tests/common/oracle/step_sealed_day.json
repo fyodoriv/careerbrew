@@ -430,6 +430,66 @@
     "day_commands_match_python_in_an_init_home#21": {
       "args": [
         "day",
+        "send"
+      ],
+      "label": "a sent mark",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-sent-2026-11-20.md 125",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": false
+    },
+    "day_commands_match_python_in_an_init_home#22": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/plan-2026-11-20.json 361",
+          "mail.yaml 105",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "sensitive-terms.txt 105",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/[REDACTED]/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#23": {
+      "args": [
+        "day",
         "inbox"
       ],
       "label": "day/plan-2026-11-20.json",
@@ -451,7 +511,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#22": {
+    "day_commands_match_python_in_an_init_home#24": {
       "args": [
         "day",
         "inbox"
@@ -475,7 +535,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#23": {
+    "day_commands_match_python_in_an_init_home#25": {
       "args": [
         "day",
         "inbox"
@@ -499,7 +559,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#24": {
+    "day_commands_match_python_in_an_init_home#26": {
       "args": [
         "day",
         "inbox"
@@ -523,7 +583,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#25": {
+    "day_commands_match_python_in_an_init_home#27": {
       "args": [
         "day",
         "pm-grade"
@@ -554,7 +614,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#26": {
+    "day_commands_match_python_in_an_init_home#28": {
       "args": [
         "day",
         "pm-grade",
@@ -586,7 +646,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#27": {
+    "day_commands_match_python_in_an_init_home#29": {
       "args": [
         "day",
         "pm-grade",
@@ -615,68 +675,6 @@
           "work/sources.yaml 105"
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#28": {
-      "args": [
-        "day",
-        "send"
-      ],
-      "label": "day/plan-2026-11-20.json",
-      "python": {
-        "code": 2,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-11-20.md 509",
-          "day/plan-2026-11-20.json 361",
-          "day/pm-shown-2026-11-20.json 189",
-          "mail.yaml 105",
-          "settings.yaml 20 f1daf46e9a1eb8a3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#29": {
-      "args": [
-        "day",
-        "send",
-        "--via",
-        "email"
-      ],
-      "label": "day/plan-2026-11-20.json",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-11-20.md 509",
-          "day/plan-2026-11-20.json 361",
-          "day/pm-shown-2026-11-20.json 189",
-          "mail.yaml 105",
-          "settings.yaml 20 f1daf46e9a1eb8a3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
       },
       "served": true
     },
@@ -706,6 +704,68 @@
     "day_commands_match_python_in_an_init_home#30": {
       "args": [
         "day",
+        "send"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 2,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 f1daf46e9a1eb8a3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "not sent: add --yes to post it to Slack (agents: only after the user says yes)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#31": {
+      "args": [
+        "day",
+        "send",
+        "--via",
+        "email"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.send\";event\": \"cli.run\";saves\": \"pm_update\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-11-20.md 509",
+          "day/plan-2026-11-20.json 361",
+          "day/pm-shown-2026-11-20.json 189",
+          "mail.yaml 105",
+          "settings.yaml 20 f1daf46e9a1eb8a3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "mailto:?subject=Daily%20update%202026-11-20&body=Nothing%20recorded%20yet.\nopen that link to get a draft in your mail app; you press send\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#32": {
+      "args": [
+        "day",
         "inbox"
       ],
       "label": "day/plan-2026-11-20.json",
@@ -727,7 +787,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#31": {
+    "day_commands_match_python_in_an_init_home#33": {
       "args": [
         "day",
         "pm-grade"
@@ -758,7 +818,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#32": {
+    "day_commands_match_python_in_an_init_home#34": {
       "args": [
         "day",
         "pm-grade",
@@ -790,7 +850,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#33": {
+    "day_commands_match_python_in_an_init_home#35": {
       "args": [
         "day",
         "pm-grade",
@@ -822,7 +882,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#34": {
+    "day_commands_match_python_in_an_init_home#36": {
       "args": [
         "day",
         "send"
@@ -852,7 +912,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#35": {
+    "day_commands_match_python_in_an_init_home#37": {
       "args": [
         "day",
         "send",
@@ -884,7 +944,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#36": {
+    "day_commands_match_python_in_an_init_home#38": {
       "args": [
         "day",
         "inbox"
@@ -909,7 +969,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#37": {
+    "day_commands_match_python_in_an_init_home#39": {
       "args": [
         "day",
         "check"
@@ -932,7 +992,35 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#38": {
+    "day_commands_match_python_in_an_init_home#4": {
+      "args": [
+        "day",
+        "plan"
+      ],
+      "label": "day/plan-2026-11-20.json",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/calendars.yaml 105",
+          "day/plan-2026-11-20.json 361",
+          "mail.yaml 105",
+          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
+          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
+          "out/reports/latest.html 4619 ed89d19e968a4894",
+          "out/reports/latest.json 892 69e74662ff73aef8",
+          "settings.yaml 98 63cb0987bf5c49f8",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#40": {
       "args": [
         "day",
         "check",
@@ -956,7 +1044,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#39": {
+    "day_commands_match_python_in_an_init_home#41": {
       "args": [
         "day",
         "update",
@@ -999,35 +1087,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#4": {
-      "args": [
-        "day",
-        "plan"
-      ],
-      "label": "day/plan-2026-11-20.json",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "blockers\": 0;command\": \"day-plan\";done\": 1;event\": \"report.write\";next\": 1;status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.plan\";event\": \"cli.run\";saves\": \"day_plan\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/calendars.yaml 105",
-          "day/plan-2026-11-20.json 361",
-          "mail.yaml 105",
-          "out/reports/day-plan-20261120-090000.html 4619 ed89d19e968a4894",
-          "out/reports/day-plan-20261120-090000.json 892 69e74662ff73aef8",
-          "out/reports/latest.html 4619 ed89d19e968a4894",
-          "out/reports/latest.json 892 69e74662ff73aef8",
-          "settings.yaml 98 63cb0987bf5c49f8",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "page: <root>/live/data/out/reports/day-plan-20261120-090000.html\nday-plan: ok: plan for 2026-11-20: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0; 1 done, 0 blocker(s), 1 next action(s); next: careerbrew data edit day/calendars.yaml (agents: careerbrew report latest --json)\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#40": {
+    "day_commands_match_python_in_an_init_home#42": {
       "args": [
         "day",
         "next"
@@ -1050,7 +1110,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#41": {
+    "day_commands_match_python_in_an_init_home#43": {
       "args": [
         "day",
         "plan"
@@ -1078,7 +1138,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#42": {
+    "day_commands_match_python_in_an_init_home#44": {
       "args": [
         "day",
         "plan",
@@ -1108,7 +1168,7 @@
       },
       "served": false
     },
-    "day_commands_match_python_in_an_init_home#43": {
+    "day_commands_match_python_in_an_init_home#45": {
       "args": [
         "day",
         "question",
@@ -1134,7 +1194,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#44": {
+    "day_commands_match_python_in_an_init_home#46": {
       "args": [
         "day",
         "history"
@@ -1157,7 +1217,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#45": {
+    "day_commands_match_python_in_an_init_home#47": {
       "args": [
         "day",
         "history",
@@ -1183,7 +1243,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#46": {
+    "day_commands_match_python_in_an_init_home#48": {
       "args": [
         "day",
         "inbox"
@@ -1207,7 +1267,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#47": {
+    "day_commands_match_python_in_an_init_home#49": {
       "args": [
         "day",
         "pm-grade"
@@ -1235,70 +1295,6 @@
           "work/sources.yaml 105"
         ],
         "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#48": {
-      "args": [
-        "day",
-        "pm-grade",
-        "--json"
-      ],
-      "label": "paris",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-24.md 509",
-          "day/plan-2026-10-24.json 361",
-          "day/pm-shown-2026-10-24.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#49": {
-      "args": [
-        "day",
-        "pm-grade",
-        "--record"
-      ],
-      "label": "paris",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-24.md 509",
-          "day/plan-2026-10-24.json 361",
-          "day/pm-shown-2026-10-24.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
       },
       "served": true
     },
@@ -1335,6 +1331,70 @@
     "day_commands_match_python_in_an_init_home#50": {
       "args": [
         "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "paris",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-24.md 509",
+          "day/plan-2026-10-24.json 361",
+          "day/pm-shown-2026-10-24.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#51": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--record"
+      ],
+      "label": "paris",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-24.md 509",
+          "day/plan-2026-10-24.json 361",
+          "day/pm-shown-2026-10-24.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\nrecorded 0 tagged line(s) as evidence\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#52": {
+      "args": [
+        "day",
         "send"
       ],
       "label": "paris",
@@ -1362,7 +1422,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#51": {
+    "day_commands_match_python_in_an_init_home#53": {
       "args": [
         "day",
         "send",
@@ -1394,7 +1454,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#52": {
+    "day_commands_match_python_in_an_init_home#54": {
       "args": [
         "day",
         "question",
@@ -1426,7 +1486,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#53": {
+    "day_commands_match_python_in_an_init_home#55": {
       "args": [
         "day",
         "question",
@@ -1449,7 +1509,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#54": {
+    "day_commands_match_python_in_an_init_home#56": {
       "args": [
         "day",
         "question",
@@ -1473,7 +1533,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#55": {
+    "day_commands_match_python_in_an_init_home#57": {
       "args": [
         "day",
         "question",
@@ -1498,7 +1558,7 @@
       },
       "served": false
     },
-    "day_commands_match_python_in_an_init_home#56": {
+    "day_commands_match_python_in_an_init_home#58": {
       "args": [
         "day",
         "question",
@@ -1521,7 +1581,7 @@
       },
       "served": false
     },
-    "day_commands_match_python_in_an_init_home#57": {
+    "day_commands_match_python_in_an_init_home#59": {
       "args": [
         "day",
         "inbox"
@@ -1542,69 +1602,6 @@
           "work/sources.yaml 105"
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#58": {
-      "args": [
-        "day",
-        "pm-grade"
-      ],
-      "label": "2026-10-25T09:00:00",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-25.md 509",
-          "day/plan-2026-10-25.json 361",
-          "day/pm-shown-2026-10-25.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
-      },
-      "served": true
-    },
-    "day_commands_match_python_in_an_init_home#59": {
-      "args": [
-        "day",
-        "pm-grade",
-        "--json"
-      ],
-      "label": "2026-10-25T09:00:00",
-      "python": {
-        "code": 0,
-        "events": [
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
-          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
-          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
-          "day/calendars.yaml 105",
-          "day/log-2026-10-25.md 509",
-          "day/plan-2026-10-25.json 361",
-          "day/pm-shown-2026-10-25.json 189",
-          "mail.yaml 105",
-          "settings.yaml 43 0b824038b1fb33b3",
-          "work/feed/.lock 0 cbf29ce484222325",
-          "work/sources.yaml 105"
-        ],
-        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
       },
       "served": true
     },
@@ -1638,6 +1635,69 @@
     "day_commands_match_python_in_an_init_home#60": {
       "args": [
         "day",
+        "pm-grade"
+      ],
+      "label": "2026-10-25T09:00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-25.md 509",
+          "day/plan-2026-10-25.json 361",
+          "day/pm-shown-2026-10-25.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "ladder generic-swe, next level senior (for you only: never part of the sent update)\n  none   Delivery and execution (0 line(s))\n  none   Code quality and reliability (0 line(s))\n  none   Measurable impact (0 line(s))\n  none   Technical design (0 line(s))\n  none   Ownership and operations (0 line(s))\n  none   Leadership and mentoring (0 line(s))\n  none   Collaboration and communication (0 line(s))\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#61": {
+      "args": [
+        "day",
+        "pm-grade",
+        "--json"
+      ],
+      "label": "2026-10-25T09:00:00",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.plan\";meetings\": 0;status\": \"ok\";tasks\": 0;v\": \"0.1.0\";",
+          "event\": \"day.log\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "event\": \"work.ladder_grade\";lines\": 1;none\": 7;status\": \"ok\";strong\": 0;v\": \"0.1.0\";",
+          "command\": \"day.pm-grade\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/.pm-sent-2026-10-23.lock 0 cbf29ce484222325",
+          "day/calendars.yaml 105",
+          "day/log-2026-10-25.md 509",
+          "day/plan-2026-10-25.json 361",
+          "day/pm-shown-2026-10-25.json 189",
+          "mail.yaml 105",
+          "settings.yaml 43 0b824038b1fb33b3",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/sources.yaml 105"
+        ],
+        "stdout": "{\n  \"ladder\": \"generic-swe\",\n  \"level\": \"senior\",\n  \"lines\": [\n    {\n      \"dims\": []\n    }\n  ],\n  \"coverage\": [\n    {\n      \"id\": \"delivery\",\n      \"name\": \"Delivery and execution\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"quality\",\n      \"name\": \"Code quality and reliability\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"impact\",\n      \"name\": \"Measurable impact\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"design\",\n      \"name\": \"Technical design\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"ownership\",\n      \"name\": \"Ownership and operations\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"leadership\",\n      \"name\": \"Leadership and mentoring\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    },\n    {\n      \"id\": \"collaboration\",\n      \"name\": \"Collaboration and communication\",\n      \"coverage\": \"none\",\n      \"line_count\": 0\n    }\n  ],\n  \"suggestions\": [\n    {\n      \"id\": \"delivery\"\n    },\n    {\n      \"id\": \"quality\"\n    },\n    {\n      \"id\": \"impact\"\n    },\n    {\n      \"id\": \"design\"\n    },\n    {\n      \"id\": \"ownership\"\n    },\n    {\n      \"id\": \"leadership\"\n    },\n    {\n      \"id\": \"collaboration\"\n    }\n  ],\n  \"recorded\": 0\n}\n"
+      },
+      "served": true
+    },
+    "day_commands_match_python_in_an_init_home#62": {
+      "args": [
+        "day",
         "pm-grade",
         "--record"
       ],
@@ -1667,7 +1727,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#61": {
+    "day_commands_match_python_in_an_init_home#63": {
       "args": [
         "day",
         "send"
@@ -1697,7 +1757,7 @@
       },
       "served": true
     },
-    "day_commands_match_python_in_an_init_home#62": {
+    "day_commands_match_python_in_an_init_home#64": {
       "args": [
         "day",
         "send",

@@ -107,6 +107,7 @@ fn day_commands_match_python_in_an_init_home() {
     }
     later_page_matches_python();
     run_matches_python();
+    review_cases();
     unsupported_homes_are_left_alone();
 }
 
@@ -143,6 +144,43 @@ fn sealed_texts(h: &Home) -> serde_json::Value {
 
 fn seeds_day(args: &[&str], file: &str) -> bool {
     file == WORK && !args.contains(&"--recheck")
+}
+
+/// Review points of the four day commands and the day page.
+fn review_cases() {
+    // A sent update: the preview never changes the mark.
+    let mark = "day/pm-sent-2026-11-20.md";
+    let h = home(false);
+    apply(&h, &Change::Write(mark, "the sent update\n"));
+    let sealed = fs::read(h._dir.path().join("snap/data").join(mark)).unwrap();
+    oracle::compare_live(&h, &["day", "send"], false, "a sent mark");
+    for side in [Side::Python, Side::Native] {
+        common::observe(&h, &["day", "send"], &side);
+        assert_eq!(
+            fs::read(h.data.join(mark)).unwrap(),
+            sealed,
+            "the sent mark"
+        );
+    }
+
+    // An abbreviated flag is Python's to read.
+    assert_untouched(&home(false), &["day", "send", "--ye"], "a short flag");
+
+    // A private term in the data path: the `page:` line is redacted.
+    let h = home(false);
+    apply(&h, &Change::Write("sensitive-terms.txt", "reports\n"));
+    oracle::assert_same(&h, &["day", "plan"], true, PLAN);
+    let printed = common::observe(&h, &["day", "plan"], &Side::Native).stdout;
+    assert!(!printed.contains("out/reports"), "{printed}");
+
+    // A page folder that cannot be written: refused before the plan file.
+    let h = home(false);
+    let folder = h._dir.path().join("snap/data/out/reports");
+    fs::create_dir_all(&folder).unwrap();
+    let mut mode = fs::metadata(&folder).unwrap().permissions();
+    mode.set_readonly(true);
+    fs::set_permissions(&folder, mode).unwrap();
+    assert_untouched(&h, &["day", "plan"], "a read-only page folder");
 }
 
 /// An earlier page of the same second gives the next one a write number.
