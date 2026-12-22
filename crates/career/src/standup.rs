@@ -720,6 +720,9 @@ pub struct Report {
     pub hidden: usize,
     pub gated: bool,
     pub failed: Vec<String>,
+    /// The row title and the agent's reason of each `failed` line, for a
+    /// place that may show business data.
+    pub failed_named: Vec<(String, String)>,
     pub groups: Vec<(String, usize)>,
     /// The shown rows and the groups as `GET /api/standup` sends them.
     pub rows: Vec<Value>,
@@ -913,6 +916,8 @@ pub fn build(w: &Window, input: Inputs<'_>) -> Option<Report> {
                 report
                     .failed
                     .push(format!("  failed row {}: {}\n", i + 1, errors.join("; ")));
+                let reason = check["reason"].as_str().unwrap_or("").to_owned();
+                report.failed_named.push((t.title.clone(), reason));
                 continue;
             }
             for p in list(&check["proofs"])? {

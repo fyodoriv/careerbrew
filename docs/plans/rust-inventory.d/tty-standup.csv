@@ -1,0 +1,3 @@
+crates/cbcli/tests/tty_standup.rs,keep-native,rust-00,Compare the standup on a terminal with Python's recorded outputs
+crates/cbcli/tests/fixtures/tty_standup.json,keep-native,rust-00,Hold Python's recorded standup terminal runs
+tests/oracles/tty_standup.py,keep-native,rust-00,Record the standup terminal runs from the pinned Python

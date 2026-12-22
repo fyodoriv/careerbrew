@@ -1048,7 +1048,10 @@ fn work_standup(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
 }
 
 fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String, i32)> {
-    if ctx.terminal() {
+    // On a terminal Python shows titles. A plugin's policy and terms decide
+    // there too, so a plugin home on a terminal stays with Python.
+    let show = ctx.terminal();
+    if show && ctx.plugins_present() {
         return None;
     }
     let mut inputs = serde_json::json!({});
@@ -1133,7 +1136,10 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
         hidden,
         gated,
         failed,
+        failed_named,
         groups,
+        rows: shown_rows,
+        group_data,
         ..
     } = report;
     let has_rows = rows.is_some_and(|r| !r.is_empty());
@@ -1220,8 +1226,26 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     }
     if gated {
         say(&format!("proof check: {passed} passed, {} failed (failed rows stay off the page; standup_proof_minutes {})",failed.len(),cfg.proof_minutes));
-        for message in &failed {
-            say(message.strip_suffix('\n').unwrap_or(message));
+        for (i, message) in failed.iter().enumerate() {
+            let line = message.strip_suffix('\n').unwrap_or(message);
+            if !(show && args.flag("show")) {
+                say(line);
+                continue;
+            }
+            // `failed row N title: reasons (agent: reason)`.
+            let (title, reason) = failed_named.get(i)?;
+            let (head, reasons) = line.split_once(": ")?;
+            let named = if title.is_empty() {
+                head.to_owned()
+            } else {
+                format!("{head} {title}")
+            };
+            let agent = if reason.is_empty() {
+                String::new()
+            } else {
+                format!(" (agent: {reason})")
+            };
+            say(&format!("{named}: {reasons}{agent}"));
         }
     }
     if cleared {
@@ -1238,8 +1262,21 @@ fn standup_report(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<(String,
     say(&format!(
         "page: {page_text} (or the Standup view in the web app)"
     ));
-    if args.flag("show") {
+    if args.flag("show") && !show {
         say(STANDUP_HIDDEN);
+    } else if args.flag("show") {
+        for row in &shown_rows {
+            let status = match row["status"].as_str()? {
+                "" => String::new(),
+                status => format!(" [{status}]"),
+            };
+            let (title, point) = (row["title"].as_str()?, row["talking_point"].as_str()?);
+            say(&format!("- {title}{status}: {point}"));
+        }
+        for group in &group_data {
+            let (label, point) = (group["label"].as_str()?, group["talking_point"].as_str()?);
+            say(&format!("- {label}: {point}"));
+        }
     }
 
     let mut row_fields = vec![];

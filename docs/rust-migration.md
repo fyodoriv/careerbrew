@@ -10653,3 +10653,15 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## Standup on a terminal
+
+`work standup` now runs without Python on a terminal in a home with no plugin, `--show` titles included.
+A home with a plugin on a terminal still hands over, because the plugin decides what may show and which terms to hide.
+The census moves `work.standup` to native in the terminal home (1 row).
+
+- **Hypothesis**: the terminal standup needs no Python in a home with no plugin.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test tty_standup` on hosted Linux, 5 cases recorded from Python.
+- **Success**: 5 of 5 cases match.
+- **Pivot**: 1 mismatch after 2 fix rounds keeps the command in Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).

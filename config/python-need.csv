@@ -972,7 +972,7 @@ work.session.handoff,tty,native,handled
 work.session.list,tty,python,exit-64
 work.session.open,tty,native,handled
 work.session.pr-state,tty,native,handled
-work.standup,tty,python,exit-64
+work.standup,tty,native,handled
 work.task,tty,native,handled
 work.task-set,tty,native,handled
 work.team.add,tty,python,exit-64

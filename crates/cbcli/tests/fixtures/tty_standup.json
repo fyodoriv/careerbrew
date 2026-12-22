@@ -1,0 +1,180 @@
+{
+ "cases": [
+  {
+   "args": [],
+   "code": 0,
+   "events": [
+    {
+     "actions": 0,
+     "event": "work.standup",
+     "failed": 0,
+     "gated": false,
+     "hidden": 0,
+     "on_rows": 0,
+     "passed": 0,
+     "rows": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "empty",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "standup since Wed Nov 04, 10:00 (Etc/UTC), until Thu Nov 05, 09:40; compares against the Wed Nov 04 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <base>/data/out/standup.html (or the Standup view in the web app)\n",
+   "written": {
+    ".plaintext": "",
+    "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Wed Nov 04, 10:00</title><style>\n:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --line: #e3e3e8; --accent: #2f6fde; --mine: #f2f6ff; }\n@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #6ea8ff; --mine: #22283a; } }\n* { box-sizing: border-box; overflow-wrap: anywhere; }\nbody { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif; }\nmain { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }\nh1 { font-size: 1.6rem; margin: 0 0 4px; }\nh2 { font-size: 1.15rem; margin: 0 0 6px; }\nsection { border-top: 1px solid var(--line); padding: 16px 12px; }\nsection.mine { background: var(--mine); border-radius: 8px; }\n.talk { font-size: 1.05rem; margin: 0 0 6px; }\n.by { font-size: 0.875rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }\n.window, .status, .note, footer, time, .kinds, .repo, .via { color: var(--muted); }\n.status { margin: 0 0 8px; font-size: 0.95rem; }\nul.evidence { margin: 0; padding-left: 18px; }\nli.action { margin: 4px 0; }\n.key { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }\n.kinds, .repo, .via, time { font-size: 0.85rem; }\nul.proofs { margin: 8px 0 0; padding-left: 18px; font-size: 0.9rem; }\n.proofs .source { color: var(--muted); }\na { color: var(--accent); }\nfooter { margin-top: 32px; font-size: 0.85rem; }\n</style></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Wed Nov 04 standup: since Wed Nov 04, 10:00 until Thu Nov 05, 09:40 (Etc/UTC) \u00b7 0 actions of yours</p>\n<p class=\"note\">No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code>.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [
+    "--show"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "actions": 0,
+     "event": "work.standup",
+     "failed": 0,
+     "gated": false,
+     "hidden": 0,
+     "on_rows": 0,
+     "passed": 0,
+     "rows": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   },
+   "name": "empty-show",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "standup since Wed Nov 04, 10:00 (Etc/UTC), until Thu Nov 05, 09:40; compares against the Wed Nov 04 standup (standup_window previous-day)\nno rows to report on yet: a plugin or an agent passes them with careerbrew work standup --rows <file.json|-> (title, status, owner, keys; see docs/plugins.md)\nyour actions: 0 (0 on rows)\npage: <base>/data/out/standup.html (or the Standup view in the web app)\n",
+   "written": {
+    ".plaintext": "",
+    "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Wed Nov 04, 10:00</title><style>\n:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --line: #e3e3e8; --accent: #2f6fde; --mine: #f2f6ff; }\n@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #6ea8ff; --mine: #22283a; } }\n* { box-sizing: border-box; overflow-wrap: anywhere; }\nbody { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif; }\nmain { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }\nh1 { font-size: 1.6rem; margin: 0 0 4px; }\nh2 { font-size: 1.15rem; margin: 0 0 6px; }\nsection { border-top: 1px solid var(--line); padding: 16px 12px; }\nsection.mine { background: var(--mine); border-radius: 8px; }\n.talk { font-size: 1.05rem; margin: 0 0 6px; }\n.by { font-size: 0.875rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }\n.window, .status, .note, footer, time, .kinds, .repo, .via { color: var(--muted); }\n.status { margin: 0 0 8px; font-size: 0.95rem; }\nul.evidence { margin: 0; padding-left: 18px; }\nli.action { margin: 4px 0; }\n.key { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }\n.kinds, .repo, .via, time { font-size: 0.85rem; }\nul.proofs { margin: 8px 0 0; padding-left: 18px; font-size: 0.9rem; }\n.proofs .source { color: var(--muted); }\na { color: var(--accent); }\nfooter { margin-top: 32px; font-size: 0.85rem; }\n</style></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Wed Nov 04 standup: since Wed Nov 04, 10:00 until Thu Nov 05, 09:40 (Etc/UTC) \u00b7 0 actions of yours</p>\n<p class=\"note\">No rows to report on yet: a plugin or an agent passes them with <code>careerbrew work standup --rows &lt;file.json|-&gt;</code>.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+    "settings.yaml": "timezone: Etc/UTC\n"
+   }
+  },
+  {
+   "args": [],
+   "code": 0,
+   "events": [
+    {
+     "actions": 2,
+     "event": "work.standup",
+     "failed": 0,
+     "gated": false,
+     "hidden": 1,
+     "on_rows": 1,
+     "passed": 0,
+     "rows": 1,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   },
+   "name": "rows",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "standup since Wed Nov 04, 10:00 (Etc/UTC), until Thu Nov 05, 09:40; compares against the Wed Nov 04 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 1 with no update hidden, updated 08:00\nyour actions: 2 (1 on rows, 1 in Other work)\npage: <base>/data/out/standup.html (or the Standup view in the web app)\n",
+   "written": {
+    ".plaintext": "",
+    "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Wed Nov 04, 10:00</title><style>\n:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --line: #e3e3e8; --accent: #2f6fde; --mine: #f2f6ff; }\n@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #6ea8ff; --mine: #22283a; } }\n* { box-sizing: border-box; overflow-wrap: anywhere; }\nbody { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif; }\nmain { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }\nh1 { font-size: 1.6rem; margin: 0 0 4px; }\nh2 { font-size: 1.15rem; margin: 0 0 6px; }\nsection { border-top: 1px solid var(--line); padding: 16px 12px; }\nsection.mine { background: var(--mine); border-radius: 8px; }\n.talk { font-size: 1.05rem; margin: 0 0 6px; }\n.by { font-size: 0.875rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }\n.window, .status, .note, footer, time, .kinds, .repo, .via { color: var(--muted); }\n.status { margin: 0 0 8px; font-size: 0.95rem; }\nul.evidence { margin: 0; padding-left: 18px; }\nli.action { margin: 4px 0; }\n.key { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }\n.kinds, .repo, .via, time { font-size: 0.85rem; }\nul.proofs { margin: 8px 0 0; padding-left: 18px; font-size: 0.9rem; }\n.proofs .source { color: var(--muted); }\na { color: var(--accent); }\nfooter { margin-top: 32px; font-size: 0.85rem; }\n</style></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Wed Nov 04 standup: since Wed Nov 04, 10:00 until Thu Nov 05, 09:40 (Etc/UTC) \u00b7 2 actions of yours \u00b7 updated 08:00</p>\n<section class=\"row mine\"><h2><a href=\"https://example.com/1\" rel=\"noreferrer noopener\">Demo search</a><span class=\"key\">PROJ-1</span></h2><p class=\"talk\">Merge ranking (1 item).</p><p class=\"status\"><b>Status:</b> In progress \u00b7 <b>Owner:</b> you</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"item\"><time datetime=\"2026-11-04T15:00:00+00:00\">Wed Nov 04, 15:00</time> <span class=\"kinds\">item</span> <span class=\"title\">Merge PROJ-1 ranking</span><span class=\"key\">PROJ-1</span> <span class=\"via\">via ticket PROJ-1</span></li></ul></section>\n<section class=\"group\"><h2>Other work</h2><p class=\"talk\">Write the release notes (1 item).</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"item\"><time datetime=\"2026-11-04T16:00:00+00:00\">Wed Nov 04, 16:00</time> <span class=\"kinds\">item</span> <span class=\"title\">Write the release notes</span></li></ul></section>\n<p class=\"note\">1 row with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   }
+  },
+  {
+   "args": [
+    "--show"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "actions": 2,
+     "event": "work.standup",
+     "failed": 0,
+     "gated": false,
+     "hidden": 1,
+     "on_rows": 1,
+     "passed": 0,
+     "rows": 1,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   },
+   "name": "rows-show",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "standup since Wed Nov 04, 10:00 (Etc/UTC), until Thu Nov 05, 09:40; compares against the Wed Nov 04 standup (standup_window previous-day)\nrows: 1 shown (1 yours, 0 matched by your work), 1 with no update hidden, updated 08:00\nyour actions: 2 (1 on rows, 1 in Other work)\npage: <base>/data/out/standup.html (or the Standup view in the web app)\n- Demo search [In progress]: Merge ranking (1 item).\n- Other work: Write the release notes (1 item).\n",
+   "written": {
+    ".plaintext": "",
+    "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Wed Nov 04, 10:00</title><style>\n:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --line: #e3e3e8; --accent: #2f6fde; --mine: #f2f6ff; }\n@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #6ea8ff; --mine: #22283a; } }\n* { box-sizing: border-box; overflow-wrap: anywhere; }\nbody { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif; }\nmain { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }\nh1 { font-size: 1.6rem; margin: 0 0 4px; }\nh2 { font-size: 1.15rem; margin: 0 0 6px; }\nsection { border-top: 1px solid var(--line); padding: 16px 12px; }\nsection.mine { background: var(--mine); border-radius: 8px; }\n.talk { font-size: 1.05rem; margin: 0 0 6px; }\n.by { font-size: 0.875rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }\n.window, .status, .note, footer, time, .kinds, .repo, .via { color: var(--muted); }\n.status { margin: 0 0 8px; font-size: 0.95rem; }\nul.evidence { margin: 0; padding-left: 18px; }\nli.action { margin: 4px 0; }\n.key { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }\n.kinds, .repo, .via, time { font-size: 0.85rem; }\nul.proofs { margin: 8px 0 0; padding-left: 18px; font-size: 0.9rem; }\n.proofs .source { color: var(--muted); }\na { color: var(--accent); }\nfooter { margin-top: 32px; font-size: 0.85rem; }\n</style></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Wed Nov 04 standup: since Wed Nov 04, 10:00 until Thu Nov 05, 09:40 (Etc/UTC) \u00b7 2 actions of yours \u00b7 updated 08:00</p>\n<section class=\"row mine\"><h2><a href=\"https://example.com/1\" rel=\"noreferrer noopener\">Demo search</a><span class=\"key\">PROJ-1</span></h2><p class=\"talk\">Merge ranking (1 item).</p><p class=\"status\"><b>Status:</b> In progress \u00b7 <b>Owner:</b> you</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"item\"><time datetime=\"2026-11-04T15:00:00+00:00\">Wed Nov 04, 15:00</time> <span class=\"kinds\">item</span> <span class=\"title\">Merge PROJ-1 ranking</span><span class=\"key\">PROJ-1</span> <span class=\"via\">via ticket PROJ-1</span></li></ul></section>\n<section class=\"group\"><h2>Other work</h2><p class=\"talk\">Write the release notes (1 item).</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"item\"><time datetime=\"2026-11-04T16:00:00+00:00\">Wed Nov 04, 16:00</time> <span class=\"kinds\">item</span> <span class=\"title\">Write the release notes</span></li></ul></section>\n<p class=\"note\">1 row with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   }
+  },
+  {
+   "args": [
+    "--show",
+    "--proof",
+    "<base>/proof.json"
+   ],
+   "code": 0,
+   "events": [
+    {
+     "event": "work.standup.notes",
+     "extra": 0,
+     "gated": true,
+     "proofs": 1,
+     "status": "ok",
+     "talk": 0
+    },
+    {
+     "actions": 2,
+     "event": "work.standup",
+     "failed": 1,
+     "gated": true,
+     "hidden": 1,
+     "on_rows": 0,
+     "passed": 0,
+     "rows": 0,
+     "status": "ok"
+    }
+   ],
+   "files": {
+    "../proof.json": "{\"Demo search\": {\"verdict\": \"fail\", \"proofs\": [], \"reason\": \"the page is old\"}}",
+    ".plaintext": "",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   },
+   "name": "failed-show",
+   "now": "2026-11-05T09:40:00+00:00",
+   "stdout": "agent notes: 0 talking points, 0 extra actions, 1 proof check (kept until the next standup)\nstandup since Wed Nov 04, 10:00 (Etc/UTC), until Thu Nov 05, 09:40; compares against the Wed Nov 04 standup (standup_window previous-day)\nrows: 0 shown (0 yours, 0 matched by your work), 1 with no update hidden, updated 08:00\nproof check: 0 passed, 1 failed (failed rows stay off the page; standup_proof_minutes 60)\n  failed row 1 Demo search: verdict is fail; no proof (agent: the page is old)\nno row passed the proof check (updated 08:00)\nyour actions: 2 (0 on rows, 1 in Other work)\npage: <base>/data/out/standup.html (or the Standup view in the web app)\n- Other work: Write the release notes (1 item).\n",
+   "written": {
+    ".plaintext": "",
+    "out/standup.html": "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Standup since Wed Nov 04, 10:00</title><style>\n:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #ffffff; --line: #e3e3e8; --accent: #2f6fde; --mine: #f2f6ff; }\n@media (prefers-color-scheme: dark) { :root { --fg: #f2f2f7; --muted: #a1a1a6; --bg: #1c1c1e; --line: #3a3a3c; --accent: #6ea8ff; --mine: #22283a; } }\n* { box-sizing: border-box; overflow-wrap: anywhere; }\nbody { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif; }\nmain { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }\nh1 { font-size: 1.6rem; margin: 0 0 4px; }\nh2 { font-size: 1.15rem; margin: 0 0 6px; }\nsection { border-top: 1px solid var(--line); padding: 16px 12px; }\nsection.mine { background: var(--mine); border-radius: 8px; }\n.talk { font-size: 1.05rem; margin: 0 0 6px; }\n.by { font-size: 0.875rem; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); white-space: nowrap; }\n.window, .status, .note, footer, time, .kinds, .repo, .via { color: var(--muted); }\n.status { margin: 0 0 8px; font-size: 0.95rem; }\nul.evidence { margin: 0; padding-left: 18px; }\nli.action { margin: 4px 0; }\n.key { font: 0.8rem ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }\n.kinds, .repo, .via, time { font-size: 0.85rem; }\nul.proofs { margin: 8px 0 0; padding-left: 18px; font-size: 0.9rem; }\n.proofs .source { color: var(--muted); }\na { color: var(--accent); }\nfooter { margin-top: 32px; font-size: 0.85rem; }\n</style></head><body><main>\n<h1>Standup</h1>\n<p class=\"window\">Compares against the Wed Nov 04 standup: since Wed Nov 04, 10:00 until Thu Nov 05, 09:40 (Etc/UTC) \u00b7 2 actions of yours \u00b7 updated 08:00</p>\n<p class=\"note\">No row passed the proof check.</p>\n<section class=\"group\"><h2>Other work</h2><p class=\"talk\">Write the release notes (1 item).</p><ul class=\"evidence\"><li class=\"action\" data-kinds=\"item\"><time datetime=\"2026-11-04T16:00:00+00:00\">Wed Nov 04, 16:00</time> <span class=\"kinds\">item</span> <span class=\"title\">Write the release notes</span></li></ul></section>\n<p class=\"note\">1 row with no update hidden.</p>\n<footer>Made by careerbrew from your local evidence and work feed. It holds business data: keep it on this machine, and delete it when you are done.</footer></main></body></html>\n",
+    "settings.yaml": "timezone: Etc/UTC\n",
+    "work/evidence.jsonl": "{\"id\": \"e1\", \"at\": \"2026-11-04T15:00:00+00:00\", \"title\": \"Merge PROJ-1 ranking\", \"source\": \"note\", \"tags\": [], \"links\": []}\n{\"id\": \"e2\", \"at\": \"2026-11-04T16:00:00+00:00\", \"title\": \"Write the release notes\", \"source\": \"note\", \"tags\": [], \"links\": []}\n",
+    "work/standup-notes.json": "{\n  \"extra\": [],\n  \"proof\": {\n    \"Demo search\": {\n      \"proofs\": [],\n      \"reason\": \"the page is old\",\n      \"verdict\": \"fail\"\n    }\n  },\n  \"saved_at\": \"2026-11-05T09:40:00+00:00\",\n  \"talk\": {},\n  \"window\": \"2026-11-04T10:00:00+00:00\"\n}",
+    "work/standup.json": "{\"rows\": [{\"title\": \"Demo search\", \"status\": \"In progress\", \"owner\": \"me\", \"keys\": [\"PROJ-1\"], \"url\": \"https://example.com/1\"}, {\"title\": \"Demo billing\", \"status\": \"\", \"owner\": \"Sample\", \"keys\": [\"PROJ-2\"], \"url\": \"\"}], \"groups\": [], \"ticket_projects\": [\"PROJ\"], \"saved_at\": \"2026-11-05T08:00:00+00:00\"}"
+   }
+  }
+ ],
+ "pin": "011bda764"
+}
