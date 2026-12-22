@@ -578,6 +578,14 @@ Keep every rule when you change a workflow.
 - **Pivot**: Keep the script active and revise on 1 mismatch, leaked value or missed match.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+The standalone `release-tree --pattern-check` action reads an expression from
+standard input. A trusted caller must supply it through a pipe. The tool never
+loads a settings file or accepts an argument or environment value as a pattern.
+A missing or empty input fails closed. Use `--tree <commit>` to select a revision
+or `--released` for a release commit. The JSON contains only S1 status, count and
+a fixed note. Exit 0 means no hits, 1 a finding or check failure, and 2 an input
+or tree error. The hosted release script remains the entry point.
+
 ### Owner publication checks (#303)
 
 - **Hypothesis**: Rust can match the checkout scan (S2) and publication guards (S14) without posting or exposing scan output.
