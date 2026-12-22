@@ -8648,3 +8648,11 @@ the count drops from 52 to 47. No runtime refusal changes.
 native control, a path mismatch or a single failure in isolated replay.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Concurrent card reviews (#1294)
+
+- **Hypothesis**: Two reviews can read the same old state and replace each other's changes. Holding the same lock across the read, update and review log append will preserve both changes.
+- **Measurement**: On hosted Linux, run `cargo test --locked -p careerbrew-tutor --test component concurrent_card_reviews`. Start 20 reviews together on a fresh deck in each of 50 rounds. Check each saved card and review row.
+- **Success**: All 20 states and 20 matching reviews survive in 50 of 50 rounds.
+- **Pivot**: If even 1 state is lost, stop and assess one state file per card.
+- **Anchor**: Bernstein, Hadzilacos and Goodman (1987), [Concurrency Control and Recovery in Database Systems](https://www.microsoft.com/en-us/research/people/philbe/book/), chapter 2 on locking.
