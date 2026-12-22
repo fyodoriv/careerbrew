@@ -10653,3 +10653,9 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+**Job search measure as a library (#1356, part 1):** `search.compute` moved from
+`crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
+same refusals, so the web server can use it without a copy.
+`GET /api/jobs/search` is still served by Python.
+Part 2 ports the rest of `center.build` and routes the request.
