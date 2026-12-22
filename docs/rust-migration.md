@@ -10668,6 +10668,8 @@ on a terminal that is not UTF-8, where Python stops with `UnicodeEncodeError`.
 `work session list` and `work promise list` follow the same rules. Their live
 comparisons are in `crates/cbcli/tests/step_rust16.rs`. The full session JSON
 with rows still refuses.
+`work proofs list` and `work proofs view` print Python's full form too, with
+claims, projects and links. Their live comparisons are in the same file.
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 

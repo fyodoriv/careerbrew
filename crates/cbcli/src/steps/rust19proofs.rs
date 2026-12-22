@@ -1,5 +1,5 @@
 //! US-129. Only the public projection leaves the store on a pipe.
-//! Owner output still uses Python.
+//! A terminal with no plugin prints Python's full form (#1420).
 use super::rust16::{out, pin_clock};
 use super::rust24::{emit_json, quoted};
 use super::Ctx;
@@ -20,6 +20,9 @@ pub const STEP: super::Step = super::Step {
     run,
 };
 
+type Groups = Vec<(String, Vec<Value>)>;
+const FULL: &str = "_full";
+
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // The native renderer only implements the restricted view.
     if matches!(name, "work.proofs.list" | "work.proofs.view") && ctx.plugins_grant_business() {
@@ -30,10 +33,12 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     let path = ctx.root.join("work/proofs/records.jsonl");
     if name == "work.proofs.list" || name == "work.proofs.view" {
-        if ctx.terminal() {
+        let show = ctx.shows_business()?;
+        if show && !super::unowned::utf8_stdout() {
             return None;
         }
-        let result = query(args, ctx, load(&store, &path)?, &terms)?;
+        let groups = query(args, load(&store, &path)?, &terms, show)?;
+        let result = render(args, ctx, groups, show)?;
         return if args.flag("json") {
             Some(result)
         } else {
@@ -260,7 +265,9 @@ fn public(row: &Value) -> Option<Value> {
     }))
 }
 
-fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option<Outcome> {
+/// The selected rows in their groups. With `show`, each row keeps the whole
+/// record under `FULL`.
+fn query(args: &Parsed, rows: Vec<Value>, terms: &[String], show: bool) -> Option<Groups> {
     let view = args.text("view");
     let month = args.text("month").unwrap_or("");
     if !month.is_empty() {
@@ -300,6 +307,7 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option
         let order = if start.is_empty() { "9999" } else { start };
         let sort = (order.to_owned(), row["id"].as_str()?.to_owned());
         let mut shown = public(&row)?;
+        let mut full = row.clone();
         if view == Some("linkedin") {
             // Only shipped or merged work, each row with its privacy scan.
             if !matches!(row["status"].as_str(), Some("shipped" | "merged")) {
@@ -309,11 +317,17 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option
             let fields = shown.as_object_mut()?;
             fields.insert("privacy_scan".into(), json!("required"));
             fields.insert("findings".into(), json!(found));
+            let fields = full.as_object_mut()?;
+            fields.insert("privacy_scan".into(), json!("required"));
+            fields.insert("findings".into(), json!(found));
+        }
+        if show {
+            shown.as_object_mut()?.insert(FULL.into(), full);
         }
         selected.push((sort, project.to_owned(), shown));
     }
     selected.sort_by(|a, b| a.0.cmp(&b.0));
-    let mut groups: Vec<(String, Vec<Value>)> = vec![];
+    let mut groups: Groups = vec![];
     match view {
         Some("promo") => {
             for role in ROLES {
@@ -328,12 +342,27 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option
             }
         }
         Some("monthly") => {
-            selected.sort_by_cached_key(|r| r.1.to_ascii_lowercase());
+            // Python's key: project, then start (no date first), then id.
+            selected.sort_by_cached_key(|r| {
+                let (start, id) = &r.0;
+                let start = if start == "9999" { "" } else { start };
+                (r.1.to_ascii_lowercase(), start.to_owned(), id.clone())
+            });
             let mut names = std::collections::HashMap::new();
             for (_, project, row) in selected {
-                let i = *names.entry(project).or_insert_with(|| {
+                let name = if project.is_empty() {
+                    "(no project)".to_owned()
+                } else {
+                    project
+                };
+                let i = *names.entry(name.clone()).or_insert_with(|| {
                     let index = groups.len();
-                    groups.push((format!("group {}", index + 1), vec![]));
+                    let label = if show {
+                        name
+                    } else {
+                        format!("group {}", index + 1)
+                    };
+                    groups.push((label, vec![]));
                     index
                 });
                 groups[i].1.push(row);
@@ -343,13 +372,45 @@ fn query(args: &Parsed, ctx: &Ctx, rows: Vec<Value>, terms: &[String]) -> Option
             let rows: Vec<Value> = selected.into_iter().map(|r| r.2).collect();
             if !rows.is_empty() {
                 // The group's name, "public", prints only to the owner.
-                groups.push(("group 1".into(), rows));
+                let name = if show { "public" } else { "group 1" };
+                groups.push((name.into(), rows));
             }
         }
         None => groups.push((String::new(), selected.into_iter().map(|r| r.2).collect())),
         _ => return None,
     }
-    render(args, ctx, groups, month)
+    Some(groups)
+}
+
+/// A row's extra lines on the owner's terminal (`cli._proof_line`).
+fn owner_lines(row: &Value) -> Option<String> {
+    let mut extra = vec![
+        row["project"].as_str()?.to_owned(),
+        row["claim"].as_str()?.to_owned(),
+    ];
+    let metric = row["metric"].as_str()?;
+    if !metric.is_empty() {
+        let scope = row["metric_scope"].as_str()?;
+        extra.push(format!("metric: {metric} ({scope})"));
+    }
+    let owners = row["co_owners"]
+        .as_array()?
+        .iter()
+        .map(Value::as_str)
+        .collect::<Option<Vec<_>>>()?;
+    if !owners.is_empty() {
+        extra.push(format!("with {}", owners.join(", ")));
+    }
+    extra.retain(|part| !part.is_empty());
+    let mut lines = format!("\n      {}", extra.join(" | "));
+    for source in row["sources"].as_array()? {
+        lines.push_str(&format!(
+            "\n      {} (fetched {})",
+            source["url"].as_str()?,
+            source["fetched_at"].as_str()?
+        ));
+    }
+    Some(lines)
 }
 
 /// `len(privacy.find_leaks(...))` over the text a LinkedIn post could take.
@@ -368,12 +429,8 @@ fn scan(row: &Value, terms: &[String]) -> Option<usize> {
     )
 }
 
-fn render(
-    args: &Parsed,
-    ctx: &Ctx,
-    groups: Vec<(String, Vec<Value>)>,
-    month: &str,
-) -> Option<Outcome> {
+fn render(args: &Parsed, ctx: &Ctx, groups: Groups, show: bool) -> Option<Outcome> {
+    let month = args.text("month").unwrap_or("");
     let mut text = String::new();
     let mut data = Vec::new();
     let mut count = 0usize;
@@ -384,6 +441,7 @@ fn render(
             text.push_str(&format!("{name}: {}\n", rows.len()));
         }
         for row in &mut rows {
+            let full = row.as_object_mut()?.remove(FULL);
             let when = row.as_object_mut()?.remove("when")?;
             let label = |key: &str, default: &str| {
                 row[key]
@@ -393,7 +451,7 @@ fn render(
                     .to_owned()
             };
             text.push_str(&format!(
-                "  {}  {:<22} {:<9} {:<8} {:<8} round {}  sources {}{}{}\n",
+                "  {}  {:<22} {:<9} {:<8} {:<8} round {}  sources {}{}{}",
                 row["id"].as_str()?,
                 when.as_str()
                     .filter(|s| !s.is_empty())
@@ -408,6 +466,11 @@ fn render(
                     .map(|n| format!("  privacy scan: required ({n} finding(s))"))
                     .unwrap_or_default()
             ));
+            if let Some(full) = full {
+                text.push_str(&owner_lines(&full)?);
+                *row = full;
+            }
+            text.push('\n');
         }
         data.push(json!({"name":name,"rows":rows}));
     }
@@ -424,7 +487,13 @@ fn render(
         text.push('\n');
         json!({"view":view,"month":month,"count":count,"groups":data})
     } else {
-        text.push_str(&format!("proofs: {count} (claims, projects and links print only in your own terminal or the web app)\n"));
+        text.push_str(&format!("proofs: {count}"));
+        if !show {
+            text.push_str(
+                " (claims, projects and links print only in your own terminal or the web app)",
+            );
+        }
+        text.push('\n');
         json!({"count":count,"proofs":data[0]["rows"]})
     };
     if args.flag("json") {

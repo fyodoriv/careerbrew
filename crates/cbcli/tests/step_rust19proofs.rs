@@ -78,7 +78,10 @@ fn route302_proof_queries() {
             assert_same(&linked, &args, true, "work.proofs.view linkedin");
         }
     }
-    terminal_refusal(&home, &["work", "proofs", "list"], "owner text");
+    // The full terminal form is compared live in step_rust16.rs.
+    let mut latin = proofs();
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    terminal_refusal(&latin, &["work", "proofs", "list"], "not UTF-8");
 }
 #[test]
 fn route302_proof_history() {
