@@ -10664,11 +10664,13 @@ A damaged report, or a value Python would read another way, goes to Python.
 The server builds the whole answer before it writes the marks.
 
 The census counts both rows as native, because it sends no `check`.
+`cargo xtask python-need` confirmed the committed rows: 2 routes in 3 home modes.
 
 **Hypothesis.** The saved report holds every fact the page needs, so Rust can answer without the posting text rules.
 
 **Measurement.** `uv run python tests/oracles/profession_web.py`, then `crates/web/tests/profession.rs` on hosted Linux.
-It compares 8 made-up homes: new, inputs only, filled, two reports, assumed rates, encrypted, plugin and damaged.
+It compares 10 made-up homes: new, inputs only, filled, two reports, assumed rates, encrypted, plugin, far time zone, team plugin and damaged.
+The test also damages one home 12 ways and checks that each mark goes to Python with the files and the log unchanged.
 
 **Success.** Zero differences in the body, status, cache header, saved report and event rows.
 

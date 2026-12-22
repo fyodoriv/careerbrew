@@ -8,6 +8,7 @@ use careerbrew_web::http::Request;
 use careerbrew_web::server::{Outcome, State};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 const PATH: &str = "/api/jobs/profession";
@@ -59,7 +60,7 @@ fn home(now: &str, case: &Value) -> Home {
         ("CAREERBREW_NOW", now),
         ("CAREERBREW_EVENTS", "on"),
         ("HOME", base.to_str().unwrap()),
-        ("TZ", "UTC"),
+        ("TZ", case["tz"].as_str().unwrap_or("UTC")),
     ] {
         std::env::set_var(name, value);
     }
@@ -191,7 +192,7 @@ fn replay(name: &str, now: &str, case: &Value) {
 fn forwards(now: &str, case: &Value) {
     let home = home(now, case);
     let state = server(&home);
-    let before = (reports(&home), event_lines(&home));
+    let before = snapshot(&home);
     for body in [
         r#"{"action": "check", "from": "analyst", "to": "AI engineer"}"#,
         r#"{"action": "label", "rule": 4, "marks": {"a": "r"}}"#,
@@ -205,7 +206,111 @@ fn forwards(now: &str, case: &Value) {
             "{body}"
         );
     }
-    assert_eq!((reports(&home), event_lines(&home)), before);
+    assert_eq!(snapshot(&home), before);
+}
+
+/// Every file below `dir` but the logs, with its bytes.
+fn files_below(dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.ends_with("logs") {
+            continue;
+        }
+        if path.is_dir() {
+            files_below(&path, out);
+        } else {
+            let bytes = std::fs::read(&path).unwrap();
+            out.insert(path, bytes);
+        }
+    }
+}
+
+fn snapshot(home: &Home) -> (BTreeMap<PathBuf, Vec<u8>>, Vec<String>) {
+    let mut files = BTreeMap::new();
+    files_below(&home.data, &mut files);
+    (files, event_lines(home))
+}
+
+/// A saved file that Python reads another way, or crashes on, is forwarded
+/// with the home and the log as they were.
+fn hands_over(now: &str, case: &Value) {
+    let (report, saved) = case["files"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .find(|(name, _)| name.starts_with("jobs/profession/"))
+        .unwrap();
+    let saved: Value = serde_json::from_str(str_of(saved)).unwrap();
+    let row = str_of(&saved["samples"]["pay"][0]["id"]);
+    let mark = json!({"action": "label", "rule": "pay", "marks": {row: "r"}}).to_string();
+    let numbered = json!({"action": "label", "id": 5, "rule": "pay", "marks": {row: "r"}});
+    let changed = |key: &str, value: Value| {
+        let mut out = saved.clone();
+        out[key] = value;
+        out.to_string()
+    };
+    let huge = format!("current_pay_cad_year: 1{}\n", "0".repeat(400));
+    let report = report.as_str();
+    let preferences = "jobs/preferences-2027.yaml";
+    let folder = "jobs/profession/x.json/keep";
+    let log = "jobs/applications.jsonl";
+    let one_item = changed("labels", json!([["education"]]));
+    let number = changed("labels", json!(5));
+    let naive = changed("at", json!("2026-11-20T09:00:00"));
+    let leap = changed("at", json!("2026-11-20T23:59:60+00:00"));
+    let zulu = changed("at", json!("2026-11-20T09:00:00z"));
+    let broken = || "{".to_owned();
+    // The name, the file to write, its text and whether the view forwards too.
+    let damage = [
+        ("a one-item label", report, one_item, false),
+        ("labels not a list", report, number, false),
+        ("a time without an offset", report, naive, true),
+        ("a leap second", report, leap, true),
+        ("a lowercase z", report, zulu, true),
+        (
+            "a damaged report",
+            "jobs/profession/broken.json",
+            broken(),
+            true,
+        ),
+        (
+            "a dotfile report",
+            "jobs/profession/.hidden.json",
+            broken(),
+            true,
+        ),
+        ("a folder as a report", folder, broken(), true),
+        ("a damaged search", "jobs/search.json", broken(), true),
+        ("a damaged application log", log, broken(), true),
+        ("a huge current pay", preferences, huge, true),
+    ];
+    for (name, file, text, view) in damage {
+        let home = home(now, case);
+        let path = home.data.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+        let state = server(&home);
+        let before = snapshot(&home);
+        let post = send(&state, "POST", &mark);
+        assert!(matches!(post, Outcome::Forward(_)), "{name}: POST");
+        if view {
+            let get = send(&state, "GET", "");
+            assert!(matches!(get, Outcome::Forward(_)), "{name}: GET");
+        }
+        assert_eq!(snapshot(&home), before, "{name}");
+    }
+
+    // An id that is not text; then the same mark on the whole home is native.
+    let home = home(now, case);
+    let state = server(&home);
+    let before = snapshot(&home);
+    let outcome = send(&state, "POST", &numbered.to_string());
+    assert!(matches!(outcome, Outcome::Forward(_)), "a numbered id");
+    assert_eq!(snapshot(&home), before, "a numbered id");
+    let Outcome::Answer(response) = send(&state, "POST", &mark) else {
+        panic!("the whole home forwards the mark");
+    };
+    assert_eq!(response.status, 200);
 }
 
 /// One test: the process environment names the home.
@@ -222,9 +327,12 @@ fn profession_routes_answer_as_python_does() {
         "assumed",
         "sealed",
         "plugin",
+        "far-zone",
+        "team",
         "damaged",
     ] {
         replay(name, now, &homes[name]);
     }
     forwards(now, &homes["filled"]);
+    hands_over(now, &homes["filled"]);
 }

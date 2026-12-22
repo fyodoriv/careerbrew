@@ -248,6 +248,19 @@ struct Report {
     samples: Vec<(String, Vec<Row>)>,
 }
 
+/// `at` as `datetime.fromisoformat` reads it: chrono also takes a leap second,
+/// a lowercase `z`, year 0 and a Unicode minus, which Python refuses.
+fn instant(at: &str) -> Option<chrono::DateTime<chrono::FixedOffset>> {
+    let refused = !at.is_ascii()
+        || at.ends_with('z')
+        || at.starts_with("0000")
+        || at.get(17..19) == Some("60");
+    if refused {
+        return None;
+    }
+    chrono::DateTime::parse_from_rfc3339(at).ok()
+}
+
 fn report(value: Canon) -> Option<Report> {
     let stored = pairs_of(&value)?.clone();
     if !crate::stored::unique(&stored) {
@@ -255,7 +268,7 @@ fn report(value: Canon) -> Option<Report> {
     }
     let question = field(&value, "question")?;
     let at = string(&value, "at")?;
-    let now = chrono::DateTime::parse_from_rfc3339(&at).ok()?;
+    let now = instant(&at)?;
     let country = string(question, "country")?;
     rules::country_name(&country)?;
     let meanings = list_of(field(question, "meanings")?)?
@@ -1787,7 +1800,22 @@ fn my_inputs(root: &Path, vault: &Context) -> Option<Canon> {
     ) {
         return None;
     }
-    yaml(vault, &root.join("jobs/preferences-2027.yaml"))?;
+    let prefs = yaml(vault, &root.join("jobs/preferences-2027.yaml"))?;
+    // Python takes the mean of the current pay, which overflows on a huge int.
+    if crate::stored::get(&raw, "current_total").is_none() {
+        if let Some(pay) = crate::stored::get(&prefs, "current_pay_cad_year") {
+            let ends = match pay {
+                Canon::List(items) => items.as_slice(),
+                other => std::slice::from_ref(other),
+            };
+            if ends
+                .iter()
+                .any(|p| matches!(p, Canon::Int(_)) && int_of(p).is_none())
+            {
+                return None;
+            }
+        }
+    }
     vault
         .store()
         .read_json(&root.join("jobs/search.json"), Canon::Null, false)
@@ -1983,7 +2011,9 @@ pub fn mark(
             let mut kept = Vec::new();
             for entry in list_of(value)? {
                 let parts = list_of(entry)?;
-                if !(str_of(parts.first()?)? == rule && here.contains(str_of(parts.get(1)?)?)) {
+                // Python reads both items of every label before it compares.
+                let (named, id) = (str_of(parts.first()?)?, str_of(parts.get(1)?)?);
+                if !(named == rule && here.contains(id)) {
                     kept.push(entry.clone());
                 }
             }

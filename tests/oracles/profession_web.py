@@ -64,9 +64,9 @@ def cad(low, high, currency="CAD"):
 REPLY = {
     "boards": [{"name": "Example Boards", "provider": "ashby", "read": 9, "error": ""}, {"name": "Broken Board", "provider": "ashby", "read": 0, "error": "404"}],
     "postings": [
-        job(1, "Northwind Sample", text="Requirements:\n- Bachelor's degree\n- Python, AWS and Docker", salary=cad(150000, 190000)),
+        job(1, "Northwind Sample", title="AI Engineer, Développement", text="Requirements:\n- Bachelor's degree\n- Python, AWS and Docker", salary=cad(150000, 190000)),
         job(2, "Northwind Sample Inc.", text="Python and Apache Kafka", posted=OLD_MS),
-        job(3, "Zebrafinch Sample", title="AI Engineer (Canada)", text="Master's or PhD in Computer Science. Docker.", location="Remote - Canada", salary=cad(100000, 120000, "USD")),
+        job(3, "Zebrafinch Sample", title="AI Engineer (Canada)", text="Master's or PhD in Computer Science or Génie logiciel. Docker.", location="Remote - Canada", salary=cad(100000, 120000, "USD")),
         job(4, "Zebrafinch Sample", title="AI Engineer, Toronto", text="Master's or PhD in Computer Science", location="Toronto, Canada"),
         job(5, "Café Sample", title="Machine Learning Engineer", text="PhD in Physics required. Go services.", tiers=[{**cad(210000, 260000), "region": "Canada"}, {**cad(230000, 300000, "USD"), "region": "United States"}]),
         job(6, "Fabrikam Sample", title="Data Scientist", text="College diploma. Salary: $90,000 - $110,000 per year.", posted=None),
@@ -205,6 +205,8 @@ def homes():
         "assumed": {**base, "files": {".plaintext": ""}, "reports": one, "marks": 99},
         "sealed": {**base, "files": FILLED, "reports": one, "after": terms, "sealed": True, "marks": 3},
         "plugin": {**base, "files": FILLED, "reports": one, "commands": [["plugin", "add", "tests/fixtures/plugin-acme"]], "marks": 3},
+        "far-zone": {**base, "files": FILLED, "reports": one, "tz": "Pacific/Kiritimati", "marks": 2},
+        "team": {**base, "files": FILLED, "reports": one, "commands": [["plugin", "add", "tests/fixtures/plugin-1249-team"]], "marks": 2},
         "damaged": {**base, "files": {".plaintext": "", "jobs/profession/broken.json": "{"}},
     }
 
@@ -220,7 +222,7 @@ def main():
             env = {
                 "PATH": os.environ["PATH"],
                 "HOME": str(scratch),
-                "TZ": "UTC",
+                "TZ": case.get("tz", "UTC"),
                 "PYTHONPATH": str(ROOT / "src"),
                 "CAREERBREW_HOME": str(scratch / "data"),
                 "CAREERBREW_KEY_FILE": str(scratch / "backup.key"),
@@ -230,7 +232,8 @@ def main():
                 "DO_NOT_TRACK": "1",
             }
             subprocess.run([sys.executable, __file__, str(case_file)], cwd=ROOT, env=env, check=True)
-            out[name] = {"sealed": case["sealed"], **json.loads(case_file.read_text())}
+            zone = {"tz": case["tz"]} if "tz" in case else {}
+            out[name] = {"sealed": case["sealed"], **zone, **json.loads(case_file.read_text())}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({"now": NOW, "homes": out}, indent=1) + "\n", encoding="utf-8")
     print(OUT.relative_to(ROOT))
