@@ -1518,3 +1518,10 @@ unused records. A filtered Cargo run only needs the keys it exercises.
 The ignored-source hook lists both xtask source directories and filters
 NUL-delimited names. It also checks nested Rust files when Git takes all
 pathspecs literally.
+
+**Prediction for pin changes.** An explicit list of reviewed revisions
+lets unaffected suites keep their original provenance. Run
+`heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 revision`.
+Require both reviewed revisions to pass replay validation and zero unknown
+or abbreviated revisions to pass. Keep the single recording revision if
+any check fails. The input checks apply to every revision.
