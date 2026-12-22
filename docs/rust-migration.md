@@ -8775,6 +8775,24 @@ home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
 
+### Offline checkup in the start suite (#303)
+
+**Hypothesis.** Giving the start suite the same CPU probe as the other
+checkup cases removes the extra macOS failure. Linux skips the probe.
+Both hosts must report one failed check for the missing web build.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_rust28a`
+and replay that suite with and without a system CPU probe on the tool path.
+
+**Success.** Both runs pass all 15 tests. The offline checkup reports
+10 of 11 checks passed and one blocker. The exit code, event counts and
+report files still match the Python record.
+
+**Pivot.** If either run differs, inspect the failing check before
+changing the comparison.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
