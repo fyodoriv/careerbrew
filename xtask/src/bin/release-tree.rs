@@ -3,6 +3,8 @@
 mod audit;
 #[path = "release-tree/media.rs"]
 mod media;
+#[path = "release-tree/pattern.rs"]
+mod pattern;
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -52,7 +54,7 @@ fn matches(rules: &[String], path: &str) -> bool {
     rules.iter().any(|rule| covers(rule, path))
 }
 fn git(args: &[&str]) -> Result<String> {
-    let output = Command::new("git").args(args).output()?;
+    let output = pattern::command("git").args(args).output()?;
     if !output.status.success() {
         return Err(error(format!("git {} failed", args[0])));
     }
@@ -448,6 +450,7 @@ fn dangling(tree: &Tree) -> Result<BTreeMap<&str, usize>> {
 }
 
 fn run() -> Result<ExitCode> {
+    let mut pattern_check = false;
     let mut audit = false;
     let mut reviews = false;
     let mut owner_guards = false;
@@ -465,6 +468,7 @@ fn run() -> Result<ExitCode> {
                     .ok_or_else(|| error("argument --tree: expected one argument"))?
             }
             "--released" => released = true,
+            "--pattern-check" => pattern_check = true,
             "--audit" => audit = true,
             "--review-status" => reviews = true,
             "--tree-hash" => hash = true,
@@ -485,6 +489,14 @@ fn run() -> Result<ExitCode> {
         }
     }
     let other = hash || id || links || binaries || target.is_some();
+    if pattern_check {
+        if audit || reviews || owner_guards || other {
+            return Err(error(
+                "use --pattern-check on its own with --tree or --released",
+            ));
+        }
+        return pattern::run(&Tree::select(&reference, released)?);
+    }
     if owner_guards && (audit || reviews || other) {
         return Err(error(
             "use --owner-guards on its own with --tree or --released",

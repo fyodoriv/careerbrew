@@ -1,0 +1,2 @@
+xtask/src/bin/release-tree/pattern.rs,keep-native,rust-00,Count private pattern matches in a selected release revision
+xtask/tests/release_pattern.rs,keep-native,rust-00,Compare synthetic pattern counts and check process boundaries
