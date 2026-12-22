@@ -1549,6 +1549,7 @@ fn changes_ladder_pivot_refuses_what_python_assesses() {
 fn changes_ladder_replan_matches_python() {
     strict(NOW);
     for files in [
+        &[PLAIN, LADDER, ("sensitive-terms.txt", "top gap\n")] as &[(&str, &str)],
         &[
             PLAIN,
             LADDER,
@@ -1605,7 +1606,6 @@ fn changes_ladder_replan_refuses_before_writing() {
     strict(NOW);
     for files in [
         &[PLAIN, LADDER, ("work/tasks.yaml", "tasks: []\n")] as &[(&str, &str)],
-        &[PLAIN, LADDER, SAY_TERMS],
         &[
             PLAIN,
             LADDER,
@@ -1767,6 +1767,20 @@ fn changes_ladder_replan_sealed_matches_python() {
     assert_eq!(std::fs::read_to_string(&trace).unwrap(), writes);
 }
 
+/// A terms file no longer sends a sealed replan to Python: the output is
+/// redacted natively.
+#[test]
+fn changes_ladder_replan_sealed_with_terms_matches_python() {
+    strict(NOW);
+    let home = sealed_replan_home(
+        &[LADDER, ("sensitive-terms.txt", "rebuilt\n")],
+        &["ladders/synthetic.yaml"],
+    );
+    assert_same(&home, &["changes"], true, "sealed ladder replan with terms");
+    let native = observe(&home, &["changes"], &Side::Native);
+    assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+}
+
 /// A sealed home with an input the native planner cannot read the way
 /// Python does refuses before any write.
 #[test]
@@ -1787,7 +1801,6 @@ fn changes_ladder_replan_sealed_refuses_before_writing() {
             ],
             &["ladders/synthetic.yaml", "metrics.jsonl"],
         ),
-        (&[LADDER, SAY_TERMS], &["ladders/synthetic.yaml"]),
     ] {
         let home = sealed_replan_home(files, seal);
         let data = home._dir.path().join("snap/data");

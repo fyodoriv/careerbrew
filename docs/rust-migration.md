@@ -1,5 +1,125 @@
 # Rust migration plan
 
+## Recorded step comparisons (#1236 package 1, #303)
+
+**Hypothesis.** Replaying Python observations lets the Rust 21 step tests
+check teaching, goals and drills in a checkout without Python. Preserve the
+served and refused cases, file checks, event rows and live console comparison
+during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
+compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
+environment setup in a clean checkout. Count step test files that can start
+Python in their default run, including calls through the common harness.
+
+**Success.** All 13 existing tests pass without a virtual environment or
+Python on PATH. One planted wrong observation fails comparison. Two recordings
+are byte-identical. Step files starting Python fall from 53 to 52. Runtime
+refusals and the tracked Python file count stay unchanged.
+
+**Pivot.** Keep the live comparison for any suite with one mismatch, unstable
+record, lost assertion or Python dependency in replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+**Prediction for parallel ports.** A recorded refusal can become a native
+answer with no fixture edit if the full observation matches. Run
+`heavy-run cargo test --locked -p careerbrew-cli --test step_rust21 oracle::`
+and the replay command above. Require one accepted matching promotion, zero
+accepted regressions and zero accepted wrong answers. Named recording must
+touch only the named suites. Both a missing test file and an empty replay
+must fail. Revisit discovery or comparison on any exception.
+
+### Adding a recorded suite
+
+Use `step_rust21.rs` as the example. Import `prepare_setup` and `assert_same`
+from `common/oracle.rs`. Pin the clock with `strict`. For a fallback case
+call `assert_same` with `must_serve = false` and allow either outcome.
+Keep explicit refusal controls for cases without stable Python answers.
+Use only synthetic inputs. Keep keys, machine paths and real payloads out of
+the records. Run `heavy-run scripts/step-oracle.sh record step_rust21` from
+the root, replacing the example with one or more Cargo test names. Each
+name needs a matching Rust test. Replay discovers every JSON file, and
+fails if there are none. With no names, `record` refreshes that same set.
+The script exports the pinned revision into scratch, then runs the current
+Rust binary and tests against the pinned Python and console entry points.
+It copies results back only after all selected tests pass.
+
+When Python on main changes the reference behavior after the pin, update
+`pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
+to the same reviewed full commit ID. Run `heavy-run scripts/step-oracle.sh record`
+to regenerate all suites. Review every changed answer and replay in a clean
+checkout before committing both pins and the regenerated records together.
+
+The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
+`revision` and a `cases` object. Each `<test name>#<zero-based call>`
+holds `args`, `label`, `served` and `python`. The latter holds the exit
+`code`, exact `stdout`, sorted `files` and ordered `events`. As in live
+parity, file rows contain path, size and plaintext digest. Randomized
+ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
+entry holds the synthetic installation lock with the checkout path removed.
+
+In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
+runs the native binary against fresh homes. Changed arguments, labels or
+served observations fail. A formerly served command cannot refuse. A
+former refusal can be served if its entire observation matches the recorded
+Python answer. A refusal must return 64
+with no standard output or event. The console fallback is tested during
+recording because the console entry point still needs Python.
+
+## Python dependency census (#1236, #1237)
+
+**Hypothesis.** A checked table of actual refusals will catch a new Python
+dependency even when the command still has a native route.
+**Measurement.** Run `cargo xtask python-need` on main each Monday. Count
+CLI refusals, web routes forwarded to Python and the watcher for each home.
+**Success.** All 281 commands have results in three synthetic homes within
+five minutes on hosted Linux. One planted regression must fail the check.
+**Pivot.** Above 40 commands needing a person or network, list their names
+and reasons and count them until an offline test proves otherwise.
+**Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
+
+**Parallel port check (#1246).** A reduction should pass without a table
+edit. Run `cargo xtask python-need` and check the planted comparisons in
+the hosted CLI job. Expect one improvement to pass and a new refusal, a
+swap or missing coverage to fail. Any misclassification means the guard
+must change. Issue #1237 (2026) defines the limit.
+
+**Command changes (#1246).** The current checkout must cover both sides.
+The merge base and the previous file during a refresh must accept one new
+native row and one removed row, and reject one new Python row. Run
+`cargo xtask python-need` and revise the comparison for any wrong outcome.
+Issue #1237 (2026) defines the regression rule.
+
+Run `cargo xtask python-need` to compare with `config/python-need.csv`.
+Use the `init` total for S15. The other two totals show the cost of a
+signed plugin and terminal output separately. Each home starts with native
+`init`. Each command gets a fresh copy so a write cannot affect the next
+measurement. The plugin fixture uses a temporary SSH key, a verified local
+Git tag and an encrypted release lock. The terminal case uses a PTY for
+standard output. No home output goes into the table.
+
+The CLI integration test reads argument arrays from tracked `step_*.rs`
+tests. It prefers literal, short, parser-accepted cases and substitutes a
+synthetic value for test variables. The bare routes use the parity harness.
+The census measures one invocation per command. A native domain error still
+counts as handled. Exit 64 and an attempted Python launch both count as
+refusals, even when the parent exits successfully. The web count includes
+each method and path marked `Owner::Python` in the server table. A ported
+route may still forward some requests. The watcher row measures
+`day watch on` separately from the CLI status request.
+
+An improvement passes and prints the command, home and refresh command.
+Run `cargo xtask python-need --write` to record reductions. State the
+number of refusals removed in the PR. The hosted CLI tests reject new
+dependencies, even when another command improves. They require one row
+per command and home in both directions in this checkout. The merge base
+and `--write` allow removed commands and new native commands. Both reject
+a new command that needs Python. Exit 2 stays in the native count.
+The census lists these commands by home so a reviewer can check the
+arguments. See #1236 for the cutover
+targets. Paired timing is no longer a condition for merging a port.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
@@ -40,6 +160,62 @@ is below 553 within two weeks. **Pivot.** At more than 15 Rust-path commits per
 week with no drop in the Python count for two weeks, stop and ask the owner.
 **Anchor.** Issue #547 (baseline 7.62 Rust-path commits per week); revamp plan
 M11; issue #887.
+
+## Native output redaction for work and job commands (#1239)
+
+The work, ladder, exercise, card publish, change check, day start, planner,
+connector, field metrics, session page, job search and career gain ports
+accept a readable `profile.yaml` or `sensitive-terms.txt`. Each command
+loads the terms before it writes. Rust redacts each complete Python
+`say` message separately. It preserves plain `print` output, including
+JSON, the session artifact URL, and the final numbers from
+`jobs metric` and `career gains`.
+
+A plugin lock or unreadable terms still hand over to Python. A refusal
+while reading terms creates no key file. Some data-dependent cases also
+hand over before any command write.
+
+- `cards publish` hands over when a public card matches a personal term
+  or when a non-text name or employer needs Python's string conversion.
+  Python builds the full card verdict, including the ordered term IDs.
+- `plugin new` hands over when it would create a plugin in a home that
+  already has terms. The native scaffold renderer knows the new plugin's
+  terms only. Its argument errors can still use the existing terms.
+- With terms set, the task-backed `day next` and `day plan` hand over
+  for a multiline legacy task ID or a multiline saved reason in `day next`.
+  The caller redacts one output line at a time. Python redacts each whole
+  message, even when it spans lines.
+
+The existing parity harness compares synthetic homes with and without
+terms against forced Python. It checks stdout, status, files and event
+rows. The supported command forms and their routing keys stay the same.
+
+## Native commands with an installed plugin (#1249)
+
+The first part removes four lock-only refusals. Exercise commands and the
+no-change connector repair read the plugin's terms through the native terms
+reader. Ladder listings and assessments use the native plugin ladder reader.
+Work plan, standup and log check the native business-reading policy before a
+form that could show business text. Those forms hand over when policy grants
+access and Rust serves only the hidden view. Commands that read team settings
+hand over when a plugin declares team settings. The task planner still owns
+the inputs to a new day log.
+
+Session artifact links need only terms. Rendering a session page can also
+use team settings, so that form keeps the team-settings check. The synthetic
+cases compare installed-plugin output, status, files and event rows with
+Python. They also cover task-backed day plans, next actions and focus with
+terms, checkout update text and JSON, a public card with a personal match,
+and a note with a multiline term.
+
+The watcher status, field metrics, job search, and career-gain forms also
+read installed-plugin terms. Watcher startup and live telemetry queries
+still use their existing routes. Field metrics and job plan keep the
+team-settings check because team defaults can change time baselines or
+weekly drill blocks.
+
+The session page applies the same terms to its plaintext JSON summary.
+It collapses whitespace, redacts, then limits summary fields to 300 characters.
 
 ## Contents
 
@@ -964,7 +1140,8 @@ Done 2026-11-18, on macOS, with the four sets of #149. Records stay local.
     `crates/cbcli/registry/registry.json`: `meta` (Python minor version, help
     width, row count, repeatable option modes), `notes` (the terminal-only,
     confirm, yes-from-confirm and agent-note maps), `rows` (the exact
-    `careerbrew actions --json` rows) and
+    `careerbrew actions --json` rows),
+    `exclusive` (mutually exclusive CLI options) and
     `help` (each parser path's `--help` text, rendered at a pinned 80 columns
     on the pinned Python). It also writes `config/native-routes.txt`, one
     `<action> <python|native>` line per CLI action; a
@@ -5131,6 +5308,32 @@ still uses Python for help when the width is unset or differs from 80.
   unexpected event or handler call. Keep the default launcher unchanged.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Mutually exclusive CLI options (#302, 2026-12-20)
+
+- **Hypothesis**: Rust can reject conflicting options and missing required
+  choices before calling the handler, with the same diagnostics as argparse.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-cli --test cli --test step_rust16 --test step_rust24`
+  and `git ls-files '*.py' | wc -l` against 00a3c0297.
+- **Success**: Match exit 2 and stderr for all 16 ordered conflicts across
+  six option groups and one missing choice at 80 columns. No stdout,
+  events or files. Keep the 491 Python files until their remaining uses move.
+- **Pivot**: Retain fallback on any mismatch, write or unsupported width.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The #1226 follow-up checks the generator against one short flag and two
+sets of aliases. Each must fail before the registry can omit an option.
+The hosted CLI and registry tests must match all 21 parser errors, including
+attached values, a repeated flag and a missing required group with
+`--yes`. One piped run must match with `COLUMNS` unset. Revisit the
+mapping on the first mismatch. The reference is the
+[Python argparse group contract (2026)](https://docs.python.org/3/library/argparse.html#mutual-exclusion).
+
+The generator records exclusive option groups separately from public
+action rows. Rust checks the flags in input order after parsing the values.
+Repeating one option is valid. Two different options in the same group
+produce a usage error before dispatch. The diagnostic uses only the
+stored usage and flag names. Other widths still fall back to argparse.
+
 #### Question text checks and live stamps (#302)
 
 - **Hypothesis**: Native `day question check-text` and `day question stamp` keep both CLI contracts on synthetic homes. With them, no route in `config/native-routes.txt` stays `python`.
@@ -5571,6 +5774,29 @@ in `xtask/tests/story_batches.rs` replace `test_e2e_runner.py` and
 `test_e2e_results.py` from the original rust-27a list. Keep the actual
 story scripts and the capability report as comparison targets.
 
+#### Browser harness tests (#303, 2026-12-17)
+
+Rust owns the assertions from four Python modules. The Python server and
+one-process seeder still supply the current runtime behavior. The browser
+repair fixture remains TypeScript.
+
+- `xtask/tests/browser_fixtures.rs` covers `test_playwright_server.py` and
+  `test_web_seed.py`. Hold a loopback port to reject false readiness and
+  check the input and clock across seed calls. The native front must announce
+  the requested port and its handler must answer before readiness.
+- `xtask/tests/story_controls.rs` covers `test_e2e_lib.py`. Check the
+  tracked stories, spec titles, control mappings and discovery receipts.
+  Both US-72 stories must use their assigned shard. Run
+  `heavy-run cargo test -p careerbrew-xtask --bin careerbrew-xtask browser_shards_cover_full_discovery_once`
+  to compare both lists with the full list using the native receipt parser.
+  Only the test's temporary Playwright cache gets a damaged entry.
+- `xtask/tests/repair_fixture.rs` covers `test_mcp_browser_fixture.py`.
+  The Node probe injects process errors and records object identity.
+  Rust checks the original error, process exits and bounded diagnostics.
+
+Run these tests with the web dependencies installed from the lockfile.
+Every invocation uses a temporary home. See [the prediction and commands](agent-hosts.md#browser-harness-tests-303-2026-12-17).
+
 #### Repository checkup tests (#303, 2026-12-17)
 
 - `xtask/tests/open_work.rs` checks five cases from `test_open_work.py`.
@@ -5819,6 +6045,44 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Profile-aware CLI output (#1250)
+
+**Hypothesis.** Reading terms before a write and matching each Python
+print call lets native handlers run with a profile and keeps stored data
+intact. **Measurement.** Compare the step tests with and without terms.
+Run `git grep -n 'redact_inputs_present()' -- crates/cbcli/src/steps`
+and `cargo xtask python-need` after the parallel ports reach main.
+**Success.** All six remaining guarded files in this lane lose the
+profile-only check. After all four ports, zero such calls remain and the
+initialized-home total falls from 183 to 110 or less. **Pivot.** Above
+130, classify the remaining guards before choosing more ports.
+**Anchor.** McKeeman, [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998).
+
+The proof, peer, operations, report, data and workday handlers read
+redaction terms before the first write. Text follows the Python call
+boundaries. A JSON document sent to `say` is one text. Direct `print`
+output stays unchanged. A peer transfer checks the complete lesson,
+including its metric and verdict, before export or import. Review and
+indie reports redact each summary field before truncating it. An
+unreadable term source still returns the command to Python.
+
+The December 22 census on train #1272 measured 120 initialized-home
+fallbacks. Issue #1250 groups the 94 CLI commands, 25 web routes and
+watcher startup by the guard that sent each to Python.
+
+#### Redaction checks after #1260
+
+- **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For `day start` and `jobs levels`, Rust redacts each text that Python
+passes to `say`. A term can match across a line break inside one field.
+It cannot match across two calls. The levels command sends its JSON to
+one `say` call. The day command prints its JSON directly.
+
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 
 - **Hypothesis**: 22 commands print the same bytes as Python in a home with a profile or a terms file: the 11 of `rust10.rs` (draft fit, check, show and replace, work claims, work agent events, mail scan, research page), the 10 of `rust19.rs` (jobs log, choose, unchoose, strategy and interview gaps, prep story and check, interview, interview patterns, research stale) and `day watch status` (`rust23.rs`). Before this change each one refused there (exit 64), and Python ran the command.
@@ -5930,7 +6194,7 @@ output depends only on the clock. Any other home, a terminal stdout, a
 exit 64 and run in Python. The full planner, day log, focus and ladder grade
 port is still open under `rust-28c`.
 
-**rust-28c, planner (`crates/cbcli/src/steps/rust28c_plan.rs`):** a native
+**rust-28c, planner (`crates/day/src/planner.rs`):** a native
 port of `planner.py` (`rank` with the ladder bonus, `free_blocks`, `build`,
 `plan_week`, `next_step`) and the task horizons of `focus.py`. `work focus`
 now runs in Rust for a home whose only career data is `work/tasks.yaml`, at
@@ -5965,9 +6229,14 @@ the `estimate_ratio` median (`calibration`: the task's source with 3 rows or
 more, else everyone's). The day log marks an agent's task with "(added by
 ...)". `day send` reads `pm_send_via`, `pm_email` and `pm_report_title`. It
 still refuses (exit 64) `pm_slack`, `timezone`, `project_priority`, another
-`ladder` or `target_level`, an unknown setting, an integer ratio, a plan row
+`ladder` or `target_level`, an unknown setting, a plan row
 with no task, and every home with results, a calendar, projects, the feed,
 evidence or goals. Test: `crates/cbcli/tests/step_rust28l.rs`.
+
+Since #1256 the library (`crates/day/src/planner.rs`) reads the saved plan
+of the day before (`load_carry`) and the ratios (`load_ratios`), so the web
+server can call them. A whole-number ratio is served: an `int` median is
+written without a point, as Python writes it.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
@@ -6119,9 +6388,9 @@ link and both promise cases in `crates/memory/tests/component.rs`. The
 with `research.read`, which has no Rust port yet, so
 `tests/unit/test_issue_309.py` stays.
 
-`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, a redaction input, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
+`rust-28e` progress: `metrics.field` routes native (`crates/cbcli/src/steps/rust28e.rs`). It serves a run only when `field-salt` already exists, and refuses (exit 64) a missing salt, unreadable terms, a plugin lock, or an event-log row Python could read another way. `metrics.weekly` routes native since rust-28e3 (below).
 
-**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) a redaction input, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
+**rust-28e2 (`crates/cbcli/src/steps/rust28e2.rs`):** `day.sessions-page` (US-115) routes native, in all three forms: the host session list on stdin, `--save-url` and `--show-url`. It ports `daypage.parse` (every error message), `daypage.build` over `careerbrew_workday`'s session listing and open questions, `runs.day_sessions`, and the run page writer (`report.render`, the summary JSON, `latest.*`, pruning and the `report.write` event). The console script reads a piped stdin before it starts the binary and hands the same bytes to Python on a refusal (`NATIVE_STDIN` in `cli.py`). It refuses (exit 64) unreadable terms, a plugin lock, a host document Python's `json` could read another way (a surrogate escape, a duplicate key, a raw or odd control character, a malformed number), a non-ASCII unknown key, a session or question value of an unexpected type, and a non-boolean `run_pages`. Parity cases: `crates/cbcli/tests/step_rust28e2.rs`.
 
 **rust-28e3 (`crates/cbcli/src/steps/rust28e3.rs`):** `metrics.weekly` routes native, with and without `--dry-run`, in a plaintext or a sealed data folder. It ports `metrics_share.collect` and `review.run`: the career-ops review metric (`score_separation` is null without career-ops data and delegates to Python when that data exists), tutor attempts, cards and card reviews (`careerbrew_tutor` readiness), applications, inbox, promotion and estimate metrics, evidence, tasks, day plans, suggestions, watcher CPU history and prep runs; the sealed `review.jsonl` row; the `review.run` and `metrics.weekly` events; the random machine id on a first run; and the written weekly file, collected twice as Python's `write()` does. A check pass reads every input before any write, so a refusal leaves nothing behind. It refuses (exit 64) an installed plugin, a corporate machine role, a strategy with dream or target companies (`interview.find_company`), `tutor/gap-items.yaml`, a stamp outside the plain ISO forms, a naive stamp Python compares with an aware clock, a bool or non-finite number, a missing key Python indexes, a YAML date in a task, a non-ASCII company name in `jobs/applications.jsonl` (rows join by `strategy.company_key`, issue 875), a `metrics-share.json` with no id, a non-bool `metrics_share` or `higher_is_better`, a sensitive term that matches the closing note, a clock in a daylight-saving gap, and an output folder in the data root or not a plain absolute path. Parity cases: `crates/cbcli/tests/step_rust28e3.rs` (sealed rows are compared after decryption). With it every `rust-28e` route is native.
 
@@ -6763,6 +7032,33 @@ answers; a fake local model in the tests pins both the `llm.call` and the
 error (exit 2). Every printed line is redacted with the same terms, so a
 terms list or a profile is served too. Python still runs: `--pack`, a
 plugin, a `--max` below 0, and an error before the model step.
+
+**Redaction in `rust04`, `06`, `07`, `09`, `14`, `15`, `16` (#1238).** A
+`profile.yaml` or a `sensitive-terms.txt` no longer makes these commands
+exit 64. This replaces the "redaction input" refusals named above for them.
+Each reads the terms before any write and redacts the `say` lines as Python
+does: `draft route` and `draft judge` (not `draft route --json`, a plain
+`print`), `privacy scan --file` (also its term findings, one line per match),
+`approvals request` with a blank title, `data edit`, `secret set`,
+`sync export` and `import`, `backup create` and `restore`, `init`,
+`machine set personal`, the empty `plugin refresh` and
+`machine split-plugin-evidence`, the `work` task, priority, impact, feed pull
+and review-ask commands, `day render` (with `run_pages` off) and `day end`
+on an ended day. What still goes to Python: terms Python could read another
+way, any plugin lock, and `privacy scan --show` with a term match (it writes
+the matched text to `/dev/tty`). `rust14::inputs_ok` still refuses a
+redaction input for `rust28b2` and `rust28b_day`, which do not redact these
+runs yet.
+
+**Team settings are one shared function (#1248).**
+`careerbrew_setup::team_settings::layers` is `team_settings.layers`: the
+workflow defaults of installed team-aware plugins, base plugin first, then the
+saved team. `effective_rows` puts them on the `config.effective` rows.
+`config show`, `settings team` and the native web app's `/api/config` readers
+use it, so `config show` no longer exits 64 in a home with a team-aware
+plugin. It still refuses where Python raises, and for a `standup_tz` default,
+which needs tzdata. Other handlers that refuse a saved team or a team-aware
+plugin keep that refusal until their own change.
 
 **What still needs Python, even for native commands:**
 

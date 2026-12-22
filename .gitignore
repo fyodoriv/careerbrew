@@ -224,6 +224,10 @@ __pycache__/
 /crates/cbcli/tests/*
 !/crates/cbcli/tests/cli.rs
 !/crates/cbcli/tests/parity.rs
+!/crates/cbcli/tests/python_need.rs
+!/crates/cbcli/tests/python_need/
+/crates/cbcli/tests/python_need/*
+!/crates/cbcli/tests/python_need/home.rs
 !/crates/cbcli/tests/console_routes.rs
 !/crates/cbcli/tests/common/
 !/crates/cbcli/tests/step_*.rs
@@ -377,6 +381,9 @@ __pycache__/
 !/xtask/tests/check_docs.rs
 !/xtask/tests/activation_anchors.rs
 !/xtask/tests/browser_test_receipts.rs
+!/xtask/tests/browser_fixtures.rs
+!/xtask/tests/story_controls.rs
+!/xtask/tests/repair_fixture.rs
 !/xtask/tests/learnings_table.rs
 !/xtask/tests/install_checks.rs
 !/xtask/tests/terminal_install.rs
@@ -457,6 +464,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/browser.rs
 
 !/docs/plans/2026-11-05-rust-data-fault-schema.json
 !/docs/plans/2026-11-17-rust-embedded-sites.csv

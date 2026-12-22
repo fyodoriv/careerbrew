@@ -203,9 +203,13 @@ dependencies = [
  "careerbrew-workexec",
  "chrono",
  "chrono-tz",
+ "libc",
+ "proc-macro2",
  "serde_json",
+ "syn 2.0.119",
  "tempfile",
  "toml",
+ "wait-timeout",
 ]
 
 [[package]]
@@ -426,6 +430,7 @@ dependencies = [
 name = "careerbrew-setup"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-purevec",
  "careerbrew-vault",
  "crc32fast",
  "flate2",
@@ -542,6 +547,7 @@ dependencies = [
  "careerbrew-projects",
  "careerbrew-purevec",
  "careerbrew-reports",
+ "careerbrew-setup",
  "careerbrew-tutor",
  "careerbrew-vault",
  "chrono",

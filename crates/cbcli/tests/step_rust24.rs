@@ -392,7 +392,7 @@ fn work_project_rules_set_matches_python() {
         ],
         "work.project.rules-set real write",
     );
-    refused(
+    same(
         &home,
         &[
             "work",
@@ -1114,6 +1114,16 @@ fn cards_publish_dry_run_matches_python() {
         &["cards", "publish", &path, "--dry-run"],
         "cards.publish dry run one card",
     );
+    plant(
+        &one,
+        "profile.yaml",
+        "name: Your Name\nsensitive: [nothing written]\n",
+    );
+    same(
+        &one,
+        &["cards", "publish", &path, "--dry-run"],
+        "cards.publish redacts its dry run verdict",
+    );
     let mixed = format!(
         "{}{}- skip: true\n  source_id: synth01\n  reason: personal\n- skip: true\n{}",
         card("What does a synthetic queue widget do?", ""),
@@ -1192,8 +1202,17 @@ fn cards_publish_refuses_what_it_cannot_prove() {
     refused(
         &redact,
         &["cards", "publish", &path, "--dry-run"],
-        "cards.publish redact inputs",
+        "cards.publish personal match",
     );
+    let args = ["cards", "publish", &path, "--dry-run"];
+    let verdict = observe(&redact, &args, &Side::Python);
+    assert_eq!(verdict.code, Some(1));
+    assert!(verdict.stdout.contains("personal data ("));
+    let native = observe(&redact, &args, &Side::Native);
+    assert_eq!(native.code, Some(64));
+    assert!(native.stdout.is_empty() && native.events.is_empty());
+    assert!(!redact.data.join("tutor").exists());
+
     let corporate = prepare_setup(&Setup {
         id: "cards-corporate",
         cli: &[],

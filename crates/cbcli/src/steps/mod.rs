@@ -15,11 +15,10 @@
 //! The rules of `crate::routed` hold here too: a refusal must come before
 //! any write, and a handler must not print anything Python would redact
 //! unless it applies the same redaction. A module that redacts reads the
-//! terms first (`Ctx::say_terms`) and passes its outcome to `said`. A module
-//! that does not redact yet refuses on `Ctx::redact_inputs_present`.
+//! terms first (`Ctx::say_terms`) and passes its outcome to `said`.
 use crate::args::Parsed;
 use crate::registry::{Json, Registry};
-use crate::{Env, Outcome, REDACT_INPUTS};
+use crate::{Env, Outcome};
 use std::path::PathBuf;
 
 // The domain crates step modules may call, linked up front (Cargo.toml) so
@@ -91,13 +90,6 @@ impl Ctx<'_> {
     /// redacts natively.
     pub fn plugins_present(&self) -> bool {
         self.root.join("plugins.lock.json").exists()
-    }
-
-    /// True when Python's `privacy.redact` would read an input file.
-    pub fn redact_inputs_present(&self) -> bool {
-        REDACT_INPUTS
-            .iter()
-            .any(|file| self.root.join(file).exists())
     }
 
     /// Python's `sys.stdout.isatty()`, the terminal half of
@@ -243,8 +235,21 @@ pub fn run(args: &[String], env: &Env, reg: &Registry) -> Option<Outcome> {
     if std::env::var_os("CAREERBREW_HOME").as_deref() != Some(root.as_os_str()) {
         return Some(refuse(name));
     }
-    let Some(parsed) = crate::args::parse(reg, name, &args[take..]) else {
-        return Some(refuse(name));
+    let parsed = match crate::args::parse_command(reg, name, &args[take..]) {
+        Some(Ok(parsed)) => parsed,
+        Some(Err(message))
+            if crate::help::width_is_80(env.columns.as_deref(), env.stdout_is_terminal) =>
+        {
+            let path = name.replace('.', " ");
+            let (usage, _) = reg.help(&path)?.split_once("\n\n")?;
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{usage}\ncareerbrew {path}: error: {message}\n"),
+                code: 2,
+                emit_event: false,
+            });
+        }
+        _ => return Some(refuse(name)),
     };
     let step = STEPS.iter().find(|step| step.commands.contains(&name))?;
     let ctx = Ctx { env, root, reg };

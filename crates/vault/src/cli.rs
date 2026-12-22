@@ -10,6 +10,39 @@ use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+/// The only names `data show --keys` may print for your offers file (KEYS in jobs/market.py).
+const OFFER_KEYS: &[&str] = &[
+    "pay",
+    "postings",
+    "hiring",
+    "permits",
+    "as_of",
+    "review_by",
+    "id",
+    "city",
+    "country",
+    "currency",
+    "role",
+    "level",
+    "company",
+    "title",
+    "date",
+    "low",
+    "mid",
+    "high",
+    "base_low",
+    "base_mid",
+    "base_high",
+    "salary_only",
+    "reports",
+    "basis",
+    "confidence",
+    "fact",
+    "notes",
+    "source",
+    "rule_source",
+];
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub code: u8,
@@ -250,7 +283,9 @@ pub fn cmd_data_show_with_host(
                 Some("jobs" | "tutor" | "prep" | "linkedin")
             )
         });
-    let hidden = !personal && !may_show_business;
+    // Your offers name employers: business data, although they are in a job-hunt folder.
+    let offers = rel.eq_ignore_ascii_case("jobs/market.yaml");
+    let hidden = (!personal || offers) && !may_show_business;
     let emit = |status: &str, items: Option<usize>| -> Result<(), CliError> {
         let mut fields = vec![(Canon::Str("status".into()), Canon::Str(status.into()))];
         if let Some(items) = items {
@@ -271,7 +306,8 @@ pub fn cmd_data_show_with_host(
 
     mediate_host(host, &mut attempt, HostChannel::Secret)?;
     if keys {
-        let outline = match helpers::outline(store, &target, hidden) {
+        let known = (hidden && offers).then_some(OFFER_KEYS);
+        let outline = match helpers::outline_known(store, &target, hidden, known) {
             Ok(outline) => outline,
             Err(OutlineError::Store(crate::atomic::StoreError::Utf8)) => {
                 return Ok(Outcome::line(1, format!("{rel} is not a text file")))
@@ -312,10 +348,15 @@ pub fn cmd_data_show_with_host(
         });
     }
     if hidden {
+        let exception = if offers {
+            " jobs/market.yaml is the exception: it holds your offers."
+        } else {
+            ""
+        };
         let output = Outcome::line(
             3,
             format!(
-                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/. For its structure: careerbrew data show {rel} --keys"
+                "{rel} may hold business data: its text prints only to your own terminal or the web app, or when a plugin policy sets agent_may_read_business. Agents can read files at the top of the data root and in jobs/, tutor/, prep/, linkedin/.{exception} For its structure: careerbrew data show {rel} --keys"
             ),
         );
         emit("hidden", None)?;

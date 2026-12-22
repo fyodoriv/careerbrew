@@ -110,11 +110,12 @@ fn report_latest_matches_python() {
     let redacted = Setup {
         id: "latest-terms",
         cli: &[],
-        files: &[REVIEW, TERMS],
+        files: &[REVIEW, ("profile.yaml", "sensitive: [metrics, review]\n")],
     };
-    refuses(
-        &redacted,
+    assert_same(
+        &prepare_setup(&redacted),
         &["report", "latest"],
+        true,
         "report.latest redaction input",
     );
 }
@@ -227,11 +228,12 @@ fn data_decrypt_matches_python() {
     let redacted = Setup {
         id: "decrypt-terms",
         cli: &[],
-        files: &[TERMS],
+        files: &[("sensitive-terms.txt", "plaintext\n")],
     };
-    refuses(
-        &redacted,
+    assert_same(
+        &prepare_setup(&redacted),
         &["data", "decrypt"],
+        true,
         "data.decrypt redaction input",
     );
 }
@@ -290,6 +292,12 @@ fn data_encrypt_matches_python() {
         true,
         "data.encrypt already on",
     );
+    let protected = prepare_setup(&Setup {
+        id: "encrypt-with-terms",
+        cli: &[&["data", "encrypt"], &["data", "decrypt", "--yes"]],
+        files: &[("sensitive-terms.txt", "encrypted\n")],
+    });
+    assert_same(&protected, &["data", "encrypt"], true, "encrypt with terms");
     let no_key = Setup {
         id: "encrypt-no-key",
         cli: &[],
@@ -359,6 +367,29 @@ fn data_show_matches_python() {
         "data.show missing",
     );
     assert_same(&plain, &["data", "show", "work"], true, "data.show folder");
+    let offers = prepare_setup(&Setup {
+        id: "show-offers",
+        cli: &[],
+        files: &[("jobs/market.yaml", "pay: []\n")],
+    });
+    assert_same(
+        &offers,
+        &["data", "show", "jobs/market.yaml"],
+        true,
+        "data.show offers hidden",
+    );
+    refuses(
+        &Setup {
+            id: "show-offers-keys",
+            cli: &[],
+            files: &[(
+                "jobs/market.yaml",
+                "exampleco:\n  pay: 1\npay:\n  - id: a\n    examplefield: {low: 1}\n",
+            )],
+        },
+        &["data", "show", "jobs/market.yaml", "--keys"],
+        "data.show offers keys",
+    );
     let sealed = prepare_setup(&Setup {
         id: "show-sealed",
         cli: &[&["data", "encrypt"]],
@@ -394,15 +425,17 @@ fn data_show_matches_python() {
         &["data", "show", "jobs/../notes.txt"],
         "data.show dot dot",
     );
-    refuses(
-        &Setup {
+    let (shown, _) = common::compare_live(
+        &prepare_setup(&Setup {
             id: "show-terms",
             cli: &[],
             files: &[("notes.txt", "zebrafruit here\n"), TERMS],
-        },
+        }),
         &["data", "show", "notes.txt"],
+        true,
         "data.show redaction input",
     );
+    assert!(shown.stdout.contains("[REDACTED] here"));
 }
 
 /// Negative control: the comparison sees a real difference between homes.
@@ -529,13 +562,14 @@ fn report_public_matches_python() {
         true,
         "report.public days 367",
     );
-    refuses(
-        &Setup {
+    assert_same(
+        &prepare_setup(&Setup {
             id: "public-terms",
             cli: &[],
-            files: &[TERMS],
-        },
+            files: &[("sensitive-terms.txt", "refused\n")],
+        }),
         &["report", "public", "--days", "0"],
+        true,
         "report.public redaction input",
     );
 
@@ -573,6 +607,27 @@ fn report_public_matches_python() {
         &repo,
         &["report", "public", "--json", "--days", "7", "--out", out],
         "report.public json out",
+    );
+    let protected = prepare_setup(&Setup {
+        id: "public-with-terms",
+        cli: &[],
+        files: &[
+            REPO_CHECKUP,
+            REVIEW,
+            ("profile.yaml", "sensitive: [summary, wrote, gate]\n"),
+        ],
+    });
+    public_same(
+        &protected,
+        &repo,
+        &[
+            "report",
+            "public",
+            "--json",
+            "--out",
+            public_dir(&protected).to_str().unwrap(),
+        ],
+        "redacted JSON and write notices",
     );
     let inside = home.data.join("exports");
     public_same(
@@ -748,6 +803,19 @@ fn review_matches_python_in_a_folder_with_no_outcome_data() {
         files: &[PLAIN, PAGES_OFF],
     });
     assert_same(&again, &["review"], true, "review again, pages off");
+    assert_same(
+        &prepare_setup(&Setup {
+            id: "review-terms",
+            cli: &[],
+            files: &[
+                PLAIN,
+                ("profile.yaml", "sensitive: [review, metric, measure]\n"),
+            ],
+        }),
+        &["review"],
+        true,
+        "review redaction input",
+    );
 }
 
 #[test]
@@ -819,15 +887,6 @@ fn review_refuses_what_it_cannot_prove() {
         },
         &["review"],
         "review own goals",
-    );
-    refuses(
-        &Setup {
-            id: "review-terms",
-            cli: &[],
-            files: &[PLAIN, PAGES_OFF, TERMS],
-        },
-        &["review"],
-        "review redaction input",
     );
 }
 

@@ -1375,6 +1375,31 @@ const PAGES_OFF_TERMS: &[(&str, &str)] = &[PAGES_OFF[0], PAGES_OFF[1], SAY_TERMS
 
 const ENDED_TERMS: &[(&str, &str)] = &[ENDED[0], ENDED[1], SAY_TERMS];
 
+/// With terms to redact, the `day render` line (pages off) and the second
+/// `day end` line come out as Python writes them.
+#[test]
+fn day_render_and_end_redact_as_python() {
+    strict(NOW);
+    let render = prepare_setup(&Setup {
+        id: "render-terms",
+        cli: &[],
+        files: PAGES_OFF_TERMS,
+    });
+    let ended = prepare_setup(&Setup {
+        id: "end-terms",
+        cli: &[],
+        files: ENDED_TERMS,
+    });
+    for (label, at, argv) in [
+        (RENDER, &render, ["day", "render"]),
+        (END, &ended, ["day", "end"]),
+    ] {
+        assert_same(at, &argv, true, &format!("{label} terms"));
+        let native = observe(at, &argv, &Side::Native);
+        assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
+    }
+}
+
 #[test]
 fn wave_nine_refuses_what_it_cannot_copy() {
     strict(NOW);
@@ -1411,21 +1436,7 @@ fn wave_nine_refuses_what_it_cannot_copy() {
         cli: ASKED,
         files: &[],
     });
-    // The page and the end-of-day lines cut a redacted text to a length:
-    // with terms to redact these two commands stay with Python.
-    let page_terms = prepare_setup(&Setup {
-        id: "wave9-refuse-page-terms",
-        cli: &[],
-        files: PAGES_OFF_TERMS,
-    });
-    let ended_terms = prepare_setup(&Setup {
-        id: "wave9-refuse-ended-terms",
-        cli: &[],
-        files: ENDED_TERMS,
-    });
     let cases: &[(&str, &Home, &[&str])] = &[
-        ("terms and a page", &page_terms, &["day", "render"]),
-        ("terms and an end", &ended_terms, &["day", "end"]),
         ("sealed recheck", &sealed, &["day", "question", "recheck"]),
         (
             "a command recheck",

@@ -10,6 +10,7 @@ pub mod done_elsewhere;
 pub mod handoff;
 pub mod log_parts;
 pub mod log_view;
+pub mod planner;
 pub mod pm_checks;
 pub mod pm_learn;
 pub mod pm_text;
