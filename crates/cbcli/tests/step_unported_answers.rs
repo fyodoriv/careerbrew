@@ -238,7 +238,7 @@ fn opened(home: &Home) -> Value {
     let days = names
         .into_iter()
         .map(|name| format!("day/{}", name.to_str().unwrap()))
-        .filter(|name| name.ends_with(".json") && !name.ends_with("loops.json"));
+        .filter(|name| name.ends_with(".json"));
     let mut out = serde_json::Map::new();
     for name in days.chain(["work/sessions.json".to_owned()]) {
         let Some(text) = store
@@ -462,6 +462,119 @@ fn a_live_check_keeps_the_local_offset() {
         // A question is carried from before the pinned day only.
         let at = if *zone == "change" { &early } else { &home };
         same_run(at, &format!("stamp-{zone}"), &[STAMP, CHECK], env);
+    }
+}
+
+/// Every data file's bytes, to see that nothing was written.
+fn bytes(home: &Home) -> Vec<Vec<u8>> {
+    ["work/sessions.json", "day/work-2026-11-20.json"]
+        .iter()
+        .map(|name| std::fs::read(home.data.join(name)).unwrap_or_default())
+        .collect()
+}
+
+const PLAIN: (&str, &str) = (".plaintext", "");
+
+#[test]
+fn a_time_python_cannot_hold_is_left_to_it() {
+    strict(NOW);
+    let files: Vec<_> = SESSION.iter().copied().chain([PLAIN, ASKED]).collect();
+    let home = home_of(&files);
+    let before = bytes(&home);
+    let gap = [
+        ("TZ", "America/New_York"),
+        ("CAREERBREW_NOW", "2027-03-14T02:30:00"),
+    ];
+    for pin in [
+        "2026-12-31T23:59:60Z",
+        "0000-01-01T00:00:00Z",
+        "9999-12-31T23:00:00-05:00",
+        "2026-11-20T24:00:00",
+        "2026-11-20T09:00:00+24:00",
+    ] {
+        for args in [HANDOFF, STAMP, &["sync", "export", "out.cbsync"]] {
+            left_to_python(&home, args, |cmd| {
+                cmd.env("CAREERBREW_NOW", pin);
+            });
+        }
+    }
+    // New York has no 02:30 on this day.
+    for args in [HANDOFF, STAMP] {
+        left_to_python(&home, args, |cmd| {
+            cmd.envs(gap);
+        });
+    }
+    assert_eq!(bytes(&home), before);
+}
+
+#[test]
+fn settings_that_are_not_a_map_are_left_to_python() {
+    strict(NOW);
+    let list = ("settings.yaml", "- synthetic\n");
+    let files: Vec<_> = SESSION
+        .iter()
+        .copied()
+        .chain([PLAIN, ASKED, list])
+        .collect();
+    let home = home_of(&files);
+    let before = bytes(&home);
+    // Python fails in `local_tz()`, which a pin without a zone reaches.
+    let want = oracle::answer("list settings", || {
+        common::restore(&home);
+        json!(run_with(&home, STAMP, &Side::Python, &[]).code)
+    });
+    assert_ne!(want, json!(0));
+    common::restore(&home);
+    for args in [STAMP, CHECK, HANDOFF] {
+        for pin in [NOW, "2026-11-20T09:00:00+00:00"] {
+            left_to_python(&home, args, |cmd| {
+                cmd.env("CAREERBREW_NOW", pin);
+            });
+        }
+    }
+    assert_eq!(bytes(&home), before);
+}
+
+/// `now` is `requested + 1us` to the instant, written with another offset.
+const TIED: (&str, &str) = (
+    "work/sessions.json",
+    "{\"claims\": [], \"sessions\": [{\"day\": \"2026-11-20\", \"ended\": \"\", \"id\": \"sess-1\", \"project\": \"alpha\", \"started\": \"2026-11-20T08:00:00+00:00\", \"wrap_request_id\": \"wrap-1\", \"wrap_requested_at\": \"2026-11-20T17:59:59.999999+09:00\"}]}",
+);
+
+#[test]
+fn a_tie_with_the_wrap_request_keeps_the_local_offset() {
+    strict(NOW);
+    let home = home_of(&[PLAIN, SESSION[0], TIED]);
+    let pin = [("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00")];
+    same_run(&home, "tie", &[HANDOFF], &pin);
+}
+
+#[test]
+fn a_live_stamp_is_read_under_another_offset() {
+    strict(NOW);
+    let home = home_of(&[PLAIN, ASKED]);
+    // The stamp is written at 09:00Z; the check reads it 15 minutes later,
+    // and one microsecond more.
+    for (key, check, fresh) in [
+        ("inside", "2026-11-20T18:15:00+09:00", true),
+        ("outside", "2026-11-20T04:15:00.000001-05:00", false),
+    ] {
+        let shown = |side: &Side| {
+            common::restore(&home);
+            let run = |args, pin| run_with(&home, args, side, &[("CAREERBREW_NOW", pin)]);
+            let stamped = run(STAMP, "2026-11-20T09:00:00+00:00");
+            assert_eq!(stamped.code, Some(0), "{}", stamped.stdout);
+            let checked = run(CHECK, check);
+            json!({"code": checked.code, "stdout": checked.stdout, "records": opened(&home)})
+        };
+        let want = oracle::answer(&format!("window-{key}"), || shown(&Side::Python));
+        assert_eq!(want["code"] == json!(0), fresh, "{key}: {want}");
+        let got = shown(&Side::Native);
+        if fresh || got["code"] != json!(64) {
+            assert_eq!(got, want, "{key}");
+        } else {
+            assert_eq!(got["records"], want["records"], "{key}");
+        }
     }
 }
 

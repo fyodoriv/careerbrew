@@ -177,6 +177,95 @@ fn sync_export_stamps_a_local_time_in_utc() {
     assert_eq!(got, String::from_utf8(want).unwrap());
 }
 
+/// The bundle of one paired home, from both sides, under `configure`.
+fn both_bundles(home: &Home, configure: fn(&mut Command)) -> (String, String) {
+    let path = bundle(home);
+    let args = ["sync", "export", path.as_str()];
+    let run = |side| {
+        let got = observe_configured(home, &args, &side, configure);
+        assert_eq!(got.code, Some(0), "{}", got.stdout);
+        String::from_utf8(open_bundle(home, &path)).unwrap()
+    };
+    (run(Side::Python), run(Side::Native))
+}
+
+#[test]
+fn sync_export_stamps_every_pin_form_as_python() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-pins",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", SETTINGS)],
+    });
+    let pins: [fn(&mut Command); 3] = [
+        |cmd| {
+            cmd.env("CAREERBREW_NOW", "2026-11-20T09:00:00Z");
+        },
+        |cmd| {
+            cmd.env("CAREERBREW_NOW", "2026-11-20T09:00:00-05:00");
+        },
+        |cmd| {
+            cmd.env("CAREERBREW_NOW", "2026-11-20T09:00:00.123456+00:00");
+        },
+    ];
+    for pin in pins {
+        let (want, got) = both_bundles(&home, pin);
+        assert_eq!(got, want);
+    }
+    // With no pin only the clock differs.
+    let (want, got) = both_bundles(&home, |cmd| {
+        cmd.env_remove("CAREERBREW_NOW").env("TZ", "Asia/Tokyo");
+    });
+    let at = |text: &str| {
+        let from = text.find("\"at\": \"").unwrap() + 7;
+        (
+            text[from + 25..].to_owned(),
+            text[from + 19..from + 25].to_owned(),
+        )
+    };
+    assert_eq!(at(&got), at(&want));
+    assert_eq!(at(&got).1, "+00:00");
+}
+
+#[test]
+fn sync_export_with_another_zone_setting() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "sync-other-zone",
+        cli: &[&["pair", "init"]],
+        files: &[("settings.yaml", "timezone: Asia/Tokyo\n")],
+    });
+    // With or without an offset, the stamp is Python's.
+    let pins: [fn(&mut Command); 2] = [
+        |cmd| {
+            cmd.env("TZ", "UTC")
+                .env("CAREERBREW_NOW", "2026-11-20T09:00:00+00:00");
+        },
+        |cmd| {
+            cmd.env("TZ", "UTC")
+                .env("CAREERBREW_NOW", "2026-11-20T09:00:00");
+        },
+    ];
+    for pin in pins {
+        let (want, got) = both_bundles(&home, pin);
+        assert_eq!(got, want);
+    }
+    // No time at all, or one that is not a time, stays with Python.
+    let path = bundle(&home);
+    std::fs::remove_file(&path).unwrap();
+    let args = ["sync", "export", path.as_str()];
+    for pin in [None, Some("not a time")] {
+        let got = observe_configured(&home, &args, &Side::Native, |cmd| {
+            match pin {
+                Some(pin) => cmd.env("CAREERBREW_NOW", pin),
+                None => cmd.env_remove("CAREERBREW_NOW"),
+            };
+        });
+        assert_eq!(got.code, Some(64), "{pin:?}: {}", got.stdout);
+        assert!(!Path::new(&path).exists(), "{pin:?}");
+    }
+}
+
 /// Negative controls: the comparison sees a planted difference (two homes
 /// with different settings print different item counts), and an extra
 /// argument is refused by the argument reader.
