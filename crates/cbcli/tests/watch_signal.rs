@@ -25,7 +25,8 @@ impl Listener {
 
     /// A signal sent before this call reaches the child before the line.
     fn heard(&mut self) -> bool {
-        self.0.stdin.take().unwrap().write_all(b"\n").unwrap();
+        // A shell whose `read` the signal ended is already gone, so this may fail.
+        let _ = self.0.stdin.take().unwrap().write_all(b"\n");
         let mut said = String::new();
         self.1.read_to_string(&mut said).unwrap();
         assert!(said.ends_with("end\n"), "{said:?}");
