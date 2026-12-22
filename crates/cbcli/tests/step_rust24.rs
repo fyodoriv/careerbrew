@@ -338,6 +338,29 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn removal_defers_a_team_priority_before_taking_the_lock() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "remove-team-priority",
+        cli: &[],
+        files: &[
+            PLAIN, ZONE,
+            ("work/projects.yaml", "projects:\n  alpha: {}\n  beta: {}\n"),
+            ("plugins.lock.json", r#"{"plugins":{"demo":{"name":"demo","version":"1"}}}"#),
+            ("plugins/demo/careerbrew-plugin.yaml", "name: demo\nversion: '1'\nteam_settings: teams.yaml\nsettings_defaults: {project_priority: [alpha]}\n"),
+            ("plugins/demo/teams.yaml", "team-a: {}\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    assert_refused_unwritten(&home, &args, "priority from team settings");
+    // The same plugin with a local value must get past the guard.
+    plant(&home, "settings.yaml", "project_priority: [alpha]\n");
+    let local = observe(&home, &args, &Side::Native);
+    assert_eq!(local.code, Some(0), "{local:?}");
+    assert!(local.stdout.contains("still ranked"), "{local:?}");
+}
+
+#[test]
 fn removal_keeps_the_notes_tasks_and_priority_entry() {
     strict(NOW);
     let h = prepare_setup(&Setup {
