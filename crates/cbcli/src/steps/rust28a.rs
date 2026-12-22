@@ -2,12 +2,12 @@
 //!
 //! `open` and `notify open` with no id: under `day/web.lock`, as
 //! `server.start_background` does, the native binary reuses the tracked web
-//! app when it answers to the stored token, or starts the checkout's
-//! `python -m careerbrew serve` (detached, tracked in `day/web.json`) when
-//! nothing listens on the port, then hands the signed-in link to the browser
+//! app when it answers to the stored token. If the port is free, it starts
+//! the selected backend in the background and records its pid in `day/web.json`.
+//! Then it hands the signed-in link to the browser
 //! (`BROWSER`, then the platform opener). Rare cases refuse (exit 64) and
 //! Python runs them: no token yet or an expired one, a program on the port,
-//! a slow tracked server, `web_server` native, a server that does not answer
+//! a slow tracked server, a missing native build, a server that does not answer
 //! in time, a notification id (marked read first), and a run page.
 //!
 //! `checkup --offline` runs natively for the usual personal run
@@ -22,9 +22,9 @@
 //! same exit code. The console script starts these routes with inherited
 //! streams (`console.NATIVE_HANDOFF`). A missing Python refuses (exit 64).
 //!
-//! `serve` hands over the same way, but the console script `exec`s this
-//! binary in place (`console.NATIVE_EXEC`), so the pid that
-//! `server.start_background` records stays the pid that listens.
+//! `serve` replaces the CLI process with the configured native front when
+//! it is built. Otherwise it hands over to Python. In both cases the pid
+//! recorded by `server.start_background` stays the pid that listens.
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -66,7 +66,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "notify.open" => notify_open(args, ctx),
         "start" => start::start(args, ctx).or_else(|| handoff(name, args)),
         "checkup" => checkup::run(args, ctx).or_else(|| handoff(name, args)),
-        "serve" => handoff(name, args),
+        "serve" => serve(args, ctx),
         _ => None,
     }
 }
@@ -124,12 +124,11 @@ fn notify_open(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// The configured port and `server.app_url(port, view)`. Under `day/web.lock`
 /// it reuses the tracked server when it answers to the stored, unexpired
 /// token, and otherwise starts one as `server.start_background` does: the
-/// checkout's `python -m careerbrew serve --port N`, detached, its stderr in
-/// `logs/web.log`, tracked in `day/web.json` before the wait. None refuses
-/// (Python runs it): no token yet or an expired one (Python writes a new
-/// one), a tracked pid that still listens but is slow, any program on the
-/// port (Python stops or names it), `web_server` other than python, no
-/// checkout Python, or a server that did not answer within the wait (the
+/// chosen front or Python server, detached, with stderr in `logs/web.log`
+/// and its pid stored in `day/web.json` before the wait. None refuses when
+/// Python must create or refresh a token, handle a slow tracked process or
+/// find who owns the port. It also refuses an unavailable launcher or a
+/// server that did not answer within the wait (the
 /// child is stopped and `day/web.json` cleared first, as Python does).
 fn running_url(ctx: &Ctx, view: &str) -> Option<(i64, String)> {
     running_url_into(ctx, view, &mut false)
@@ -198,7 +197,7 @@ fn running_url_into(ctx: &Ctx, view: &str, timed_out: &mut bool) -> Option<(i64,
 /// `server.START_WAIT_SECONDS`.
 const START_WAIT: Duration = Duration::from_secs(20);
 
-/// The start half of `server.start_background` for `web_server` python.
+/// The start half of `server.start_background` for the selected backend.
 fn start_server(
     vault: &Context,
     ctx: &Ctx,
@@ -209,13 +208,7 @@ fn start_server(
 ) -> Option<String> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
-    let saved = token::settings(vault)?;
-    match field(&saved, "web_server") {
-        None | Some(Canon::Null) => {}
-        Some(Canon::Str(v)) if v == "python" => {}
-        Some(_) => return None,
-    }
-    let python = python()?;
+    let mut cmd = background_serve_command(vault, ctx, port)?;
     let logs = ctx.root.join("logs");
     std::fs::create_dir_all(&logs).ok()?;
     let log = OpenOptions::new()
@@ -226,9 +219,7 @@ fn start_server(
     extern "C" {
         fn setsid() -> std::ffi::c_int;
     }
-    let mut cmd = Command::new(python);
-    cmd.args(["-m", "careerbrew", "serve", "--port", &port.to_string()])
-        .env_remove("CAREERBREW_SERVE_TOKEN")
+    cmd.env_remove("CAREERBREW_SERVE_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(log);
@@ -407,6 +398,14 @@ fn handoff_argv(name: &str, args: &Parsed) -> Option<Vec<String>> {
     Some(argv)
 }
 
+fn checkout_root() -> Option<PathBuf> {
+    match std::env::var("CAREERBREW_NATIVE_REPO") {
+        Ok(repo) if repo.starts_with('/') => Some(PathBuf::from(repo)),
+        Ok(_) => None,
+        Err(_) => Some(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."))),
+    }
+}
+
 /// The checkout's Python: `CAREERBREW_NATIVE_PYTHON`, else `.venv/bin/python`
 /// in `CAREERBREW_NATIVE_REPO` (the console script sets it), else in the
 /// checkout the binary was built from.
@@ -415,14 +414,7 @@ fn python() -> Option<PathBuf> {
     let path = match std::env::var("CAREERBREW_NATIVE_PYTHON") {
         Ok(p) if p.starts_with('/') => PathBuf::from(p),
         Ok(_) => return None,
-        Err(_) => {
-            let repo = match std::env::var("CAREERBREW_NATIVE_REPO") {
-                Ok(repo) if repo.starts_with('/') => PathBuf::from(repo),
-                Ok(_) => return None,
-                Err(_) => PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
-            };
-            repo.join(".venv/bin/python")
-        }
+        Err(_) => checkout_root()?.join(".venv/bin/python"),
     };
     let meta = std::fs::metadata(&path).ok()?;
     (meta.is_file() && meta.permissions().mode() & 0o111 != 0).then_some(path)
@@ -432,6 +424,70 @@ fn python() -> Option<PathBuf> {
 /// `sys.executable` names in a checkout install.
 pub(crate) fn checkout_python() -> Option<PathBuf> {
     python()
+}
+
+fn serve(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    use std::os::unix::process::CommandExt;
+
+    let port = args.int("port").unwrap_or(DEFAULT_PORT);
+    if let Some(mut front) = native_serve_command(port, ctx) {
+        let _ = front.exec();
+    }
+    handoff("serve", args)
+}
+
+fn background_serve_command(vault: &Context, ctx: &Ctx, port: u16) -> Option<Command> {
+    let saved = token::settings(vault)?;
+    let use_native = match field(&saved, "web_server") {
+        None | Some(Canon::Null) => false,
+        Some(Canon::Str(value)) if value == "python" => false,
+        Some(Canon::Str(value)) if value == "native" => true,
+        Some(_) => return None,
+    };
+    if use_native {
+        native_serve_command(i64::from(port), ctx)
+    } else {
+        let mut python = Command::new(python()?);
+        python.args(["-m", "careerbrew", "serve", "--port", &port.to_string()]);
+        Some(python)
+    }
+}
+
+fn native_serve_command(port: i64, ctx: &Ctx) -> Option<Command> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let vault = Context::from_env().ok()?;
+    if vault.root != ctx.root || ctx.team_defaults_present() {
+        return None;
+    }
+    let saved = token::settings(&vault)?;
+    if !matches!(field(&saved, "web_server"), Some(Canon::Str(value)) if value == "native") {
+        return None;
+    }
+    let port = u16::try_from(port).ok()?.to_string();
+    let binary = PathBuf::from(std::env::var_os("CAREERBREW_WEB_BIN")?)
+        .canonicalize()
+        .ok()?;
+    let meta = std::fs::metadata(&binary).ok()?;
+    if !meta.is_file() || meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    let dist = checkout_root()?.join("web/dist");
+    if !dist.join("index.html").is_file() {
+        return None;
+    }
+    let mut front = Command::new(binary);
+    front
+        .args(["serve", "--port", &port])
+        .arg("--python")
+        .arg(python()?)
+        .arg("--dist")
+        .arg(dist)
+        .env("CAREERBREW_HOME", &ctx.root)
+        // The front starts its own Python handler for forwarded routes.
+        .env("CAREERBREW_NATIVE", "off")
+        .env_remove("CAREERBREW_NATIVE_HANDOFF");
+    Some(front)
 }
 
 /// Replaces this process with `python -m careerbrew <argv>`; returns None

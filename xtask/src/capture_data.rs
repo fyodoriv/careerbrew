@@ -1363,11 +1363,15 @@ fn compare_projection_against(
 }
 
 fn phase_pythonpath(context: &TrialContext<'_>) -> String {
-    let observer = context
-        .observer_root
-        .unwrap_or(context.root)
-        .join("xtask/tests/fixtures/capture/observer");
-    match context.source_import {
+    data_pythonpath(
+        context.observer_root.unwrap_or(context.root),
+        context.source_import,
+    )
+}
+
+fn data_pythonpath(root: &Path, source_import: Option<&Path>) -> String {
+    let observer = root.join("xtask/tests/fixtures/capture/observer");
+    match source_import {
         Some(source) => format!("{}:{}", source.display(), observer.display()),
         None => observer.to_string_lossy().into_owned(),
     }
@@ -1475,8 +1479,7 @@ fn phase_observe(context: &TrialContext<'_>, case: &Value, spec: &Value) -> Resu
             &output.join("control-intent.json"),
         )?;
     }
-    let actual =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+    let actual = shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     let (observation, stdout, stderr, primary) = match actual {
         Ok(execution) => (
             Some(execution.observation),
@@ -2219,6 +2222,10 @@ pub fn phase_owner_controls(root: &Path, python: &Path, output: &Path) -> Result
     let canary = fixture["canary"]
         .as_str()
         .ok_or("phase control canary missing")?;
+    let scratch = tempfile::tempdir().map_err(|_| "phase source alias scratch unavailable")?;
+    let source_alias = scratch.path().join("source");
+    std::os::unix::fs::symlink(root.join("src"), &source_alias)
+        .map_err(|_| "phase source alias unavailable")?;
     let mut outcomes = Vec::new();
     for (name, case_index, fault, expected) in [
         ("writer-valid", 1, "none", "accepted"),
@@ -2260,7 +2267,7 @@ pub fn phase_owner_controls(root: &Path, python: &Path, output: &Path) -> Result
             omit_driver_provenance: false,
             fault: None,
             observer_root: None,
-            source_import: None,
+            source_import: (fault == "none").then_some(source_alias.as_path()),
             diagnostic_extra: None,
         };
         let case = &fixture["cases"][case_index];
@@ -4161,6 +4168,16 @@ fn runtime_bootstrap(
     output: &Path,
     fault: &str,
 ) -> Result<Value, String> {
+    runtime_bootstrap_from(root, python, output, fault, None)
+}
+
+fn runtime_bootstrap_from(
+    root: &Path,
+    python: &Path,
+    output: &Path,
+    fault: &str,
+    source_import: Option<&Path>,
+) -> Result<Value, String> {
     fs::create_dir(output).map_err(|_| "bootstrap output already exists or unavailable")?;
     fs::set_permissions(output, fs::Permissions::from_mode(0o700))
         .map_err(|_| "bootstrap output mode unavailable")?;
@@ -4177,13 +4194,10 @@ fn runtime_bootstrap(
         .map_err(|_| "bootstrap owned root not canonical")?
         .join("owned");
     let mut env = prepare(root, &owned, &fixture)?;
+    env.insert("PYTHONPATH".into(), data_pythonpath(root, source_import));
     let api = owned.join("protocol/bootstrap-api.json");
     let observer = owned.join("protocol/bootstrap-observer.json");
     for (key, path) in [
-        (
-            "PYTHONPATH",
-            root.join("xtask/tests/fixtures/capture/observer"),
-        ),
         (
             "CAREERBREW_CAPTURE_INPUT",
             root.join("docs/plans/2026-11-05-rust-data-fixture-v1.json"),
@@ -4210,8 +4224,7 @@ fn runtime_bootstrap(
         .env_clear()
         .envs(&env);
     let record_paths = bootstrap_record_paths(root, &owned, &frozen)?;
-    let actual =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+    let actual = shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     let (observed, stdout, stderr) = match actual {
         Ok(execution) => {
             let observed = owner_observation(&execution.observation);
@@ -4382,8 +4395,7 @@ fn execute_setup_output(
     retain_text: bool,
 ) -> Result<(shared::OwnerObservation, String), String> {
     let cwd = command.get_current_dir().map(Path::to_owned);
-    let execution =
-        shared::execute_during_observed(command, std::time::Duration::from_secs(30), |_, _| Ok(()));
+    let execution = shared::execute_during_observed(command, shared::owner_cap(), |_, _| Ok(()));
     match execution {
         Ok(value) => {
             let fixture = strict_json(FIXTURE.as_bytes())?;
@@ -4431,6 +4443,10 @@ pub fn bootstrap_contracts(root: &Path, python: &Path, output: &Path) -> Result<
     let root = root
         .canonicalize()
         .map_err(|_| "bootstrap control root unavailable")?;
+    let scratch = tempfile::tempdir().map_err(|_| "bootstrap source alias scratch unavailable")?;
+    let source_alias = scratch.path().join("source");
+    std::os::unix::fs::symlink(root.join("src"), &source_alias)
+        .map_err(|_| "bootstrap source alias unavailable")?;
     let mut outcomes = Vec::new();
     for (fault, expected) in [
         ("none", "accepted"),
@@ -4441,7 +4457,7 @@ pub fn bootstrap_contracts(root: &Path, python: &Path, output: &Path) -> Result<
         ("nonzero", "bootstrap_nonzero_exit"),
     ] {
         let directory = output.join(fault);
-        let result = runtime_bootstrap(&root, python, &directory, fault);
+        let result = runtime_bootstrap_from(&root, python, &directory, fault, Some(&source_alias));
         let category = match &result {
             Ok(_) => "accepted",
             Err(error) => error.as_str(),

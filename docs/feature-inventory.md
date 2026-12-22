@@ -54,6 +54,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 **Work · Rank 1.** Today, Dashboard, Week, `careerbrew day next`. [Workflow guide](web.md).
 
+`day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
+
 Today's plan uses the time left in the workday, including when you approve a goal. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.
@@ -144,6 +146,7 @@ Today's plan uses the time left in the workday, including when you approve a goa
 
 **Setup (3/5)** — Work evidence. A plugin can supply extra proof rows.
 
+- The public draft keeps ordinary phrases such as “help desk triage” and checks the result for sensitive terms before saving.
 - **Actions** — `work.linkedin`
 - **Stories** — `US-16`, `US-118`
 - **Skills** — `careerbrew-linkedin-profile`
@@ -210,6 +213,8 @@ Today's plan uses the time left in the workday, including when you approve a goa
 **Work · Rank 15.** Today, `careerbrew day inbox`, `careerbrew approvals list`. [Workflow guide](feedback-signals.md).
 
 **Setup (1/5)** — Suggestions or approvals available.
+
+Accepting a suggestion to mark a task done closes it without recording hours.
 
 - **Actions** — `approvals.request`, `approvals.list`, `approvals.guidance`, `approvals.show`, `approvals.decide`, `day.inbox`, `day.accept-all`, `day.dismiss-all`, `day.reopen`, `day.accept`, `day.dismiss`, `day.answer`, `day.suggest`, `day.suggestions`, `signals`
 - **Stories** — `US-74`, `US-84`

@@ -101,6 +101,22 @@ set uses the same slot. Help and `scripts/check.sh inputs`
 run outside the queue. Without `heavy-run`, both scripts run directly.
 The hosted unit gate checks these counts in `tests/unit/test_gate_queue.py`.
 
+### Load-sensitive tests on a shared Mac (#794)
+
+A full local gate on a loaded Mac once stopped on six tests that no change had touched.
+Each had a wall-clock limit that a paused run exceeds. The rules now are:
+
+- **Hang guards, not speed checks.** A test limit only fires on a hang. Every wait ends as soon as its condition holds, so a wide limit costs nothing on a fast run.
+  The guards are 600 s in `batch_gate.rs` and `test_gate_parts.py`, and 60 s, 30 s and 120 s (settle, grace, command) in `portable_hooks.rs`.
+- **Owned-command cap.** One capture child may run at most 30 s times `CAREERBREW_TIME_SCALE` (a whole number from 1 to 8; any other value means 1).
+  `scripts/check.sh` sets 4 when `heavy-run` holds the run and the variable is not set. Hosted CI keeps 1.
+  Tests use `owner_cap()`, never the literal 30.
+- **Stall report.** `data_contract_control_groups` runs under a progress guard. If no phase changes for 30 minutes, it fails and names the phase.
+  It also lists each child process with its state; `T` means stopped, so a run paused by `heavy-run` no longer looks like a hang.
+- **Vitest worker timeout.** vitest fixes its worker-to-main RPC limit at 60 s and has no setting for it.
+  `web-unit` in `scripts/check.sh` runs once more only when the output holds `[vitest-worker]: Timeout calling`. A real test failure fails the second run too.
+  The opt-in native gate (`xtask/src/check_steps.rs`) has no retry yet.
+
 ### Isolated native test fixtures (#303)
 
 Use `xtask/tests/support/synthetic_home.rs` in Rust integration tests.
@@ -256,10 +272,10 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
-Linux `native` and `native-cli` set `SETUP_SKIP_RELEASE=1`. Setup still fetches
-the locked Rust dependencies, and both parts build their test binaries.
-Normal setup, the Linux `checks`, `xtask` and browser parts, and nightly
-macOS all build the release CLI.
+Linux `native` and `native-cli` and macOS `native-2` set
+`SETUP_SKIP_RELEASE=1`. Setup still fetches the locked Rust dependencies, and
+each part builds its test binaries. Normal setup and all other gate parts
+build the release CLI.
 
 | Part | Steps | Rust tests |
 |---|---|---|
@@ -305,6 +321,14 @@ Without `RUST_TEST_GROUP`, the local gate still runs `cargo test --all`.
   start. A part that fails, is cancelled, or is skipped makes the summary red.
 - When a story becomes much slower or faster, change its weight line to the
   time in the log line `e2e: ok <file> (<s> s)`.
+
+### macOS native timing (#450)
+
+- **Hypothesis** — Skipping the release CLI build in the macOS `native-2` setup saves at least 120 seconds at the median while running the same workspace tests.
+- **Measurement** — List completed nightly runs with `gh run list --workflow macos-nightly.yml --branch main --limit 30`. Read job and setup timestamps with `gh run view <run-id> --json jobs`. For each run, record the longer duration of `native` and `native-2` from job start to completion. Compare `native-2` setup time and Rust test counts with runs 50631292369, 50492287344, and 50310118840. Use green Rust jobs for duration and test counts. Check cancelled jobs' logs before counting them as timeouts.
+- **Success** — Save at least 120 seconds in median `native-2` setup with full coverage. Over 30 nightlies, record zero native timeouts and a median under 45 minutes for the slower Rust job.
+- **Pivot** — Restore the release build if a test needs it or median setup savings are under 120 seconds. If either Rust job exceeds 50 minutes after setup is shortened, inspect the slowest capture tests for separate scheduling.
+- **Anchor** — Forsgren, Humble, and Kim (2018), *Accelerate*, lead time for changes.
 
 ### Whole-file merge resolutions (`merges`)
 
@@ -575,7 +599,11 @@ Run `cargo run --locked -p careerbrew-xtask --bin release-tree -- --released --a
 from a release checkout. Add `--tree <commit>` to check another commit.
 Omit `--released` for a source commit with files to exclude.
 
-The JSON maps each check to its status, count and note. S7 checks
+The JSON maps each check to its status, count and note. S3 checks the
+authorship and repository links in the commit against file names and
+text. It counts a file at most once. The optional `PUBLIC_READINESS_ACCOUNT`
+applies to this invocation only. The audit never reads the local login name.
+The hosted script still owns the release-mode checks. S7 checks
 binary provenance, hashes and PNG or WAV contents. S11 runs gitleaks
 against the selected blobs in a temporary folder. It scans a symlink's
 text without following the link. S13 counts files that mention project
@@ -583,6 +611,24 @@ issue or pull request links. S21 counts files with references to omitted
 paths. Exit 1 means a finding or a failed check. Exit 2 means the request
 or tree could not be read. Exit 0 covers only these machine checks.
 Manual review stays unsigned, and the hosted gate still runs the script.
+
+#### Verify recorded release reviews (#303)
+
+- **Hypothesis**: Rust can verify all seven recorded reviews against the selected commit without signing any review or overriding a binary inventory failure.
+- **Measurement**: Compare `heavy-run cargo test --locked -p careerbrew-xtask --test release_reviews` with the Python verifier on synthetic Git histories. Compare status, count, note, output bytes and exit status. Check that the working tree stays unchanged.
+- **Success**: 100% agreement on all seven results, zero false passes, zero writes and zero disclosed record contents. Keep the Python gate and tests until complete readiness parity (455 tracked files at `313bd8fef`).
+- **Pivot**: Keep gate dispatch unchanged and revise the candidate on one mismatch, unreported finding, write or disclosure.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The review format and results at `313bd8fef` (2026) define the reference.
+
+Use `cargo run --quiet --locked -p careerbrew-xtask --bin release-tree -- --review-status`
+to verify review records at HEAD. Use `--tree <commit>` to select another
+revision. The result covers S4 through S9 and S18. An invalid file fails all
+seven reviews. Missing records, outstanding findings and stale tree hashes
+fail their own reviews. A binary inventory problem still fails S7.
+
+This read-only command returns 0 for seven passing reviews, 1 for a failed
+review and 2 for invalid arguments or an unreadable tree. It grants no
+release approval. The public audit still treats a clean inventory as unsigned.
 
 ## What the hosted gate cannot check
 
@@ -1342,3 +1388,30 @@ deletions take the count from 539 to 537.
 - **Success**: Preserve all 10 Python test functions including both package builds, all 10 invalid argument cases, the four-file upload rule and the failure through `tee`. Retire one Python test (461 to 460 at `823d511f4`).
 - **Pivot**: Keep the Python suite for 1 lost refusal, wrong status, missing summary or upload rule mismatch.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Shared test environment guards (#303)
+
+- **Hypothesis**: Rust can catch a changed or removed interpreter configuration, accidental downloads and inherited gate or startup variables in both test harnesses.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test synthetic_fixtures --test unit_isolation` with synthetic configuration files, a recording child shell and a startup marker. Count `git ls-files '*.py' | wc -l`.
+- **Success**: Both harnesses accept absent and unchanged configurations, flag both mutations with recovery guidance, disable downloads and pass zero caller settings to the child. The marker stays absent in isolated runs and appears in the positive control. Retire two Python tests (457 to 455 at `fc95957f9`).
+- **Pivot**: Keep the affected Python test on one missed mutation, startup, download restriction or incorrect exit status.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The original session guard and #651 tests at `fc95957f9` (2026) supply the cases.
+
+The native fixture tests check the recovery message and the environment
+of a real child shell. The controller test uses a fresh miniature checkout
+per case. It copies the session hooks and the existing moved-installation
+doctor test, whose two Bash calls expose the environment under pytest.
+Only the temporary copy of the doctor script records those four settings
+and changes the synthetic configuration. A separate control starts Bash
+with the caller settings and must create a marker.
+
+The pytest controller still protects the Python suite. When that suite
+retires, remove the controller probe with it. Keep the native checks.
+
+#### Release tree identity check (#303)
+
+- **Hypothesis**: The Rust audit can match the public S3 identity check on committed paths and text while reporting counts only.
+- **Measurement**: Compare public status, count, note, output bytes and exit code on synthetic commits with `heavy-run cargo test --locked -p careerbrew-xtask --test release_tree`. Include Unicode, binary files, exact path exceptions, short markers, malformed rules and the optional account setting.
+- **Success**: 100% agreement with S3 and the four existing audit results, zero missed planted identities and zero marker disclosures. Keep both Python files until the whole readiness gate has parity (455 tracked at `674bdd70c`).
+- **Pivot**: Keep the gate unchanged and revise the candidate for one difference, missed finding or disclosed marker.
+- **Anchor**: [McKeeman, Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf) (1998). The public S3 contract at `674bdd70c` (2026) is the reference.

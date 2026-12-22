@@ -24,6 +24,19 @@ from .workday.timing import shown
 MAX_NEXT = 12
 
 
+def pro_data_link() -> str:
+    """The one static Pro data waitlist link the promotion and interview pages show (issue #306).
+
+    Empty until the owner sets `pro_data_url`. Nothing fetches it: the page only prints it.
+    """
+    from . import config
+
+    try:
+        return str(config.get("pro_data_url") or "")
+    except (OSError, ValueError, RuntimeError):  # an unreadable settings file must not break the run itself
+        return ""
+
+
 def command_in(text: str) -> str:
     """The first `backticked` command in a sentence, or the text after "fix:", or ""."""
     m = re.search(r"`([^`]+)`", text)

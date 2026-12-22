@@ -19,9 +19,13 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
-const SETTLE: Duration = Duration::from_secs(5);
+// These limits are hang guards, not speed checks: every wait ends as soon as its
+// condition holds. They stay wide so a run paused or slowed on a loaded Mac does
+// not fail on wall-clock time (#794).
+const SETTLE: Duration = Duration::from_secs(60);
 const STEP: Duration = Duration::from_millis(20);
-const GRACE: Duration = Duration::from_secs(3);
+const GRACE: Duration = Duration::from_secs(30);
+const COMMAND_LIMIT: Duration = Duration::from_secs(120);
 
 fn sha(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -553,7 +557,7 @@ fn supervise(
     record["sid"] = json!(sid);
     let mut status = None;
     if pid == pgid && pid == sid && pid != own && pid > 1 {
-        match child.wait_timeout(Duration::from_secs(10)) {
+        match child.wait_timeout(COMMAND_LIMIT) {
             Ok(Some(exit)) => status = Some(exit),
             Ok(None) => {
                 record["timeout"] = json!(true);

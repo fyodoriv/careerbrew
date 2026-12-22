@@ -2,3 +2,4 @@ xtask/src/bin/release-tree.rs,keep-native,rust-00,Select and inspect public rele
 xtask/tests/release_tree.rs,keep-native,rust-00,Compare release listings and exports in synthetic repositories
 xtask/src/bin/release-tree/audit.rs,keep-native,rust-00,Machine findings for public release trees
 xtask/src/bin/release-tree/media.rs,keep-native,rust-00,PNG and WAV chunk validation for the binary inventory
+xtask/src/bin/release-tree/identity.rs,keep-native,rust-00,Count owner identity findings in committed release files
