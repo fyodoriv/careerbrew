@@ -1481,6 +1481,40 @@ failed `unicode-version` case and runs no vector case. Cases are
   file; a registered set the file lacks is refused. `baseline` still runs
   the oracle's `--all`; `measure` still refuses the step.
 
+#### Synthetic vector controls without Python (#303, #1236)
+
+**Hypothesis.** A recorded generator and driver can exercise the real
+vector comparison in both roles without a Python interpreter.
+
+**Measurement.** Run `heavy-run scripts/replay-source-guard.sh record-vectors`
+twice from the same pin and compare both files. Run
+`heavy-run scripts/replay-source-guard.sh` in a checkout without a virtual
+environment. Count tracked Python files with `git ls-files '*.py' | wc -l`.
+
+**Success.** All eight original tests pass in UTC and Tokyo. One byte of
+vector drift fails. Both recordings are identical. Retire two Python files.
+
+**Pivot.** Keep the live fixtures for a single mismatch, a missed planted
+defect or a lost check of the shared vector file.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The recorder reads only the two old fixtures from the revision in
+`scripts/replay-source-guard.sh`. Use Python 3.12 to record. Commit both
+JSON files together after reviewing the differences. The Rust test checks
+the generator digest and supplies the exact Unicode version and driver
+answers through a per-test symlink to a shared read-only script. Each test
+keeps its own answers beside the link. It checks that the driver receives
+the generated file unchanged. The real vector harness still launches
+each process and checks the file after every run.
+
+**Concurrency prediction.** If every case uses the same preinstalled
+driver, parallel child processes cannot inherit a writable descriptor
+for a new executable. Run `heavy-run cargo test --locked -p careerbrew-xtask --test vecdriver`.
+Require one shared executable, separate response directories and zero
+launch errors in ten parallel test runs. Revisit the launch protocol
+if a single run fails.
+
 #### Oracle and generator (rust-04c)
 
 - Generator: `python -I tests/oracles/rust04_vectors.py <new-file>` writes
