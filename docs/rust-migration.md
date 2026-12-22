@@ -10937,3 +10937,24 @@ reason for each row and split the work by reason.
 
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## Owner checks in non-interactive tests (#1462)
+
+**Hypothesis.** A test switch alone currently stands in for the owner.
+Requiring a fixture marker as well will keep ordinary homes unchanged when
+a caller sets the switch without a terminal.
+
+**Measurement.** Run the hosted `native-cli` and `checks` parts.
+Check both goal edits, approval decisions, direct task creation and device
+sign-in with piped input and output. Compare the saved state before and
+after each refusal. Rust hands device sign-in to Python.
+
+**Success.** All five paths refuse or hand over safely in both languages,
+with zero changes to owner records and zero device sign-in requests.
+Marked fixtures still exercise the owner paths.
+
+**Pivot.** Investigate any single unexpected write or sign-in request
+before merging. If fixture changes take more than one day, migrate one
+shared fixture at a time.
+
+**Anchor.** Saltzer and Schroeder, [fail-safe defaults](https://web.mit.edu/Saltzer/www/publications/protection/), 1975.
