@@ -2253,6 +2253,14 @@ changed readiness result, extra repository or missing assertion.
 **Anchor.** [POSIX.1-2024 rename](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html)
 (2024) describes atomic replacement of a directory entry.
 
+The metadata tests pause two real command-list writes before replacement.
+They read each temporary file and verify its mode and contents, then
+release both writers. A failed descriptor lookup must leave the path
+alone. A later replacement at the same name must survive both failure
+and cleanup. The second-user test installs a temporary plugin through
+the setup library and runs `machine ready` and `machine new-user`
+through the native CLI.
+
 - **Depends on:** `rust-04`, `rust-05`.
 - **Boundary:** plugin manifest, machine role and credential adapters.
 - **Change:**

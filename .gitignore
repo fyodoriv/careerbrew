@@ -267,6 +267,7 @@ __pycache__/
 !/crates/cbcli/tests/step_rust1249.rs
 !/crates/cbcli/tests/pyyaml_emitter.rs
 !/crates/cbcli/tests/storage_contracts.rs
+!/crates/cbcli/tests/plugin_users.rs
 !/crates/cbcli/tests/strategy_contracts.rs
 !/crates/cbcli/tests/pm_projection.rs
 !/crates/cbcli/tests/settings_scalars.rs

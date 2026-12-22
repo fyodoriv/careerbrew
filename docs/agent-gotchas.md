@@ -142,7 +142,13 @@ Python’s non-validating vault decoder can accept trailing bytes after complete
 
 The first successful browser-page change poll invalidates live views once. It covers writes between an initial view read and the first version response; ignore a response after the poller stops (`live.test.tsx`).
 
-Generated agent metadata uses one exclusive `.tmp` sibling per invocation; keep the descriptor until owned cleanup and exclude in-flight files from bulk vault scans (`test_issue_423_metadata_temp.py`). The path checks do not prevent concurrent replacement by another process under the same account, and this does not serialize deployer reads.
+Generated agent metadata uses one exclusive `.tmp` sibling per writer.
+The writer keeps the file open while it compares the device and inode before publishing or cleaning up.
+A failed identity check leaves the unverified entry in place.
+Bulk vault scans skip these temporary files.
+These checks cannot prevent a same-account replacement between the check and the rename or unlink.
+They do not serialize deployer reads.
+See `metadata_tests` in `crates/setup/src/plugins.rs`.
 
 Update-only checkout discovery shares a lookup only within that invocation and drops it before refresh. Update-only may reuse a successful refresh for 30 minutes after rediscovery and local Git checks. A skip never renews the stamp. Never reuse discovery results across refreshes or later runs (`test_issue_426.py`).
 
