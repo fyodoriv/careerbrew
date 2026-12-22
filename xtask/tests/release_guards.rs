@@ -1,4 +1,6 @@
 //! Each case owns its Git history, PATH, fake guards and scan output.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use serde_json::{json, Value};
 use std::{
     env, fs,
@@ -106,13 +108,14 @@ fn fixture() -> tempfile::TempDir {
 }
 
 fn compare(root: &Path, revision: &str, override_list: bool, code: i32) -> Value {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut oracle = command(root, &project.join(".venv/bin/python"));
-    oracle
-        .args([
-            "-IB",
-            "-c",
-            r#"
+    let expected = reference::answer(root, || {
+        let project = reference::pinned();
+        let mut oracle = command(root, &project.join(".venv/bin/python"));
+        oracle
+            .args([
+                "-IB",
+                "-c",
+                r#"
 import json, runpy, sys
 m = runpy.run_path(sys.argv[1])
 tree = m['Tree'](sys.argv[2])
@@ -121,17 +124,19 @@ out = {'S2': m['s2'](tree), 'S14': m['s14'](tree)}
 print(json.dumps(out, sort_keys=True, separators=(',',':')))
 sys.exit(int(any(row[0] != 'pass' for row in out.values())))
 "#,
-        ])
-        .arg(project.join("scripts/public-readiness.py"))
-        .arg(revision);
+            ])
+            .arg(project.join("scripts/public-readiness.py"))
+            .arg(revision);
+        if override_list {
+            oracle.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
+        }
+        oracle.output().unwrap()
+    });
     let mut rust = command(root, Path::new(TOOL));
     rust.args(["--owner-guards", "--tree", revision]);
     if override_list {
-        for c in [&mut oracle, &mut rust] {
-            c.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
-        }
+        rust.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
     }
-    let expected = oracle.output().unwrap();
     let actual = rust.output().unwrap();
     assert_eq!(
         expected.status.code(),

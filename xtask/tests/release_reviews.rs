@@ -1,4 +1,6 @@
 //! Each case owns one temporary Git history. No review is written to the source tree.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -75,13 +77,14 @@ fn complete(dir: &Path) -> String {
 fn compare(dir: &Path, revision: &str, code: i32) -> Value {
     let before = git(dir, &["status", "--porcelain"]);
     let record = fs::read(dir.join(RECORD)).ok();
-    let expected = Command::new(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python"))
-        .current_dir(dir)
-        .args([
-            "-I",
-            "-B",
-            "-c",
-            r#"
+    let expected = reference::answer(dir, || {
+        Command::new(reference::pinned().join(".venv/bin/python"))
+            .current_dir(dir)
+            .args([
+                "-I",
+                "-B",
+                "-c",
+                r#"
 import json,runpy,sys
 ref=runpy.run_path(sys.argv[1])
 tree=ref["Tree"](sys.argv[2])
@@ -93,11 +96,12 @@ if n:
 print(json.dumps(out,sort_keys=True,separators=(",",":")))
 sys.exit(int(any(row[0]!="pass" for row in out.values())))
 "#,
-        ])
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/public-readiness.py"))
-        .arg(revision)
-        .output()
-        .unwrap();
+            ])
+            .arg(reference::pinned().join("scripts/public-readiness.py"))
+            .arg(revision)
+            .output()
+            .unwrap()
+    });
     let got = native(dir, &["--review-status", "--tree", revision]);
     assert_eq!(git(dir, &["status", "--porcelain"]), before);
     assert_eq!(fs::read(dir.join(RECORD)).ok(), record);

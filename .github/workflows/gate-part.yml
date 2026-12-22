@@ -171,6 +171,12 @@ jobs:
           tar -xzf "$tarball" -C "$RUNNER_TEMP/bin" cargo-nextest
           cargo nextest --version
 
+      - name: Replay release checks without Python
+        if: inputs.rust_group == 'xtask' || inputs.rust_group == 'xtask-nextest'
+        run: |
+          TZ=UTC scripts/release-oracle.sh replay
+          TZ=Asia/Tokyo scripts/release-oracle.sh replay
+
       - name: Restore Playwright browsers
         if: ${{ !inputs.cold && inputs.steps == 'e2e' }}
         id: playwright-cache

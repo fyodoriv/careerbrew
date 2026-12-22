@@ -1,3 +1,5 @@
+#[path = "support/release_oracle.rs"]
+mod reference;
 use std::{
     fs,
     os::unix::fs::{symlink, PermissionsExt},
@@ -6,9 +8,6 @@ use std::{
 };
 
 const LIST: &str = "config/public-release-exclude.txt";
-fn root() -> &'static Path {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap()
-}
 fn git(dir: &Path, args: &[&str]) -> Vec<u8> {
     let out = Command::new("git")
         .current_dir(dir)
@@ -35,14 +34,27 @@ fn commit(dir: &Path) {
     git(dir, &["commit", "-qm", "fixture"]);
 }
 fn run(dir: &Path, args: &[&str], native: bool) -> Output {
-    let mut cmd = if native {
-        Command::new(env!("CARGO_BIN_EXE_release-tree"))
+    if native {
+        return Command::new(env!("CARGO_BIN_EXE_release-tree"))
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap();
+    }
+    let paths: &[&str] = if args == ["--write-release-tree", "reference"] {
+        &["reference"]
     } else {
-        let mut python = Command::new(root().join(".venv/bin/python"));
-        python.arg(root().join("scripts/public-readiness.py"));
-        python
+        &[]
     };
-    cmd.current_dir(dir).args(args).output().unwrap()
+    reference::with_files(dir, paths, || {
+        let root = reference::pinned();
+        Command::new(root.join(".venv/bin/python"))
+            .arg(root.join("scripts/public-readiness.py"))
+            .current_dir(dir)
+            .args(args)
+            .output()
+            .unwrap()
+    })
 }
 fn compare(dir: &Path, args: &[&str], ok: bool) -> String {
     let reference = run(dir, args, false);
@@ -214,7 +226,7 @@ fn audit_with_account(dir: &Path, mode: &str, code: i32, account: &str) -> serde
             c.arg("--audit");
             c
         } else {
-            let mut c = Command::new(root().join(".venv/bin/python"));
+            let mut c = Command::new(reference::pinned().join(".venv/bin/python"));
             c.arg("-c")
                 .arg(
                     r#"
@@ -231,7 +243,7 @@ print(json.dumps(out,sort_keys=True,separators=(',',':')))
 sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
 "#,
                 )
-                .arg(root().join("scripts/public-readiness.py"));
+                .arg(reference::pinned().join("scripts/public-readiness.py"));
             c
         };
         cmd.current_dir(dir)
@@ -245,7 +257,7 @@ sys.exit(int(any(status in ('fail','error') for status,_,_ in out.values())))
             .output()
             .unwrap()
     };
-    let expected = run_audit(false);
+    let expected = reference::answer(dir, || run_audit(false));
     let got = run_audit(true);
     for marker in [
         "scanner-canary",
@@ -359,13 +371,15 @@ else:
     (inventory/'extra.tsv').write_text('three\tbut\tlines\n\n')
     (inventory.parent/'public-readiness-binaries.tsv').write_text('obsolete')
 "#;
-    let result = Command::new(root().join(".venv/bin/python"))
-        .current_dir(dir)
-        .arg("-c")
-        .arg(script)
-        .arg(case)
-        .output()
-        .unwrap();
+    let result = reference::with_files(dir, &["docs", "public"], || {
+        Command::new(reference::pinned().join(".venv/bin/python"))
+            .current_dir(dir)
+            .arg("-c")
+            .arg(script)
+            .arg(case)
+            .output()
+            .unwrap()
+    });
     assert!(result.status.success(), "{result:?}");
     git(dir, &["add", "docs"]);
     commit(dir);

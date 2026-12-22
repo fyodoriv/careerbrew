@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Record the five synthetic release and privacy suites, or replay with no Python.
+set -euo pipefail
+pin=f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0
+suites=(release_guards release_pattern release_reviews release_tree leak_check)
+fixtures=xtask/tests/fixtures/oracle
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT
+case ${1:-} in
+    record)
+        git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+        printf '%s\n' "$pin" > "$scratch/revision"
+        uv sync --locked --directory "$scratch" --no-dev --quiet
+        for suite in "${suites[@]}"; do
+            CB_RELEASE_REFERENCE="$scratch" cargo test --locked -p careerbrew-xtask --test "$suite"
+        done
+        for suite in "${suites[@]}"; do
+            cp "$scratch/answers/$suite.json" "$fixtures/"
+        done
+        ;;
+    replay)
+        [[ ! -e .venv ]] || { echo 'Run in a checkout without .venv.' >&2; exit 1; }
+        mkdir "$scratch/bin"
+        for tool in git grep env sh dirname; do
+            ln -s "$(command -v "$tool")" "$scratch/bin/$tool"
+        done
+        for suite in "${suites[@]}"; do
+            binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json |
+                jq -er --arg suite "$suite" 'select(.reason == "compiler-artifact" and .target.name == $suite and .profile.test) | .executable')
+            env -i TZ="${TZ:-UTC}" PATH="$scratch/bin" HOME="$scratch" "$binary"
+        done
+        ;;
+    *) echo "usage: $0 record|replay" >&2; exit 2 ;;
+esac

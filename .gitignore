@@ -453,6 +453,7 @@ __pycache__/
 !/xtask/tests/support/owner_controls.rs
 !/xtask/tests/support/store_supervisor.rs
 !/xtask/tests/support/oracle.rs
+!/xtask/tests/support/release_oracle.rs
 
 !/docs/plans/2026-11-05-rust-data-fault-schema.json
 !/docs/plans/2026-11-17-rust-embedded-sites.csv

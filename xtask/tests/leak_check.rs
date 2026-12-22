@@ -1,6 +1,8 @@
 //! Controls for `cargo xtask leak-check` (rust-27b slice 1): synthetic
 //! canaries in throwaway Git repos. Each test owns its temp folder. Output
 //! must carry term ids only, never the canary text.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use std::path::Path;
 use std::process::{Command, Output};
 
@@ -262,20 +264,38 @@ fn isolated(program: &Path, home: &Path) -> Command {
 fn configured_terms_and_snapshot_diagnostics_match_python() {
     let r = repo();
     let home = tempfile::tempdir().unwrap();
-    let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("../.venv/bin/python");
-    let setup = isolated(&python, home.path())
-        .arg("-c")
-        .arg(
-            r#"
+    if reference::recording() {
+        let python = reference::pinned().join(".venv/bin/python");
+        let setup = isolated(&python, home.path())
+            .arg("-c")
+            .arg(
+                r#"
 from careerbrew import paths,store
 root=paths.data_root()
 store.write_yaml(root/"profile.yaml",{"name":"qzxprofile","sensitive":["qzxextra"]})
 store.write_text(root/"sensitive-terms.txt","zqxcanaryterm\n")
 "#,
-        )
-        .status()
-        .unwrap();
-    assert!(setup.success());
+            )
+            .status()
+            .unwrap();
+        assert!(setup.success());
+    } else {
+        let data = home.path().join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        let keys = |create| {
+            careerbrew_vault::synthetic::key_for_data(&data, &home.path().join("key"), create)
+        };
+        let store = careerbrew_vault::store::Store::new(&data, true, &keys);
+        store
+            .write_text(
+                &data.join("profile.yaml"),
+                "name: qzxprofile\nsensitive:\n- qzxextra\n",
+            )
+            .unwrap();
+        store
+            .write_text(&data.join("sensitive-terms.txt"), &format!("{CANARY}\n"))
+            .unwrap();
+    }
     assert!(home.path().join("key").is_file());
     let rel = "web/visual/__screenshots__/fixture/example.png";
     let path = r.path().join(rel);
@@ -288,7 +308,9 @@ store.write_text(root/"sensitive-terms.txt","zqxcanaryterm\n")
             .unwrap()
     };
     let oracle = |case: &str| {
-        isolated(&python,home.path()).arg("-c").arg(r#"
+        let expected = reference::with_files(r.path(), &[rel], || {
+            let python = reference::pinned().join(".venv/bin/python");
+            isolated(&python,home.path()).arg("-c").arg(r#"
 import struct,zlib,sys,subprocess
 from argparse import Namespace
 from pathlib import Path
@@ -318,6 +340,11 @@ Path(repo,rel).write_bytes(png())
 subprocess.run(["git","-C",repo,"add","--",rel],check=True)
 sys.exit(cmd_privacy_scan(Namespace(files=[],repo=repo,staged=True,show=False)))
 "#).arg(r.path()).arg(rel).arg(case).output().unwrap()
+        });
+        if !reference::recording() {
+            git(r.path(), &["add", "--", rel]);
+        }
+        expected
     };
     for case in [
         "valid",

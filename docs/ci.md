@@ -269,6 +269,12 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 
 ## Parallel parts
 
+Before environment setup, the xtask job runs five release and leak-check
+suites with no Python on PATH and no virtual environment. It runs under
+UTC and Asia/Tokyo. The test binaries receive a temporary home and only
+the tools their synthetic repositories need. See the
+[recording steps](rust-migration.md#release-and-leak-check-replay-1236-package-1).
+
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.

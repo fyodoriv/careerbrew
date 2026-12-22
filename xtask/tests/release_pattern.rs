@@ -1,4 +1,6 @@
 //! A synthetic pattern and a temporary Git history per test.
+#[path = "support/release_oracle.rs"]
+mod reference;
 use serde_json::{json, Value};
 use std::{
     env, fs,
@@ -92,12 +94,14 @@ fn native(root: &Path, rev: &str) -> Command {
 }
 
 fn compare(root: &Path, rev: &str, pattern: &str, code: i32) -> Value {
-    let base = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-    let mut cmd = command(root, &base.join(".venv/bin/python"));
-    cmd.args(["-IB", "-c", ORACLE])
-        .arg(base.join("scripts/public-readiness.py"))
-        .arg(rev);
-    let python = feed(cmd, pattern);
+    let python = reference::answer(root, || {
+        let base = reference::pinned();
+        let mut cmd = command(root, &base.join(".venv/bin/python"));
+        cmd.args(["-IB", "-c", ORACLE])
+            .arg(base.join("scripts/public-readiness.py"))
+            .arg(rev);
+        feed(cmd, pattern)
+    });
     let rust = feed(native(root, rev), pattern);
     assert_eq!(
         python.status.code(),

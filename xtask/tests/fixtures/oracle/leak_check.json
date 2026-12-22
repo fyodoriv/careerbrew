@@ -1,0 +1,206 @@
+{
+  "configured_terms_and_snapshot_diagnostics_match_python#0": {
+    "code": 0,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "NOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 0 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#1": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d49484452ffffffff0000000108020000008f3e819d000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#10": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000005000000010802000000999cf3a40000000349444154780101cd34769d00000018494441541000efff007a717863616e6172797465726d202032ff05daa6c182860000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:3: t-5872fb4b (staged snapshot bytes: whole word)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#11": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000005000000010802000000999cf3a4000000034944415478da630c446a3d0000001549444154a82aac484ecc4b2caa2c492dca5550000032ff05dafc43dcde0000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#12": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d494844520000000900000001080200000083a0132a0000000349444154780101cd34769d00000024494441541c00e3ff007a0071007800630061006e006100720079007400650072006d0020548f05ba773a7c890000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#13": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d494844520000000900000001080200000083a0132a000000034944415478da630c446a3d0000001e49444154a8622864a86048664864c803e222864a86128654209dcba00000548f05ba7d14f0520000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#14": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d494844520000000900000001080200000083a0132a0000000349444154780101cd34769d00000024494441541c00e3ff00007a0071007800630061006e006100720079007400650072006d204ef605bad81650130000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#15": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d494844520000000900000001080200000083a0132a000000034944415478da630c446a3d0000001e4944415460a8622864a86048664864c803e222864a86128654209dab00004ef605ba79231bed0000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#16": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  notes.md:1: t-11b4c510 (staged: whole word)\nLEAK  notes.md:2: t-18b6b574 (staged: whole word)\nLEAK  notes.md:3: t-5872fb4b (staged: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 2 file(s), 3 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#2": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d00000008494441545050000000630041d3f143890000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#3": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000e4944415450505048ad28294a040009230285e1e24f130000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#4": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000949444154555050000000d80066c84d0ffe0000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#5": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000001149444154505050000000c40061789c0300000000018145104c0000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#6": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000849444154505050000000c4003ba35d4b0000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#7": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000b744558746e6f74650068696464656ec4b9edf8000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae426082",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#8": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae426083",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  },
+  "configured_terms_and_snapshot_diagnostics_match_python#9": {
+    "code": 1,
+    "files": {
+      "web/visual/__screenshots__/fixture/example.png": {
+        "bytes": "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de000000034944415478da630c446a3d0000000949444154505050000000c40061098285060000000049454e44ae42608278",
+        "executable": false
+      }
+    },
+    "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "stderr": "",
+    "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
+  }
+}
