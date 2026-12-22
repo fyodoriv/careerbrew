@@ -9757,16 +9757,17 @@ and writes the random install id when none is saved.
 
 Python still runs it with `CAREERBREW_TELEMETRY_URL` set, when events wait
 to be counted, and after a yes with no key in the Keychain.
+It also runs it when `security` does not answer in 30 seconds.
 
 One Python fix came with it: on a system with no `security` tool,
 `telemetry status` stopped with a traceback. It now reports no key.
 
-**Hypothesis.** The command needs no Python in the `init` and `plugin` homes.
+**Hypothesis.** The command needs no Python in the `init`, `plugin` and `tty` homes.
 
 **Measurement.** `config/python-need.csv`, and
 `cargo test --locked -p careerbrew-cli --test step_rust24 telemetry_status` on hosted CI.
 
-**Success.** 2 rows, `telemetry.status` in `init` and `plugin`, move from `python` to `native`,
+**Success.** 3 rows, `telemetry.status` in `init`, `plugin` and `tty`, move from `python` to `native`,
 with 0 differences from Python apart from the random id.
 
 **Pivot.** 1 difference in printed text: the command goes back to Python.

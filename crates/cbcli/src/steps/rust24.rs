@@ -4162,14 +4162,12 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         text => format!(" since {text}"),
     };
     let last = state_text(&state, "last_send_day", "never")?;
-    // `events.log_path()` makes the `logs` folder.
-    make_dirs(&ctx.root, &["logs"])?;
     let fresh = match saved {
         Some(_) => None,
         None => Some(random_install_id()?),
     };
     // Python resolves the key in `enabled()` when nothing blocks, then again
-    // for its source. Every refusal is above the first write.
+    // for its source.
     let (has_key, source, misses) = if from_env {
         let (has_key, source) = telemetry_key()?;
         (has_key, source, 0)
@@ -4183,22 +4181,24 @@ fn telemetry_status(ctx: &Ctx) -> Option<Outcome> {
         let source = if has_key { "keychain" } else { "none" };
         (has_key, source, if missing { lookups } else { 0 })
     };
-    for _ in 0..misses {
-        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
-    }
+    // Every check that can refuse is above the first write.
+    // `events.log_path()` makes the `logs` folder.
+    make_dirs(&ctx.root, &["logs"])?;
     let install = match (saved, fresh) {
         (Some(id), _) => id,
         (None, fresh) => {
             let id = fresh?;
-            let path = ctx.root.join("telemetry.json");
-            let mut state = json_map(&store, &path)?;
-            put(&mut state, "install_id", Canon::Str(id.clone()));
+            let mut next = state.clone();
+            put(&mut next, "install_id", Canon::Str(id.clone()));
             store
-                .write_json_if_changed(&path, &Canon::Map(state))
+                .write_json_if_changed(&ctx.root.join("telemetry.json"), &Canon::Map(next))
                 .ok()?;
             id
         }
     };
+    for _ in 0..misses {
+        emit(ctx, "secret.missing", &[("source_kind", "keychain")]);
+    }
     let (on, why) = if !blocked.is_empty() {
         (false, blocked)
     } else if !has_key {
