@@ -1,7 +1,7 @@
 //! Season planning (`jobs/strategy.py`), shared by the CLI and the web
 //! server. Build and render both outputs before touching either file.
 use crate::career_ops::{
-    company_key, plugin_tutor_knowledge, report_files, report_id, report_text, tracker_rows,
+    company_key, plugin_tutor_knowledge, report_files, report_id, report_text, tracker_stages,
     ReportFile,
 };
 use crate::clock::py_now_utc;
@@ -152,7 +152,7 @@ fn tracker(
     picks: &[(Canon, Canon)],
     apps: &mut Vec<Application>,
 ) -> Option<()> {
-    for row in tracker_rows(root, reports)? {
+    for row in tracker_stages(root, reports)? {
         apps.push(Application {
             company: key(&row.company)?,
             tier: text_or(picks, &row.report, "")?,

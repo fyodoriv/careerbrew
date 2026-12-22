@@ -379,7 +379,7 @@ pub fn tracker_paths(root: &Path) -> [PathBuf; 2] {
 }
 
 /// One stage a tracker row reached (`career_ops.applications`).
-pub struct TrackerRow {
+pub struct TrackerStage {
     pub company: String,
     pub report: String,
     pub stage: String,
@@ -388,7 +388,7 @@ pub struct TrackerRow {
 
 /// The tracker's rows, dated by the status ledger (`career_ops.applications`).
 /// A report link takes precedence over the tracker company.
-pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRow>> {
+pub fn tracker_stages(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerStage>> {
     let Some(path) = tracker_paths(root).into_iter().find(|p| p.is_file()) else {
         return Some(Vec::new());
     };
@@ -417,36 +417,9 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
         return None;
     }
     let mut apps = Vec::new();
-    let mut header = BTreeMap::new();
-    for line in text.lines().map(str::trim).filter(|s| s.starts_with('|')) {
-        let cells: Vec<_> = line.trim_matches('|').split('|').map(str::trim).collect();
-        if header.is_empty() {
-            for (i, cell) in cells.iter().enumerate() {
-                let mut name = cell.to_ascii_lowercase();
-                if name == "#" {
-                    name = "num".into()
-                }
-                if [
-                    "num", "date", "company", "role", "score", "status", "report", "notes",
-                ]
-                .contains(&name.as_str())
-                {
-                    header.insert(name, i);
-                }
-            }
-            continue;
-        }
-        let col = |name: &str| {
-            header
-                .get(name)
-                .and_then(|&i| cells.get(i))
-                .copied()
-                .unwrap_or("")
-        };
-        let Some(num) = digits_id(col("num").trim_start_matches('#'))? else {
-            continue;
-        };
-        let Some(now) = stage(col("status")) else {
+    for row in tracker_rows(&text)? {
+        let num = row.num;
+        let Some(now) = stage(row.status) else {
             continue;
         };
         let events = history.entry(num.clone()).or_default();
@@ -461,14 +434,14 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
         {
             continue;
         }
-        let id = link_id(col("report"))?;
+        let id = link_id(row.report)?;
         let company = match reports.iter().rev().find(|r| r.id == id) {
             Some(r) => r.company.clone(),
-            None if matches!(col("company"), "" | "?") => format!("? #{num}"),
-            None => col("company").to_owned(),
+            None if matches!(row.company, "" | "?") => format!("? #{num}"),
+            None => row.company.to_owned(),
         };
         let mut push = |stage: &str, at: &str| {
-            apps.push(TrackerRow {
+            apps.push(TrackerStage {
                 company: company.clone(),
                 report: id.clone(),
                 stage: stage.into(),
@@ -476,7 +449,7 @@ pub fn tracker_rows(root: &Path, reports: &[ReportFile]) -> Option<Vec<TrackerRo
             })
         };
         let mut last = None;
-        let mut date = col("date");
+        let mut date = row.date;
         for (at, _, to) in events.iter() {
             date = date.max(at);
             if let Some(s) = to {
@@ -639,7 +612,7 @@ mod tests {
              3\tday-05\tEvaluated\tDiscarded\tmanual\t\n\
              5\tday-09\tResponded\tRejected\tmanual\t\n",
         );
-        let rows: Vec<_> = tracker_rows(root.path(), &[])
+        let rows: Vec<_> = tracker_stages(root.path(), &[])
             .unwrap()
             .into_iter()
             .map(|row| [row.company, row.report, row.stage, row.at])

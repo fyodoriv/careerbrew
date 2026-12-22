@@ -3,7 +3,7 @@
 //! score separation of `calibrate.mjs`. None means Python has to answer.
 
 use crate::review::{get, round, str_of, Num, Pairs, Reader};
-use careerbrew_career::career_ops::{company_key, report_files, tracker_paths, tracker_rows};
+use careerbrew_career::career_ops::{company_key, report_files, tracker_paths, tracker_stages};
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -87,7 +87,7 @@ pub fn application_rows(r: &Reader) -> Option<Vec<Pairs>> {
     if !tracker_paths(&r.root).iter().any(|path| path.is_file()) {
         return Some(rows);
     }
-    let tracked = tracker_rows(&r.root, &report_files(&r.root)?)?;
+    let tracked = tracker_stages(&r.root, &report_files(&r.root)?)?;
     if tracked.is_empty() {
         return Some(rows);
     }
