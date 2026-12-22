@@ -1091,6 +1091,36 @@ fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
 }
 
 #[test]
+fn removed_plugin_terms_do_not_appear_in_a_refusal() {
+    strict(NOW);
+    let h = empty_home(
+        "removed-plugin",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            PLUGIN_TERMS,
+        ],
+    );
+    // Keep the lock but take away the entire installation, including the
+    // term "parser". A refusal must never copy the role into its message.
+    std::fs::rename(h.data.join("plugins"), h._dir.path().join("removed")).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd
+        .args(["work", "linkedin", "--role", "parser"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"native: unsupported work.linkedin\n");
+    assert!(!h.data.join("plugins").exists());
+}
+
+#[test]
 fn draft_with_agent_access_hands_off_before_writing() {
     strict(NOW);
     let mut h = empty_home(
