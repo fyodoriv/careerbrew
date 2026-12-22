@@ -321,11 +321,12 @@ fn update_only_uses_the_cache_with_a_plugin_and_preserves_it_on_refusal() {
     );
     assert_same(&empty_lock, &args, true, "empty plugin lock");
 
+    // Both sides strip git's output, so a saved status has no last newline.
     let status = concat!(
         "# branch.oid 1111111111111111111111111111111111111111\n",
         "# branch.head main\n",
         "# branch.upstream origin/main\n",
-        "# branch.ab +0 -0\n"
+        "# branch.ab +0 -0"
     );
     let top = repo();
     let at = chrono::DateTime::parse_from_rfc3339("2026-11-20T08:59:00+00:00")
