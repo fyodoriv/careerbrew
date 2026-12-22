@@ -5354,6 +5354,18 @@ deactivation preserves the original pause date. Commitments require the
 promise commands. Python still checks prep readiness and handles records
 with redaction inputs or unsupported YAML.
 
+#### Project update refusals (#1556, #303)
+
+- **Hypothesis** — The native update writer forwards before it changes a malformed history or interprets a naive clock on a day with two UTC offsets.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test step_rust24` on hosted `native-cli`. Check the exit code, file tree and events for each refusal. Compare a normal day with live Python.
+- **Success** — Two exits of 64 with zero output, file changes or events. The same command succeeds natively the next day with zero differences from Python.
+- **Pivot** — Investigate any changed byte, new event, unexpected exit or difference on the ordinary day.
+- **Anchor** — [Clock guard in the project writer](../crates/cbcli/src/steps/rust16.rs) at `20fee7a24` (2026).
+
+The [refusal cases](../crates/cbcli/tests/step_rust24.rs) use a scalar
+history and a Toronto clock without an offset. The following day, the
+same 09:00 update must save a 14:00 UTC timestamp.
+
 #### Native project updates (#1538, #303)
 
 - **Hypothesis** — A validated `work project update` can save the newest 20 updates in Rust with the same message, file and events as Python.
