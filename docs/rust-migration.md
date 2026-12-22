@@ -5071,6 +5071,14 @@ deactivation preserves the original pause date. Commitments require the
 promise commands. Python still checks prep readiness and handles records
 with redaction inputs or unsupported YAML.
 
+#### Confirmed project removal (#1576, #303)
+
+- **Hypothesis** — Rechecking references under the project lock lets Rust remove a confirmed project without deleting notes or leaving a broken link.
+- **Measurement** — Run `gh workflow run ci.yml --ref feat/303-project-remove -f part=native-cli`. Compare messages, exits, files and events against Python for a missing confirmation, a missing project, a ranked project with notes, an unranked project and a project in use.
+- **Success** — Zero differences in the five cases. No task or note changes. No writes on an unsupported shape.
+- **Pivot** — Hand unsupported references or priority settings to Python before deleting anything. Keep any Python tests that still exercise a fallback.
+- **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
