@@ -325,7 +325,11 @@ fn a_code_change_reloads_only_when_the_check_passes() {
         until("the reload", || {
             let state = home.state();
             if passes {
+                // The new image logs its start once it handles signals.
                 state["reloads"] == 1
+                    && home.events().iter().any(|event| {
+                        event["event"] == "day.watch.start" && event["status"] == "reloaded"
+                    })
             } else {
                 state["reload_error"].is_string()
             }
