@@ -10887,6 +10887,14 @@ Part 2 ports the rest of `center.build` and routes the request.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
 
 
+## Terminal writes (#1420)
+
+Before a terminal write, check the plugin lock, machine role and output
+encoding. An unknown role, unreadable machine record, plugin lock or
+unsupported encoding sends the command to Python before any change.
+Live pseudoterminal tests compare Python, native and console output. Record
+these answers with the hosted recorder before removing Python.
+
 ## One answer for business text on a terminal (#1420)
 
 Python's `may_show_business()` is true on a terminal.
