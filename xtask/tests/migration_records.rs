@@ -489,3 +489,42 @@ fn rejected_first_artifact_creates_no_metrics() {
         assert!(!dir.join(".metrics").exists());
     }
 }
+
+fn oracle_pin(script: &str, reader: &str) -> Result<(), &'static str> {
+    let mut assignments = script
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("pin="));
+    let pin = assignments.next().ok_or("missing recorder pin")?;
+    if assignments.next().is_some()
+        || pin.len() != 40
+        || !pin.bytes().all(|b| b.is_ascii_hexdigit())
+    {
+        return Err("invalid recorder pin");
+    }
+    let mut pins = reader
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("const PIN:"));
+    if pins.next() != Some(&format!("const PIN: &str = \"{pin}\";")) || pins.next().is_some() {
+        return Err("recorder and reader pins differ");
+    }
+    Ok(())
+}
+
+#[test]
+fn oracle_pins_match_each_reader() {
+    for (name, path) in [
+        ("yaml", "crates/cbcli/tests/pyyaml_emitter.rs"),
+        ("step", "crates/cbcli/tests/common/oracle.rs"),
+        ("release", "xtask/tests/support/release_oracle.rs"),
+    ] {
+        let script = fs::read_to_string(root().join(format!("scripts/{name}-oracle.sh"))).unwrap();
+        let reader = fs::read_to_string(root().join(path)).unwrap();
+        oracle_pin(&script, &reader).unwrap_or_else(|err| panic!("{name}: {err}"));
+        let changed = format!("pin={}", "0".repeat(40));
+        assert_eq!(
+            oracle_pin(&changed, &reader),
+            Err("recorder and reader pins differ")
+        );
+    }
+}

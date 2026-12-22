@@ -9217,3 +9217,28 @@ To change the corpus, run `heavy-run scripts/yaml-oracle.sh record`.
 This reads the emitter and locked dependencies from the commit named
 in the script. Keep that revision and `PIN` in the Rust test in sync.
 Review the changed records and replay before committing them.
+
+### Pin and coverage checks (#303)
+
+**Hypothesis.** Checking each recorder against its Rust reader detects
+one-sided pin changes. Counting native answers per seed detects a new
+refusal even if another seed gains coverage.
+
+**Measurement.** Run `heavy-run cargo test --locked -p careerbrew-xtask --test migration_records oracle_pin`
+and `heavy-run scripts/yaml-oracle.sh replay`. Count exact matches in
+each group of 8,000. Repeat the replay in UTC and Asia/Tokyo.
+
+**Success.** All three pin pairs agree. Each seed retains every count
+measured on the first run, with zero changed native answers. A one-case
+drop in any seed or a one-sided pin edit fails.
+
+**Pivot.** If a baseline count varies across runs, check the inputs
+before setting a minimum. Reject a guard that misses any planted error.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The three seeds currently require 7,906, 7,934 and 7,921 matching native
+answers out of 8,000 each, in `SEEDS` order. Raise a count when more
+cases pass. Regenerating Python answers leaves the counts unchanged.
+When changing a recorder pin, edit its Rust reader in the same commit.
+The pin check covers the step, release and YAML recorders.
