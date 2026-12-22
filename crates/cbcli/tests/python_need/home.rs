@@ -214,6 +214,9 @@ pub fn run(h: &Home, cmd: &mut Command, name: &str, kind: &str) -> &'static str 
         .env("GIT_ALLOW_PROTOCOL", "file")
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("CAREERBREW_NOW", "2026-12-03T10:00:00")
+        // Most users are not in UTC. A command that runs in Rust only in UTC
+        // still needs Python, on every machine that takes this census.
+        .env("TZ", "America/New_York")
         .env("CAREERBREW_NATIVE_PYTHON", bin.join("python"))
         .stdin(Stdio::null())
         .stderr(Stdio::null())

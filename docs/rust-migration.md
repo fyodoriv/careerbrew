@@ -129,6 +129,9 @@ standard output. No home output goes into the table.
 The CLI integration test reads argument arrays from tracked `step_*.rs`
 tests. It prefers literal, short, parser-accepted cases and substitutes a
 synthetic value for test variables. The bare routes use the parity harness.
+The census runs in the America/New_York time zone on every machine. Most
+users are not in UTC, so a command that runs in Rust only in UTC counts as
+Python (#1278).
 The census measures one invocation per command. A native domain error still
 counts as handled. Exit 64 and an attempted Python launch both count as
 refusals, even when the parent exits successfully. The web count includes

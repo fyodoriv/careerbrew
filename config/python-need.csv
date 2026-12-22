@@ -269,7 +269,7 @@ work.proofs.view,init,python,exit-64
 work.review-ask,init,native,handled
 work.session.ask,init,native,handled
 work.session.end,init,native,handled
-work.session.handoff,init,native,handled
+work.session.handoff,init,python,exit-64
 work.session.list,init,native,handled
 work.session.open,init,native,handled
 work.session.pr-state,init,native,handled
@@ -617,7 +617,7 @@ work.proofs.view,plugin,python,exit-64
 work.review-ask,plugin,python,exit-64
 work.session.ask,plugin,native,handled
 work.session.end,plugin,native,handled
-work.session.handoff,plugin,native,handled
+work.session.handoff,plugin,python,exit-64
 work.session.list,plugin,native,handled
 work.session.open,plugin,native,handled
 work.session.pr-state,plugin,native,handled
@@ -965,7 +965,7 @@ work.proofs.view,tty,python,exit-64
 work.review-ask,tty,native,handled
 work.session.ask,tty,native,handled
 work.session.end,tty,native,handled
-work.session.handoff,tty,native,handled
+work.session.handoff,tty,python,exit-64
 work.session.list,tty,python,exit-64
 work.session.open,tty,native,handled
 work.session.pr-state,tty,native,handled
