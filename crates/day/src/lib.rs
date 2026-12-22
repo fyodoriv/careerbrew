@@ -8,6 +8,7 @@
 pub mod difflib;
 pub mod done_elsewhere;
 pub mod handoff;
+pub mod log_detail;
 pub mod log_parts;
 pub mod log_view;
 pub mod pm_checks;
