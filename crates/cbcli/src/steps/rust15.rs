@@ -146,18 +146,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The clock is UTC for both sides: a pinned `+00:00` stamp, or a local
-/// zone at offset zero now.
-fn utc_clock() -> bool {
-    match std::env::var("CAREERBREW_NOW") {
-        Ok(value) => iso(&value) == Some(Some(0)) && value.ends_with("+00:00"),
-        Err(std::env::VarError::NotPresent) => {
-            careerbrew_feed::now().offset().local_minus_utc() == 0
-        }
-        Err(_) => false,
-    }
-}
-
 /// A stored `YYYY-MM-DD` day, as `date.fromisoformat(day).isoformat() == day`.
 fn plain_day(day: &str) -> bool {
     day.len() == 10 && iso(&format!("{day}T00:00:00")).is_some()
@@ -236,8 +224,8 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     let target = args.text("id")?;
     let raw = args.text("text")?;
     let link = args.text("link").unwrap_or("");
-    super::rust16::pin_naive_clock(root)?;
-    if !utc_clock() || [target, raw, link].iter().any(|text| odd_space(text)) {
+    super::rust16::pin_local_clock(root)?;
+    if [target, raw, link].iter().any(|text| odd_space(text)) {
         return None;
     }
     // Python's own refusals (an empty text, a link that is not http(s))
@@ -282,7 +270,7 @@ fn handoff(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
         None | Some(Canon::Null) => {}
         Some(Canon::Str(at)) if at.is_empty() => {}
         // `max(now, requested + 1us)` keeps the winner's offset in Python.
-        Some(Canon::Str(at)) if iso(at) == Some(Some(0)) && at.ends_with("+00:00") => {}
+        Some(Canon::Str(at)) if matches!(iso(at), Some(Some(_))) && !at.ends_with("-00:00") => {}
         Some(_) => return None,
     }
     if format!("{project}: {text}").chars().count() > MAX_TEXT {
@@ -857,7 +845,8 @@ fn aware_stamp(text: &str) -> bool {
 /// (a plugin, the machine record, a PM draft, a session, a project) is read
 /// by `plan.build` in ways not checked here, so the command goes to Python.
 fn plan_file_ok(rel: &str) -> bool {
-    if rel.starts_with("logs/") {
+    // Run pages are output: no command here reads them.
+    if rel.starts_with("logs/") || rel.starts_with("out/reports/") {
         return true;
     }
     if matches!(
@@ -2222,7 +2211,7 @@ fn day_active(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 /// `questions.STAMP_MINUTES`: how long a live check stays fresh.
 const STAMP_MINUTES: i64 = 15;
 
-/// The home both commands read: plain text, the plan home, a UTC clock,
+/// The home both commands read: plain text, the plan home, the local clock,
 /// and carried day files whose questions may hold a live stamp.
 fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
     let root = ctx.root.as_path();
@@ -2230,10 +2219,10 @@ fn stamp_home_ok(ctx: &Ctx) -> Option<()> {
         return None;
     }
     plan_home_ok(root, root)?;
-    // `pin_clock` turns a naive pin into local time, as `calendar.now` does.
-    if !init_settings_ok(&pin_clock(root)?) || !utc_clock() {
+    if !init_settings_ok(&super::rust16::zone_settings(root)?) {
         return None;
     }
+    super::rust16::pin_local_clock(root)?;
     carried_days_with(
         root,
         Opts {

@@ -4,7 +4,8 @@
 //!
 //! With no settings, calendar, metrics, projects, goals, feed or evidence:
 //! the work hours are 09:00 to 17:30 on Monday to Friday, there are no
-//! meetings, no prep gates and no study blocks, the calibration is 1.0, no
+//! meetings (`meetings.rs` reads local calendar files), no prep gates and no
+//! study blocks, the calibration is 1.0, no
 //! task carries over, and the ladder is the built-in `generic-swe` at
 //! `senior`. Times are local wall-clock microseconds, as Python compares
 //! datetimes that share one `tzinfo`.
@@ -19,6 +20,7 @@
 //! `settings.yaml`, yesterday's planned task ids (`load_carry`) and the
 //! `estimate_ratio` rows of `metrics.jsonl` (`load_ratios`; `calibration`
 //! with no projects: a task's source ratio, else everyone's).
+use crate::meetings::Calendar;
 use careerbrew_vault::canon::Canon;
 use careerbrew_vault::store::Store;
 use serde_json::Value;
@@ -67,6 +69,8 @@ pub struct Inputs {
     pub projects: BTreeMap<String, String>,
     /// `growth.push`: the bonus of an open AI task while a `grow` goal exists.
     pub growth: Option<careerbrew_projects::growth::Push>,
+    /// The busy events of the local calendar files.
+    pub calendar: Calendar,
 }
 
 /// A block placed before the tasks: an open prep gate of an event
@@ -252,6 +256,7 @@ impl Default for Inputs {
             gates: BTreeMap::new(),
             projects: BTreeMap::new(),
             growth: None,
+            calendar: Calendar::default(),
         }
     }
 }
@@ -316,6 +321,19 @@ impl NextTask {
             Self::Gate { .. } => None,
         }
     }
+}
+
+/// `planner.PREP_WINDOW_MIN`.
+const PREP_WINDOW_MIN: i64 = 10;
+
+/// What the calendar says about this moment (`next_step`'s first checks).
+#[derive(Clone, Copy)]
+pub enum Moment {
+    Meeting,
+    /// A meeting starts in this many minutes.
+    Prepare(i64),
+    /// Minutes until the next meeting, or else until work ends.
+    Free(i64),
 }
 
 /// `planner.Block`.
@@ -655,7 +673,7 @@ pub fn at(day: i64, hh: i64, mm: i64) -> i64 {
     day * DAY_US + (hh * 60 + mm) * MIN_US
 }
 
-/// `free_blocks(day, [], now)` with the given work hours.
+/// `free_blocks(day, evs, now)` with the given work hours.
 fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
     let (mut start, end) = (at(day, 0, inputs.start_min), at(day, 0, inputs.end_min));
     if let Some(now) = now {
@@ -665,12 +683,27 @@ fn free_blocks(inputs: &Inputs, day: i64, now: Option<i64>) -> Vec<Block> {
             start = next_minute.min(end);
         }
     }
-    let b = Block { start, end };
-    if start < end && b.minutes() >= 1 {
-        vec![b]
-    } else {
-        Vec::new()
+    let (mut blocks, mut current) = (Vec::new(), start);
+    for event in inputs.calendar.day(day) {
+        if event.end <= current || event.start >= end {
+            continue;
+        }
+        if event.start > current {
+            blocks.push(Block {
+                start: current,
+                end: event.start.min(end),
+            });
+        }
+        current = current.max(event.end);
     }
+    if current < end {
+        blocks.push(Block {
+            start: current,
+            end,
+        });
+    }
+    blocks.retain(|b| b.minutes() >= 1);
+    blocks
 }
 
 /// One built day plan (`planner.build(day, now)`).
@@ -696,6 +729,24 @@ impl Built {
 }
 
 impl Planner {
+    /// Whether `now` is in a meeting, just before one, or free.
+    pub fn moment(&self, day: i64, now: i64) -> Moment {
+        let upcoming = || self.inputs.calendar.day(day).iter().filter(|e| e.end > now);
+        if upcoming().any(|e| e.start <= now) {
+            return Moment::Meeting;
+        }
+        let next = upcoming().find(|e| e.start > now).map(|e| e.start);
+        match next {
+            Some(start) if start - now <= PREP_WINDOW_MIN * MIN_US => {
+                Moment::Prepare((start - now).div_euclid(MIN_US))
+            }
+            _ => {
+                let end = next.unwrap_or_else(|| at(day, 0, self.inputs.end_min));
+                Moment::Free((end - now).div_euclid(MIN_US))
+            }
+        }
+    }
+
     pub fn build(&self, day: i64, now: i64) -> Built {
         let blocks = free_blocks(&self.inputs, day, Some(now));
         // Yesterday's planned tasks first, then rank order (a stable sort).
@@ -815,13 +866,35 @@ impl Planner {
             Canon::Float(cal.value)
         };
         Some(Canon::Map(vec![
-            (s("calendar_connected"), Canon::Bool(false)),
-            (s("calendar_errors"), Canon::List(vec![])),
+            (
+                s("calendar_connected"),
+                Canon::Bool(self.inputs.calendar.connected),
+            ),
+            (
+                s("calendar_errors"),
+                Canon::List(self.inputs.calendar.errors.iter().map(|e| s(e)).collect()),
+            ),
             (s("calibration"), cal),
             (s("day"), s(&iso_day(day))),
             (s("focus_minutes"), Canon::Int(focus.into())),
             (s("free_minutes"), Canon::Int(built.free.into())),
-            (s("meetings"), Canon::List(vec![])),
+            (
+                s("meetings"),
+                Canon::List(
+                    self.inputs
+                        .calendar
+                        .day(day)
+                        .iter()
+                        .map(|m| {
+                            Canon::Map(vec![
+                                (s("end"), s(&m.end_text)),
+                                (s("start"), s(&m.start_text)),
+                                (s("title"), s(&m.title)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ),
             (s("schedule"), Canon::List(items)),
             (
                 s("unplaced"),

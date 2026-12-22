@@ -2143,7 +2143,7 @@ fn apply_pivots(
                         ],
                     );
                     store.write_text_if_changed(&replan.path, &replan.plan)?;
-                    plan_event(ctx, 0);
+                    plan_event(ctx, 0, 0);
                 }
             }
             // Python saves once per page, even when no company cites it.

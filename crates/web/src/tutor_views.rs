@@ -29,7 +29,6 @@
 //! - `GET /api/teach`: `teacher.next_step()` starts the step timer and
 //!   reads the interview loop and the exercise runner's catalog state.
 //! - `GET /api/drill`: `engine.next_item` reads FSRS mastery of every item.
-//! - `POST /api/teach/complete`: runs and grades learner code.
 //! - `POST /api/goals`: re-plans the day (`planner.build(persist=True)`).
 
 use crate::acts::{bad_request, plain_repr, py_int, refusal, text_field};
@@ -143,6 +142,7 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
         "/api/exercises" => exercises_view(ctx, dist).map(Ok),
         "/api/library" => library_view(ctx, dist).map(Ok),
         "/api/cards" => cards_view(ctx, dist).map(Ok),
+        "/api/teach" => crate::teach_view::read(ctx, repo(dist)?, public_dir(dist)?),
         "/api/teach/improvements" => improvements_view(ctx, dist).map(Ok),
         _ => None,
     }
@@ -150,6 +150,10 @@ fn serve_get(ctx: &Context, dist: &Path, path: &str) -> Option<Answer> {
 
 fn serve_post(ctx: &Context, dist: &Path, path: &str, body: &Value) -> Option<Answer> {
     let body = body.as_object()?;
+    if path == "/api/teach/complete" {
+        let body = Value::Object(body.clone());
+        return crate::teach_view::complete(ctx, repo(dist)?, public_dir(dist)?, &body);
+    }
     match path.split('/').collect::<Vec<_>>().as_slice() {
         ["", "api", "explanations", id, "flag"] => flag(ctx, dist, &unquote(id)?, body),
         ["", "api", "cards", id, "review"] => card_review(ctx, dist, &unquote(id)?, body),

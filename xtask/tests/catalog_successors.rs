@@ -991,3 +991,68 @@ fn telemetry_users_successors_only_add_the_telemetry_users_action() {
         assert_http_delta(old_revision, new_revision, &actions(new_revision));
     }
 }
+
+fn check_indie_confirm(old: &[Value], new: &[Value]) {
+    assert_eq!(old.len(), 281);
+    assert_eq!(names(new), names(old));
+    let mut changed = Vec::new();
+    for (before, after) in old.iter().zip(new) {
+        if before == after {
+            continue;
+        }
+        let action = name(before);
+        changed.push(action);
+        assert!(
+            truthy(&after["confirm"]),
+            "missing confirmation for {action}"
+        );
+        assert_ne!(after["confirm"], before["confirm"], "{action}");
+        let flags = |row: &Value| {
+            args(row)
+                .iter()
+                .map(|arg| arg["flag"].clone())
+                .collect::<Vec<_>>()
+        };
+        let mut expected = flags(before);
+        if action != "indie.measure" {
+            expected.insert(expected.len() - 1, json!("--yes"));
+        }
+        assert_eq!(flags(after), expected, "flag order for {action}");
+        if action == "indie.measure" {
+            continue;
+        }
+        let yes = &args(after)[expected.len() - 2];
+        assert_eq!(yes["name"], "yes");
+        assert_eq!(yes["kind"], "flag");
+        assert_eq!(yes["required"], false);
+        assert_eq!(yes.get("default"), Some(&Value::Null));
+    }
+    changed.sort_unstable();
+    assert_eq!(changed, ["indie.goal", "indie.income", "indie.measure"]);
+}
+
+#[test]
+fn indie_confirm_only_gates_the_three_owner_writes() {
+    let new = actions("indie-confirm-v24");
+    check_indie_confirm(&actions("study-hours"), &new);
+    assert_http_delta("study-hours", "indie-confirm-v24", &new);
+}
+
+#[test]
+#[should_panic(expected = "missing confirmation for indie.measure")]
+fn indie_confirm_rejects_missing_confirmation() {
+    let mut new = actions("indie-confirm-v24");
+    new.iter_mut().find(|a| name(a) == "indie.measure").unwrap()["confirm"] = Value::Null;
+    check_indie_confirm(&actions("study-hours"), &new);
+}
+
+#[test]
+#[should_panic(expected = "flag order for indie.goal")]
+fn indie_confirm_rejects_misplaced_yes() {
+    let mut new = actions("indie-confirm-v24");
+    let goal = new.iter_mut().find(|a| name(a) == "indie.goal").unwrap();
+    let args = goal["args"].as_array_mut().unwrap();
+    let last = args.len() - 1;
+    args.swap(last, last - 1);
+    check_indie_confirm(&actions("study-hours"), &new);
+}
