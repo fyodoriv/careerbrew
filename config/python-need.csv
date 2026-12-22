@@ -757,7 +757,7 @@ day.question.recheck,tty,python,exit-64
 day.question.stamp,tty,native,handled
 day.render,tty,native,handled
 day.reopen,tty,native,handled
-day.results,tty,python,exit-64
+day.results,tty,native,handled
 day.run,tty,python,exit-64
 day.send,tty,python,exit-64
 day.sessions-page,tty,native,handled

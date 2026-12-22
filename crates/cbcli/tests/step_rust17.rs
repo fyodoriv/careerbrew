@@ -1670,3 +1670,84 @@ fn promise_outcomes_and_stats_redact_installed_plugin_terms() {
         assert!(!got.stdout.contains(term), "{got:?}");
     }
 }
+
+fn result_home(zone: &str, day: &str, rows: &str) -> Home {
+    prepare_step(
+        &Setup {
+            id: "local-result-times",
+            cli: &[],
+            files: &[(".plaintext", "")],
+        },
+        tempfile::tempdir().unwrap(),
+        |home, _| {
+            let dir = home.data.join("day");
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(
+                home.data.join("settings.yaml"),
+                format!("timezone: {zone}\n"),
+            )
+            .unwrap();
+            std::fs::write(dir.join(format!("{day}.jsonl")), rows).unwrap();
+        },
+    )
+}
+
+#[test]
+fn result_titles_use_the_configured_zone_on_a_terminal() {
+    strict(NOW);
+    for (zone, at, expected) in [
+        ("Etc/GMT+4", "2026-10-30T14:11:00Z", "10:11"),
+        ("Etc/GMT+3", "2026-12-01T14:11:00+00:00", "11:11"),
+        ("Asia/Kolkata", "2026-10-30T14:11:00Z", "19:41"),
+        ("Etc/GMT+4", "2026-10-30T10:11:00", "10:11"),
+        ("Etc/GMT+4", "2026-10-30T10:11:00-04:00", "10:11"),
+    ] {
+        let day = &at[..10];
+        let row = serde_json::json!({"id":"pr-1","kind":"pr","at":at,"title":"Synthetic change"});
+        let home = result_home(zone, day, &format!("{row}\n"));
+        let seen = native_terminal(&home, &["day", "results", "--date", day, "--show"]);
+        assert_eq!(seen.code, Some(0), "{zone} {at}");
+        assert!(
+            seen.stdout
+                .contains(&format!("- {expected} [pr] Synthetic change")),
+            "{seen:?}"
+        );
+    }
+}
+
+#[test]
+fn results_sort_by_instant_and_keep_undated_rows_private_on_a_pipe() {
+    strict(NOW);
+    let home = result_home(
+        "Etc/GMT+4",
+        "2026-10-30",
+        r#"{"id":"note-1","kind":"note","at":"2026-10-30T10:12:00","title":"Later note"}
+{"id":"pr-1","kind":"pr","at":"2026-10-30T14:11:00Z","title":"Earlier change"}
+{"id":"missing","kind":"note","title":"Undated result"}
+{"id":"bad","kind":"note","at":"not-a-date","title":"Malformed date result"}
+"#,
+    );
+    let args = ["day", "results", "--date", "2026-10-30", "--show"];
+    let hidden = observe(&home, &args, &Side::Native);
+    assert_eq!(hidden.code, Some(0));
+    assert!(hidden.stdout.contains("titles hidden"));
+    for title in [
+        "Earlier change",
+        "Later note",
+        "Undated result",
+        "Malformed date result",
+    ] {
+        assert!(!hidden.stdout.contains(title));
+    }
+    let shown = native_terminal(&home, &args);
+    assert_eq!(shown.code, Some(0));
+    assert_eq!(
+        shown.stdout.lines().skip(1).collect::<Vec<_>>(),
+        [
+            "-  [note] Undated result",
+            "-  [note] Malformed date result",
+            "- 10:11 [pr] Earlier change",
+            "- 10:12 [note] Later note",
+        ]
+    );
+}
