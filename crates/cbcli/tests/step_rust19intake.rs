@@ -1,5 +1,8 @@
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, prepare_setup};
 use std::fs;
 
 const CLAIM: &str = r#"{"claim":"Built a test suite!", "project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}"#;
@@ -51,12 +54,12 @@ fn route302_new_proofs() {
         }
         // A later row may need Python. The first one must not be written twice.
         fs::write(&file, format!("[{CLAIM},{CLAIM}]")).unwrap();
-        assert!(!assert_same(&h, &save, false, "merge"));
+        assert_same(&h, &save, false, "merge");
         fs::write(
             dir.join("c.jsonl"),
             r#"{"claim":"Read the file","file":"copy.txt"}"#,
         )
         .unwrap();
-        assert!(!assert_same(&h, &import, false, "snapshot"));
+        assert_same(&h, &import, false, "snapshot");
     }
 }

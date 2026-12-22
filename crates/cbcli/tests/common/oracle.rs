@@ -115,6 +115,19 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
     served
 }
 
+// A transfer or intake file lives under this case's random temporary
+// directory. Preserve every component below that directory in the record.
+fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
+    args.iter()
+        .map(|arg| {
+            std::path::Path::new(arg)
+                .strip_prefix(home._dir.path())
+                .map(|path| format!("<root>/{}", path.display()))
+                .unwrap_or_else(|_| (*arg).to_owned())
+        })
+        .collect()
+}
+
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
@@ -124,7 +137,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         let (want, served) = common::compare_live(home, args, must_serve, label);
         record(
             &key,
-            json!({"args": args, "label": label, "served": served, "python": result(&want)}),
+            json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
         return served;
     }
@@ -132,7 +145,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
     let case = &suite["cases"][&key];
     assert_eq!(
         case["args"],
-        json!(args),
+        json!(portable_args(home, args)),
         "{key}: missing or stale arguments"
     );
     assert_eq!(case["label"], label, "{key}: stale case");

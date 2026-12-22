@@ -8274,7 +8274,8 @@ heavy-run scripts/step-oracle.sh replay
 git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
 ```
 
-**Success.** All 11 existing tests pass in both modes and the records match
+**Success.** All 11 original tests and the new watcher control pass in both
+modes. The records match
 byte for byte. Five fewer step suites start Python. Relative to #1245 alone
 the count drops from 52 to 47. No runtime refusal changes.
 
