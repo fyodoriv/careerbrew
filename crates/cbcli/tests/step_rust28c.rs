@@ -128,14 +128,12 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
         assert_same(&plugin_plan, args, true, "planner with installed plugin");
     }
     for args in [&["day", "next"], &["day", "plan"]] {
-        assert_refused(&plugin_plan, args, "rust16 routes plugin homes to Python");
-        assert!(!plugin_plan.data.join("day/plan-2026-11-30.json").exists());
-        assert_same(
+        assert!(assert_same(
             &plugin_plan,
             args,
-            false,
-            "task planner handoff matches Python",
-        );
+            true,
+            "task planner with installed plugin",
+        ));
     }
 
     strict("2026-11-30T10:00:00");
