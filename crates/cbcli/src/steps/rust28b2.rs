@@ -440,7 +440,7 @@ fn replay_output(
         events: libc::POLLIN,
         revents: 0,
     });
-    let mut readers: [&mut dyn Read; 2] = [&mut stdout, &mut stderr];
+    let readers: [&mut dyn Read; 2] = [&mut stdout, &mut stderr];
     let mut buffer = [0u8; 16384];
     loop {
         let status = child.try_wait()?;
