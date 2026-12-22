@@ -25,8 +25,11 @@ const PRODUCT: [&str; 2] = [":(glob)**/*.py", ":(exclude)tests/"];
 const NO_BASE: &str = "cannot find where this pull request left main. \
     Run `git fetch origin main`, or set `fetch-depth: 0` in the checkout.";
 const MAIN: &str = "refs/remotes/origin/main";
-const ADVICE: &str = "Write it in Rust or TypeScript, or make it a fix (title `fix:` or `security:`). \
-    After a new title, push a commit: a re-run keeps the old title. See AGENTS.md, \"No new Python features\".";
+const ADVICE: &str =
+    "Write it in Rust or TypeScript, or make it a fix (title `fix:` or `security:`). \
+    After a new title, push a commit: a re-run keeps the old title. \
+    An open branch with a row in config/python-growth-allowed.csv must merge main to use it. \
+    See AGENTS.md, \"No new Python features\".";
 
 struct Pull {
     number: u64,
@@ -36,7 +39,8 @@ struct Pull {
 }
 
 impl Pull {
-    fn is_train(&self) -> bool {
+    /// The branch or title says it is a train. It is judged as one only when it also merged a member.
+    fn says_train(&self) -> bool {
         self.branch.starts_with("train/") || self.title.to_lowercase().contains("merge train")
     }
 }
@@ -297,7 +301,13 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         "python-growth: pull request #{} changes product Python by {total:+} net lines",
         pull.number
     );
-    if !pull.is_train() {
+    let mut taken = BTreeSet::new();
+    let mut found = BTreeMap::new();
+    if pull.says_train() {
+        members(root, head, &[on_main], &mut taken, &mut found)?;
+    }
+    // A name alone makes no train: without a merged member, commit subjects would replace the title.
+    if found.is_empty() {
         let once = allowed
             .iter()
             .any(|a| a.number == pull.number && all.contains(&a.commit) && a.covers(total));
@@ -314,9 +324,6 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
             .collect());
     }
 
-    let mut taken = BTreeSet::new();
-    let mut found = BTreeMap::new();
-    members(root, head, &[on_main], &mut taken, &mut found)?;
     let mut problems = Vec::new();
     let mut counted = 0;
     for (tip, own) in &found {

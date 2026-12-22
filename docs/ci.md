@@ -270,7 +270,7 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 ## No new Python
 
 The `python-growth` step (`cargo xtask python-growth`, issue #1392) runs early in the `checks` part.
-Product Python is every `*.py` file outside `tests/`: `src`, `scripts`, tools and root files.
+Product Python is every `*.py` file outside the top-level `tests/` folder: `src`, `scripts`, tools and root files.
 The step prints its line count on each run.
 
 **Only the hosted gate judges a change.**
@@ -280,7 +280,8 @@ On a pull request:
 
 - A feature adds no net line of product Python. A move or a deletion passes.
 - A `fix:` or `security:` title may add at most 150 net lines. Split a larger fix.
-- A merge train (a `train/` branch, or "merge train" in the title) passes when each member passes.
+- A merge train (a `train/` branch, or "merge train" in the title, with at least one merged member) passes when each member passes.
+  Without a merged member it is judged as a normal pull request.
   A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
   The train's own commits that add Python must be fixes. The step prints the net total of the train.
 - A change that was open at the decision has a row in `config/python-growth-allowed.csv`.

@@ -179,12 +179,37 @@ fn a_train_with_a_feature_member_or_a_large_member_fails() {
 fn a_train_commit_that_adds_a_feature_fails() {
     let dir = repo();
     let root = dir.path();
+    branch(root, "one");
+    commit(root, "docs/one.md", 1, "docs: say it");
     branch(root, "train/a");
+    merge(root, "one", "chore: merge #2001 into the train");
     commit(root, "src/app/own.py", 4, "feat: slipped in");
     fails(
         &check(root, 2100, "chore: merge train A", "train/a"),
         "feat: slipped in",
     );
+}
+
+#[test]
+fn a_train_name_without_a_merged_member_is_judged_by_its_title() {
+    let dir = repo();
+    let root = dir.path();
+    branch(root, "train/x");
+    commit(root, "src/app/one.py", 100, "fix: one half");
+    commit(root, "src/app/two.py", 10, "fix: other half");
+    fails(
+        &check(root, 2100, "feat: new thing", "train/x"),
+        "not a fix",
+    );
+    // A merge of main brings no member.
+    git(root, &["checkout", "-q", "main"]);
+    commit(root, "docs/later.md", 1, "docs: later");
+    git(root, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+    git(root, &["checkout", "-q", "train/x"]);
+    merge(root, "main", "chore: merge main");
+    let out = check(root, 2100, "feat: merge train x", "train/x");
+    fails(&out, "not a fix");
+    assert!(said(&out).contains("must merge main"), "{}", said(&out));
 }
 
 /// Commit the allowed list on main: one row for #1390.
