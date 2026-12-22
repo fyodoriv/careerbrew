@@ -233,7 +233,7 @@ def cmd_jobs_profession(a: argparse.Namespace) -> int:
             say(f"{n}. {r['company']} | {r['title']} | {profession.claim(a.rule, r, report['question']['country'])} | {r['url']}")
         return 0
     if a.json:
-        say(json.dumps({k: report[k] for k in ("id", "at", "question", "result", "sources")}, sort_keys=True))
+        say(json.dumps({k: report[k] for k in ("id", "at", "question", "result", "sources")}, sort_keys=True, ensure_ascii=False))  # an escaped accent would hide a sensitive term from `say`
         return 0
     for v in report["result"]["verdicts"]:
         say(v["text"])

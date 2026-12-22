@@ -35,6 +35,7 @@ refute "$(cat "$CODE/requests.log")" "150000" "no pay in a request"
 
 # 4. Label every sample: then the verdict, its range and its conditions appear.
 expect "$(cb jobs profession label --rule education)" 'needs: master | "Master'"'"'s or PhD' "the lowest accepted degree counts"
+expect "$(cb jobs profession label --rule education)" 'needs: none | "Nice to have: PhD in Statistics"' "a posting in HTML keeps its headings"
 cb jobs profession label --rule openings:ai-engineer --labels rrrr >/dev/null
 cb jobs profession label --rule education --labels rrrrr >/dev/null
 out="$(cb jobs profession label --rule pay --labels rrrr)"

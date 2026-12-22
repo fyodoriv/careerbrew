@@ -394,6 +394,7 @@ career-ops's own providers read every board. `src/careerbrew/jobs/career_ops_pos
 |---|---|
 | The Ashby reader keeps one pay range per posting | The per-region pay ranges, from the same reply |
 | The Hacker News reader keeps the first line of a post | The full posts of the newest "Who is hiring?" thread, through career-ops's comment parser |
+| The HTML-to-text step joins a whole posting into one line | The line breaks, so a rule sees which heading a line stands under |
 | Job Bank Canada resets career-ops's custom TLS connection, and the reader drops the salary | One plain `fetch` for that fixed host. career-ops still builds the URL, waits 5 seconds and parses the feed |
 
 - The board list is career-ops's public `templates/portals.example.yml`, never your own `portals.yml`.

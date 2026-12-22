@@ -469,7 +469,7 @@ def compute(report: dict[str, Any]) -> dict[str, Any]:
         elif waiting:
             out["text"] = f"{m['name']}: not checked. Label the samples first: {', '.join(waiting)}."
         else:
-            here = found[f"openings:{m['slug']}"]
+            here = [r for r in found[f"openings:{m['slug']}"] if r["id"] not in wrong["openings"]]
             recent = sum(1 for r in here if r["posted_ms"] and now_ms - r["posted_ms"] <= 30 * DAY * 1000) / len(here) if here else 0
             new = openings["high"] * recent * inputs["weeks"] / (52 / 12)
             low = high = 1.0
@@ -522,7 +522,8 @@ def _unread(report: dict[str, Any]) -> list[str]:
     if not report["private"].get("education"):
         out.append("Your education is not set, so no verdict says if it is enough: careerbrew jobs profession set --set education=bachelor")
     me = report["private"]
-    if not me.get("currency") and any(me.get(k) for k in ("current_base", "pay_floor")):
+    typed_total = me.get("current_total") and not me.get("current_total_currency")
+    if not me.get("currency") and (typed_total or any(me.get(k) for k in ("current_base", "pay_floor"))):
         out.append(f"Your pay has no currency, so it was read as {rules.COUNTRIES[q['country']][1]}: careerbrew jobs profession set --set currency=CAD")
     if not report["private"].get("pay_floor"):
         out.append("Your pay floor is not set, so no verdict includes pay: careerbrew jobs profession set --set pay_floor=100000")

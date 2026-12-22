@@ -56,6 +56,11 @@ def test_a_remote_job_must_name_the_country_or_a_region_that_holds_it(location, 
         ("San Francisco, CA, Toronto, ON", {"US", "CA"}),
         ("New York, NY; Toronto, ON", {"US", "CA"}),
         ("Vancouver (BC), Canada", {"CA"}),
+        ("Markham, ON or Remote", {"CA"}),
+        ("Remote - Ontario", {"CA"}),
+        ("Guelph, ON N1G 2W1", {"CA"}),
+        ("Palo Alto, CA or Remote", {"US"}),
+        ("Seattle, Toronto, US-Remote", {"US", "CA"}),
         ("Austria", set()),
     ],
 )
@@ -82,6 +87,10 @@ def test_the_text_about_who_can_apply_beats_the_label(text, ok):
     assert got[1].startswith(rules.ASK_FIRST) is not ok
 
 
+def test_home_based_is_remote():
+    assert rules.place_ok(job(location="Home based - Worldwide"), "CA", "remote")[0]
+
+
 # ---------- mistake 2: pay was read only from the text ----------
 
 
@@ -104,6 +113,16 @@ def test_pay_reads_the_board_field_and_the_text_and_keeps_currency_and_region():
         "USD 200,000 - 240,000 in the US; CAD 150,000 - 190,000 in Canada",
         "US: $200,000 - $240,000 USD, Canada: $150,000 - $190,000 CAD",
         "USD 200,000 - 240,000. Canada: CAD 150,000 - 190,000",
+        "USD 200,000 - 240,000 in the US and CAD 150,000 - 190,000 in Canada",
+        "Based in Toronto. Our head office is in San Francisco. Pay: CAD 150,000 - 190,000.",
+        # The label stands on the line above the range.
+        "Pay for people in the US:\n$200,000 - $240,000 USD\nPay for people in Canada:\n$150,000 - $190,000 CAD\nTotal rewards\nWe offer more.",
+        # Other ways to write one range.
+        "US roles: between $200,000 USD and $240,000 USD. Canada roles: between $150,000 CAD and $190,000 CAD.",
+        "Canada: a minimum yearly salary of $150,000 CAD, a midpoint of $170,000, and a maximum salary of $190,000 CAD.",
+        # A "$" beside one country is that country's dollar.
+        "Canada pay range: $150,000 - $190,000 per year",
+        "Yearly base pay (excluding equity and bonus): $150,000 - $190,000 CAD",
     ],
 )
 def test_two_ranges_on_one_line_keep_their_own_region(text):
@@ -125,6 +144,8 @@ def test_a_bare_dollar_sign_names_no_currency_and_total_pay_stays_apart_from_bas
 
 def test_numbers_that_are_not_pay_are_not_read_as_pay():
     assert rules.pay_ranges(job(text="We serve 50,000 - 90,000 users in 2024-2026 and raised $20 - $30 million.")) == []
+    assert rules.pay_ranges(job(text="New hire equity: $16,000 - $24,000 USD")) == []
+    assert rules.pay_ranges(job(text="A budget of $15,000 USD and $20,000 USD for travel")) == []
 
 
 def test_pay_converts_through_one_rates_table():
@@ -164,6 +185,40 @@ def test_pay_converts_through_one_rates_table():
         # People with a degree are not a requirement.
         ("We are a team of PhD researchers", 0),
         ("We help high school students\nMaster's degree required", 3),
+        ("PhD. in CS preferred", 0),
+        ("BSc. or equivalent experience", 0),
+        ("Ph.D. researchers", 0),
+        ("Read https://example.com/your-phd-in-practice, then apply", 0),
+        # These lines start the optional part.
+        *(
+            (f"{h}\n- PhD in Statistics", 0)
+            for h in (
+                "Preferred Technical and Professional Experience",
+                "Additional Preferred Qualifications",
+                "Preferred Skills & Abilities",
+                "Nice to have, but not required",
+                "What sets you apart:",
+                "Desired",
+                "An ideal candidate also has:",
+            )
+        ),
+        # These lines end it.
+        *((f"Nice to have\n- Rust\n{h}\n- Master's degree in Statistics", 3) for h in ("Education", "Required skills", "Required Experience", "What we're looking for", "Skills")),
+        # "Required" in the line itself beats a soft heading, and a wish about the subject is not one about the degree.
+        ("Desirable skills:\n- Bachelor's degree required, with a technical background preferred", 2),
+        ("Bachelor's degree, preferably in engineering", 2),
+        ("BS or MS in Computer Science or equivalent technical field", 2),
+        ("Bachelor's degree or foreign equivalent in Statistics", 2),
+        # Another way in, beside the degree.
+        ("Bachelor's degree in Statistics, or a related field; or equivalent experience", 0),
+        ("5 years of experience, or a PhD", 0),
+        ("8 years of experience with a Bachelor's degree; or 6 years with a Master's degree; or equivalent experience", 0),
+        ("A relevant PhD can count for up to 2 years of experience", 0),
+        ("Undergraduate degree or a strong story about your alternative path", 0),
+        ("7 years of experience in analytics or growth, with a degree in Statistics", 2),
+        ("A strong record in high school and university", 0),
+        ("You write audit files (POA&Ms, control lists)", 0),
+        ("J.D. and an active license", 3),
     ],
 )
 def test_education_is_the_lowest_level_that_is_really_required(text, level):
@@ -172,6 +227,10 @@ def test_education_is_the_lowest_level_that_is_really_required(text, level):
 
 def test_the_education_quote_holds_the_degree_in_a_one_line_posting():
     assert "PhD" in rules.education("word " * 400 + "PhD in Physics required")["quote"]
+
+
+def test_the_education_quote_shows_the_heading_that_made_it_optional():
+    assert rules.education("Preferred Skills & Abilities\n- PhD in Statistics")["quote"] == "Preferred Skills & Abilities: PhD in Statistics"
 
 
 def test_the_education_quote_shows_the_whole_line():
