@@ -22,7 +22,7 @@ const PROXY_VARS: &[&str] = &[
 ];
 /// The longest wait for `security` or `op` (a locked Keychain or a sign-in
 /// prompt never answers), and for `scutil`.
-const SECRET_TOOL_LIMIT: Duration = Duration::from_secs(30);
+const SECRET_TOOL_LIMIT: Duration = Duration::from_secs(60);
 const SCUTIL_LIMIT: Duration = Duration::from_secs(5);
 const LOGIN: &str = "https://login.microsoftonline.com";
 const SCOPES: &str = "offline_access User.Read Calendars.ReadBasic Mail.ReadBasic";
