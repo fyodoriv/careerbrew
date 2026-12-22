@@ -705,8 +705,8 @@ pinned Python recorder twice in fresh folders and compares the bytes.
 It then replays those suites without a virtual environment or Python on
 `PATH`. On Linux, `strace` checks child processes for direct Python calls,
 including absolute paths. The trace stays in temporary storage.
-Before upload, the recorder scans JSON keys and values for runner and Mac
-paths. A match stops the entire batch. The error names only the file and
+Before upload, the recorder scans JSON keys and values for Linux and Mac
+home paths and temporary folders. A match stops the entire batch. The error names only the file and
 the number of affected strings.
 
 Use the run ID from the dispatch link. Check that the run succeeded and

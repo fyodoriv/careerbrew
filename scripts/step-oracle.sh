@@ -63,7 +63,7 @@ check_answer() {
     local file=$1 count
     count=$(jq -e --arg tmp "${RUNNER_TEMP:?}" '
         [.. | (strings, (objects | keys[]))
-         | select(contains("/home/runner") or contains($tmp) or
+         | select(contains("/home/") or contains($tmp) or
                   contains("/Users/") or contains("/var/folders"))] | length
     ' "$file") || return 1
     if [[ $count != 0 ]]; then
@@ -87,7 +87,7 @@ hosted_controls() {
     status=0
     portable_suite step_demo "$dir/demo.rs" 2>/dev/null || status=$?
     [[ $status == 2 ]] || return 1
-    for path in /home/runner /synthetic-temp /Users/ /var/folders; do
+    for path in /home/ /synthetic-temp /Users/ /var/folders; do
         printf '{"cases":{"entry":"hidden%s"}}\n' "$path" > "$dir/demo.json"
         if RUNNER_TEMP=/synthetic-temp check_answer "$dir/demo.json" 2>"$dir/error"; then
             return 1
