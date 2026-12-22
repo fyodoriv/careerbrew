@@ -2,7 +2,7 @@
  "meta": {
   "python": "3.12",
   "columns": 80,
-  "rows": 283,
+  "rows": 284,
   "list_options": {
    "jobs.profession": {
     "meaning": "append",
@@ -127,6 +127,7 @@
    "work.promise.accept"
   ],
   "agent_notes": {
+   "teach.complete": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves",
    "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
    "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
    "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
@@ -2495,6 +2496,125 @@
    "terminal_only": null,
    "confirm": null,
    "agent_note": null
+  },
+  {
+   "name": "teach.complete",
+   "command": "careerbrew teach complete",
+   "help": "finish the current step and get the next one",
+   "args": [
+    {
+     "name": "step_id",
+     "flag": null,
+     "kind": "text",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the `id` from `teach next --json`",
+     "default": null
+    },
+    {
+     "name": "confirm",
+     "flag": "--confirm",
+     "kind": "choice",
+     "choices": [
+      "yes",
+      "not-yet"
+     ],
+     "required": false,
+     "many": false,
+     "help": "a lesson, a card check, or a sent resume",
+     "default": null
+    },
+    {
+     "name": "rating",
+     "flag": "--rating",
+     "kind": "choice",
+     "choices": [
+      "again",
+      "hard",
+      "good",
+      "easy"
+     ],
+     "required": false,
+     "many": false,
+     "help": "a flashcard",
+     "default": null
+    },
+    {
+     "name": "code_file",
+     "flag": "--code-file",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "your solution for an exercise; - reads standard input",
+     "default": null
+    },
+    {
+     "name": "answer_file",
+     "flag": "--answer-file",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "your answer for a drill, or a card fix; - reads standard input",
+     "default": null
+    },
+    {
+     "name": "met",
+     "flag": "--met",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "drill criteria you covered, as id,id (empty for none)",
+     "default": null
+    },
+    {
+     "name": "explain_file",
+     "flag": "--explain-file",
+     "kind": "text",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "your own words for a lesson; - reads standard input",
+     "default": null
+    },
+    {
+     "name": "skip",
+     "flag": "--skip",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "leave this step for now",
+     "default": null
+    },
+    {
+     "name": "seconds",
+     "flag": "--seconds",
+     "kind": "int",
+     "choices": null,
+     "required": true,
+     "many": false,
+     "help": "the time you spent on the step",
+     "default": null
+    },
+    {
+     "name": "json",
+     "flag": "--json",
+     "kind": "flag",
+     "choices": null,
+     "required": false,
+     "many": false,
+     "help": "",
+     "default": null
+    }
+   ],
+   "ui": true,
+   "terminal_only": null,
+   "confirm": null,
+   "agent_note": "agents: take the id from `teach next --json`; pass the learner's own answer and the time they spent; never answer for them; only the owner approves"
   },
   {
    "name": "teach.improvements",
@@ -10435,8 +10555,9 @@
   "approvals guidance": "usage: careerbrew approvals guidance [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "approvals show": "usage: careerbrew approvals show [-h] id\n\npositional arguments:\n  id\n\noptions:\n  -h, --help  show this help message and exit\n",
   "approvals decide": "usage: careerbrew approvals decide [-h] [--note NOTE] id {approved,rejected}\n\npositional arguments:\n  id\n  {approved,rejected}\n\noptions:\n  -h, --help           show this help message and exit\n  --note NOTE\n",
-  "teach": "usage: careerbrew teach [-h] {next,improvements,feedback} ...\n\npositional arguments:\n  {next,improvements,feedback}\n    next                the next step and why\n    improvements        predicted and written feedback, with proposed fixes\n    feedback            tell the teacher what to improve\n\noptions:\n  -h, --help            show this help message and exit\n",
+  "teach": "usage: careerbrew teach [-h] {next,complete,improvements,feedback} ...\n\npositional arguments:\n  {next,complete,improvements,feedback}\n    next                the next step and why\n    complete            finish the current step and get the next one\n    improvements        predicted and written feedback, with proposed fixes\n    feedback            tell the teacher what to improve\n\noptions:\n  -h, --help            show this help message and exit\n",
   "teach next": "usage: careerbrew teach next [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n",
+  "teach complete": "usage: careerbrew teach complete [-h] [--confirm {yes,not-yet}]\n                                 [--rating {again,hard,good,easy}]\n                                 [--code-file CODE_FILE]\n                                 [--answer-file ANSWER_FILE] [--met MET]\n                                 [--explain-file EXPLAIN_FILE] [--skip]\n                                 --seconds SECONDS [--json]\n                                 step_id\n\npositional arguments:\n  step_id               the `id` from `teach next --json`\n\noptions:\n  -h, --help            show this help message and exit\n  --confirm {yes,not-yet}\n                        a lesson, a card check, or a sent resume\n  --rating {again,hard,good,easy}\n                        a flashcard\n  --code-file CODE_FILE\n                        your solution for an exercise; - reads standard input\n  --answer-file ANSWER_FILE\n                        your answer for a drill, or a card fix; - reads\n                        standard input\n  --met MET             drill criteria you covered, as id,id (empty for none)\n  --explain-file EXPLAIN_FILE\n                        your own words for a lesson; - reads standard input\n  --skip                leave this step for now\n  --seconds SECONDS     the time you spent on the step\n  --json\n",
   "teach improvements": "usage: careerbrew teach improvements [-h]\n\noptions:\n  -h, --help  show this help message and exit\n",
   "teach feedback": "usage: careerbrew teach feedback [-h] [--step STEP] text\n\npositional arguments:\n  text\n\noptions:\n  -h, --help   show this help message and exit\n  --step STEP\n",
   "exercises": "usage: careerbrew exercises [-h] {check,list,sync,submit} ...\n\npositional arguments:\n  {check,list,sync,submit}\n    check               every reference solution passes its tests (or check\n                        one YAML file)\n    list                the curriculum in order, with your progress\n    sync                skip what you solved elsewhere: a public LeetCode\n                        profile (opt-in) or slugs you list\n    submit              run and grade a solution file\n\noptions:\n  -h, --help            show this help message and exit\n",
