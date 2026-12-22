@@ -1,6 +1,9 @@
 //! Personal job commands use synthetic checkouts and no live services.
 mod common;
+#[path = "common/oracle.rs"]
+mod oracle;
 use common::*;
+use oracle::{assert_same, prepare_setup};
 
 fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
     strict("2026-11-20T09:00:00+00:00");
@@ -9,6 +12,7 @@ fn setup(files: &'static [(&'static str, &'static str)]) -> Home {
         cli: &[],
         files,
     });
+    native_checkout(&mut home);
     let checkout = home.data.join("checkout");
     with_env(
         &mut home,
@@ -33,7 +37,7 @@ fn route302_cached_bands() {
         r#"{"other":false,"demo":{"location":"here","family":"engineering","levels":[{"level":"2","name":"senior","median":123456.5},{"level":"1","median":98765}]}}"#,
     )]);
     for args in [&["jobs", "levels"][..], &["jobs", "levels", "--json"]] {
-        assert_same(&h, args, true, "jobs.levels");
+        oracle::job_case(&h, args, true, "jobs.levels");
     }
     assert_refused(&h, &["jobs", "levels", "demo"], "live lookup");
     let corp = setup(&[("machine.yaml", "role: corporate\n")]);
@@ -80,7 +84,9 @@ fn levels_redacts_each_python_say_call() {
             r#"{"demo":{"location":"here","family":"engi\nneering","levels":[]}}"#,
         ),
     ]);
-    let (text, _) = compare_live(&h, &["jobs", "levels"], true, "levels text");
+    let args = &["jobs", "levels"];
+    oracle::job_case(&h, args, true, "levels text");
+    let text = common::observe(&h, args, &common::Side::Native);
     assert_eq!(
         text.stdout,
         "1 company with levels.fyi pay bands\ndemo (here, [REDACTED])\n"

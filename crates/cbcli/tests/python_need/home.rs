@@ -35,6 +35,7 @@ pub fn snapshot(plugin: bool) -> Home {
         env: Vec::new(),
         aliases: Vec::new(),
         console_bin: common::BIN.into(),
+        fixture: format!("census/{plugin}"),
         _dir: dir,
     };
     fs::create_dir_all(&home.home).unwrap();

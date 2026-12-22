@@ -3,6 +3,7 @@
 #[path = "oracle.rs"]
 mod oracle;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     os::unix::fs::{symlink, PermissionsExt},
@@ -27,7 +28,7 @@ pub fn pinned() -> PathBuf {
 }
 
 pub fn answer(root: &Path, args: &[&str], run: impl FnOnce() -> Output) -> Output {
-    with_files(root, args, &[], run)
+    with_files(root, args, &[], "", run)
 }
 
 // All roots belong to a single synthetic test. Only capture explicitly
@@ -80,17 +81,108 @@ fn restore(root: &Path, paths: &[&str], name: &str, value: &Value) {
     }
 }
 
+// Only walk this test's synthetic checkout. Git commit timestamps, tool
+// install prefixes and temporary directory names vary across runners.
+fn fixture_files(root: &Path, dir: &Path, files: &mut Value) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+        let kind = entry.file_type().unwrap();
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        if kind.is_dir() {
+            files[name] = json!("directory");
+            fixture_files(root, &path, files);
+        } else if kind.is_symlink() {
+            let target = fs::read_link(&path).unwrap();
+            let target = match name {
+                "bin/git" | "bin/dirname" => Path::new(target.file_name().unwrap()),
+                _ => target.strip_prefix(root).unwrap_or(&target),
+            };
+            files[name] = json!({"link": target});
+        } else {
+            assert!(kind.is_file());
+            files[name] = file_signature(&path);
+        }
+    }
+}
+
+fn file_signature(path: &Path) -> Value {
+    let meta = fs::symlink_metadata(path).unwrap();
+    assert!(meta.is_file());
+    json!([
+        meta.permissions().mode() & 0o111 != 0,
+        digest(&fs::read(path).unwrap())
+    ])
+}
+
+fn digest(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) -> String {
+    let mut files = json!({});
+    fixture_files(root, root, &mut files);
+    let hook = root.join(".git/hooks/pre-push");
+    if hook.exists() {
+        files[".git/hooks/pre-push"] = file_signature(&hook);
+    }
+    files.sort_all_objects();
+    // A dirty work tree, the index and HEAD~1 can each be different inputs.
+    let git = |argv: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(root)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(argv)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "fixture git {argv:?}");
+        digest(&out.stdout)
+    };
+    let index = git(&["ls-files", "--stage", "-z"]);
+    let history = git(&["log", "--all", "-z", "--format=%T%x00%B"]);
+    let hooks = git(&[
+        "config",
+        "--local",
+        "--default",
+        "",
+        "--get",
+        "core.hooksPath",
+    ]);
+    digest(&serde_json::to_vec(&(args, paths, generator, files, index, history, hooks)).unwrap())
+}
+
+pub fn check_start(case: &Value, start: &str) {
+    assert_eq!(case["start"], start, "stale release fixture, record again");
+}
+
 pub fn check_args(case: &Value, args: &[&str]) {
     assert_eq!(case["args"], json!(args), "stale release arguments");
+}
+
+// A full replay records consumed keys. Filtered cargo tests need only
+// their own cases, so the suite runner owns the final completeness check.
+fn mark_used(key: &str) {
+    if let Some(path) = std::env::var_os("CB_REPLAY_USED") {
+        use std::io::Write;
+        let mut log = fs::OpenOptions::new().append(true).open(path).unwrap();
+        log.lock().unwrap();
+        writeln!(log, "{}", serde_json::to_string(key).unwrap()).unwrap();
+    }
 }
 
 pub fn with_files(
     root: &Path,
     args: &[&str],
     paths: &[&str],
+    generator: &str,
     run: impl FnOnce() -> Output,
 ) -> Output {
     let key = oracle::key();
+    let start = signature(root, args, paths, generator);
     if recording() {
         let out = run();
         let mut case = oracle::output(root, &out);
@@ -99,6 +191,7 @@ pub fn with_files(
             collect(root, &root.join(path), &mut files);
         }
         case["args"] = json!(args);
+        case["start"] = json!(start);
         case["files"] = files;
         case["revision"] = json!(PIN);
         oracle::save(
@@ -111,6 +204,8 @@ pub fn with_files(
         let case = oracle::case(SUITE, &key);
         assert_eq!(case["revision"], PIN);
         check_args(&case, args);
+        check_start(&case, &start);
+        mark_used(&key);
         for (name, value) in case["files"].as_object().unwrap() {
             restore(root, paths, name, value);
         }

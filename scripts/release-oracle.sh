@@ -28,7 +28,13 @@ case ${1:-} in
         for suite in "${suites[@]}"; do
             binary=$(cargo test --locked --no-run -p careerbrew-xtask --test "$suite" --message-format=json |
                 jq -er --arg suite "$suite" 'select(.reason == "compiler-artifact" and .target.name == $suite and .profile.test) | .executable')
-            env -i TZ="${TZ:-UTC}" PATH="$scratch/bin" HOME="$scratch" "$binary"
+            used="$scratch/used"
+            : > "$used"
+            env -i CB_REPLAY_USED="$used" TZ="${TZ:-UTC}" PATH="$scratch/bin" HOME="$scratch" "$binary"
+            jq -e --slurpfile used "$used" '. | keys == ($used | unique)' "$fixtures/$suite.json" >/dev/null || {
+                echo "$suite has unused records, record again" >&2
+                exit 1
+            }
         done
         ;;
     *) echo "usage: $0 record|replay" >&2; exit 2 ;;

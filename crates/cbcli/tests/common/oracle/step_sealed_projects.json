@@ -27,7 +27,8 @@
         ],
         "stdout": "next step t001 linked to alpha\n"
       },
-      "served": true
+      "served": true,
+      "start": "a366a11e7bd893e58483d436a0a946dceb9c3df791df41a04e191e5b6be91d20"
     },
     "project_and_reset_writes_match_python#1": {
       "args": [
@@ -57,7 +58,8 @@
         ],
         "stdout": "next step t001 linked to [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a6f94e4391562353cdaa8525c3fb060d59d9321ac244fe9c1f626acfd0b3676"
     },
     "project_and_reset_writes_match_python#10": {
       "args": [
@@ -85,7 +87,8 @@
         ],
         "stdout": "memory for alpha set\n"
       },
-      "served": true
+      "served": true,
+      "start": "1fcab39fec3637c34f194cefc88dd8854e3ec424d9ee597a8d1254fbc2e58cde"
     },
     "project_and_reset_writes_match_python#11": {
       "args": [
@@ -114,7 +117,8 @@
         ],
         "stdout": "memory for [REDACTED] set\n"
       },
-      "served": true
+      "served": true,
+      "start": "473f95d5a4e853b7a9f0c104f7b300e8080e7dcda5e4c5ece24c1f4d7aa73a24"
     },
     "project_and_reset_writes_match_python#12": {
       "args": [
@@ -145,7 +149,8 @@
         ],
         "stdout": "alpha: parent none, links none, group none\n"
       },
-      "served": true
+      "served": true,
+      "start": "eaa5eba8b18acea1270144389ccca13fbbae6afd556d8377f588cbaa6f8afc50"
     },
     "project_and_reset_writes_match_python#13": {
       "args": [
@@ -177,7 +182,8 @@
         ],
         "stdout": "[REDACTED]: parent none, links none, group none\n"
       },
-      "served": true
+      "served": true,
+      "start": "23ce131ddc4f823a82e96d4832d781007f53301c6cf530ec4580bc37b14238d4"
     },
     "project_and_reset_writes_match_python#14": {
       "args": [
@@ -207,7 +213,8 @@
         ],
         "stdout": "alpha: parent none, links none, group none\n"
       },
-      "served": true
+      "served": true,
+      "start": "1144939042aa0e928e585e6755561141419bb99170425c18fdb711453a4ee980"
     },
     "project_and_reset_writes_match_python#15": {
       "args": [
@@ -238,7 +245,8 @@
         ],
         "stdout": "[REDACTED]: parent none, links none, group none\n"
       },
-      "served": true
+      "served": true,
+      "start": "ba2d9cdf2ae47151330f296c36aa4cb4950bf32f7e14adb36afcaf50d87cc670"
     },
     "project_and_reset_writes_match_python#16": {
       "args": [
@@ -267,7 +275,8 @@
         ],
         "stdout": "wrote <root>/live/data/out/explain-guide.md: fill it from the sources, then: careerbrew work project explain guide --check <root>/live/data/out/explain-guide.md\n"
       },
-      "served": true
+      "served": true,
+      "start": "3ea74d25159abe9ccaa4a18ef659190b1a4708b8deed12cbee34a52fc3a5f82f"
     },
     "project_and_reset_writes_match_python#17": {
       "args": [
@@ -297,7 +306,8 @@
         ],
         "stdout": "wrote <root>/live/data/out/explain-[REDACTED].md: fill it from the sources, then: careerbrew work project explain [REDACTED] --check <root>/live/data/out/explain-[REDACTED].md\n"
       },
-      "served": true
+      "served": true,
+      "start": "c70b35f34a50a6caa4801f4ef74d47869fae822d797701356ad964beca96a0a7"
     },
     "project_and_reset_writes_match_python#18": {
       "args": [
@@ -325,7 +335,8 @@
         ],
         "stdout": "wrote <root>/live/data/out/explain-guide.md: fill it from the sources, then: careerbrew work project explain guide --check <root>/live/data/out/explain-guide.md\n"
       },
-      "served": true
+      "served": true,
+      "start": "6781bcb1bdb1a86e9248f0780ef0e7f7f964303137b2054a1b470de2404b25c3"
     },
     "project_and_reset_writes_match_python#19": {
       "args": [
@@ -354,7 +365,8 @@
         ],
         "stdout": "wrote <root>/live/data/out/explain-[REDACTED].md: fill it from the sources, then: careerbrew work project explain [REDACTED] --check <root>/live/data/out/explain-[REDACTED].md\n"
       },
-      "served": true
+      "served": true,
+      "start": "3ef38c0df286ff70da539cbc9053812e9625cb8a01efc0758701d7b7a9880de5"
     },
     "project_and_reset_writes_match_python#2": {
       "args": [
@@ -382,7 +394,8 @@
         ],
         "stdout": "next step t001 linked to alpha\n"
       },
-      "served": true
+      "served": true,
+      "start": "b6c2b5c7dde3390ee4ff4d8355c45bea8e52222cc473f61d3d30c32ddaecffbe"
     },
     "project_and_reset_writes_match_python#20": {
       "args": [
@@ -410,7 +423,8 @@
         ],
         "stdout": "plugin plugin:sample: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
       },
-      "served": true
+      "served": true,
+      "start": "1f01889077519af39fa6ed02383ee8eeb13f52874f71ecfe2b509d6d5f7100f8"
     },
     "project_and_reset_writes_match_python#21": {
       "args": [
@@ -439,7 +453,8 @@
         ],
         "stdout": "plugin plugin:[REDACTED]: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
       },
-      "served": true
+      "served": true,
+      "start": "03a218bb5d84239a6f6927bc87b9bfa965655a6195a19182a8d2ffcf8be65137"
     },
     "project_and_reset_writes_match_python#22": {
       "args": [
@@ -466,7 +481,8 @@
         ],
         "stdout": "plugin plugin:sample: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
       },
-      "served": true
+      "served": true,
+      "start": "85d86adf9b7077f91b5535880ad8d2d749c5738ddaf5d5b4697aa1578a9ff20a"
     },
     "project_and_reset_writes_match_python#23": {
       "args": [
@@ -494,7 +510,8 @@
         ],
         "stdout": "plugin plugin:[REDACTED]: 1 decision(s) forgotten; its weight is 1.0 again and its questions come back\n"
       },
-      "served": true
+      "served": true,
+      "start": "26c3523503763400da94087e46087d483c4090094c676fe96b1f048987f8d1a6"
     },
     "project_and_reset_writes_match_python#24": {
       "args": [
@@ -522,7 +539,8 @@
         ],
         "stdout": "cut Alpha: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
       },
-      "served": true
+      "served": true,
+      "start": "948c98b8b72f421cc89c800061949e0e6677167d96c90757a5f550283337e79c"
     },
     "project_and_reset_writes_match_python#25": {
       "args": [
@@ -551,7 +569,8 @@
         ],
         "stdout": "cut [REDACTED]: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
       },
-      "served": true
+      "served": true,
+      "start": "8bc74ce7bc65ca2bdc17786de2f224eea9128b6f1a9e4e2bf286be0c8becd1b8"
     },
     "project_and_reset_writes_match_python#26": {
       "args": [
@@ -578,7 +597,8 @@
         ],
         "stdout": "cut Alpha: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
       },
-      "served": true
+      "served": true,
+      "start": "5ade38920fa9f74d7704aeedc6fd8a815df68ec8b6f9f3c50da9108a3a48901b"
     },
     "project_and_reset_writes_match_python#27": {
       "args": [
@@ -606,7 +626,8 @@
         ],
         "stdout": "cut [REDACTED]: 1 decision(s) forgotten; the PM update writes that line as generated again\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c3b72b3587595f94719e2264a12c253157bf12e6bbb2d8d463e50db0f120084"
     },
     "project_and_reset_writes_match_python#3": {
       "args": [
@@ -635,7 +656,8 @@
         ],
         "stdout": "next step t001 linked to [REDACTED]\n"
       },
-      "served": true
+      "served": true,
+      "start": "c80caf6419b04afb00f54e1c5cf79ee11d75a3f3ad6e2b8b546c0bb8d9833ec6"
     },
     "project_and_reset_writes_match_python#4": {
       "args": [
@@ -665,7 +687,8 @@
         ],
         "stdout": "alpha: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
       },
-      "served": true
+      "served": true,
+      "start": "f42d96d36e797f5f5d4c82c75189d1cd8b6abe04b2241e1dafe0bf0072c85520"
     },
     "project_and_reset_writes_match_python#5": {
       "args": [
@@ -696,7 +719,8 @@
         ],
         "stdout": "[REDACTED]: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
       },
-      "served": true
+      "served": true,
+      "start": "d1cc204ac1a0fadd5617632a3af5edcead069b9d34bd58a35bbb19edcf40ce72"
     },
     "project_and_reset_writes_match_python#6": {
       "args": [
@@ -725,7 +749,8 @@
         ],
         "stdout": "alpha: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
       },
-      "served": true
+      "served": true,
+      "start": "5694c5a6409a1523cfa60871cd48818f467e888be48d8215092b7f2247ceb73f"
     },
     "project_and_reset_writes_match_python#7": {
       "args": [
@@ -755,7 +780,8 @@
         ],
         "stdout": "[REDACTED]: https://example.com/synthetic is a reference now: careerbrew never reads it and it never goes stale\n"
       },
-      "served": true
+      "served": true,
+      "start": "55193bfbb6f386e779f62de2019f5ae023b5c72ae3bb16ea85fc776fca3c1b39"
     },
     "project_and_reset_writes_match_python#8": {
       "args": [
@@ -784,7 +810,8 @@
         ],
         "stdout": "memory for alpha set\n"
       },
-      "served": true
+      "served": true,
+      "start": "4533dc47579727dd80789ec7daef90a0716070e1716b1e65372c5c620124ecee"
     },
     "project_and_reset_writes_match_python#9": {
       "args": [
@@ -814,7 +841,8 @@
         ],
         "stdout": "memory for [REDACTED] set\n"
       },
-      "served": true
+      "served": true,
+      "start": "ccabffeabb19ecbf1d7717eb71278380df55d3264c8d5165a4a3dd60fc4bcfe7"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

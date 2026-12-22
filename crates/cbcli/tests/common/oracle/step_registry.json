@@ -1,0 +1,1427 @@
+{
+  "cases": {
+    "every_command_has_help_a_route_and_the_live_policy_notes#0": {
+      "answer": {
+        "code": 0,
+        "files": {},
+        "inputs": [
+          "c17f7f6477c9b71e0cda19396c3a06c723fc980ec6d36fe6554a093a2752ebf5",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "items": [
+            {
+              "value": [
+                [
+                  "init",
+                  "native"
+                ],
+                [
+                  "metrics.weekly",
+                  "native"
+                ],
+                [
+                  "metrics.time-saved",
+                  "native"
+                ],
+                [
+                  "metrics.field",
+                  "native"
+                ],
+                [
+                  "time.baseline",
+                  "native"
+                ],
+                [
+                  "telemetry.status",
+                  "native"
+                ],
+                [
+                  "telemetry.on",
+                  "native"
+                ],
+                [
+                  "telemetry.off",
+                  "native"
+                ],
+                [
+                  "telemetry.send",
+                  "native"
+                ],
+                [
+                  "telemetry.users",
+                  "native"
+                ],
+                [
+                  "telemetry.record-install",
+                  "native"
+                ],
+                [
+                  "actions",
+                  "native"
+                ],
+                [
+                  "start",
+                  "native"
+                ],
+                [
+                  "checklist",
+                  "native"
+                ],
+                [
+                  "settings.team",
+                  "native"
+                ],
+                [
+                  "config.show",
+                  "native"
+                ],
+                [
+                  "config.set",
+                  "native"
+                ],
+                [
+                  "config.unset",
+                  "native"
+                ],
+                [
+                  "signals",
+                  "native"
+                ],
+                [
+                  "checkup",
+                  "native"
+                ],
+                [
+                  "jobs.choose",
+                  "native"
+                ],
+                [
+                  "jobs.unchoose",
+                  "native"
+                ],
+                [
+                  "jobs.interview-gaps",
+                  "native"
+                ],
+                [
+                  "jobs.levels",
+                  "native"
+                ],
+                [
+                  "jobs.market",
+                  "python"
+                ],
+                [
+                  "jobs.strategy",
+                  "native"
+                ],
+                [
+                  "jobs.log",
+                  "native"
+                ],
+                [
+                  "jobs.search-start",
+                  "native"
+                ],
+                [
+                  "jobs.hours",
+                  "native"
+                ],
+                [
+                  "jobs.profession",
+                  "python"
+                ],
+                [
+                  "jobs.metric",
+                  "native"
+                ],
+                [
+                  "jobs.week",
+                  "native"
+                ],
+                [
+                  "jobs.plan",
+                  "native"
+                ],
+                [
+                  "cards.review",
+                  "native"
+                ],
+                [
+                  "cards.next",
+                  "native"
+                ],
+                [
+                  "cards.grade",
+                  "native"
+                ],
+                [
+                  "cards.add",
+                  "native"
+                ],
+                [
+                  "cards.stats",
+                  "native"
+                ],
+                [
+                  "cards.unsuspend",
+                  "native"
+                ],
+                [
+                  "cards.explain-queue",
+                  "native"
+                ],
+                [
+                  "cards.publish",
+                  "native"
+                ],
+                [
+                  "cards.public-check",
+                  "native"
+                ],
+                [
+                  "learn.list",
+                  "native"
+                ],
+                [
+                  "learn.start",
+                  "native"
+                ],
+                [
+                  "learn.note",
+                  "native"
+                ],
+                [
+                  "learn.concepts",
+                  "native"
+                ],
+                [
+                  "learn.next",
+                  "native"
+                ],
+                [
+                  "learn.answer",
+                  "native"
+                ],
+                [
+                  "learn.status",
+                  "native"
+                ],
+                [
+                  "learn.replay.list",
+                  "native"
+                ],
+                [
+                  "learn.replay.start",
+                  "native"
+                ],
+                [
+                  "learn.replay.check",
+                  "native"
+                ],
+                [
+                  "learn.replay.measure",
+                  "native"
+                ],
+                [
+                  "learn.tour.add",
+                  "native"
+                ],
+                [
+                  "learn.tour.approve",
+                  "native"
+                ],
+                [
+                  "learn.tour.export",
+                  "native"
+                ],
+                [
+                  "goals.show",
+                  "native"
+                ],
+                [
+                  "goals.set",
+                  "native"
+                ],
+                [
+                  "goals.add-long-term",
+                  "native"
+                ],
+                [
+                  "approvals.request",
+                  "native"
+                ],
+                [
+                  "approvals.list",
+                  "native"
+                ],
+                [
+                  "approvals.guidance",
+                  "native"
+                ],
+                [
+                  "approvals.show",
+                  "native"
+                ],
+                [
+                  "approvals.decide",
+                  "native"
+                ],
+                [
+                  "teach.next",
+                  "native"
+                ],
+                [
+                  "teach.improvements",
+                  "native"
+                ],
+                [
+                  "teach.feedback",
+                  "native"
+                ],
+                [
+                  "exercises.check",
+                  "native"
+                ],
+                [
+                  "exercises.list",
+                  "native"
+                ],
+                [
+                  "exercises.sync",
+                  "native"
+                ],
+                [
+                  "exercises.submit",
+                  "native"
+                ],
+                [
+                  "import.notion",
+                  "native"
+                ],
+                [
+                  "library.list",
+                  "native"
+                ],
+                [
+                  "library.show",
+                  "native"
+                ],
+                [
+                  "drill.next",
+                  "native"
+                ],
+                [
+                  "drill.answer",
+                  "native"
+                ],
+                [
+                  "drill.speak",
+                  "native"
+                ],
+                [
+                  "drill.session",
+                  "native"
+                ],
+                [
+                  "drill.progress",
+                  "native"
+                ],
+                [
+                  "drill.list",
+                  "native"
+                ],
+                [
+                  "work.collect",
+                  "native"
+                ],
+                [
+                  "work.project.add",
+                  "native"
+                ],
+                [
+                  "work.project.set",
+                  "native"
+                ],
+                [
+                  "work.project.import",
+                  "native"
+                ],
+                [
+                  "work.project.source",
+                  "native"
+                ],
+                [
+                  "work.project.check",
+                  "native"
+                ],
+                [
+                  "work.project.reference",
+                  "native"
+                ],
+                [
+                  "work.project.absorb",
+                  "native"
+                ],
+                [
+                  "work.project.memory",
+                  "native"
+                ],
+                [
+                  "work.project.rules",
+                  "native"
+                ],
+                [
+                  "work.project.rules-set",
+                  "native"
+                ],
+                [
+                  "work.project.sync",
+                  "native"
+                ],
+                [
+                  "work.project.next",
+                  "native"
+                ],
+                [
+                  "work.project.list",
+                  "native"
+                ],
+                [
+                  "work.project.archive",
+                  "native"
+                ],
+                [
+                  "work.project.gate",
+                  "native"
+                ],
+                [
+                  "work.project.quiz",
+                  "native"
+                ],
+                [
+                  "work.project.deactivate",
+                  "native"
+                ],
+                [
+                  "work.project.activate",
+                  "native"
+                ],
+                [
+                  "work.project.unarchive",
+                  "native"
+                ],
+                [
+                  "work.project.remove",
+                  "native"
+                ],
+                [
+                  "work.project.update",
+                  "native"
+                ],
+                [
+                  "work.project.explain",
+                  "native"
+                ],
+                [
+                  "work.project.prd",
+                  "native"
+                ],
+                [
+                  "work.project.show",
+                  "native"
+                ],
+                [
+                  "work.priority.show",
+                  "native"
+                ],
+                [
+                  "work.priority.set",
+                  "native"
+                ],
+                [
+                  "work.priority.remove",
+                  "native"
+                ],
+                [
+                  "work.feed.show",
+                  "native"
+                ],
+                [
+                  "work.feed.pull",
+                  "native"
+                ],
+                [
+                  "work.feed.add",
+                  "native"
+                ],
+                [
+                  "work.feed.transcript",
+                  "native"
+                ],
+                [
+                  "work.feed.cycle",
+                  "native"
+                ],
+                [
+                  "work.feed.mark",
+                  "native"
+                ],
+                [
+                  "work.feed.rules",
+                  "native"
+                ],
+                [
+                  "work.feed.pending",
+                  "native"
+                ],
+                [
+                  "work.feed.analyze",
+                  "native"
+                ],
+                [
+                  "work.feed.retriage",
+                  "native"
+                ],
+                [
+                  "work.feed.links",
+                  "native"
+                ],
+                [
+                  "work.feed.research",
+                  "native"
+                ],
+                [
+                  "work.feed.open",
+                  "native"
+                ],
+                [
+                  "work.live.start",
+                  "native"
+                ],
+                [
+                  "work.live.cycle",
+                  "native"
+                ],
+                [
+                  "work.live.status",
+                  "native"
+                ],
+                [
+                  "work.live.stop",
+                  "native"
+                ],
+                [
+                  "work.promise.list",
+                  "native"
+                ],
+                [
+                  "work.promise.scan",
+                  "native"
+                ],
+                [
+                  "work.promise.add",
+                  "native"
+                ],
+                [
+                  "work.promise.outcomes",
+                  "native"
+                ],
+                [
+                  "work.promise.accept",
+                  "native"
+                ],
+                [
+                  "work.promise.stats",
+                  "native"
+                ],
+                [
+                  "work.promise.done",
+                  "native"
+                ],
+                [
+                  "work.promise.dropped",
+                  "native"
+                ],
+                [
+                  "work.promise.step",
+                  "native"
+                ],
+                [
+                  "work.agent.event",
+                  "native"
+                ],
+                [
+                  "work.agent.show",
+                  "native"
+                ],
+                [
+                  "work.session.open",
+                  "native"
+                ],
+                [
+                  "work.session.list",
+                  "native"
+                ],
+                [
+                  "work.session.ask",
+                  "native"
+                ],
+                [
+                  "work.session.pr-state",
+                  "native"
+                ],
+                [
+                  "work.session.handoff",
+                  "native"
+                ],
+                [
+                  "work.session.end",
+                  "native"
+                ],
+                [
+                  "work.claim.take",
+                  "native"
+                ],
+                [
+                  "work.claim.release",
+                  "native"
+                ],
+                [
+                  "work.claim.list",
+                  "native"
+                ],
+                [
+                  "work.team.add",
+                  "native"
+                ],
+                [
+                  "work.team.remove",
+                  "native"
+                ],
+                [
+                  "work.team.list",
+                  "native"
+                ],
+                [
+                  "work.team.feed",
+                  "native"
+                ],
+                [
+                  "work.standup",
+                  "native"
+                ],
+                [
+                  "work.review-ask",
+                  "native"
+                ],
+                [
+                  "work.focus",
+                  "native"
+                ],
+                [
+                  "work.note",
+                  "native"
+                ],
+                [
+                  "work.promo",
+                  "native"
+                ],
+                [
+                  "work.gaps",
+                  "native"
+                ],
+                [
+                  "work.plan",
+                  "native"
+                ],
+                [
+                  "work.linkedin",
+                  "native"
+                ],
+                [
+                  "work.proofs.save",
+                  "native"
+                ],
+                [
+                  "work.proofs.import",
+                  "native"
+                ],
+                [
+                  "work.proofs.list",
+                  "native"
+                ],
+                [
+                  "work.proofs.view",
+                  "native"
+                ],
+                [
+                  "work.proofs.correct",
+                  "native"
+                ],
+                [
+                  "work.proofs.retire",
+                  "native"
+                ],
+                [
+                  "work.task-set",
+                  "native"
+                ],
+                [
+                  "work.impact",
+                  "native"
+                ],
+                [
+                  "work.task",
+                  "native"
+                ],
+                [
+                  "work.done",
+                  "native"
+                ],
+                [
+                  "ladder.list",
+                  "native"
+                ],
+                [
+                  "ladder.import",
+                  "native"
+                ],
+                [
+                  "ladder.levels",
+                  "native"
+                ],
+                [
+                  "data.status",
+                  "native"
+                ],
+                [
+                  "data.encrypt",
+                  "native"
+                ],
+                [
+                  "data.decrypt",
+                  "native"
+                ],
+                [
+                  "data.edit",
+                  "native"
+                ],
+                [
+                  "data.set",
+                  "native"
+                ],
+                [
+                  "data.show",
+                  "native"
+                ],
+                [
+                  "backup.create",
+                  "native"
+                ],
+                [
+                  "backup.verify",
+                  "native"
+                ],
+                [
+                  "backup.restore",
+                  "native"
+                ],
+                [
+                  "plugin.add",
+                  "native"
+                ],
+                [
+                  "plugin.update",
+                  "native"
+                ],
+                [
+                  "plugin.remove",
+                  "native"
+                ],
+                [
+                  "plugin.list",
+                  "native"
+                ],
+                [
+                  "plugin.refresh",
+                  "native"
+                ],
+                [
+                  "plugin.new",
+                  "native"
+                ],
+                [
+                  "plugin.verify",
+                  "native"
+                ],
+                [
+                  "privacy.scan",
+                  "native"
+                ],
+                [
+                  "connect",
+                  "native"
+                ],
+                [
+                  "interview",
+                  "native"
+                ],
+                [
+                  "open",
+                  "native"
+                ],
+                [
+                  "report.latest",
+                  "native"
+                ],
+                [
+                  "report.list",
+                  "native"
+                ],
+                [
+                  "report.public",
+                  "native"
+                ],
+                [
+                  "serve",
+                  "native"
+                ],
+                [
+                  "web.rotate-token",
+                  "native"
+                ],
+                [
+                  "changes",
+                  "native"
+                ],
+                [
+                  "research.page",
+                  "native"
+                ],
+                [
+                  "research.stale",
+                  "native"
+                ],
+                [
+                  "interview-patterns",
+                  "native"
+                ],
+                [
+                  "prep.check",
+                  "native"
+                ],
+                [
+                  "prep.story",
+                  "native"
+                ],
+                [
+                  "mail.scan",
+                  "native"
+                ],
+                [
+                  "secret.set",
+                  "native"
+                ],
+                [
+                  "connectors.list",
+                  "native"
+                ],
+                [
+                  "machine.show",
+                  "native"
+                ],
+                [
+                  "machine.new-user",
+                  "native"
+                ],
+                [
+                  "machine.split-plugin-evidence",
+                  "native"
+                ],
+                [
+                  "machine.ready",
+                  "native"
+                ],
+                [
+                  "machine.set",
+                  "native"
+                ],
+                [
+                  "pair.init",
+                  "native"
+                ],
+                [
+                  "pair.join",
+                  "native"
+                ],
+                [
+                  "sync.export",
+                  "native"
+                ],
+                [
+                  "sync.import",
+                  "native"
+                ],
+                [
+                  "day.log",
+                  "native"
+                ],
+                [
+                  "day.inbox",
+                  "native"
+                ],
+                [
+                  "day.accept-all",
+                  "native"
+                ],
+                [
+                  "day.dismiss-all",
+                  "native"
+                ],
+                [
+                  "day.reopen",
+                  "native"
+                ],
+                [
+                  "day.send",
+                  "native"
+                ],
+                [
+                  "day.pm-sent",
+                  "native"
+                ],
+                [
+                  "day.pm-grade",
+                  "native"
+                ],
+                [
+                  "day.accept",
+                  "native"
+                ],
+                [
+                  "day.dismiss",
+                  "native"
+                ],
+                [
+                  "day.answer",
+                  "native"
+                ],
+                [
+                  "day.suggest",
+                  "native"
+                ],
+                [
+                  "day.suggestions",
+                  "native"
+                ],
+                [
+                  "day.watch",
+                  "native"
+                ],
+                [
+                  "day.results",
+                  "native"
+                ],
+                [
+                  "day.plan",
+                  "native"
+                ],
+                [
+                  "day.next",
+                  "native"
+                ],
+                [
+                  "day.handoff",
+                  "native"
+                ],
+                [
+                  "day.run",
+                  "native"
+                ],
+                [
+                  "day.update",
+                  "native"
+                ],
+                [
+                  "day.check",
+                  "native"
+                ],
+                [
+                  "day.active",
+                  "native"
+                ],
+                [
+                  "day.start",
+                  "native"
+                ],
+                [
+                  "day.history",
+                  "native"
+                ],
+                [
+                  "day.render",
+                  "native"
+                ],
+                [
+                  "day.end",
+                  "native"
+                ],
+                [
+                  "day.wrap",
+                  "native"
+                ],
+                [
+                  "day.sessions-page",
+                  "native"
+                ],
+                [
+                  "day.question.add",
+                  "native"
+                ],
+                [
+                  "day.question.list",
+                  "native"
+                ],
+                [
+                  "day.question.check-text",
+                  "native"
+                ],
+                [
+                  "day.question.stamp",
+                  "native"
+                ],
+                [
+                  "day.question.recheck",
+                  "native"
+                ],
+                [
+                  "day.question.close",
+                  "native"
+                ],
+                [
+                  "day.loop",
+                  "native"
+                ],
+                [
+                  "notify.status",
+                  "native"
+                ],
+                [
+                  "notify.check",
+                  "native"
+                ],
+                [
+                  "notify.list",
+                  "native"
+                ],
+                [
+                  "notify.act",
+                  "native"
+                ],
+                [
+                  "notify.open",
+                  "native"
+                ],
+                [
+                  "indie.goal",
+                  "native"
+                ],
+                [
+                  "indie.income",
+                  "native"
+                ],
+                [
+                  "indie.scan",
+                  "native"
+                ],
+                [
+                  "indie.bets",
+                  "native"
+                ],
+                [
+                  "indie.bet",
+                  "native"
+                ],
+                [
+                  "indie.decide",
+                  "native"
+                ],
+                [
+                  "indie.measure",
+                  "native"
+                ],
+                [
+                  "indie.review",
+                  "native"
+                ],
+                [
+                  "indie.run",
+                  "native"
+                ],
+                [
+                  "indie.dashboard",
+                  "native"
+                ],
+                [
+                  "indie.end",
+                  "native"
+                ],
+                [
+                  "career.gain.add",
+                  "native"
+                ],
+                [
+                  "career.gain.judge",
+                  "native"
+                ],
+                [
+                  "career.gains",
+                  "native"
+                ],
+                [
+                  "ops.install",
+                  "native"
+                ],
+                [
+                  "ops.status",
+                  "native"
+                ],
+                [
+                  "ops.coverage",
+                  "native"
+                ],
+                [
+                  "ops.run",
+                  "native"
+                ],
+                [
+                  "ops.mode",
+                  "native"
+                ],
+                [
+                  "peer.export",
+                  "native"
+                ],
+                [
+                  "peer.import",
+                  "native"
+                ],
+                [
+                  "peer.status",
+                  "native"
+                ],
+                [
+                  "peer.experiment",
+                  "native"
+                ],
+                [
+                  "review",
+                  "native"
+                ],
+                [
+                  "draft.fit",
+                  "native"
+                ],
+                [
+                  "draft.replace",
+                  "native"
+                ],
+                [
+                  "draft.show",
+                  "native"
+                ],
+                [
+                  "draft.check",
+                  "native"
+                ],
+                [
+                  "draft.route",
+                  "native"
+                ],
+                [
+                  "draft.judge",
+                  "native"
+                ]
+              ]
+            },
+            {
+              "value": {
+                "agent_notes": {
+                  "approvals.request": "agents: read the owner's notes it prints (standing guidance from past decisions) and follow them; act only on approved",
+                  "data.set": "agents: set profile name or employer when the owner supplies them; command arguments may appear in process listings and shell history, so never use it for secrets",
+                  "data.show": "agents: add --keys to check a file's structure (key names and types, never a value); only files at the top of the data root and in jobs/, tutor/, prep/, and linkedin/ print their text to agents, except jobs/market.yaml (it holds your offers); any other file's text (work/, day/, ladders/, cache/, plugins/, out/) prints only to the owner's terminal or the web app, unless the plugin policy sets agent_may_read_business",
+                  "day.accept-all": "agents: show the group's label, its count, and what Accept all does first; add --yes --count <the count you showed> only after the user says yes",
+                  "day.check": "agents (/work): run before each stage and on each watch pass; run a step it set back for a retry again",
+                  "day.dismiss-all": "agents: show the group's label and its count first; add --yes --count <the count you showed> only after the user says yes (dismissed suggestions never come back)",
+                  "day.question.add": "agents (/work): a step never asks the user mid-run; save each ask here with --option, --pick, and --recheck (a command that exits 0 while it is still open, or a link you check), then go on",
+                  "day.question.recheck": "agents (/work): run it after the last step, then ask every item it lists in one batched ask with its age; check each `agent` item's link and close a done one",
+                  "day.send": "agents: show the draft first; add --yes only after the user says send",
+                  "day.start": "agents (/work): run once before stage 1; ask its sign-in question right away (the one ask before the batched ask after the last step); give every step the shell traps file it names. --fix changes Claude connector settings: add --yes only after explicit owner approval, then reconnect using an exposed host tool and recheck; never infer approval from a failed preflight",
+                  "day.suggest": "plugins: pass a stable --ref from the feed; use this instead of adding a task the owner did not ask for",
+                  "day.update": "agents (/work): mark a step running when it starts and done, blocked, or failed when it ends, with a one-line --summary; blocked needs --needs-you (the ask), failed needs --error-class; done runs the step's verify and exits 1 when it fails",
+                  "draft.fit": "agents: read the thread to its newest message first, pass --seen <its ts>, and follow the kind: none (no reply), emoji (suggest the reaction), ack or stop (use its text), reply (write or keep yours)",
+                  "draft.judge": "agents: run it on every draft before `draft replace`; on exit 1 fix the draft (link the open thread, drop a non-member mention, move it to the owning channel) and judge it again; never send",
+                  "draft.replace": "agents: every draft goes through this (or `draft check` after a chat tool save); a step that writes drafts declares `uses: slack-draft:<target>`; on a mismatch, tell the owner before anyone sends",
+                  "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+                  "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
+                  "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
+                  "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
+                  "notify.act": "agents: accept or dismiss a suggestion only when the user says so; it decides it in the inbox",
+                  "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
+                  "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
+                  "work.feed.add": "plugins: one JSON object per line (id, at, title; source, kind, actor me|other|bot, to_me, text, personal) and --plugin <name>; keep your own store out",
+                  "work.feed.mark": "agents: mark an event personal or work only when the user says so",
+                  "work.feed.research": "agents: open every link `work feed links --pending` lists for the event first; one {url, summary} per link, or {url, opened: false, reason} when it needs a sign-in; never skip a link",
+                  "work.project.check": "agents: run --since first to see what changed; then stamp only the sources you read, one ref at a time, never a reference",
+                  "work.project.gate": "agents: mark tool, questions, or a link read only after the owner says it is done; reading a link yourself does not count",
+                  "work.project.quiz": "agents: ask the quiz in chat (format, rubric, questions, logistics), then store only the counts; never write a question or an answer; after misses, re-quiz each miss and store that run",
+                  "work.project.remove": "agents: show the project's name first; add --yes only after the user says remove, and prefer archive (it keeps the record)",
+                  "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
+                  "work.standup": "plugins and agents: pass the rows with --rows <file|-> (title, status, owner, keys, project, repos, aliases; optional groups and ticket_projects); relay the counts and the page path, never titles",
+                  "work.task": "agents: pass --why, and one --link (a full https:// URL, or LABEL=URL) per file, ticket, or channel the task needs; the task waits in the owner's inbox until accepted"
+                },
+                "confirm": {
+                  "approvals.decide": "records your decision on an agent request",
+                  "backup.restore": "replaces data with a backup",
+                  "data.decrypt": "writes every data file as plaintext",
+                  "data.encrypt": "re-encrypts every data file",
+                  "day.accept-all": "accepts every suggestion of the group at once (tasks planned, sources added)",
+                  "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
+                  "day.end": "stops careerbrew's loops for the day and writes tomorrow's handoff",
+                  "day.question.add": "runs the proposed recheck before saving the ask",
+                  "day.question.check-text": "runs the matching question's live recheck on this machine",
+                  "day.question.recheck": "runs each open question's recheck command on this machine (a plugin's only with --allow-exec) and closes the ones it finds closed",
+                  "day.send": "sends the PM update (Slack, or an email draft)",
+                  "day.start": "fast-forwards clean checkouts; with --fix, changes Claude GitHub connector authentication to a connection-time helper (no GitHub token is saved)",
+                  "exercises.submit": "runs the solution code on this machine",
+                  "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
+                  "indie.goal": "changes the income target when you supply a monthly amount",
+                  "indie.income": "records income when you supply an amount",
+                  "indie.measure": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
+                  "machine.new-user": "sets this machine to the corporate role and writes your own connectors",
+                  "machine.set": "changes this machine's role",
+                  "machine.split-plugin-evidence": "rewrites the company plugin's evidence file and reinstalls the plugin (try --dry-run first)",
+                  "ops.install": "downloads career-ops, its npm packages and a Chromium browser (network, a few minutes)",
+                  "plugin.add": "installs a plugin (with --allow-exec its commands can run on this machine)",
+                  "plugin.remove": "uninstalls a plugin (and with --purge-data deletes its records)",
+                  "plugin.update": "replaces an installed plugin with another signed release",
+                  "research.page": "fetches a web page",
+                  "sync.export": "writes an encrypted bundle of your data",
+                  "sync.import": "imports a bundle from another machine",
+                  "telemetry.send": "sends the waiting anonymous usage counts to PostHog EU (try --dry-run first)",
+                  "web.rotate-token": "signs out every open web app tab and bookmark, this one too (`careerbrew open` signs you in again)",
+                  "work.project.import": "adds or updates many project records at once (try --dry-run first)",
+                  "work.project.remove": "deletes a project's record (its memory file and tasks stay; archive keeps it instead)",
+                  "work.project.rules-set": "replaces or removes the project's standing rules",
+                  "work.promise.accept": "records your decision on one current PM promise outcome",
+                  "work.session.ask": "runs the proposed recheck before saving the session ask",
+                  "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)"
+                },
+                "terminal_only": {
+                  "cards.review": "an interactive card session (use Practice in the web app)",
+                  "data.edit": "it opens your $EDITOR",
+                  "day.loop": "`run` keeps going until end of day and a pass can run for many minutes; the /work agent runs it in its own session",
+                  "day.pm-sent": "it reads a text file on your machine; a plugin skill or agent that sent the update runs it",
+                  "day.sessions-page": "it reads the host's session list as JSON on stdin; the main /work agent session runs it",
+                  "draft.check": "it reads two text files on your machine; the agent that saved the draft runs it",
+                  "draft.fit": "it reads a thread file on your machine; the agent that drafts the reply runs it",
+                  "draft.judge": "it reads a draft file and a channel directory on your machine; the judge step runs it before the draft is saved",
+                  "draft.replace": "it reads a draft file on your machine; the agent that drafts the reply runs it",
+                  "draft.route": "it reads an ask file and a channel directory on your machine; the agent that handles the access ask runs it",
+                  "drill.session": "an interactive question-and-answer loop (use Practice in the web app)",
+                  "notify.open": "it opens the web app you are already using; use Open in the Notifications view",
+                  "open": "it opens the web app you are already using; run `careerbrew open` in a terminal",
+                  "pair.init": "the pairing key prints once, to your terminal only",
+                  "pair.join": "the pairing key is typed into a hidden prompt",
+                  "peer.export": "redirect scanned lesson lines to a local transfer file",
+                  "peer.import": "it reads an owner-reviewed file from the personal machine",
+                  "secret.set": "the secret goes to a hidden prompt in your own terminal, never through a browser form",
+                  "serve": "it is the web app itself",
+                  "start": "it starts the web app you are already using; run `careerbrew` in a terminal"
+                },
+                "yes_from_confirm": [
+                  "data.decrypt",
+                  "day.accept-all",
+                  "day.dismiss-all",
+                  "day.send",
+                  "day.start",
+                  "indie.decide",
+                  "indie.goal",
+                  "indie.income",
+                  "indie.measure",
+                  "web.rotate-token",
+                  "work.project.remove",
+                  "work.project.rules-set",
+                  "work.promise.accept"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "start": "e2ee1fb8fc620c3acd34c081f7ce003b82112c7c686520ffbd47d56e65e38539"
+    },
+    "exclusive_group_members_require_one_long_flag#0": {
+      "answer": {
+        "code": 0,
+        "files": {},
+        "inputs": [
+          "a54f7d07334cea1cbe790cefedcbbb0e06221e68e1830de74b31ef75a4b1c0c8",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "text": "3\n"
+        }
+      },
+      "start": "b30848c1dac3375d4b2ae877adf19588f81278e7644e9c96d092235c3c120f6e"
+    },
+    "fresh_export_matches_every_byte_and_restores_the_terminal_width#0": {
+      "answer": {
+        "code": 0,
+        "files": {},
+        "inputs": [
+          "fab33bede82e5891122b9cf19e570833bb60f64c56ecab16c031220554c0f306",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "items": [
+            {
+              "digest": "ee33fb58b03e1c00081f238084a3e2d5ce657be1ee32b74fb6e48a324bda925b",
+              "fixture": "registry"
+            },
+            {
+              "value": "200"
+            },
+            {
+              "value": []
+            },
+            {
+              "value": "3.12"
+            }
+          ]
+        }
+      },
+      "start": "2cffaa773fefede2326205bf9c2720413597841502224f2fe527960ef543af5f"
+    },
+    "live_parser_catalog_and_compiled_rows_match_the_current_frozen_pair#0": {
+      "answer": {
+        "code": 0,
+        "files": {},
+        "inputs": [
+          "764636047c5a10ce8caa1c0865dfef38bd7bce9044c51a668dd9785957d8006f",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "items": [
+            {
+              "digest": "16d4b67f39eb3a0bdb5f74d9f8f02a34e2e06c8638f0914dbffc51a1d3763c1a",
+              "fixture": "rows"
+            },
+            {
+              "digest": "16d4b67f39eb3a0bdb5f74d9f8f02a34e2e06c8638f0914dbffc51a1d3763c1a",
+              "fixture": "rows"
+            },
+            {
+              "digest": "16d4b67f39eb3a0bdb5f74d9f8f02a34e2e06c8638f0914dbffc51a1d3763c1a",
+              "fixture": "rows"
+            },
+            {
+              "digest": "fd98c02a5cc746c1b6306fd988ccf27cba0f9cc26331e41894d852438a146dc2",
+              "fixture": "catalog"
+            },
+            {
+              "value": true
+            }
+          ]
+        }
+      },
+      "start": "361c47ce8c5ab067c84afa63fefb1f3996a815926961bbfe5ea3f119e4e7e28e"
+    },
+    "regeneration_preserves_native_routes_and_defaults_new_ones_to_python#0": {
+      "answer": {
+        "code": 0,
+        "files": {
+          "native-routes.txt": {
+            "value": "# Per-action route for the console script (rust-03): `<action> <python|native>`.\n# Generated by scripts/gen-registry.py; a new action starts on Python; a port PR moves it to native.\ninit python\nmetrics.weekly python\nmetrics.time-saved python\nmetrics.field python\ntime.baseline python\ntelemetry.status python\ntelemetry.on python\ntelemetry.off python\ntelemetry.send python\ntelemetry.users python\ntelemetry.record-install python\nactions native\nstart python\nchecklist python\nsettings.team python\nconfig.show python\nconfig.set python\nconfig.unset python\nsignals python\ncheckup python\njobs.choose python\njobs.unchoose python\njobs.interview-gaps python\njobs.levels python\njobs.market python\njobs.strategy python\njobs.log python\njobs.search-start python\njobs.hours python\njobs.profession python\njobs.metric python\njobs.week python\njobs.plan python\ncards.review python\ncards.next python\ncards.grade python\ncards.add python\ncards.stats python\ncards.unsuspend python\ncards.explain-queue python\ncards.publish python\ncards.public-check python\nlearn.list python\nlearn.start python\nlearn.note python\nlearn.concepts python\nlearn.next python\nlearn.answer python\nlearn.status python\nlearn.replay.list python\nlearn.replay.start python\nlearn.replay.check python\nlearn.replay.measure python\nlearn.tour.add python\nlearn.tour.approve python\nlearn.tour.export python\ngoals.show python\ngoals.set python\ngoals.add-long-term python\napprovals.request python\napprovals.list python\napprovals.guidance python\napprovals.show python\napprovals.decide python\nteach.next python\nteach.improvements python\nteach.feedback python\nexercises.check python\nexercises.list python\nexercises.sync python\nexercises.submit python\nimport.notion python\nlibrary.list python\nlibrary.show python\ndrill.next python\ndrill.answer python\ndrill.speak python\ndrill.session python\ndrill.progress python\ndrill.list python\nwork.collect python\nwork.project.add python\nwork.project.set python\nwork.project.import python\nwork.project.source python\nwork.project.check python\nwork.project.reference python\nwork.project.absorb python\nwork.project.memory python\nwork.project.rules python\nwork.project.rules-set python\nwork.project.sync python\nwork.project.next python\nwork.project.list python\nwork.project.archive python\nwork.project.gate python\nwork.project.quiz python\nwork.project.deactivate python\nwork.project.activate python\nwork.project.unarchive python\nwork.project.remove python\nwork.project.update python\nwork.project.explain python\nwork.project.prd python\nwork.project.show python\nwork.priority.show python\nwork.priority.set python\nwork.priority.remove python\nwork.feed.show python\nwork.feed.pull python\nwork.feed.add python\nwork.feed.transcript python\nwork.feed.cycle python\nwork.feed.mark python\nwork.feed.rules python\nwork.feed.pending python\nwork.feed.analyze python\nwork.feed.retriage python\nwork.feed.links python\nwork.feed.research python\nwork.feed.open python\nwork.live.start python\nwork.live.cycle python\nwork.live.status python\nwork.live.stop python\nwork.promise.list python\nwork.promise.scan python\nwork.promise.add python\nwork.promise.outcomes python\nwork.promise.accept python\nwork.promise.stats python\nwork.promise.done python\nwork.promise.dropped python\nwork.promise.step python\nwork.agent.event python\nwork.agent.show python\nwork.session.open python\nwork.session.list python\nwork.session.ask python\nwork.session.pr-state python\nwork.session.handoff python\nwork.session.end python\nwork.claim.take python\nwork.claim.release python\nwork.claim.list python\nwork.team.add python\nwork.team.remove python\nwork.team.list python\nwork.team.feed python\nwork.standup python\nwork.review-ask python\nwork.focus python\nwork.note python\nwork.promo python\nwork.gaps python\nwork.plan python\nwork.linkedin python\nwork.proofs.save python\nwork.proofs.import python\nwork.proofs.list python\nwork.proofs.view python\nwork.proofs.correct python\nwork.proofs.retire python\nwork.task-set python\nwork.impact python\nwork.task python\nwork.done python\nladder.list python\nladder.import python\nladder.levels python\ndata.status python\ndata.encrypt python\ndata.decrypt python\ndata.edit python\ndata.set python\ndata.show python\nbackup.create python\nbackup.verify python\nbackup.restore python\nplugin.add python\nplugin.update python\nplugin.remove python\nplugin.list python\nplugin.refresh python\nplugin.new python\nplugin.verify python\nprivacy.scan python\nconnect python\ninterview python\nopen python\nreport.latest python\nreport.list python\nreport.public python\nserve python\nweb.rotate-token python\nchanges python\nresearch.page python\nresearch.stale python\ninterview-patterns python\nprep.check python\nprep.story python\nmail.scan python\nsecret.set python\nconnectors.list python\nmachine.show python\nmachine.new-user python\nmachine.split-plugin-evidence python\nmachine.ready python\nmachine.set python\npair.init python\npair.join python\nsync.export python\nsync.import python\nday.log python\nday.inbox python\nday.accept-all python\nday.dismiss-all python\nday.reopen python\nday.send python\nday.pm-sent python\nday.pm-grade python\nday.accept python\nday.dismiss python\nday.answer python\nday.suggest python\nday.suggestions python\nday.watch python\nday.results python\nday.plan python\nday.next python\nday.handoff python\nday.run python\nday.update python\nday.check python\nday.active python\nday.start python\nday.history python\nday.render python\nday.end python\nday.wrap python\nday.sessions-page python\nday.question.add python\nday.question.list python\nday.question.check-text python\nday.question.stamp python\nday.question.recheck python\nday.question.close python\nday.loop python\nnotify.status python\nnotify.check python\nnotify.list python\nnotify.act python\nnotify.open python\nindie.goal python\nindie.income python\nindie.scan python\nindie.bets python\nindie.bet python\nindie.decide python\nindie.measure python\nindie.review python\nindie.run python\nindie.dashboard python\nindie.end python\ncareer.gain.add python\ncareer.gain.judge python\ncareer.gains python\nops.install python\nops.status python\nops.coverage python\nops.run python\nops.mode python\npeer.export python\npeer.import python\npeer.status python\npeer.experiment python\nreview python\ndraft.fit python\ndraft.replace python\ndraft.show python\ndraft.check python\ndraft.route python\ndraft.judge python\n"
+          },
+          "registry.json": {
+            "digest": "ee33fb58b03e1c00081f238084a3e2d5ce657be1ee32b74fb6e48a324bda925b",
+            "fixture": "registry"
+          }
+        },
+        "inputs": [
+          "d58a2381f75418347c204370b039e1adcdb57137a6a634ad89143beaeb520789",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "text": "gen-registry: wrote 283 action(s) and 336 help page(s)\n"
+        }
+      },
+      "start": "873cdb412420347a7bb3f7d928829c6e82e8f00a8a9d11ceb3ea97e526cf1720"
+    },
+    "stale_check_reports_the_row_page_route_file_and_repair#0": {
+      "answer": {
+        "code": 1,
+        "files": {},
+        "inputs": [
+          "ae950863b371ed939528a58e3388f5419724fd7bf071bc7281987cbc166788a4",
+          []
+        ],
+        "stderr": "gen-registry: the action registry is stale: rows.init, help['config set'], native-routes.txt\nfix: uv run python scripts/gen-registry.py\n",
+        "stdout": {
+          "text": ""
+        }
+      },
+      "start": "2391b0c7f203d39e5a16b87a8bab8aa8735cf6960e81a0f892306f6374a46602"
+    },
+    "web_only_action_is_discoverable_but_dispatches_only_on_a_valid_confirmation#0": {
+      "answer": {
+        "code": 0,
+        "files": {
+          "native-routes.txt": {
+            "value": "# Per-action route for the console script (rust-03): `<action> <python|native>`.\n# Generated by scripts/gen-registry.py; a new action starts on Python; a port PR moves it to native.\ninit python\nmetrics.weekly python\nmetrics.time-saved python\nmetrics.field python\ntime.baseline python\ntelemetry.status python\ntelemetry.on python\ntelemetry.off python\ntelemetry.send python\ntelemetry.users python\ntelemetry.record-install python\nactions python\nstart python\nchecklist python\nsettings.team python\nconfig.show python\nconfig.set python\nconfig.unset python\nsignals python\ncheckup python\njobs.choose python\njobs.unchoose python\njobs.interview-gaps python\njobs.levels python\njobs.market python\njobs.strategy python\njobs.log python\njobs.search-start python\njobs.hours python\njobs.profession python\njobs.metric python\njobs.week python\njobs.plan python\ncards.review python\ncards.next python\ncards.grade python\ncards.add python\ncards.stats python\ncards.unsuspend python\ncards.explain-queue python\ncards.publish python\ncards.public-check python\nlearn.list python\nlearn.start python\nlearn.note python\nlearn.concepts python\nlearn.next python\nlearn.answer python\nlearn.status python\nlearn.replay.list python\nlearn.replay.start python\nlearn.replay.check python\nlearn.replay.measure python\nlearn.tour.add python\nlearn.tour.approve python\nlearn.tour.export python\ngoals.show python\ngoals.set python\ngoals.add-long-term python\napprovals.request python\napprovals.list python\napprovals.guidance python\napprovals.show python\napprovals.decide python\nteach.next python\nteach.improvements python\nteach.feedback python\nexercises.check python\nexercises.list python\nexercises.sync python\nexercises.submit python\nimport.notion python\nlibrary.list python\nlibrary.show python\ndrill.next python\ndrill.answer python\ndrill.speak python\ndrill.session python\ndrill.progress python\ndrill.list python\nwork.collect python\nwork.project.add python\nwork.project.set python\nwork.project.import python\nwork.project.source python\nwork.project.check python\nwork.project.reference python\nwork.project.absorb python\nwork.project.memory python\nwork.project.rules python\nwork.project.rules-set python\nwork.project.sync python\nwork.project.next python\nwork.project.list python\nwork.project.archive python\nwork.project.gate python\nwork.project.quiz python\nwork.project.deactivate python\nwork.project.activate python\nwork.project.unarchive python\nwork.project.remove python\nwork.project.update python\nwork.project.explain python\nwork.project.prd python\nwork.project.show python\nwork.priority.show python\nwork.priority.set python\nwork.priority.remove python\nwork.feed.show python\nwork.feed.pull python\nwork.feed.add python\nwork.feed.transcript python\nwork.feed.cycle python\nwork.feed.mark python\nwork.feed.rules python\nwork.feed.pending python\nwork.feed.analyze python\nwork.feed.retriage python\nwork.feed.links python\nwork.feed.research python\nwork.feed.open python\nwork.live.start python\nwork.live.cycle python\nwork.live.status python\nwork.live.stop python\nwork.promise.list python\nwork.promise.scan python\nwork.promise.add python\nwork.promise.outcomes python\nwork.promise.accept python\nwork.promise.stats python\nwork.promise.done python\nwork.promise.dropped python\nwork.promise.step python\nwork.agent.event python\nwork.agent.show python\nwork.session.open python\nwork.session.list python\nwork.session.ask python\nwork.session.pr-state python\nwork.session.handoff python\nwork.session.end python\nwork.claim.take python\nwork.claim.release python\nwork.claim.list python\nwork.team.add python\nwork.team.remove python\nwork.team.list python\nwork.team.feed python\nwork.standup python\nwork.review-ask python\nwork.focus python\nwork.note python\nwork.promo python\nwork.gaps python\nwork.plan python\nwork.linkedin python\nwork.proofs.save python\nwork.proofs.import python\nwork.proofs.list python\nwork.proofs.view python\nwork.proofs.correct python\nwork.proofs.retire python\nwork.task-set python\nwork.impact python\nwork.task python\nwork.done python\nladder.list python\nladder.import python\nladder.levels python\ndata.status python\ndata.encrypt python\ndata.decrypt python\ndata.edit python\ndata.set python\ndata.show python\nbackup.create python\nbackup.verify python\nbackup.restore python\nplugin.add python\nplugin.update python\nplugin.remove python\nplugin.list python\nplugin.refresh python\nplugin.new python\nplugin.verify python\nprivacy.scan python\nconnect python\ninterview python\nopen python\nreport.latest python\nreport.list python\nreport.public python\nserve python\nweb.rotate-token python\nchanges python\nresearch.page python\nresearch.stale python\ninterview-patterns python\nprep.check python\nprep.story python\nmail.scan python\nsecret.set python\nconnectors.list python\nmachine.show python\nmachine.new-user python\nmachine.split-plugin-evidence python\nmachine.ready python\nmachine.set python\npair.init python\npair.join python\nsync.export python\nsync.import python\nday.log python\nday.inbox python\nday.accept-all python\nday.dismiss-all python\nday.reopen python\nday.send python\nday.pm-sent python\nday.pm-grade python\nday.accept python\nday.dismiss python\nday.answer python\nday.suggest python\nday.suggestions python\nday.watch python\nday.results python\nday.plan python\nday.next python\nday.handoff python\nday.run python\nday.update python\nday.check python\nday.active python\nday.start python\nday.history python\nday.render python\nday.end python\nday.wrap python\nday.sessions-page python\nday.question.add python\nday.question.list python\nday.question.check-text python\nday.question.stamp python\nday.question.recheck python\nday.question.close python\nday.loop python\nnotify.status python\nnotify.check python\nnotify.list python\nnotify.act python\nnotify.open python\nindie.goal python\nindie.income python\nindie.scan python\nindie.bets python\nindie.bet python\nindie.decide python\nindie.measure python\nindie.review python\nindie.run python\nindie.dashboard python\nindie.end python\ncareer.gain.add python\ncareer.gain.judge python\ncareer.gains python\nops.install python\nops.status python\nops.coverage python\nops.run python\nops.mode python\npeer.export python\npeer.import python\npeer.status python\npeer.experiment python\nreview python\ndraft.fit python\ndraft.replace python\ndraft.show python\ndraft.check python\ndraft.route python\ndraft.judge python\n"
+          },
+          "registry.json": {
+            "append": ",\n  {\n   \"name\": \"jobs.synthetic-count\",\n   \"command\": \"POST /api/actions/jobs.synthetic-count\",\n   \"route\": \"/api/actions/jobs.synthetic-count\",\n   \"help\": \"Report a synthetic count\",\n   \"args\": [\n    {\n     \"name\": \"count\",\n     \"flag\": \"--count\",\n     \"kind\": \"int\",\n     \"choices\": null,\n     \"required\": true,\n     \"many\": false,\n     \"help\": \"\",\n     \"default\": null\n    }\n   ],\n   \"ui\": true,\n   \"terminal_only\": null,\n   \"confirm\": \"runs the synthetic handler\",\n   \"agent_note\": \"POST JSON with fields in \\\"values\\\". Include \\\"confirm\\\": true when confirmation is required.\"\n  }",
+            "digest": "6bd35e5a57fb1014d963f8000646f7ea2e4ee72d5969ce158729f4a3825c51fb"
+          }
+        },
+        "inputs": [
+          "b3d7942a4a5dae412d53a575db7bcf4d61e7ab0ab21c1b6b8e4204dbf3a99587",
+          [
+            "jobs.synthetic-count",
+            "[[\"personal\",{\"values\":{\"count\":\"1\"}}],[\"personal\",{\"confirm\":\"false\",\"values\":{\"count\":\"1\"}}],[\"personal\",{\"confirm\":true}],[\"personal\",{\"confirm\":true,\"values\":{\"other\":2}}],[\"personal\",{\"confirm\":true,\"values\":{\"count\":\"many\"}}],[\"personal\",{\"confirm\":true,\"values\":{\"count\":{}}}],[\"personal\",{\"confirm\":true,\"values\":{\"count\":0}}],[\"corporate\",{\"confirm\":true,\"values\":{\"count\":0}}]]"
+          ]
+        ],
+        "stderr": "",
+        "stdout": {
+          "text": "{\"generated\": 0, \"status\": 0, \"rows\": [{\"name\": \"jobs.synthetic-count\", \"command\": \"POST /api/actions/jobs.synthetic-count\", \"route\": \"/api/actions/jobs.synthetic-count\", \"help\": \"Report a synthetic count\", \"args\": [{\"name\": \"count\", \"flag\": \"--count\", \"kind\": \"int\", \"choices\": null, \"required\": true, \"many\": false, \"help\": \"\", \"default\": null}], \"ui\": true, \"terminal_only\": null, \"confirm\": \"runs the synthetic handler\", \"agent_note\": \"POST JSON with fields in \\\"values\\\". Include \\\"confirm\\\": true when confirmation is required.\"}], \"web\": [{\"name\": \"jobs.synthetic-count\", \"command\": \"POST /api/actions/jobs.synthetic-count\", \"route\": \"/api/actions/jobs.synthetic-count\", \"help\": \"Report a synthetic count\", \"args\": [{\"name\": \"count\", \"flag\": \"--count\", \"kind\": \"int\", \"choices\": null, \"required\": true, \"many\": false, \"help\": \"\", \"default\": null}], \"ui\": true, \"terminal_only\": null, \"confirm\": \"runs the synthetic handler\", \"agent_note\": \"POST JSON with fields in \\\"values\\\". Include \\\"confirm\\\": true when confirmation is required.\"}], \"names\": [\"init\", \"metrics.weekly\", \"metrics.time-saved\", \"metrics.field\", \"time.baseline\", \"telemetry.status\", \"telemetry.on\", \"telemetry.off\", \"telemetry.send\", \"telemetry.users\", \"telemetry.record-install\", \"actions\", \"start\", \"checklist\", \"settings.team\", \"config.show\", \"config.set\", \"config.unset\", \"signals\", \"checkup\", \"jobs.choose\", \"jobs.unchoose\", \"jobs.interview-gaps\", \"jobs.levels\", \"jobs.market\", \"jobs.strategy\", \"jobs.log\", \"jobs.search-start\", \"jobs.hours\", \"jobs.profession\", \"jobs.metric\", \"jobs.week\", \"jobs.plan\", \"cards.review\", \"cards.next\", \"cards.grade\", \"cards.add\", \"cards.stats\", \"cards.unsuspend\", \"cards.explain-queue\", \"cards.publish\", \"cards.public-check\", \"learn.list\", \"learn.start\", \"learn.note\", \"learn.concepts\", \"learn.next\", \"learn.answer\", \"learn.status\", \"learn.replay.list\", \"learn.replay.start\", \"learn.replay.check\", \"learn.replay.measure\", \"learn.tour.add\", \"learn.tour.approve\", \"learn.tour.export\", \"goals.show\", \"goals.set\", \"goals.add-long-term\", \"approvals.request\", \"approvals.list\", \"approvals.guidance\", \"approvals.show\", \"approvals.decide\", \"teach.next\", \"teach.improvements\", \"teach.feedback\", \"exercises.check\", \"exercises.list\", \"exercises.sync\", \"exercises.submit\", \"import.notion\", \"library.list\", \"library.show\", \"drill.next\", \"drill.answer\", \"drill.speak\", \"drill.session\", \"drill.progress\", \"drill.list\", \"work.collect\", \"work.project.add\", \"work.project.set\", \"work.project.import\", \"work.project.source\", \"work.project.check\", \"work.project.reference\", \"work.project.absorb\", \"work.project.memory\", \"work.project.rules\", \"work.project.rules-set\", \"work.project.sync\", \"work.project.next\", \"work.project.list\", \"work.project.archive\", \"work.project.gate\", \"work.project.quiz\", \"work.project.deactivate\", \"work.project.activate\", \"work.project.unarchive\", \"work.project.remove\", \"work.project.update\", \"work.project.explain\", \"work.project.prd\", \"work.project.show\", \"work.priority.show\", \"work.priority.set\", \"work.priority.remove\", \"work.feed.show\", \"work.feed.pull\", \"work.feed.add\", \"work.feed.transcript\", \"work.feed.cycle\", \"work.feed.mark\", \"work.feed.rules\", \"work.feed.pending\", \"work.feed.analyze\", \"work.feed.retriage\", \"work.feed.links\", \"work.feed.research\", \"work.feed.open\", \"work.live.start\", \"work.live.cycle\", \"work.live.status\", \"work.live.stop\", \"work.promise.list\", \"work.promise.scan\", \"work.promise.add\", \"work.promise.outcomes\", \"work.promise.accept\", \"work.promise.stats\", \"work.promise.done\", \"work.promise.dropped\", \"work.promise.step\", \"work.agent.event\", \"work.agent.show\", \"work.session.open\", \"work.session.list\", \"work.session.ask\", \"work.session.pr-state\", \"work.session.handoff\", \"work.session.end\", \"work.claim.take\", \"work.claim.release\", \"work.claim.list\", \"work.team.add\", \"work.team.remove\", \"work.team.list\", \"work.team.feed\", \"work.standup\", \"work.review-ask\", \"work.focus\", \"work.note\", \"work.promo\", \"work.gaps\", \"work.plan\", \"work.linkedin\", \"work.proofs.save\", \"work.proofs.import\", \"work.proofs.list\", \"work.proofs.view\", \"work.proofs.correct\", \"work.proofs.retire\", \"work.task-set\", \"work.impact\", \"work.task\", \"work.done\", \"ladder.list\", \"ladder.import\", \"ladder.levels\", \"data.status\", \"data.encrypt\", \"data.decrypt\", \"data.edit\", \"data.set\", \"data.show\", \"backup.create\", \"backup.verify\", \"backup.restore\", \"plugin.add\", \"plugin.update\", \"plugin.remove\", \"plugin.list\", \"plugin.refresh\", \"plugin.new\", \"plugin.verify\", \"privacy.scan\", \"connect\", \"interview\", \"open\", \"report.latest\", \"report.list\", \"report.public\", \"serve\", \"web.rotate-token\", \"changes\", \"research.page\", \"research.stale\", \"interview-patterns\", \"prep.check\", \"prep.story\", \"mail.scan\", \"secret.set\", \"connectors.list\", \"machine.show\", \"machine.new-user\", \"machine.split-plugin-evidence\", \"machine.ready\", \"machine.set\", \"pair.init\", \"pair.join\", \"sync.export\", \"sync.import\", \"day.log\", \"day.inbox\", \"day.accept-all\", \"day.dismiss-all\", \"day.reopen\", \"day.send\", \"day.pm-sent\", \"day.pm-grade\", \"day.accept\", \"day.dismiss\", \"day.answer\", \"day.suggest\", \"day.suggestions\", \"day.watch\", \"day.results\", \"day.plan\", \"day.next\", \"day.handoff\", \"day.run\", \"day.update\", \"day.check\", \"day.active\", \"day.start\", \"day.history\", \"day.render\", \"day.end\", \"day.wrap\", \"day.sessions-page\", \"day.question.add\", \"day.question.list\", \"day.question.check-text\", \"day.question.stamp\", \"day.question.recheck\", \"day.question.close\", \"day.loop\", \"notify.status\", \"notify.check\", \"notify.list\", \"notify.act\", \"notify.open\", \"indie.goal\", \"indie.income\", \"indie.scan\", \"indie.bets\", \"indie.bet\", \"indie.decide\", \"indie.measure\", \"indie.review\", \"indie.run\", \"indie.dashboard\", \"indie.end\", \"career.gain.add\", \"career.gain.judge\", \"career.gains\", \"ops.install\", \"ops.status\", \"ops.coverage\", \"ops.run\", \"ops.mode\", \"peer.export\", \"peer.import\", \"peer.status\", \"peer.experiment\", \"review\", \"draft.fit\", \"draft.replace\", \"draft.show\", \"draft.check\", \"draft.route\", \"draft.judge\"], \"responses\": [[\"jobs.synthetic-count runs the synthetic handler: confirm to run it\", []], [\"jobs.synthetic-count runs the synthetic handler: confirm to run it\", []], [\"count is required for jobs.synthetic-count\", []], [\"unknown field(s) ['other'] for jobs.synthetic-count\", []], [\"count must be a whole number\", []], [\"count must contain scalar values\", []], [{\"action\": \"jobs.synthetic-count\", \"argv\": [\"POST\", \"/api/actions/jobs.synthetic-count\"], \"exit\": 0, \"output\": \"count=0\\n\"}, [0]], [\"`jobs` is personal-only and this machine's role is corporate. Run it on your personal machine (job-hunt data never goes on employer hardware).\", [0]]], \"builds\": 0}\n"
+        }
+      },
+      "start": "b94f00e56751bcc2cc0126326caca34ef7440e662bed0cb35b73fc7c0bcdb4d2"
+    },
+    "web_only_declarations_cannot_replace_cli_actions#0": {
+      "answer": {
+        "code": 0,
+        "files": {},
+        "inputs": [
+          "10566be9f07f069680686da4dc7402cfe4478343b8607bf433161c623ef52628",
+          []
+        ],
+        "stderr": "",
+        "stdout": {
+          "text": "\"invalid or duplicate web action name: actions\"\n"
+        }
+      },
+      "start": "dbb052e886e94611c3deddce2776293163a457af467cd0428110cc6ba7f5f081"
+    }
+  },
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
+}

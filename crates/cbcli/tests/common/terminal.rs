@@ -9,7 +9,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
     }
     let key = format!("tty/{}", next_case());
     let inputs = json!([portable_args(h, args), matches!(side, Side::Console)]);
-    let saved = answer(&key, || {
+    let saved = answer(&key, json!([crate::oracle::start(h, args), inputs]), || {
         let output = common::observe_tty(h, args, side);
         json!({"inputs":inputs,"result":result(&output)})
     });
@@ -20,7 +20,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
 pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
     let key = format!("terminal/{}", next_case());
     let inputs = json!([portable_args(h, args), label]);
-    let saved = answer(&key, || {
+    let saved = answer(&key, json!([crate::oracle::start(h, args), inputs]), || {
         let expected = common::observe_tty(h, args, &Side::Python);
         assert_eq!(
             common::observe_tty(h, args, &Side::Console),

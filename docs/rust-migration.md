@@ -46,25 +46,51 @@ The script exports the pinned revision into scratch, then runs the current
 Rust binary and tests against the pinned Python and console entry points.
 It copies results back only after all selected tests pass.
 
+Before recording a suite, search the command's Python and Rust sources
+for `darwin`, `target_os` and `platform`. For each platform branch, test
+the result Linux must produce. For example, `step_rust29h` records MCP
+server checks on macOS. Linux must omit those rows and reduce the trap
+count by exactly the number of omitted rows. Both systems validate the
+same input digest and account for each answer they use.
+
 When Python on main changes the reference behavior after the pin, update
 `pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
-to the same reviewed full commit ID. Run `heavy-run scripts/step-oracle.sh record`
-to regenerate all suites. Review every changed answer and replay in a clean
-checkout before committing both pins and the regenerated records together.
+to the same reviewed full commit ID. Only that revision may record.
+Only add a previous full ID to `REPLAY_PINS` if a tracked suite still uses
+it and its Python behavior has not changed. Remove it when that suite moves.
+Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
+suite. Refresh all suites if the affected set is unclear or the file format
+changes. Review each changed answer and replay before committing.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
-holds `args`, `label`, `served` and `python`. The latter holds the exit
+holds `start`, `args`, `label`, `served` and `python`. The latter holds the exit
 `code`, exact `stdout`, sorted `files` and ordered `events`. As in live
 parity, file rows contain path, size and plaintext digest. Randomized
 ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
 entry holds the synthetic installation lock with the checkout path removed.
 
+The `start` field is a SHA-256 digest of the normalized setup, snapshot,
+environment and arguments. Auxiliary probes store `start` and `answer`.
+Pass the actual inputs to `oracle::answer`, including any synthetic files
+outside the home. Never add personal data. Use temporary paths and keys
+only in the synthetic checkout. If the harness says to record again, check
+the input change and regenerate the affected suites. A full replay rejects
+any answer that no test read, an empty suite or a binary that ran zero
+tests. A filtered Cargo test can run on its own.
+
+The start digest includes each fake tool's name, mode and script after
+temporary path normalization. The inbox retry also signs the mode it
+sets on the locked folder. The generic snapshot does not sign ambient
+permissions or stdin. Ordinary commands get EOF. The piped cards test
+checks live native refusal directly. Terminal probes use their own harness.
+
 In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
-Python answer. A refusal must return 64
+Python answer. Explicit refusal cases in the jobs and cards suites require
+both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 
@@ -7658,6 +7684,45 @@ live beside the home snapshot, so restoring the snapshot never deletes
 the sheet.
 
 
+## Replaying registry, CLI and server contracts (#1236 package 1)
+
+**Hypothesis.** Pinned records and isolated native fixtures let eight
+more suites run without Python. The registry, subprocess and HTTP
+checks should still detect changes in command behavior.
+
+**Measurement.** In a clean checkout, generate the records twice.
+Compare the bytes. Run replay with a restricted PATH and no virtual
+environment. Count test files that still use the live harness.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_registry step_rust05 step_rust19 step_rust19ops step_rust20 step_rust28a step_rust28e3 step_rust28j
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 91 original tests pass. Eight fewer suites require
+Python. No unstable records or lost refusal or disclosure checks.
+
+**Pivot.** Keep a suite live if any contract loses coverage, if a
+record differs across runs or if a test reaches a real service.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Choosing the comparison for a step
+
+- Use the common comparison for exact CLI output, files and event rows.
+  A newly served command must still match the pinned answer.
+- Job cases compare the SHA-256 digest of the output bytes and
+  arguments to keep identifying labels and amounts out of the records.
+  File changes, events and status remain separate assertions.
+- A registry probe can point to the committed catalog or registry by
+  digest. The hosted registry check still runs the generator against
+  the current code.
+- For startup tests, the test process provides a loopback health
+  endpoint and a child that holds the watch lock. The launcher rejects
+  unrelated commands. Each child has a bounded lifetime.
+
+
 ## Release and leak-check replay (#1236 package 1)
 
 **Hypothesis.** Five release and privacy suites can check native
@@ -8819,6 +8884,45 @@ pins setup timestamps and resource samples before either CLI sees the
 home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
+
+### Offline checkup in the start suite (#303)
+
+**Hypothesis.** Giving the start suite the same CPU probe as the other
+checkup cases removes the extra macOS failure. Linux skips the probe.
+Before the web build, both hosts must report one failed check for the
+missing bundle. After the build, the checkup suites compare the remaining
+rows, report file names and event count. The start suite uses the same
+comparison after it removes the generated timestamps.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_rust28a`
+and replay that suite with and without a system CPU probe on the tool path.
+
+**Success.** Both runs pass the start suite. Before the build, offline checkup reports
+10 of 11 checks passed and one blocker. The exit code, event counts and
+report files still match the Python record.
+
+**Pivot.** If either run differs, inspect the failing check before
+changing the comparison.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Replay safeguards (#303)
+
+**Hypothesis.** A refusal contract must reject an unexpected success even
+when its output matches. A changed tool script must invalidate its case.
+An empty suite or unused answer must fail before CI can report success.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh replay` and the
+focused refusal, signature and socket tests. Review all changed answers.
+
+**Success.** Reject every planted fault. All registered suites run at
+least one test and use all answers. One transient port collision recovers.
+Both hosts start weekly sharing with zero review rows and add two.
+
+**Pivot.** Retain the live comparison if a required refusal can pass as
+served, a changed input goes undetected or the two hosts disagree.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Keep this page true
 

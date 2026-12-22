@@ -23,7 +23,8 @@
         ],
         "stdout": "draft saved and read back: 79 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1700000000.000100`\n"
       },
-      "served": true
+      "served": true,
+      "start": "cd13d5fd996304bd0b34684b544b9015dd1bab290c9611939cbeecedd0ddf19a"
     },
     "records_match_python_in_each_home#1": {
       "args": [
@@ -49,7 +50,8 @@
         ],
         "stdout": "draft [REDACTED] and read back: 79 characters match; stored locally, not [REDACTED] in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1700000000.000100`\n"
       },
-      "served": true
+      "served": true,
+      "start": "f43331ef7e4c6247334ad7b83a063e0759c9e2cdaa28bb34b53c50bfb6464db2"
     },
     "records_match_python_in_each_home#10": {
       "args": [
@@ -69,7 +71,8 @@
         ],
         "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
       },
-      "served": true
+      "served": true,
+      "start": "a26ce4666b6eda7e834630940a90bea39d1b924ee1012a5d0290cbe2cbd4bed6"
     },
     "records_match_python_in_each_home#11": {
       "args": [
@@ -90,7 +93,8 @@
         ],
         "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
       },
-      "served": true
+      "served": true,
+      "start": "7c8a62f91bd355a70e530937200d93f0cab98e4310935bab3093f46d512cae20"
     },
     "records_match_python_in_each_home#12": {
       "args": [
@@ -114,7 +118,8 @@
         ],
         "stdout": "imported 0 concept(s) in 0 section(s); each is a card with spaced reviews\n"
       },
-      "served": true
+      "served": true,
+      "start": "8b1f141ae6c4809655351b7503cbb0382a5115a776bfa6e66ca8553d839980a2"
     },
     "records_match_python_in_each_home#13": {
       "args": [
@@ -139,7 +144,8 @@
         ],
         "stdout": "[REDACTED] 0 concept(s) in 0 section(s); each is a card with spaced [REDACTED]s\n"
       },
-      "served": true
+      "served": true,
+      "start": "a8295cbda3f5a2b3c5c887381a6423da0b1c0aed26aff9ee489a3da2a66ce2e8"
     },
     "records_match_python_in_each_home#14": {
       "args": [
@@ -162,7 +168,8 @@
         ],
         "stdout": "imported 0 concept(s) in 0 section(s); each is a card with spaced reviews\n"
       },
-      "served": true
+      "served": true,
+      "start": "fe6cd21c91a8a4305d40065709c20867f88bd04265ee270510dcad4806b37c97"
     },
     "records_match_python_in_each_home#15": {
       "args": [
@@ -186,7 +193,8 @@
         ],
         "stdout": "[REDACTED] 0 concept(s) in 0 section(s); each is a card with spaced [REDACTED]s\n"
       },
-      "served": true
+      "served": true,
+      "start": "40c948805fb46c1b9d97f4d1603b52f0b1bc499cc47d074f19c1b8fb3fdb832a"
     },
     "records_match_python_in_each_home#2": {
       "args": [
@@ -210,7 +218,8 @@
         ],
         "stdout": "draft saved and read back: 79 characters match; stored locally, not saved in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1700000000.000100`\n"
       },
-      "served": true
+      "served": true,
+      "start": "39d0d25510446a0357357c5ced0452cb9e1b6fa7b065ac66587b56b713d7e619"
     },
     "records_match_python_in_each_home#3": {
       "args": [
@@ -235,7 +244,8 @@
         ],
         "stdout": "draft [REDACTED] and read back: 79 characters match; stored locally, not [REDACTED] in the chat tool; save it there separately when needed; a step that writes it declares `uses: slack-draft:C123/1700000000.000100`\n"
       },
-      "served": true
+      "served": true,
+      "start": "cdb2f4c698dde390c881f0b5ce960afd6f46581b1d84096f18dc623bcde54ef9"
     },
     "records_match_python_in_each_home#4": {
       "args": [
@@ -260,7 +270,8 @@
         ],
         "stdout": "saved profile.yaml fields: name\n"
       },
-      "served": true
+      "served": true,
+      "start": "116193fef72ed1794b8a94fcf13427eacff57e8f74fcea9af67504666d3e6505"
     },
     "records_match_python_in_each_home#5": {
       "args": [
@@ -286,7 +297,8 @@
         ],
         "stdout": "saved profile.yaml fields: name\n"
       },
-      "served": true
+      "served": true,
+      "start": "9d4c15eb00db15000075848eb55b114acb90b02f2df9bb30c75b34940edff073"
     },
     "records_match_python_in_each_home#6": {
       "args": [
@@ -310,7 +322,8 @@
         ],
         "stdout": "saved profile.yaml fields: name\n"
       },
-      "served": true
+      "served": true,
+      "start": "d50cea835f2f6512d5fdb2a82c0bf50dc39556826942761e8541f08ef902c82b"
     },
     "records_match_python_in_each_home#7": {
       "args": [
@@ -335,7 +348,8 @@
         ],
         "stdout": "saved profile.yaml fields: name\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c42bd99bacdb805fe84f82d78267b6e1b609830dd95373ec67889d074516246"
     },
     "records_match_python_in_each_home#8": {
       "args": [
@@ -356,7 +370,8 @@
         ],
         "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
       },
-      "served": true
+      "served": true,
+      "start": "4e079fafae8fd22cb2f34decfb4e1132ee952ea75d0d2d4b6ea438984d520ad7"
     },
     "records_match_python_in_each_home#9": {
       "args": [
@@ -378,7 +393,8 @@
         ],
         "stdout": "no-data  score_separation         None     \nno-data  readiness                None     \nno-data  retention                None     \nno-data  practice_pass_rate       None     \nno-data  promo_coverage           None     \nno-data  gap_closure              None     \nno-data  estimate_ratio           None     \nno-data  evidence_freshness_days  None     \nno-data  loops_sourced            None     \nno-data  prep_score               None     \nno-data  interview_followup       None     \nno-data  plugin_setup_minutes     None     \nno-data  watcher_cpu_ms           None     \nno-data  suggestion_follow_rate   None     \nno-data  plan_done_rate           None     \n"
       },
-      "served": true
+      "served": true,
+      "start": "7824ff7ce6788c9c5209ebc7b611c1916a0566315fbfea3d402c1fdb4d201452"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

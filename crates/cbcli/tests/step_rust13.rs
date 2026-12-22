@@ -1802,13 +1802,17 @@ fn group_probe(home: &Home, code: &str) -> String {
     files.sort();
     let key = format!("group/{}", oracle::next_case());
     let inputs = careerbrew_day::sha256_hex(&serde_json::json!([code, files]).to_string());
-    let saved = oracle::answer(&key, || {
-        let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
-        base(&mut cmd, home);
-        let out = cmd.args(["-c", code]).output().unwrap();
-        assert!(out.status.success(), "{out:?}");
-        serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
-    });
+    let saved = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, &["-c", code]), inputs]),
+        || {
+            let mut cmd = std::process::Command::new(repo().join(".venv/bin/python"));
+            base(&mut cmd, home);
+            let out = cmd.args(["-c", code]).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            serde_json::json!({"inputs":inputs, "group":String::from_utf8(out.stdout).unwrap().trim()})
+        },
+    );
     assert_eq!(
         saved["inputs"], inputs,
         "{key}: stale inbox probe, record again"
@@ -1917,6 +1921,7 @@ fn inbox_values_python_reads_another_way_refuse() {
 /// the second.
 fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (String, String) {
     use std::os::unix::fs::PermissionsExt;
+    const LOCKED_MODE: u32 = 0o555;
     let group = first_group(home);
     let path = home.data.join(folder);
     let read = |name: &str| std::fs::read_to_string(home.data.join(name)).unwrap_or_default();
@@ -1925,7 +1930,7 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
     let run = |side| {
         observe(home, &["day", "inbox", "--help"], &Side::Native);
         let original = path.metadata().unwrap().permissions();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o555)).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(LOCKED_MODE)).unwrap();
         let failed = observe_current(home, &first, &side);
         std::fs::set_permissions(&path, original).unwrap();
         let inbox = read("day/inbox.json");
@@ -1941,9 +1946,10 @@ fn group_with_a_locked_folder(home: &Home, folder: &str, counts: [&str; 2]) -> (
         (result, inbox, tasks)
     };
     let key = format!("locked/{}", oracle::next_case());
-    let inputs = serde_json::json!([folder, first, retry]);
+    let inputs = serde_json::json!([folder, LOCKED_MODE, first, retry]);
     let saved = oracle::answer(
         &key,
+        serde_json::json!([oracle::start(home, &first), inputs]),
         || serde_json::json!({"inputs": inputs, "result": run(Side::Python).0}),
     );
     assert_eq!(

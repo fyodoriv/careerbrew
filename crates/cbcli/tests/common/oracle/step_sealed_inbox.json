@@ -19,7 +19,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "097557ade076a4973f125aacf3b82960f7754d83e7de8dc6ae33bbd481f4892e"
     },
     "refreshes_like_python_and_preserves_decisions#1": {
       "args": [
@@ -41,7 +42,8 @@
         ],
         "stdout": "[REDACTED] [REDACTED]-c0a5abd6        [REDACTED]  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a7ffba8ea34778643dc0175defb806d9a80f5beb60ce93bf1dc3a914f1612af4"
     },
     "refreshes_like_python_and_preserves_decisions#2": {
       "args": [
@@ -61,7 +63,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "bb795c476e3abab808592e9f0fe2ce19c82960b3f9e10f89b5741582a4e49eaa"
     },
     "refreshes_like_python_and_preserves_decisions#3": {
       "args": [
@@ -82,7 +85,8 @@
         ],
         "stdout": "[REDACTED] [REDACTED]-c0a5abd6        [REDACTED]  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3c4a1696a8516f77ea2b3859621c0c6e7476c58a5ddc67d39a5b3d78652be8b0"
     },
     "refreshes_like_python_and_preserves_decisions#4": {
       "args": [
@@ -103,7 +107,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "182d3cd08a7f893d995a417c253e9fc2c424835ebe9f0010ce0b5f19ada376a4"
     },
     "refreshes_like_python_and_preserves_decisions#5": {
       "args": [
@@ -125,7 +130,8 @@
         ],
         "stdout": "[REDACTED] [REDACTED]-c0a5abd6        [REDACTED]  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9e84ce9c696889dd7fbd977a12a40948c091697ce07ce245dd83730bc9ac8ca1"
     },
     "refreshes_like_python_and_preserves_decisions#6": {
       "args": [
@@ -145,7 +151,8 @@
         ],
         "stdout": "proposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e68cd77ebca172f10a2109cd34640331df4c236c0f164ddbb6f2a2d5fd61e985"
     },
     "refreshes_like_python_and_preserves_decisions#7": {
       "args": [
@@ -166,7 +173,8 @@
         ],
         "stdout": "[REDACTED] [REDACTED]-c0a5abd6        [REDACTED]  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "41a15ffe613a5e2bc51929660898b91be3c9b5b0b78d1b2dae9ae9ba7b7d35cf"
     },
     "sealed_proposal_and_previously_closed_goal_match_python#0": {
       "args": [
@@ -189,7 +197,8 @@
         ],
         "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a27fa242cdfe94f562469da23191478577aa0d46a9d044110f0e910add75f3ec"
     },
     "sealed_proposal_and_previously_closed_goal_match_python#1": {
       "args": [
@@ -209,7 +218,8 @@
         ],
         "stdout": "nothing to decide or answer\n"
       },
-      "served": true
+      "served": true,
+      "start": "86b36370e42f4735a2559f4f028912b6125660c138fd6a98a413de732f4a0804"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
