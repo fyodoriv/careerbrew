@@ -22,6 +22,104 @@
       "served": true,
       "start": "5b150f4cc01b12cee5ebdd557f4842c6942fad5e8a78fa85d3dbe1a9947b99dd"
     },
+    "broken_team_settings_stop_snooze_and_answer_before_writes#0": {
+      "args": [
+        "notify",
+        "act",
+        "n-1",
+        "snooze"
+      ],
+      "label": "bad plugin defaults stop a snooze",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 313 5f7c0744fbad1534",
+          "day/notifications.json 66 6f03f5a937dc2d2f",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 147 c0bd87d8d5466cc5",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 59 5a9b7e8805c2f0cf",
+          "work/tasks.yaml 33 022a47f33dc214e4"
+        ],
+        "stdout": "error: plugin settings_defaults must be a mapping\n"
+      },
+      "served": false,
+      "start": "ac2278d3c45435ecccb5c8d0d31faab2a266f51ee2769d7f4edcdd7b504ca624"
+    },
+    "broken_team_settings_stop_snooze_and_answer_before_writes#1": {
+      "args": [
+        "day",
+        "accept",
+        "p1"
+      ],
+      "label": "source with bad defaults",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 605 c6479d0a1c481d6d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 66 6f03f5a937dc2d2f",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 147 c0bd87d8d5466cc5",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 154 81c454ec7ad7bd0e",
+          "work/tasks.yaml 33 022a47f33dc214e4"
+        ],
+        "stdout": "p1 accepted\n"
+      },
+      "served": true,
+      "start": "702d89b414161b9035e03167ec1443a8fa84b75dc1c87d116cdc1d8dee171d0f"
+    },
+    "broken_team_settings_stop_snooze_and_answer_before_writes#2": {
+      "args": [
+        "day",
+        "answer",
+        "q2",
+        "alpha"
+      ],
+      "label": "answer a project selection",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 605 358b8aa2c4e2ebed",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 66 6f03f5a937dc2d2f",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 142 994fe0bb658cd00a",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 154 81c454ec7ad7bd0e",
+          "work/tasks.yaml 33 022a47f33dc214e4"
+        ],
+        "stdout": "q2 answered\n"
+      },
+      "served": true,
+      "start": "eeb5c9b2590fc2fa05c830fd55eb57329fef0fca25b25544fc264df38057e85e"
+    },
     "business_denied_stays_hidden#0": {
       "args": [
         "data",
@@ -92,7 +190,7 @@
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
       "served": false,
-      "start": "b336b3baf812986644f03e09d7bfb238c4d676c0ce64301964930c128b8a27f9"
+      "start": "d74efad2fdf332bbeaeedea07bc1c74aa0fe60bde52b9473bbd854277984c96d"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#1": {
       "args": [
@@ -115,7 +213,7 @@
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
       "served": true,
-      "start": "53ffd8aee81e7697149cf4b9bdedc213f935c316f240d113bc58ca8866ca4e85"
+      "start": "166593f89ffc3102333791f6ffad48205b4334b56b2a6eff7410bfd3a8810580"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#10": {
       "args": [
@@ -139,7 +237,7 @@
         "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
       "served": true,
-      "start": "b93b64d8cf4529e1e0be2f5968f2a60087461dff7baefe93255d6d1b6cbac785"
+      "start": "148cdb6436fdb23ffd9bbbe28ae51a4e4d6b1c1d9245342a78eacc31de3512c3"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#11": {
       "args": [
@@ -170,7 +268,7 @@
         "stdout": "on your team: a teammate (chat); feed events retriaged: 0 changed\n"
       },
       "served": true,
-      "start": "a759e388b3f9f0b27254154bca20ae565f0e8b3dc627df28c930c9385cb40ba1"
+      "start": "c26da9fb9179d042adf188fb29b8b93da906198bebfe793c8573e60b2102c8e5"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#12": {
       "args": [
@@ -193,7 +291,7 @@
         "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
       },
       "served": true,
-      "start": "7286d2cd8aa949c1bd443d725bcee68728b7bb4e8782da4bcb7283ecd261fc9e"
+      "start": "44c6ad2746d42c475aed507e11925ab6e0e72426494dfad441cfcaf00786f60a"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#13": {
       "args": [
@@ -218,7 +316,7 @@
         "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
       },
       "served": true,
-      "start": "441e7fbef8e9572ebba3a1c739d0733190f31f39b1b8c4a4ee3ddabd196c18f8"
+      "start": "f63f9ab6bc5c4d8de997fda462fcf4ea8085a914ddb0c88575c4c704b80befdd"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#14": {
       "args": [
@@ -249,7 +347,7 @@
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
       "served": true,
-      "start": "ea059d6a6ceecd77c9b4090d059cdc4169e6928be257ecb2d5c9829904e062ea"
+      "start": "2c8950c710fa3a6e11c3d0d1d5ab0c8d8f9cf32e95ed614920cf0865ac7a5023"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#15": {
       "args": [
@@ -272,7 +370,7 @@
         "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
       },
       "served": true,
-      "start": "4aa5ecf01623027de85a2c8375c6ca4746754d9107642431715a9df1148e4ad9"
+      "start": "4df506a6c16b75ea4c36b30461e86841dd0f0ed66ce5f13573d3f8a0b83cbc79"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#16": {
       "args": [
@@ -296,7 +394,7 @@
         "stdout": "error: the live feed is stopped (fix: careerbrew work live start)\n"
       },
       "served": true,
-      "start": "1a4b68cfbb33d42149121f891d210579bbd122d055ca03f6f901758aa607b19b"
+      "start": "e663a608418cfac6bb2f9127d976429fc2e816485fdf6589526469e6a9c021fb"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#17": {
       "args": [
@@ -319,7 +417,7 @@
         "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
       },
       "served": true,
-      "start": "44af038cb2da777f8cb4bd85c59ba771c4df066d317125318c69612d3587d713"
+      "start": "44108699ae8c7bf9a5288b99e4ae0ee74fc958b344b2cc7f013cbbba6040e8c5"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#18": {
       "args": [
@@ -330,7 +428,7 @@
       "python": {
         "code": 0,
         "events": [
-          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
           "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -342,7 +440,7 @@
         "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
       },
       "served": true,
-      "start": "79fc35613c1d110421d71571c761a3c0c326c53e8334a509cd6dd8d1bc5d0040"
+      "start": "08c95760191efb7f4ccaf5f406dd3829096747d5955e30d3ff67b50c13e2e512"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#19": {
       "args": [
@@ -367,7 +465,7 @@
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
       "served": true,
-      "start": "c439c6a79b7a0fca3f559e38101b22aadaf94ecb7fc9dce86e0c602746e14c95"
+      "start": "d74e421b7c79ecc7638292d47c13ff05912647037f99499f98cd96026ef7a668"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#2": {
       "args": [
@@ -390,7 +488,7 @@
         "stdout": "no kept event has links\n"
       },
       "served": true,
-      "start": "fd6922e9cc0b7a995589134dedd509cd33de76b9a2e4e484d4ddf7e88c87ab63"
+      "start": "f18c303bca796258b0bbd03e4ac91daf7fa80c46e275d84576bb0fb3bb9b4eb4"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#20": {
       "args": [
@@ -416,7 +514,7 @@
         "stdout": "error: no open session 'sess-1': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
       "served": true,
-      "start": "8de0500e40da1a008d695282993346089efaec8e0091c74dc245d40da7a04221"
+      "start": "3ccb55a337d82daefd527861f140735149c96b63f4348747fe17cc249b8bd2bd"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#21": {
       "args": [
@@ -438,7 +536,7 @@
         "stdout": ""
       },
       "served": true,
-      "start": "d667e04bbf776510a6349661665a9c1f1c4f25bfc844b54b8c58f123e319e46a"
+      "start": "9442e6a25b603fcb119d01003c25d69285fad4ef7544e91cad515b478e65dec8"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#22": {
       "args": [
@@ -462,7 +560,7 @@
         "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
       },
       "served": true,
-      "start": "fb37978f511d439fa4e910831a9542e87588d251f0e65f33590a42feb9ba51a3"
+      "start": "c824e54790f5059bce032d35575080a98fa40d1ba67ddc2566828aa2e0754e54"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#23": {
       "args": [
@@ -506,7 +604,7 @@
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "1bb963a6873c40fa54c7795f06ce96caadbe0bc252ab818eb9549eebcd3a6a2c"
+      "start": "871758b07fd8e72a49513df4b3629a86c6a3038b07a1c01a7a616bb5383c5278"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#24": {
       "args": [
@@ -533,7 +631,7 @@
         "stdout": "error: step /synth-missing is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-104)\n"
       },
       "served": true,
-      "start": "5dd941041e7074f69d510ab90efeb650938b1cbc686046c41ee8e722a2b65e59"
+      "start": "42030aef6fdcbb7e71420d5971f504a4a8c6d10881a97ff4ff5cc8bb0fb58b64"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#25": {
       "args": [
@@ -555,7 +653,7 @@
         "stdout": "wrap-up: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n"
       },
       "served": true,
-      "start": "0457e091ab426a10889ecaceb8cc0661ee1d8659368c9f7640fd8bbc415bca21"
+      "start": "5e04180d56a0ff92558b0343b800645aba21776cf880667719ba6d074abf758f"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#26": {
       "args": [
@@ -578,7 +676,7 @@
         "stdout": "watch loop: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day loop pass\n0 loop(s) running; end of day: careerbrew day loop end\n"
       },
       "served": true,
-      "start": "f69b9d39423ac69234f22c0bf0952a2b1c34e34fa1bad93cc935b0d06def6765"
+      "start": "bf11f93a5a54b330110da3a1823e677861b4c7eb23e411f9f440f0b8fdef07fb"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#27": {
       "args": [
@@ -608,7 +706,7 @@
         "stdout": "error: plugin missing is not installed (see `careerbrew plugin list`)\n"
       },
       "served": true,
-      "start": "30a844fd0288f88402e6878351bd44e493f656161b92706b04ab553e6bed0058"
+      "start": "f4256be9ca0d7ee90111099e91fb2ee0b8dfb52c57b610e1414efbc18458b01a"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#28": {
       "args": [
@@ -630,7 +728,7 @@
         "stdout": "no plugin suggestions\n"
       },
       "served": true,
-      "start": "9d6e3e036838b67b8e34f707a4a8b1b2e6a9d8631ca5c81a03ee10c849f5fa04"
+      "start": "71377a115f4e7a5d28ccc25c0e66b3f13f61440011b3c9204ec0be7483a6d3af"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#29": {
       "args": [
@@ -654,7 +752,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "4513acee6eb7b3455cdfa62a9da3d5e385eba669d3b3884609e2656352c60a00"
+      "start": "b3cce42a183dfedf85f75e6dc1a704a7339a6aaf8283f3a51f64c646257a0164"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#3": {
       "args": [
@@ -678,7 +776,7 @@
         "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
       "served": true,
-      "start": "bc00df9ba25ac8cec6dc43610cbba150c94ac9e13336c2ee7af672544a56eecd"
+      "start": "d0f480c6c4ab1d852ec737f8ec08fbc3ffee64c62cdadbfddec518374ba493c2"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#30": {
       "args": [
@@ -702,7 +800,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "fd70d73aebd467f6aef2e14ebb794758f9735c4447e4b2b87c0ec2131557e836"
+      "start": "241da386b9a2f8a7320bf246090ab303d52191f8cba994e8a382057838d8cae8"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#31": {
       "args": [
@@ -727,7 +825,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "632e299602c55aaaca1d2c633038c2a13385571ceb97315367bac52f679de4a2"
+      "start": "7a391d7f970d56d3f00a3c78cf872b18467ddf10c501e9928f2d6864f7108b78"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#32": {
       "args": [
@@ -751,7 +849,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "93ba3a283f8c6513a9f904f6c103921e77d5c9184a6cc9bebe281f5803aa5441"
+      "start": "24a60f0a29f567048450c65a63b6439b5126182584f12649d60f6e7444e81e0a"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#33": {
       "args": [
@@ -774,7 +872,7 @@
         "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
       },
       "served": true,
-      "start": "eca8ad0e75cfb4fc48efa11801237c85e4d486b4028e98f34c4e8ce3d1455340"
+      "start": "79aa7de183639fa7f1a7d64e5e58459af7f8076192d03522fe7c9165fff787ff"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#34": {
       "args": [
@@ -797,7 +895,7 @@
         "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
       },
       "served": true,
-      "start": "d4f7c26fc2429e7334d88d510d7754f7007a0504f5a611652795d67476901a49"
+      "start": "d5f41a05456cb29f19a3f911585d0ad31e9452c0dd1b3580e9dbc21e8a0c921c"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#35": {
       "args": [
@@ -823,7 +921,7 @@
         "stdout": "error: the due day looks like 2026-11-03, not 'tomorrow' (breaks US-99)\n"
       },
       "served": true,
-      "start": "52352118e8509a7f0fff94e235d7c76147d43b25261a9e0683cd748de08cdc45"
+      "start": "2faaf3917dba35adf3d459ab125796ed28344752a792b4d21277e5f99f2aa541"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#36": {
       "args": [
@@ -846,7 +944,7 @@
         "stdout": "promises: 0 new from 0 sent message(s) still kept\n"
       },
       "served": true,
-      "start": "3b385787b1ee7e93c147c58b97024ee8f4f02a575ee53f9cf17e6abd44e26d87"
+      "start": "624c54ef37199f345ced09bfede839647681b8de654e4ec8069d45ed79547898"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#4": {
       "args": [
@@ -869,7 +967,7 @@
         "stdout": "0 pending event(s)\n"
       },
       "served": true,
-      "start": "7ef47f63fb4125d12537cbf8dc9e70b064a50734a8cca97c1f5a1b0a2067b1a5"
+      "start": "708a60ac4144bf699f3a3ab6563fdb562a2b424aeeb4c7694ae1addb3657cd21"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#5": {
       "args": [
@@ -892,7 +990,7 @@
         "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
       "served": true,
-      "start": "2e23ca7c9ae1e7ecaba3967bdaf9136d43a54945563cee6279ab0c1d8b59c62e"
+      "start": "c93e0be4585cd303aa10c9aeb1fd8c203daad45ed123eb25908368cbf766cfbf"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#6": {
       "args": [
@@ -915,7 +1013,7 @@
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
       "served": true,
-      "start": "e5dd73382c64394adf5e5204a3429bf001c07e69d112ab7a031f20b8a3e1bcc4"
+      "start": "82b8ae2f4897805f6281cb1c01a76e94f704117c97f09e7980ccf2d16fbe0b5f"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#7": {
       "args": [
@@ -941,7 +1039,7 @@
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
       "served": true,
-      "start": "3cab0bfae65d8eef1c9760d77711537308db4949270275b709fe1cc567a3d143"
+      "start": "1cf2ce676a5c1f61e5dc3e4a4663c77c48cb4ee6a4322364235dca0f9cfcaa0d"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#8": {
       "args": [
@@ -966,7 +1064,7 @@
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
       "served": true,
-      "start": "293da8c4091af80c472dcf358c42f04a562c719097e625594e059070687e7310"
+      "start": "ba48cd58f54baac232860d0cd219674bd3a59ecb39b8ab13b041f27b768970d5"
     },
     "business_reading_denied_matches_for_every_feed_and_day_command#9": {
       "args": [
@@ -990,7 +1088,105 @@
         "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
       },
       "served": true,
-      "start": "9feffd368f6ec540da431b6087f130fe480c7b2b7c2456e79cbb751c071c9201"
+      "start": "31c5b7159de4bd8de1288055c4642c48262ad6f085802b21eaa635193d3631ff"
+    },
+    "competency_answer_needs_the_team_ladder#0": {
+      "args": [
+        "day",
+        "answer",
+        "q1",
+        "c1"
+      ],
+      "label": "Python uses the plugin ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 605 fa8c115314a85243",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 66 6f03f5a937dc2d2f",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 158 e06ce8b80e0b08c6",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 59 5a9b7e8805c2f0cf",
+          "work/tasks.yaml 55 efaac54961fa0e2e"
+        ],
+        "stdout": "q1 answered\n"
+      },
+      "served": false,
+      "start": "42ac44d277bddf5918f6948e5be953421b87ffeb5417d2d307314d92da5e7c36"
+    },
+    "competency_answer_needs_the_team_ladder#1": {
+      "args": [
+        "day",
+        "accept",
+        "p1"
+      ],
+      "label": "unrelated ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"source\";event\": \"work.project\";status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 605 c6479d0a1c481d6d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "day/notifications.json 66 6f03f5a937dc2d2f",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 158 e06ce8b80e0b08c6",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.projects.yaml.lock 0 cbf29ce484222325",
+          "work/projects.yaml 154 81c454ec7ad7bd0e",
+          "work/tasks.yaml 33 022a47f33dc214e4"
+        ],
+        "stdout": "p1 accepted\n"
+      },
+      "served": true,
+      "start": "2a088c27484a816fdf9ae8c75bf5d9ff9b6a70e5f7ed1f088cd2101ae764e4aa"
+    },
+    "competency_answer_needs_the_team_ladder#2": {
+      "args": [
+        "notify",
+        "act",
+        "n-1",
+        "snooze"
+      ],
+      "label": "unrelated ladder",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"snooze\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 313 5f7c0744fbad1534",
+          "day/notifications.json 384 967aa45f4f2fc005",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 158 e06ce8b80e0b08c6",
+          "plugins/demo/ladders/demo-eng.yaml 113 cbbeb14581b738c4",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/projects.yaml 59 5a9b7e8805c2f0cf",
+          "work/tasks.yaml 33 022a47f33dc214e4"
+        ],
+        "stdout": "n-1: snoozed until 10:00\n"
+      },
+      "served": true,
+      "start": "2d710fde9cb55dd0eb76fecab8f5ae0b4620897b933cdd6fc6f29b5b04194492"
     },
     "connector_denial_matches_before_and_after_a_lock_change#0": {
       "args": [
@@ -1014,7 +1210,7 @@
         "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
       },
       "served": true,
-      "start": "c7132fd24ba15eea99e2e9bca73dee40082fd87ea659f7bb499231e7af27a333"
+      "start": "1fabc80e6d0be560a9497814d5d952d0a4c97b4769738c295b96695e9506083d"
     },
     "connector_denial_matches_before_and_after_a_lock_change#1": {
       "args": [
@@ -1038,7 +1234,7 @@
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
       "served": true,
-      "start": "5ae88ea179d8f68c7a87deffb43b4e7c3217acc7bf679876ce7fe36e07578bf7"
+      "start": "e979aad8d182279a40c3bbe9d4cc37d40a3021480156ca08e5be9d9157201d9f"
     },
     "connector_denial_matches_before_and_after_a_lock_change#10": {
       "args": [
@@ -1049,7 +1245,7 @@
       "python": {
         "code": 0,
         "events": [
-          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
           "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -1063,7 +1259,7 @@
         "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
       },
       "served": true,
-      "start": "a581b5f779a64c9e993cfc543f44f1f36faad5d4bc727e9a9db4146d38ad74eb"
+      "start": "024eb0ee570d42995a59031d650c7374cc92983bb1df950a3924581fc3043167"
     },
     "connector_denial_matches_before_and_after_a_lock_change#11": {
       "args": [
@@ -1088,7 +1284,7 @@
         "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 0 required source(s); adapter coverage\n  fix: careerbrew work live start\n  messages   chat     optional  connector; since -; last cycle stored nothing  (user)\n"
       },
       "served": true,
-      "start": "ab1dae12c09a39e035c21f8b0207500149b11f4596b569cdfdb809517f64977f"
+      "start": "f938abcfd6ffdbe45279d801eb242813016f140ee0603e90c4d1ef202da6f909"
     },
     "connector_denial_matches_before_and_after_a_lock_change#2": {
       "args": [
@@ -1099,7 +1295,7 @@
       "python": {
         "code": 0,
         "events": [
-          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
           "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -1112,7 +1308,7 @@
         "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
       },
       "served": true,
-      "start": "e1facc44ca7ccae3ac36f3835a53a54893aa9940675cc3ddde67894fa4a26d05"
+      "start": "4f38022310bfe3cd32b372c2b36281075b4d3f05d9bc1a836f38861155261ad7"
     },
     "connector_denial_matches_before_and_after_a_lock_change#3": {
       "args": [
@@ -1136,7 +1332,7 @@
         "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
       },
       "served": true,
-      "start": "c34329486efd7bbdcdf9f5839f44adc5d2263e9272e81beadc0297e4ee3d95af"
+      "start": "c6cc287d6ddf56a9e37b6daa265f6c327e2f5262da4ac7c8b2afc02786ad42c6"
     },
     "connector_denial_matches_before_and_after_a_lock_change#4": {
       "args": [
@@ -1160,7 +1356,7 @@
         "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
       },
       "served": true,
-      "start": "4ea1c6cc6d780f9669644ff278bd18f76e5a632ec4eb9e00aed075ef984f916e"
+      "start": "1a35faf9900ed7efd1be379eea3445d424e5befa5640dc876b274195e82e0b03"
     },
     "connector_denial_matches_before_and_after_a_lock_change#5": {
       "args": [
@@ -1184,7 +1380,7 @@
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
       "served": true,
-      "start": "c64ea94ca964d69b7d1cff5d31e161291b51ff27bb54a3643fe264a5bff7b844"
+      "start": "05d7e618dc40113f5960c76c9314a764ec023d477abbcf654009c9a255707b7c"
     },
     "connector_denial_matches_before_and_after_a_lock_change#6": {
       "args": [
@@ -1195,7 +1391,7 @@
       "python": {
         "code": 0,
         "events": [
-          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
           "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -1208,7 +1404,7 @@
         "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
       },
       "served": true,
-      "start": "17089fcfee42fc2baee8f0abec153d6ef5db39dfe0b05cbe5792bd77a5625aaf"
+      "start": "b71026568f39ba0e85d9628ebf9c7e513296ab1cd81a4f76bd8e39a9861c2a29"
     },
     "connector_denial_matches_before_and_after_a_lock_change#7": {
       "args": [
@@ -1232,7 +1428,7 @@
         "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
       },
       "served": true,
-      "start": "19801620d0f3bd1568932e806b83f6a06b44174af6589c6abeeea423dd24a73d"
+      "start": "50e7d6376e706b493786ef12024e07da8e0f4c6f17bd73a6f345f92b0e158f6b"
     },
     "connector_denial_matches_before_and_after_a_lock_change#8": {
       "args": [
@@ -1256,7 +1452,7 @@
         "stdout": "mail: 0 message(s) from 0 account(s) in 7 day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
       },
       "served": true,
-      "start": "b21141b5abf8e2aac9f2b66fea67f94e9619637f431280d59d83a116baa74a94"
+      "start": "ecfe21b651e963625b800f53cc8c010b81394e5ed2d969849e64b738413c102a"
     },
     "connector_denial_matches_before_and_after_a_lock_change#9": {
       "args": [
@@ -1283,7 +1479,7 @@
         "stdout": "live feed running: 1 source(s), 0 required; each cycle: careerbrew work live cycle\n  messages   chat     optional  connector outlook; since the start  (user)\n"
       },
       "served": true,
-      "start": "465f8bf5e5277c32bda501f39bc68f570ca8d907f5c941d2c9c07c783b192f22"
+      "start": "72494b46194a8dab865d2a7ab67f4e3a696a5551aa08cef497c0cceb4ef60c49"
     },
     "connector_denied_skips_outlook#0": {
       "args": [
@@ -1758,7 +1954,7 @@
         "stdout": "ready: /careerbrew\nwork day check: 0 running, 0 to retry, 0 failed after a timeout\n"
       },
       "served": false,
-      "start": "c7f0892043c35d32032a41d073a8e9b6bfc71dd314200a9ab6251be387dea298"
+      "start": "850db31fadf76b282cdce5f7047e8ec65194c66ce30e9713e29070142a03c958"
     },
     "signed_feed_and_day_commands_match_python#1": {
       "args": [
@@ -1782,7 +1978,7 @@
         "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
       "served": true,
-      "start": "b41d8c111671f70213ec6373cffdebbaa74bdb73f147975751ad8972ba10d14c"
+      "start": "a7e193aefe93b43d8308b14ead71fbe603b7e6bfd4f55d620917a06f402a4bea"
     },
     "signed_feed_and_day_commands_match_python#10": {
       "args": [
@@ -1807,7 +2003,7 @@
         "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
       },
       "served": true,
-      "start": "b87d424535f47d8959a0dfcfa3ba3d75444cbdd9b74f0dfd951540e54e0f98c2"
+      "start": "9ab2ded11549d3cf41eb4d5b20a276c0f1a4a3244e732dffee41fd3ee8c87d06"
     },
     "signed_feed_and_day_commands_match_python#11": {
       "args": [
@@ -1839,7 +2035,7 @@
         "stdout": "on your team: a teammate (chat); feed events retriaged: 0 changed\n"
       },
       "served": true,
-      "start": "cf3ee40d86970c4494837f70c1e5a492ea39d7f6635e66c97b8b63e2c6db852b"
+      "start": "aaffa91b66fae3e1f694e40455e4ab07f671e4fd4e98b2a0fdc92f22c484b251"
     },
     "signed_feed_and_day_commands_match_python#12": {
       "args": [
@@ -1863,7 +2059,7 @@
         "stdout": "no teammates yet: careerbrew work team add \"Sam Lee\" --chat U0SAM --login samlee --email sam@example.com\n"
       },
       "served": true,
-      "start": "bcc13c3650b4390ec2e6450669ceefb5792f8ae20d992af1a94840de58b8ad14"
+      "start": "7140bde82dac163faf048bc0833b86afb5e2dd78496dc25a999072935e9d65d0"
     },
     "signed_feed_and_day_commands_match_python#13": {
       "args": [
@@ -1889,7 +2085,7 @@
         "stdout": "error: that name is not on your team (0 teammate(s); see: careerbrew work team list)\n"
       },
       "served": true,
-      "start": "48df8a146e1163665d76acf0e5a1849bf497481d32f25a89492aa6607226641f"
+      "start": "b937ea69c7fc77cdb2fca5e2179bbc975846d22e8d299638281c17af58947b24"
     },
     "signed_feed_and_day_commands_match_python#14": {
       "args": [
@@ -1921,7 +2117,7 @@
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
       "served": true,
-      "start": "e89813ecb4595945a6b85123c90f85bf32ace119530957d0b31ee7cf5d2b2734"
+      "start": "bdd0e161bd557650cd7546cee9676fa32f3633a64842b2879080f8f5fea5f4f7"
     },
     "signed_feed_and_day_commands_match_python#15": {
       "args": [
@@ -1945,7 +2141,7 @@
         "stdout": "error: no live sources (fix: careerbrew work live start --sources <file.yaml>, or install a plugin with live sources)\n"
       },
       "served": true,
-      "start": "21e2a09914916953cd66f096a01e0a952dce14a0c0314a613a6b3701f28065dd"
+      "start": "f4f0dab48c351b3e59fa410aa77aff96aa80dd74425dbe807f2bd2f51752623c"
     },
     "signed_feed_and_day_commands_match_python#16": {
       "args": [
@@ -1970,7 +2166,7 @@
         "stdout": "error: the live feed is stopped (fix: careerbrew work live start)\n"
       },
       "served": true,
-      "start": "d800d401e7f501c027e58694451dbf29bf89cfd8893b17b5a1a134286cf59f55"
+      "start": "6b8ade8066ab409f990fe5f0aa34784cb9c1c3505c7a60c60e175ef0fb0f889b"
     },
     "signed_feed_and_day_commands_match_python#17": {
       "args": [
@@ -1994,7 +2190,7 @@
         "stdout": "live feed: stopped; 0 cycle(s)\nsource health: missing; 0 of 0 required source(s); none coverage\n  fix: careerbrew work live start --sources <file.yaml>\nno live sources: careerbrew work live start --sources <file.yaml> (or a plugin with live sources)\n"
       },
       "served": true,
-      "start": "7db450def79b12ab807fbf92b70cb6cfedc4ed3c069d7a420329596c77f5231d"
+      "start": "2202eebec9bb962279ca0a6b4a67acf93a8111fbf7596709e77f150b33614b0a"
     },
     "signed_feed_and_day_commands_match_python#18": {
       "args": [
@@ -2005,7 +2201,7 @@
       "python": {
         "code": 0,
         "events": [
-          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"osascript\";status\": \"off\";v\": \"0.1.0\";",
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
           "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
@@ -2018,7 +2214,7 @@
         "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
       },
       "served": true,
-      "start": "b9799ddcb3d7fc6e07fa9dc5cb66beb265707dfeee31f713b755a5015198e617"
+      "start": "3aa08c34801d68dd10616fbc74d499713926799a8aeb1bff6ef3055ec34f42cd"
     },
     "signed_feed_and_day_commands_match_python#19": {
       "args": [
@@ -2044,7 +2240,7 @@
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
       "served": true,
-      "start": "8e30f6504ca66147ccf93d5960d2d4999b9c54cce4d6cf7510cb48ced3546110"
+      "start": "b41cc2721e52424748fc22e9592cb67486aab733d777a00885b33786c9f8b745"
     },
     "signed_feed_and_day_commands_match_python#2": {
       "args": [
@@ -2068,7 +2264,7 @@
         "stdout": "no kept event has links\n"
       },
       "served": true,
-      "start": "440b6dbbadf5d13fabde3cb90960959a45c7c366bfbbe2452deedc1f63182867"
+      "start": "1a10e717031a4703bdf9208a9e7a8229152b40100820e3805069c96be4940412"
     },
     "signed_feed_and_day_commands_match_python#20": {
       "args": [
@@ -2095,7 +2291,7 @@
         "stdout": "error: no open session 'sess-1': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
       "served": true,
-      "start": "80b48e4009a1f66626f5676d267f0b1296b1b3d74d334b32fd9b8ae4f09ce5d8"
+      "start": "6a5c759812154ff0975b9126dcf71b719a366ff2bd05f07c517c19ff22c2ef37"
     },
     "signed_feed_and_day_commands_match_python#21": {
       "args": [
@@ -2118,7 +2314,7 @@
         "stdout": ""
       },
       "served": true,
-      "start": "840c49fb81907630d8f64f0aee3118079058fb17f6792a45ad1fdfaa35bb3d27"
+      "start": "cabc5ecd8c746bd880bdf586f3040c7527dddaf13917f2d0487ad7004e19a93a"
     },
     "signed_feed_and_day_commands_match_python#22": {
       "args": [
@@ -2143,7 +2339,7 @@
         "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
       },
       "served": true,
-      "start": "f384ed9e062c1503fa9a2fa630754bf4d765eb05bee6c8011c1f47f41375f6f5"
+      "start": "86d46795f5c8a29567b4f84b37f33e08ddd0e2bcf278c786d20638a85de34420"
     },
     "signed_feed_and_day_commands_match_python#23": {
       "args": [
@@ -2188,7 +2384,7 @@
         "stdout": "work day: /careerbrew is running (0/1 done); the page: careerbrew day render\n"
       },
       "served": true,
-      "start": "26574413aba70a7f5930e521f512e862b821ca53755f09dc3215895d2865d233"
+      "start": "aa4349366b0d2b2cfef4a743415a34a153fea0989b6362777f260150bedacb20"
     },
     "signed_feed_and_day_commands_match_python#24": {
       "args": [
@@ -2216,7 +2412,7 @@
         "stdout": "error: step /synth-missing is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-104)\n"
       },
       "served": true,
-      "start": "e59dd09e55f470d19d63d9a13687f8a68ec5cbe29fe75aca0ee6888520b2655d"
+      "start": "32a44698a906a64f33d8383cee32ec6716b513884dc5c1a5c9ffa879d2b2bc3f"
     },
     "signed_feed_and_day_commands_match_python#25": {
       "args": [
@@ -2239,7 +2435,7 @@
         "stdout": "wrap-up: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n"
       },
       "served": true,
-      "start": "9cd3ead390eeca2c35d7ddf55ced469763a1ebcc1ef82d86e0a118f6fe0a7fd1"
+      "start": "ebce3191730b6c628f3f21514632a3334b6f852c6745fadd259b78bbe9cf006c"
     },
     "signed_feed_and_day_commands_match_python#26": {
       "args": [
@@ -2263,7 +2459,7 @@
         "stdout": "watch loop: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day loop pass\n0 loop(s) running; end of day: careerbrew day loop end\n"
       },
       "served": true,
-      "start": "d7d15dba0788f93dc4bd642d647590b0e85c071909a7a35dc792b0cce6f212c5"
+      "start": "86519d84bb1113959058b68d0cdc7aa837c946f2de12599a866ddf8250e0c19f"
     },
     "signed_feed_and_day_commands_match_python#27": {
       "args": [
@@ -2294,7 +2490,7 @@
         "stdout": "error: plugin missing is not installed (see `careerbrew plugin list`)\n"
       },
       "served": true,
-      "start": "7fdd0c4f59051c2b5b9c9c64046a0b9947458768a8d2904e18dab74dc07b7c6d"
+      "start": "5b0ca034042d2d80f08891fe6a6ec452bb9a6af5a7e928e8d95cdcc81e5dceda"
     },
     "signed_feed_and_day_commands_match_python#28": {
       "args": [
@@ -2317,7 +2513,7 @@
         "stdout": "no plugin suggestions\n"
       },
       "served": true,
-      "start": "3528ba0cba8a895548cb7ba5f711865d72fd9c7e2e5f44a8bff7e89ae6d96677"
+      "start": "45e184659673e12f04cb0516e48d5f297b6e11f5f6b6971555503a4c17ab6bf3"
     },
     "signed_feed_and_day_commands_match_python#29": {
       "args": [
@@ -2342,7 +2538,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "684dd465697fae9772b9484fc4a962e086c92db8a1455b2071f33bb65d5f7a50"
+      "start": "1aa215dc13386af3f60e1f30b2ed3c79cf796e49d592da0813d5664ae1136f15"
     },
     "signed_feed_and_day_commands_match_python#3": {
       "args": [
@@ -2367,7 +2563,7 @@
         "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
       "served": true,
-      "start": "941959922b8fa9adb2f964cdff5d3d6f2c6ed1da7ac7277b083f1058fec6b7f9"
+      "start": "f9dd2f7f3d04ea9096493f897446af5a0beeb8cd8199563d35504be384abfda5"
     },
     "signed_feed_and_day_commands_match_python#30": {
       "args": [
@@ -2392,7 +2588,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "9047d86e8aecb839d1b1d003517c9844a6f8544290659955482c1db385e1559b"
+      "start": "7300a4ac57f604af791aa1cb2f0dcff6651a1cc57a56c116278b5e78dbcb8b8c"
     },
     "signed_feed_and_day_commands_match_python#31": {
       "args": [
@@ -2418,7 +2614,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "12f52ee9394c9c7732adcd618afd1c7513d51522621c9894c18dce5e3d6ba480"
+      "start": "5c73eaaed712efec2b4db9986302142f1b3568ca4fcfd54f5987235aa2f72b9f"
     },
     "signed_feed_and_day_commands_match_python#32": {
       "args": [
@@ -2443,7 +2639,7 @@
         "stdout": "error: unknown item missing (see `careerbrew day inbox`)\n"
       },
       "served": true,
-      "start": "03f0448619a04c00aab49fe39de47fe3d062c560ebf3ccea6deebde3666c063a"
+      "start": "c69daaedf64f10dc26aae2232fa04f623de7a782bc06ae82797ed7476cddd571"
     },
     "signed_feed_and_day_commands_match_python#33": {
       "args": [
@@ -2467,7 +2663,7 @@
         "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
       },
       "served": true,
-      "start": "650a2191e3c2832aa9edf8c4142c02b339fb4abb5a0b840ed98e8c739ef5ade9"
+      "start": "4e31d97aad0deea14d743a57bd9740744e739c1796c8d704f07f0126c2cd2d23"
     },
     "signed_feed_and_day_commands_match_python#34": {
       "args": [
@@ -2491,7 +2687,7 @@
         "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
       },
       "served": true,
-      "start": "74bfffbd1eeb20ca33b42b080e3fdfdad35281d46a1a4aefd997c2c73c1f0fb0"
+      "start": "21994e4cafc52212c85256d52c47037eef432dd97872cff045f1704d4e37d8a6"
     },
     "signed_feed_and_day_commands_match_python#35": {
       "args": [
@@ -2518,7 +2714,7 @@
         "stdout": "error: the due day looks like 2026-11-03, not 'tomorrow' (breaks US-99)\n"
       },
       "served": true,
-      "start": "7410c59df8b465457b73d5995c64c26832c01b3735a86f2ecf2c67f738b3547d"
+      "start": "23dec3127cb5375113e951e08ca2dc152909bdbc14dfdb0078d4e580e5691c1a"
     },
     "signed_feed_and_day_commands_match_python#36": {
       "args": [
@@ -2542,7 +2738,7 @@
         "stdout": "promises: 0 new from 0 sent message(s) still kept\n"
       },
       "served": true,
-      "start": "087f6f54dece55375b8337e5e11f9b4344e837c7d0f08f8acc48b5e9240b4a3e"
+      "start": "617638371d4990117c15831ed1cc072efefdc65a0c98e279df4457db9f5bd84c"
     },
     "signed_feed_and_day_commands_match_python#4": {
       "args": [
@@ -2566,7 +2762,7 @@
         "stdout": "0 pending event(s)\n"
       },
       "served": true,
-      "start": "b652787d94f5e5ee57fc471ca5f4837f8f75126d9424cf38c5ff8ecaff8b3263"
+      "start": "2db112f2590b3f126b5a0048726e5b9c0908c589b3bce2b3598a38b910449533"
     },
     "signed_feed_and_day_commands_match_python#5": {
       "args": [
@@ -2590,7 +2786,7 @@
         "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
       },
       "served": true,
-      "start": "9465546f2d9739f519660344e5e3b8cdfc5ed7236101a5265759d651003a6eec"
+      "start": "aaa0677fcdc7888d27ce3d2932b13cf257d0d79c8998e531fe8ea57957d98e7d"
     },
     "signed_feed_and_day_commands_match_python#6": {
       "args": [
@@ -2614,7 +2810,7 @@
         "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
       },
       "served": true,
-      "start": "360c92e3496ce02f8aa2752b65013f9f285776f632569913012fe2c2258ba54a"
+      "start": "680946c16c47740d033dae0fa0d48b9c943da25285ce7fb3acca2fa04c822118"
     },
     "signed_feed_and_day_commands_match_python#7": {
       "args": [
@@ -2641,7 +2837,7 @@
         "stdout": "error: no feed event ev-1 (see: careerbrew work feed show --show)\n"
       },
       "served": true,
-      "start": "cef63ab2924e6f4cf3b8a970e96069d86d76399f3abad8df7c83592d69bc16ac"
+      "start": "61e10e4ca101ccde9e3b5bdb66f4d115b04cebebd13e66eb26ea7c166ef806c0"
     },
     "signed_feed_and_day_commands_match_python#8": {
       "args": [
@@ -2667,7 +2863,7 @@
         "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
       },
       "served": true,
-      "start": "b8d6f2abf40b646a3673c23887980014a62a2bcf8720d794738cbf959956307d"
+      "start": "5437494e48b29851eb44a862edb667c91389044091e763c569c8b0dfa1413f7f"
     },
     "signed_feed_and_day_commands_match_python#9": {
       "args": [
@@ -2692,7 +2888,7 @@
         "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
       },
       "served": true,
-      "start": "593908280e0822c99b6e10f8eda3145a0453654e4f05005835267eddc0193970"
+      "start": "302e3a5b8bfdc19c9f3967df8219d848056ee110fa8dc1750ccaa8ead5c1bdb7"
     },
     "signed_plugin_commands_match_python#0": {
       "args": [
@@ -3229,94 +3425,1069 @@
       "served": true,
       "start": "52bf82537e1bb1adbd1295c748b783b8db0196c6440f513255b6bf23ca27f469"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#0": {
+    "terms_in_day_and_notification_output_are_redacted#0": {
       "args": [
         "day",
-        "suggest",
-        "--plugin",
-        "mintglow",
-        "--what",
-        "w",
-        "--why",
-        "y",
-        "--accept",
-        "a"
+        "update",
+        "/mintglow",
+        "--status",
+        "running"
       ],
       "label": "plugin term in output",
       "python": {
         "code": 2,
         "events": [
-          "command\": \"day.suggest\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 386 95559243f4808133",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
-          "plugins/demo/terms.txt 41 5799ba2b3ab40c3c",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
           "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "work/feed/.lock 0 cbf29ce484222325"
         ],
-        "stdout": "error: plugin [REDACTED] is not installed (see `careerbrew plugin list`)\n"
+        "stdout": "error: step /[REDACTED] is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-94)\n"
       },
       "served": true,
-      "start": "c44709e21e3b83a9ff4b7d28310e634d34117ff235c78c3c895d952f8b0906d4"
+      "start": "2f31c8013d2a24d5ecb0f86b58965701f326499170456839f9ece645da29594b"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#1": {
+    "terms_in_day_and_notification_output_are_redacted#1": {
       "args": [
         "day",
-        "accept",
-        "plugin-mintglow"
+        "update",
+        "/mintglow",
+        "--status",
+        "running"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.update\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: step /mintglow is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-94)\n"
+      },
+      "served": true,
+      "start": "976b46a9229b5ad08c6b67a5bb7025fb7de120d81c45095516922fdbaad04d1d"
+    },
+    "terms_in_day_and_notification_output_are_redacted#10": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-0000000000"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 24 6b6a0f96d08bc20a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group [REDACTED] (see: careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "444706ecfd104f2fa754eb0286caeda1d53de4c8580677f755b2b7deec92bf76"
+    },
+    "terms_in_day_and_notification_output_are_redacted#11": {
+      "args": [
+        "day",
+        "dismiss-all",
+        "grp-0000000000"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.dismiss-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "6aff1afa1db444a41f75de41ede833f29084a4e0aeaebe02a559f840ac76bcac"
+    },
+    "terms_in_day_and_notification_output_are_redacted#12": {
+      "args": [
+        "day",
+        "wrap"
       ],
       "label": "plugin term in output",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 684 b3ef5b0a9c27d72c",
-          "day/inbox.lock 0 cbf29ce484222325",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
-          "plugins/demo/terms.txt 41 5799ba2b3ab40c3c",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "plugins/demo/terms.txt 17 150f68cca64d712e",
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
-        "stdout": "plugin-[REDACTED] accepted\n"
+        "stdout": "[REDACTED]: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n"
       },
       "served": true,
-      "start": "39758fcb920252651a88dbad59b3c2398161217a387669cd5e447594682fe77b"
+      "start": "28b9f1ca30b0b51e65f775284707cc58d18f4a86d7116824d586616de6cd4566"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#2": {
+    "terms_in_day_and_notification_output_are_redacted#13": {
+      "args": [
+        "day",
+        "wrap"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.wrap\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "wrap-up: 17:00; end 17:30. Explicit careerbrew day end ends now, including while held.\n"
+      },
+      "served": true,
+      "start": "7fa4406d880afd2de68c6e8a2a3ac6ddb849ff3f7e12a652fef58db8a89ef881"
+    },
+    "terms_in_day_and_notification_output_are_redacted#14": {
+      "args": [
+        "day",
+        "loop",
+        "status"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 20 ac556fa7bb4cd425",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day loop pass\n0 loop(s) running; end of day: careerbrew day loop end\n"
+      },
+      "served": true,
+      "start": "c4f6452a6cec4814fdd227a42478a22073dac82ff63d20ee9fd21f407110d37f"
+    },
+    "terms_in_day_and_notification_output_are_redacted#15": {
+      "args": [
+        "day",
+        "loop",
+        "status"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.loop\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "watch loop: 0 measured pass(es), every 300 s; next pass at not armed; re-arm: careerbrew day loop pass\n0 loop(s) running; end of day: careerbrew day loop end\n"
+      },
+      "served": true,
+      "start": "0364a3548f07142e3ef4acb2a61db87c5e95757b39e3da9771e7d7fc2cd57507"
+    },
+    "terms_in_day_and_notification_output_are_redacted#16": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 31 4087ab53af96371d",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
+      },
+      "served": true,
+      "start": "4c0f7ed3c92f078b2f3b43506c931b354a402f7e917354da984bbfb90cff4391"
+    },
+    "terms_in_day_and_notification_output_are_redacted#17": {
+      "args": [
+        "notify",
+        "check"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "batched\": 0;capped\": 0;event\": \"notify.check\";held\": 0;new\": 0;sent\": 0;source_kind\": \"alerter\";status\": \"off\";v\": \"0.1.0\";",
+          "command\": \"notify.check\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "notifications are off: turn them on with careerbrew config set notify_events true (careerbrew notify status shows the rules)\n"
+      },
+      "served": true,
+      "start": "7ed84c61dfbd23dc0175f4a801cf367a778607bfb6ad55e9d8d6fea2b4d25a90"
+    },
+    "terms_in_day_and_notification_output_are_redacted#18": {
       "args": [
         "work",
-        "team",
-        "list"
+        "session",
+        "handoff",
+        "mintglow",
+        "Next is review."
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.sessions.json.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no open session '[REDACTED]': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "3739235c5b7cc8aff07094d40801b2659052c4710aa839ef5d631ba4f598d1d6"
+    },
+    "terms_in_day_and_notification_output_are_redacted#19": {
+      "args": [
+        "work",
+        "session",
+        "handoff",
+        "mintglow",
+        "Next is review."
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.session\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.sessions.json.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no open session 'mintglow': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
+      },
+      "served": true,
+      "start": "6001ce490f2ac31747f1f42d14b62d85671fd5a5f4834c90248f951ff71ee724"
+    },
+    "terms_in_day_and_notification_output_are_redacted#2": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/mintglow",
+        "q"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: step /[REDACTED] is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-104)\n"
+      },
+      "served": true,
+      "start": "885a27b081e84d2254452d3f0cddab06b8b3b95dabf0fe8ef32ab29be3e9ead6"
+    },
+    "terms_in_day_and_notification_output_are_redacted#20": {
+      "args": [
+        "notify",
+        "act",
+        "n-mintglow",
+        "snooze"
       ],
       "label": "plugin term in output",
       "python": {
         "code": 0,
         "events": [
-          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"snooze\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 386 95559243f4808133",
+          "day/notifications.json 391 f60d43f217048cf9",
+          "day/notifications.lock 0 cbf29ce484222325",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
-          "plugins/demo/terms.txt 41 5799ba2b3ab40c3c",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
-        "stdout": "1 [REDACTED](s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+        "stdout": "n-[REDACTED]: snoozed until 10:00\n"
       },
       "served": true,
-      "start": "3c3dfcd4807815eea6524d5429b0b9f3e0cd5e7ff22caa46247ed6d412413af3"
+      "start": "19208ab88179d531aa638973ec5312647781f4a1d8e630a18adeaabc2f037785"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#3": {
+    "terms_in_day_and_notification_output_are_redacted#21": {
+      "args": [
+        "notify",
+        "act",
+        "n-mintglow",
+        "snooze"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"notify.act\";source_kind\": \"cli\";status\": \"snooze\";v\": \"0.1.0\";",
+          "command\": \"notify.act\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.json 391 f60d43f217048cf9",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "n-mintglow: snoozed until 10:00\n"
+      },
+      "served": true,
+      "start": "2626b3543fddc2ce9f5266131d98926252df68a086399b119961b1ef67af9d68"
+    },
+    "terms_in_day_and_notification_output_are_redacted#3": {
+      "args": [
+        "day",
+        "question",
+        "add",
+        "/mintglow",
+        "q"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/.pm-sent-2026-11-19.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: step /mintglow is not in today's plan (steps: /careerbrew; see `careerbrew day run`) (breaks US-104)\n"
+      },
+      "served": true,
+      "start": "d5f8339a392066748d4c6fea0bc97ad9c2b11264a4a7df6ee87e2f8b1007df56"
+    },
+    "terms_in_day_and_notification_output_are_redacted#4": {
+      "args": [
+        "day",
+        "question",
+        "recheck"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "agent\": 0;ask\": 0;checked\": 0;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 19 2409b379c24c1f67",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
+      },
+      "served": true,
+      "start": "3b9e883e08b9b1c016972310e29a8fe9ad9f1be0d692dc14394406dfb809dcf5"
+    },
+    "terms_in_day_and_notification_output_are_redacted#5": {
+      "args": [
+        "day",
+        "question",
+        "recheck"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "agent\": 0;ask\": 0;checked\": 0;dropped\": 0;event\": \"workday.recheck\";unknown\": 0;v\": \"0.1.0\";",
+          "command\": \"day.question\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "questions: 0 to ask, 0 dropped as closed, 0 for an agent to check\n"
+      },
+      "served": true,
+      "start": "e1a671766db85909888799f105a35a87cb6740e03426f0330846aedf05027d5a"
+    },
+    "terms_in_day_and_notification_output_are_redacted#6": {
+      "args": [
+        "day",
+        "suggestions"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 28 e835f34c75bd088e",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no [REDACTED]\n"
+      },
+      "served": true,
+      "start": "786d74a8338b28fe3d589c41a223a203ac10a401db33e34c735a97fbab8e47a3"
+    },
+    "terms_in_day_and_notification_output_are_redacted#7": {
+      "args": [
+        "day",
+        "suggestions"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.suggestions\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no plugin suggestions\n"
+      },
+      "served": true,
+      "start": "68a075d2a260b0f6182f71ba09b22c3620a9f2bef115b23b2da68cee0ffcd935"
+    },
+    "terms_in_day_and_notification_output_are_redacted#8": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-0000000000"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 24 6b6a0f96d08bc20a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group [REDACTED] (see: careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "d67a9b68bd94831e26cae57155cf17c36cef3f63db81d981a3680cc8f96fde8a"
+    },
+    "terms_in_day_and_notification_output_are_redacted#9": {
+      "args": [
+        "day",
+        "accept-all",
+        "grp-0000000000"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 1,
+        "events": [
+          "command\": \"day.accept-all\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no open group grp-0000000000 (see: careerbrew day inbox)\n"
+      },
+      "served": true,
+      "start": "99882ec0f843fa5f570cb24bdd4b9cd206b2ec818d53cc32f321e904de6400bb"
+    },
+    "terms_in_feed_and_live_output_are_redacted#0": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/invalid.jsonl"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 58fe114912875aef",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: line 1: [REDACTED] (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true,
+      "start": "934184e237ad4b81fe5f17cac540bc2febcc724d1ea73173deb9312bba18162e"
+    },
+    "terms_in_feed_and_live_output_are_redacted#1": {
+      "args": [
+        "work",
+        "feed",
+        "add",
+        "<home>/invalid.jsonl"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: line 1: not JSON (fix: one JSON object per line with id, at, and title)\n"
+      },
+      "served": true,
+      "start": "e24b65402c83f727faa7e8ee6e4ce2bfa0c6aab71fb47f39bfa960a0afa33b1c"
+    },
+    "terms_in_feed_and_live_output_are_redacted#10": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 16 fee325efb1ecb329",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "hidden: [REDACTED] is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "dd78ac629d0685f7a9e873ee8664751836250755d2ad28af5b8da1c239251143"
+    },
+    "terms_in_feed_and_live_output_are_redacted#11": {
+      "args": [
+        "work",
+        "feed",
+        "open",
+        "ev-mintglow"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "3d744bbff491f9f1db4dfdef145998bc02f684c5490213f091026a0c6ad92146"
+    },
+    "terms_in_feed_and_live_output_are_redacted#12": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 17 2715e71fdbd48431",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 [REDACTED] event(s)\n"
+      },
+      "served": true,
+      "start": "b20b8bd43d2b8eeb63a7441d31bc4b2e242b57a2cd108440d2a8d2b9fe3b665d"
+    },
+    "terms_in_feed_and_live_output_are_redacted#13": {
+      "args": [
+        "work",
+        "feed",
+        "pending"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "0 pending event(s)\n"
+      },
+      "served": true,
+      "start": "40c050d2b7c1bfe71c58ab054cd2ea75ce4a17c5979a1e8b50efe1871e598e37"
+    },
+    "terms_in_feed_and_live_output_are_redacted#14": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 17 f8a28d820c1302fc",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "[REDACTED] 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true,
+      "start": "f9f52fe7637039b31857608f88962116bf64310076e467efe5e7c1eb7dd9b192"
+    },
+    "terms_in_feed_and_live_output_are_redacted#15": {
+      "args": [
+        "work",
+        "feed",
+        "retriage"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "triaged 0 event(s) with kept originals again: 0 changed\n"
+      },
+      "served": true,
+      "start": "e952e41c362cfc55ff2536a0682130e3acca25bf967ee8a1c75e84c45698e266"
+    },
+    "terms_in_feed_and_live_output_are_redacted#16": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 20 63ff0602d3983c9b",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "built-in  [REDACTED]       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": true,
+      "start": "5e661b832866098e3d8e5476dd7b690254263168081effca5b05936a6368e64d"
+    },
+    "terms_in_feed_and_live_output_are_redacted#17": {
+      "args": [
+        "work",
+        "feed",
+        "rules"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "built-in  own-action       when actor=me -> triage=mine\nbuilt-in  page-handled     when source=pagerduty, actor=me, status=['acknowledged', 'resolved'] -> evidence=true\nbuilt-in  bot              when actor=bot -> triage=noise\nbuilt-in  page-for-me      when source=pagerduty, to_me=True, status=['triggered', 'acknowledged'] -> triage=act\nbuilt-in  important-mail   when kind=mail, importance=high -> triage=act\nbuilt-in  flagged-mail     when kind=mail, status=flagged -> triage=act\nbuilt-in  asked-me         when kind=['dm', 'mention'], to_me=True -> triage=act\nbuilt-in  review-for-me    when kind=['review', 'review-request', 'review_request'], to_me=True -> triage=act\nbuilt-in  default          when any event -> triage=fyi, personal=false, evidence=false\nadd your own (they run first): careerbrew data edit work/feed-rules.yaml, for example:\n  rules: [{name: alerts, when: {source: slack, channel: 'alerts-*'}, triage: noise}, {name: family, when: {text: [dentist]}, personal: true}]\nthen: careerbrew work feed retriage\n"
+      },
+      "served": true,
+      "start": "a41fc2c94bea4633d5b46a39f5af5bcb8599dadbacf33162e250db74d73ae636"
+    },
+    "terms_in_feed_and_live_output_are_redacted#18": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "/nonexistent/session.jsonl"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 21 5d21408c20d6548b",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [REDACTED] (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "served": true,
+      "start": "b011d9dd7ac1f4dd774e9632f5a3bacf4b812ba0db08c91542a9bd8dc0d6726d"
+    },
+    "terms_in_feed_and_live_output_are_redacted#19": {
+      "args": [
+        "work",
+        "feed",
+        "transcript",
+        "/nonexistent/session.jsonl"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no tool map (fix: careerbrew config set feed_tool_sources 'mcp__chat__*=chat, mcp__tickets__*=tickets')\n"
+      },
+      "served": true,
+      "start": "2c4981ebecb42774aa74e691b210b53b6f803a57df0437dd6aa092916c37c24c"
+    },
+    "terms_in_feed_and_live_output_are_redacted#2": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-mintglow",
+        "done"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-[REDACTED] (see: careerbrew work feed show --show)\n"
+      },
+      "served": true,
+      "start": "f463b6f0bbc178692b053474a46ff2f29497364dc840be32764669198e0b0cbd"
+    },
+    "terms_in_feed_and_live_output_are_redacted#20": {
+      "args": [
+        "work",
+        "live",
+        "cycle"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 30 b2633f19fe543211",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live/.cycle.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: the [REDACTED] (fix: careerbrew work live start)\n"
+      },
+      "served": true,
+      "start": "da4539a33c22579bea08cff09743cdbc1aaa859c4dedbb9fd698b2925ce14110"
+    },
+    "terms_in_feed_and_live_output_are_redacted#21": {
+      "args": [
+        "work",
+        "live",
+        "cycle"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.live\";error\": \"liveerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live/.cycle.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: the live feed is stopped (fix: careerbrew work live start)\n"
+      },
+      "served": true,
+      "start": "1bd831136449fa0738c835e3935d9c8440205f13561001e657c5d3cc7c81cb59"
+    },
+    "terms_in_feed_and_live_output_are_redacted#22": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 81 516fa49af800953a"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 0 required source(s); adapter coverage\n  fix: careerbrew work live start\n  [REDACTED]   chat     optional  connector; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "e02c65fa5cff6748b4736b6861a088c334215dd154f2231f0fa6a46889a0f5e8"
+    },
+    "terms_in_feed_and_live_output_are_redacted#23": {
+      "args": [
+        "work",
+        "live",
+        "status"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 81 516fa49af800953a"
+        ],
+        "stdout": "live feed: stopped; 0 cycle(s)\nsource health: stopped; 0 of 0 required source(s); adapter coverage\n  fix: careerbrew work live start\n  mintglow   chat     optional  connector; since -; last cycle stored nothing  (user)\n"
+      },
+      "served": true,
+      "start": "12e8bdf2fb0ef3096913a0462d31d0e7dfa08d00f063cdda223914cff255c1c5"
+    },
+    "terms_in_feed_and_live_output_are_redacted#24": {
+      "args": [
+        "work",
+        "live",
+        "start"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.live.start\";required\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 81 516fa49af800953a",
+          "work/live/state.json 162 bb9214e80845d42d"
+        ],
+        "stdout": "live feed running: 1 source(s), 0 required; each cycle: careerbrew work live cycle\n  [REDACTED]   chat     optional  connector outlook; since the start  (user)\n"
+      },
+      "served": true,
+      "start": "3aeaf21558ad5d67e34c55c99fa303cb5632ee92233571976679a29f907b5b5d"
+    },
+    "terms_in_feed_and_live_output_are_redacted#25": {
+      "args": [
+        "work",
+        "live",
+        "start"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.live.start\";required\": 0;sources\": 1;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.live\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/live-sources.yaml 81 516fa49af800953a",
+          "work/live/state.json 162 bb9214e80845d42d"
+        ],
+        "stdout": "live feed running: 1 source(s), 0 required; each cycle: careerbrew work live cycle\n  mintglow   chat     optional  connector outlook; since the start  (user)\n"
+      },
+      "served": true,
+      "start": "7f69f744a5b7f02bbf9f41501a9586c26efb1725b5c43b92d61bde1d4b8816c2"
+    },
+    "terms_in_feed_and_live_output_are_redacted#3": {
+      "args": [
+        "work",
+        "feed",
+        "mark",
+        "ev-mintglow",
+        "done"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/feed/.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "error: no feed event ev-mintglow (see: careerbrew work feed show --show)\n"
+      },
+      "served": true,
+      "start": "b720118f759681aaec6bf0d0c4a10a7e75ed72166a3064cb1d7c7673d0cf7adf"
+    },
+    "terms_in_feed_and_live_output_are_redacted#4": {
       "args": [
         "work",
         "feed",
@@ -3330,52 +4501,169 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 386 95559243f4808133",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
-          "plugins/demo/terms.txt 41 5799ba2b3ab40c3c",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "plugins/demo/terms.txt 23 ce36fede8b34cdfa",
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
         "stdout": "[REDACTED]: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
       },
       "served": true,
-      "start": "46f4cf46eff6fa5b3bd5ec3a74858c65d4b29ef06b10a7adf252a5719f14e866"
+      "start": "ced4bf2b3cce79bab41a31a323c0f64f377a128ce2e14e030961d02f4e504543"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#4": {
+    "terms_in_feed_and_live_output_are_redacted#5": {
       "args": [
         "work",
-        "task",
-        "Review mintglow",
-        "--why",
-        "mintglow"
+        "feed",
+        "show"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+      },
+      "served": true,
+      "start": "5167a7fb7287724732772fe2502d7f09b025690c093c37996396d2cc5a39a81a"
+    },
+    "terms_in_feed_and_live_output_are_redacted#6": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 29 a97ee37b191b7c16",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: [REDACTED] (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true,
+      "start": "d61f570717f8f56c43b9cbaa279100128c168e57712fc40ca5aee38cfb6388b1"
+    },
+    "terms_in_feed_and_live_output_are_redacted#7": {
+      "args": [
+        "work",
+        "feed",
+        "cycle"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.feed\";error\": \"feederror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no required sources (fix: --require slack,jira,mail, or careerbrew config set feed_tool_sources)\n"
+      },
+      "served": true,
+      "start": "c89180077a772a37b0867de0ac4b30cd7e6dedd5bbadb9524a5b5bd694e5ddc7"
+    },
+    "terms_in_feed_and_live_output_are_redacted#8": {
+      "args": [
+        "work",
+        "feed",
+        "links"
       ],
       "label": "plugin term in output",
       "python": {
         "code": 0,
         "events": [
-          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
-          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
-          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 1058 c536753919cfabc4",
-          "day/inbox.lock 0 cbf29ce484222325",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
-          "plugins/demo/terms.txt 41 5799ba2b3ab40c3c",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 220 59d38be976f301e9",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "plugins/demo/terms.txt 23 794b9f7962a9762f",
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
-        "stdout": "[REDACTED] t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+        "stdout": "[REDACTED] has links\n"
       },
       "served": true,
-      "start": "d406e7974e6bb83713c37ae88f870fd8893acdc72b693fbd366945cdacdabaf2"
+      "start": "428d0781e9cc885993bfb1443aaa69821b8d6b65c14a8d990093234c051871b2"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#5": {
+    "terms_in_feed_and_live_output_are_redacted#9": {
+      "args": [
+        "work",
+        "feed",
+        "links"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no kept event has links\n"
+      },
+      "served": true,
+      "start": "2c223ac58a58e1869dab6c35ecbc1c979ffd430302a37987715b49a739dc12e2"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#0": {
+      "args": [
+        "day",
+        "suggest",
+        "--plugin",
+        "mintglow",
+        "--what",
+        "w",
+        "--why",
+        "y",
+        "--accept",
+        "a"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"day.suggest\";error\": \"inboxerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 386 95559243f4808133",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: plugin [REDACTED] is not installed (see `careerbrew plugin list`)\n"
+      },
+      "served": true,
+      "start": "9924ac6b59a5c7504be10733f5b14deaa117a03fdca8a02b7db1130110e60e58"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#1": {
       "args": [
         "day",
         "suggest",
@@ -3400,15 +4688,41 @@
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
           "plugins/demo/terms.txt 14 58c683c5a5d7966f",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
         "stdout": "error: plugin mintglow is not installed (see `careerbrew plugin list`)\n"
       },
       "served": true,
-      "start": "6959fbd15d03e862cdf0f3974aa21cb65aa0f42a9b5200a0b5a595c89ef9ffd6"
+      "start": "34e89263b21a2acb41bb1a4655d37219bfa5ab0f52a4f65f8a4ea29115d9b404"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#6": {
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#2": {
+      "args": [
+        "day",
+        "accept",
+        "plugin-mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.accept\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.accept\";event\": \"cli.run\";saves\": \"inbox\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 684 b3ef5b0a9c27d72c",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plugin-[REDACTED] accepted\n"
+      },
+      "served": true,
+      "start": "afa408e9eb82b7b6555ed3eb254e9861c44a9a93cefdab8d36f7a4fdec428d8a"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#3": {
       "args": [
         "day",
         "accept",
@@ -3428,15 +4742,255 @@
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
           "plugins/demo/terms.txt 14 58c683c5a5d7966f",
-          "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "settings.yaml 18 6f8db3eef937ab3b"
         ],
         "stdout": "plugin-mintglow accepted\n"
       },
       "served": true,
-      "start": "7ccd3055218b0ed6d903ee472ef631fb0d116ab8b0e600f1e711e11ec8b1dc10"
+      "start": "a011e2da8af715a8d92a2f4758f49e0d9e7eca52be37b9e83092e0685dc1719a"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#7": {
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#4": {
+      "args": [
+        "day",
+        "dismiss",
+        "plugin-mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 685 43e22896d68a8bc8",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plugin-[REDACTED] dismissed\n"
+      },
+      "served": true,
+      "start": "61bb2148758c4ccea8b548fba2e1cea4f36473f3cdd923b6e5791f55e972b526"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#5": {
+      "args": [
+        "day",
+        "dismiss",
+        "plugin-mintglow"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"day.dismiss\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 685 43e22896d68a8bc8",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "plugin-mintglow dismissed\n"
+      },
+      "served": true,
+      "start": "fd8ee6e94a05f441014ad0c252fa345488be1232f489ccd7f2b3a17e69b3adbc"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#6": {
+      "args": [
+        "day",
+        "answer",
+        "note-mintglow",
+        "An answer"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 684 3d5ec1530ae04282",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "note-[REDACTED] answered\n"
+      },
+      "served": true,
+      "start": "0ce8b2ee5b231ea2bcdd5b97e9019603ca475b5acaa1b5d62b3f9f4c84460a03"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#7": {
+      "args": [
+        "day",
+        "answer",
+        "note-mintglow",
+        "An answer"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.answer\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.answer\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 684 3d5ec1530ae04282",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "note-mintglow answered\n"
+      },
+      "served": true,
+      "start": "7cadbd4781d9486db489fe8d8a69141b830f5c4f6ac24e1166f4522d79268372"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#8": {
+      "args": [
+        "day",
+        "reopen",
+        "source-mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.reopen\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.reopen\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 578 e3f6cb8606e05b6d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "source-[REDACTED] open\n"
+      },
+      "served": true,
+      "start": "95657df174f73e0405a909507d4d290ae379ce06afe5f98b837ce4100b2642bb"
+    },
+    "terms_in_inbox_arguments_and_saved_rows_are_redacted#9": {
+      "args": [
+        "day",
+        "reopen",
+        "source-mintglow"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox.reopen\";status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.reopen\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 578 e3f6cb8606e05b6d",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "source-mintglow open\n"
+      },
+      "served": true,
+      "start": "849a994081d6f46518514ffd22e4fe5f75f22f898bc16db6b57b7055215d1007"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#0": {
+      "args": [
+        "work",
+        "promise",
+        "add",
+        "Review",
+        "--due",
+        "mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the due day looks like 2026-11-03, not '[REDACTED]' (breaks US-99)\n"
+      },
+      "served": true,
+      "start": "74e459788eda9105624377500ad66f2c694825b039ec899b4ec368e725b75bab"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#1": {
+      "args": [
+        "work",
+        "promise",
+        "add",
+        "Review",
+        "--due",
+        "mintglow"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"fail\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: the due day looks like 2026-11-03, not 'mintglow' (breaks US-99)\n"
+      },
+      "served": true,
+      "start": "233e42e1e4566d26239890799d1362d7e4f0923fd5fd22bda47641b417737e49"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#10": {
+      "args": [
+        "work",
+        "team",
+        "list"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 9a39f48ab0d80da0",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/team.yaml 38 19797558ffbe9e66"
+        ],
+        "stdout": "1 [REDACTED](s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
+      },
+      "served": true,
+      "start": "458cf058c46df04f8cfc4c355d7be0db1d21a882eb16ccd46257476600ab52f7"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#11": {
       "args": [
         "work",
         "team",
@@ -3450,7 +5004,6 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 386 95559243f4808133",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
           "plugins/demo/terms.txt 14 58c683c5a5d7966f",
@@ -3460,35 +5013,149 @@
         "stdout": "1 teammate(s)\n- (name hidden): chat\nnames hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n"
       },
       "served": true,
-      "start": "511ec3f27baebb23406187a606d068fb3317b235b1dfe80382a3abb51835afdf"
+      "start": "0f1b0760e58028acf5d616dc6db76883870750b1f3579c461879908a61c659b2"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#8": {
+    "terms_in_task_promise_and_roster_output_are_redacted#12": {
       "args": [
         "work",
-        "feed",
-        "show"
+        "team",
+        "remove",
+        "mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 32 7fd0cbb9bf28adc8",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 9 37dedf2b8b27884c"
+        ],
+        "stdout": "[REDACTED]; feed events retriaged: 0 changed\n"
+      },
+      "served": true,
+      "start": "10f663fd2f21aed022405ec71f37169ddb105cdd11ce091da0ac3602084cf73f"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#13": {
+      "args": [
+        "work",
+        "team",
+        "remove",
+        "mintglow"
       ],
       "label": "control without the matching term",
       "python": {
         "code": 0,
         "events": [
-          "command\": \"work.feed\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          "action\": \"remove\";count\": 0;event\": \"work.team\";status\": \"ok\";v\": \"0.1.0\";",
+          "changed\": 0;count\": 0;event\": \"work.feed.retriage\";status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 386 95559243f4808133",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
           "plugins/demo/terms.txt 14 58c683c5a5d7966f",
           "settings.yaml 18 6f8db3eef937ab3b",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "work/.team.lock 0 cbf29ce484222325",
+          "work/feed/.lock 0 cbf29ce484222325",
+          "work/team.yaml 9 37dedf2b8b27884c"
         ],
-        "stdout": "no events yet: careerbrew connect slack | pagerduty | outlook, then careerbrew work feed pull (plugins: careerbrew work feed add <file.jsonl> --plugin <name>)\n"
+        "stdout": "removed from your team; feed events retriaged: 0 changed\n"
       },
       "served": true,
-      "start": "3442df431ac9e3bbbbaf2d6d51a07cdca887c993b382021521703aacba9dc841"
+      "start": "a993f1f2272ad61f62755d86af64c9020a4c1c67acc7af18c8f7fcd306afbfe0"
     },
-    "terms_in_arguments_rows_and_messages_are_redacted#9": {
+    "terms_in_task_promise_and_roster_output_are_redacted#2": {
+      "args": [
+        "work",
+        "promise",
+        "scan"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 79966da9b65c735a",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED]: 0 new from 0 sent message(s) still kept\n"
+      },
+      "served": true,
+      "start": "0bea8f8ec9153761fbb5f701e4b3caee647430d3def61791dea1d814a2b4aac6"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#3": {
+      "args": [
+        "work",
+        "promise",
+        "scan"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.promise\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "promises: 0 new from 0 sent message(s) still kept\n"
+      },
+      "served": true,
+      "start": "aaaff0659f2b70cc8eccf8d84a7fb00830630959c88352cd232dad4960db0be3"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#4": {
+      "args": [
+        "work",
+        "task",
+        "Review mintglow",
+        "--why",
+        "mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"work.task\";links\": 0;source_kind\": \"agent\";status\": \"proposed\";story\": \"us-70\";v\": \"0.1.0\";web_links\": 0;",
+          "event\": \"day.inbox.suggest\";source_kind\": \"agent\";status\": \"new\";v\": \"0.1.0\";",
+          "command\": \"work.task\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/inbox.json 446 0bc1357b4e3fd518",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 f68c2854a6f788be",
+          "settings.yaml 18 6f8db3eef937ab3b",
+          "work/.tasks.yaml.lock 0 cbf29ce484222325",
+          "work/tasks.yaml 220 59d38be976f301e9"
+        ],
+        "stdout": "[REDACTED] t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
+      },
+      "served": true,
+      "start": "218294aa1712ccf9506b49944a930f19f05eb64378a6c0be843c8aa7c6bbcef7"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#5": {
       "args": [
         "work",
         "task",
@@ -3506,20 +5173,121 @@
         ],
         "files": [
           ".plaintext 0 cbf29ce484222325",
-          "day/inbox.json 1058 c536753919cfabc4",
+          "day/inbox.json 446 0bc1357b4e3fd518",
           "day/inbox.lock 0 cbf29ce484222325",
           "plugins.lock.json 73 76bb7f649d0636b7",
           "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
           "plugins/demo/terms.txt 14 58c683c5a5d7966f",
           "settings.yaml 18 6f8db3eef937ab3b",
           "work/.tasks.yaml.lock 0 cbf29ce484222325",
-          "work/tasks.yaml 220 59d38be976f301e9",
-          "work/team.yaml 38 19797558ffbe9e66"
+          "work/tasks.yaml 220 59d38be976f301e9"
         ],
         "stdout": "proposed t001 (added by agent): it waits in the inbox until the owner accepts it (inbox agent-task-91bd8eea; owner: careerbrew day accept agent-task-91bd8eea)\n"
       },
       "served": true,
-      "start": "92de664865bee69872e1c80048deec7d6b01c9a8f6c77a8d70507b4a0e2e9e34"
+      "start": "4fcdaf6f6bbae43330ff66bf50fd024596b5b24749ab1ee48275ae4d4fa94adf"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#6": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Demo",
+        "--email",
+        "mintglow"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 18 33798ba42ebe0c87",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: --email '[REDACTED]' is not an email address\n"
+      },
+      "served": true,
+      "start": "8e4ff09220125d681be83ff63211e45b2abf4a3222e9e31ae4cef5a4053256c9"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#7": {
+      "args": [
+        "work",
+        "team",
+        "add",
+        "Demo",
+        "--email",
+        "mintglow"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"work.team\";error\": \"teamerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: --email 'mintglow' is not an email address\n"
+      },
+      "served": true,
+      "start": "196ee255351c3ae6f3a7c366a11447ad53c8d94b34f3f24eb17e60eb466e413b"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#8": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "plugin term in output",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 26 30b7ee5292ae3ea9",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "[REDACTED] events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "ab1570dc120c8b4609bd824fda21bc8c85bcd7febe94fbfdb241c9224007c944"
+    },
+    "terms_in_task_promise_and_roster_output_are_redacted#9": {
+      "args": [
+        "work",
+        "team",
+        "feed"
+      ],
+      "label": "control without the matching term",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"work.team\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 14 58c683c5a5d7966f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "no kept teammate events in the last 7 day(s) (add teammates: careerbrew work team add \"<name>\" --chat <id>)\n"
+      },
+      "served": true,
+      "start": "93e3f3d459ca594db389ca8876e94b7e2e5eca75a577ad620ff81f364d541b78"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

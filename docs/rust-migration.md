@@ -9460,6 +9460,22 @@ plugin verification checks the hash separately.
 - **Pivot**: For 1 mismatch, hand that input to Python before writing and identify the unsupported case.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+With a plugin ladder and no saved ladder, Python accepted competency
+`c1`. Rust now leaves `day answer` to Python before opening the inbox
+lock when a team sets the ladder or the defaults cannot be read.
+Accepting a project source only reads project records and the inbox.
+
+`notify act` checks the same defaults as `notify check` and
+`notify status`. A valid unrelated ladder still lets Rust snooze.
+Bad defaults, a missing team file and an ambiguous selection must leave
+the notification and inbox files unchanged.
+
+The output checks pair each command with a control that changes only
+the plugin terms. They cover 35 newly native commands with visible
+output plus the unknown-plugin error from `day suggest`. The other
+newly native command, `day active`, returns only an exit status.
+The test notifier gives the same backend name on both platforms.
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.

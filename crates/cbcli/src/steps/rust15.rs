@@ -957,7 +957,7 @@ fn plan_home_ok(root: &Path, dir: &Path) -> Option<()> {
 // The dispatcher checks plugin steps and resources. Keep the separate
 // day start and day run callers on their own original input set.
 fn plugin_file(rel: &str) -> bool {
-    rel == "plugins.lock.json" || rel.starts_with("plugins/")
+    rel == super::PLUGIN_LOCK || rel.starts_with("plugins/")
 }
 
 /// The files only `day start` reads beyond the plan home: projects, the

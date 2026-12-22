@@ -93,6 +93,11 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
+    // Competency answers use workflow_settings before editing the task.
+    // The native inbox reads only the saved ladder. Check before its lock.
+    if name == "day.answer" && ctx.plugins_present() && ctx.team_layers()?.contains_key("ladder") {
+        return None;
+    }
     // The inbox view ranks projects from saved settings only.
     if matches!(name, "day.accept-all" | "day.dismiss-all")
         && ctx.plugins_present()

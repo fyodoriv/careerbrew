@@ -275,10 +275,17 @@ fn plugin_evidence_with_outlook_allowed_defers() {
 fn signed_feed_and_day_commands_match_python() {
     common::strict(NOW);
     let h = signed_home(&[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")]);
-    check_feed_and_day(&h);
+    check_feed_and_day(h);
 }
 
-fn check_feed_and_day(h: &Home) {
+// Keep notify.check's source_kind independent of host notification tools.
+fn fake_notifier(h: &mut Home) {
+    common::fake_tools(h, &[("alerter", "exit 1")]);
+}
+
+fn check_feed_and_day(mut home: Home) {
+    fake_notifier(&mut home);
+    let h = &home;
     let input = h.home.join("invalid.jsonl");
     fs::write(
         h._dir.path().join("snap/home").join("invalid.jsonl"),
@@ -418,6 +425,7 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
     .unwrap();
     refuses(&h, &["day", "wrap", "--hold"]);
     refuses(&h, &["notify", "check"]);
+    refuses(&h, &["notify", "act", "n-1", "snooze"]);
     oracle::assert_same(
         &h,
         &["day", "active"],
@@ -465,14 +473,15 @@ fn plugin_policy_home(manifest: &str) -> Home {
 fn business_reading_denied_matches_for_every_feed_and_day_command() {
     common::strict(NOW);
     let h = plugin_policy_home("policy:\n  agent_may_read_business: false");
-    check_feed_and_day(&h);
+    check_feed_and_day(h);
 }
 
 #[test]
 fn connector_denial_matches_before_and_after_a_lock_change() {
     common::strict(NOW);
-    let h =
+    let mut h =
         plugin_policy_home("policy:\n  allowed_connectors: []\n  agent_may_read_business: false");
+    fake_notifier(&mut h);
     let lock = h._dir.path().join("snap/data/plugins.lock.json");
     let work = h._dir.path().join("snap/data/work");
     fs::create_dir_all(&work).unwrap();
@@ -543,6 +552,128 @@ fn local_plugin_checkout_stays_with_python_before_plan_writes() {
     oracle::assert_same(&h, &["day", "active"], true, "no checkout lookup");
 }
 
+fn team_home(defaults: &str) -> Home {
+    let h = plugin_policy_home(&format!(
+        "policy: {{agent_may_read_business: false}}\nteam_settings: teams.yaml\nsettings_defaults: {defaults}\nprovides: {{ladders: ladders}}"
+    ));
+    let root = h._dir.path().join("snap/data");
+    let plugin = root.join("plugins/demo");
+    fs::write(plugin.join("teams.yaml"), "example: {}\n").unwrap();
+    fs::create_dir_all(plugin.join("ladders")).unwrap();
+    fs::write(
+        plugin.join("ladders/demo-eng.yaml"),
+        "id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: c1, name: Review, weight: 1, signals: {}, expect: {one: Review}}\n",
+    )
+    .unwrap();
+    let work = root.join("work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("tasks.yaml"),
+        "tasks:\n- {id: t1, title: Review}\n",
+    )
+    .unwrap();
+    fs::write(
+        work.join("projects.yaml"),
+        "projects:\n  alpha: {title: Review, sources: [], tasks: []}\n",
+    )
+    .unwrap();
+    let day = root.join("day");
+    fs::create_dir_all(&day).unwrap();
+    let inbox = serde_json::json!({"items":[
+        {"id":"q1","type":"question","kind":"competency","status":"open","data":{"task":"t1"}},
+        {"id":"p1","type":"proposal","kind":"source","status":"open","data":{"project":"alpha","kind":"chat","ref":"C123"}},
+        {"id":"q2","type":"question","kind":"project","status":"open","data":{"kind":"chat","ref":"C123"}}
+    ]});
+    fs::write(day.join("inbox.json"), inbox.to_string()).unwrap();
+    fs::write(
+        day.join("notifications.json"),
+        r#"{"items":[{"id":"n-1","kind":"dm","status":"new","refs":["f-1"]}]}"#,
+    )
+    .unwrap();
+    h
+}
+
+#[test]
+fn competency_answer_needs_the_team_ladder() {
+    common::strict(NOW);
+    let h = team_home("{ladder: demo-eng}");
+    let args = &["day", "answer", "q1", "c1"];
+    refuses(&h, args);
+    oracle::require_refusal(&h, args, "Python uses the plugin ladder");
+    // Adding a source uses the project record. It does not read the ladder.
+    for cmd in [
+        &["day", "accept", "p1"][..],
+        &["notify", "act", "n-1", "snooze"],
+    ] {
+        let (out, _) = oracle::compare_live(&h, cmd, true, "unrelated ladder");
+        assert_eq!(out.code, Some(0), "{cmd:?}: {}", out.stdout);
+    }
+}
+
+#[test]
+fn broken_team_settings_stop_snooze_and_answer_before_writes() {
+    common::strict(NOW);
+    let h = team_home("invalid");
+    let snooze = &["notify", "act", "n-1", "snooze"];
+    let answer = &["day", "answer", "q1", "c1"];
+    refuses(&h, snooze);
+    oracle::require_refusal(&h, snooze, "bad plugin defaults stop a snooze");
+    refuses(&h, answer);
+    // A source proposal calls projects.add_source without reading defaults.
+    let (out, _) = oracle::compare_live(
+        &h,
+        &["day", "accept", "p1"],
+        true,
+        "source with bad defaults",
+    );
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+
+    let h = team_home("{}");
+    let (out, _) = oracle::compare_live(
+        &h,
+        &["day", "answer", "q2", "alpha"],
+        true,
+        "answer a project selection",
+    );
+    assert_eq!(out.code, Some(0), "{}", out.stdout);
+    let root = h._dir.path().join("snap/data");
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nselected_team: example\n",
+    )
+    .unwrap();
+    fs::remove_file(root.join("plugins/demo/teams.yaml")).unwrap();
+    refuses(&h, snooze);
+    refuses(&h, answer);
+}
+
+#[test]
+fn ambiguous_team_stops_snooze_and_answer_before_writes() {
+    common::strict(NOW);
+    let h = team_home("{}");
+    let root = h._dir.path().join("snap/data");
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nselected_team: example\n",
+    )
+    .unwrap();
+    let other = root.join("plugins/other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(
+        other.join("careerbrew-plugin.yaml"),
+        "name: other\nversion: '1'\nteam_settings: teams.yaml\n",
+    )
+    .unwrap();
+    fs::write(other.join("teams.yaml"), "example: {}\n").unwrap();
+    let lock = root.join("plugins.lock.json");
+    let mut entries: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    entries["plugins"]["other"] =
+        serde_json::json!({"name":"other","version":"1","origin":"plugin:other"});
+    fs::write(lock, entries.to_string()).unwrap();
+    refuses(&h, &["notify", "act", "n-1", "snooze"]);
+    refuses(&h, &["day", "answer", "q1", "c1"]);
+}
+
 fn inbox_with_terms(h: &Home) {
     let day = h._dir.path().join("snap/data/day");
     fs::create_dir_all(&day).unwrap();
@@ -580,66 +711,194 @@ fn direct_decisions_use_saved_items_even_with_team_priority() {
     refuses(&h, &["day", "dismiss-all", "grp-0000000000"]);
 }
 
-#[test]
-fn terms_in_arguments_rows_and_messages_are_redacted() {
-    common::strict(NOW);
-    let h =
-        plugin_policy_home("sensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false");
-    inbox_with_terms(&h);
-    let root = h._dir.path().join("snap/data");
-    let terms = root.join("plugins/demo/terms.txt");
-    fs::create_dir_all(root.join("work")).unwrap();
-    fs::write(
-        root.join("work/team.yaml"),
-        "team:\n- name: mintglow\n  chat: U0TEST\n",
-    )
-    .unwrap();
-    // The restricted roster hides names. Feed show and work task use fixed
-    // messages here, so place terms inside those messages as well.
-    let probes = [
-        (
-            &[
-                "day", "suggest", "--plugin", "mintglow", "--what", "w", "--why", "y", "--accept",
-                "a",
-            ][..],
-            "mintglow",
-        ),
-        (&["day", "accept", "plugin-mintglow"][..], "mintglow"),
-        (&["work", "team", "list"][..], "teammate"),
-        (&["work", "feed", "show"][..], "no events yet"),
-        (
-            &["work", "task", "Review mintglow", "--why", "mintglow"][..],
-            "proposed",
-        ),
-    ];
-    fs::write(&terms, "mintglow\nteammate\nno events yet\nproposed\n").unwrap();
-    for (args, term) in probes {
-        let (out, _) = oracle::compare_live(&h, args, true, "plugin term in output");
+fn output_home() -> Home {
+    plugin_policy_home("sensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false")
+}
+
+// Change only the term file. The control must print the text that the
+// positive case hides, even for commands that print only a fixed message.
+fn check_output(h: &Home, probes: &[(&[&str], &str)]) {
+    let terms = h._dir.path().join("snap/data/plugins/demo/terms.txt");
+    for &(args, term) in probes {
+        fs::write(&terms, format!("mintglow\n{term}\n")).unwrap();
+        let (out, _) = oracle::compare_live(h, args, true, "plugin term in output");
         assert!(
             out.stdout.contains("[REDACTED]"),
             "{args:?}: {}",
             out.stdout
         );
-        assert!(!out.stdout.contains(term) && !out.stdout.contains("mintglow"));
+        assert!(
+            !out.stdout.contains(term) && !out.stdout.contains("mintglow"),
+            "{args:?}: {}",
+            out.stdout
+        );
+        fs::write(&terms, "unrelatedterm\n").unwrap();
+        let (out, _) = oracle::compare_live(h, args, true, "control without the matching term");
+        assert!(out.stdout.contains(term), "{args:?}: {}", out.stdout);
     }
-    // A stored feed needs Python. Never print the event during handoff.
-    let feed = root.join("work/feed");
-    fs::create_dir_all(&feed).unwrap();
-    let event = feed.join("events.jsonl");
+}
+
+#[test]
+fn terms_in_inbox_arguments_and_saved_rows_are_redacted() {
+    common::strict(NOW);
+    let h = output_home();
+    inbox_with_terms(&h);
+    check_output(
+        &h,
+        &[
+            (
+                &[
+                    "day", "suggest", "--plugin", "mintglow", "--what", "w", "--why", "y",
+                    "--accept", "a",
+                ],
+                "mintglow",
+            ),
+            (&["day", "accept", "plugin-mintglow"], "mintglow"),
+            (&["day", "dismiss", "plugin-mintglow"], "mintglow"),
+            (&["day", "answer", "note-mintglow", "An answer"], "mintglow"),
+            (&["day", "reopen", "source-mintglow"], "mintglow"),
+        ],
+    );
+}
+
+#[test]
+fn terms_in_day_and_notification_output_are_redacted() {
+    common::strict(NOW);
+    let mut h = output_home();
+    fake_notifier(&mut h);
+    check_output(
+        &h,
+        &[
+            (
+                &["day", "update", "/mintglow", "--status", "running"],
+                "mintglow",
+            ),
+            (&["day", "question", "add", "/mintglow", "q"], "mintglow"),
+            (&["day", "question", "recheck"], "questions"),
+            (&["day", "suggestions"], "plugin suggestions"),
+            (&["day", "accept-all", "grp-0000000000"], "grp-0000000000"),
+            (&["day", "dismiss-all", "grp-0000000000"], "grp-0000000000"),
+            (&["day", "wrap"], "wrap-up"),
+            (&["day", "loop", "status"], "watch loop"),
+            (&["notify", "check"], "notifications are off"),
+            (
+                &["work", "session", "handoff", "mintglow", "Next is review."],
+                "mintglow",
+            ),
+        ],
+    );
+    let day = h._dir.path().join("snap/data/day");
+    fs::create_dir_all(&day).unwrap();
     fs::write(
-        &event,
+        day.join("notifications.json"),
+        r#"{"items":[{"id":"n-mintglow","kind":"dm","status":"new","refs":["f-1"]}]}"#,
+    )
+    .unwrap();
+    check_output(
+        &h,
+        &[(&["notify", "act", "n-mintglow", "snooze"], "mintglow")],
+    );
+}
+
+#[test]
+fn terms_in_feed_and_live_output_are_redacted() {
+    common::strict(NOW);
+    let h = output_home();
+    let input = h.home.join("invalid.jsonl");
+    fs::write(
+        h._dir.path().join("snap/home").join("invalid.jsonl"),
+        "!mintglow\n",
+    )
+    .unwrap();
+    check_output(
+        &h,
+        &[
+            (
+                &["work", "feed", "add", input.to_str().unwrap()],
+                "not JSON",
+            ),
+            (&["work", "feed", "mark", "ev-mintglow", "done"], "mintglow"),
+            (&["work", "feed", "show"], "no events yet"),
+            (&["work", "feed", "cycle"], "no required sources"),
+            (&["work", "feed", "links"], "no kept event"),
+            (&["work", "feed", "open", "ev-mintglow"], "stdout"),
+            (&["work", "feed", "pending"], "pending"),
+            (&["work", "feed", "retriage"], "triaged"),
+            (&["work", "feed", "rules"], "own-action"),
+            (
+                &["work", "feed", "transcript", "/nonexistent/session.jsonl"],
+                "no tool map",
+            ),
+            (&["work", "live", "cycle"], "live feed is stopped"),
+        ],
+    );
+    let root = h._dir.path().join("snap/data");
+    let work = root.join("work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("live-sources.yaml"),
+        "sources:\n- name: mintglow\n  kind: chat\n  adapter: connector\n  connector: outlook\n",
+    )
+    .unwrap();
+    check_output(
+        &h,
+        &[
+            (&["work", "live", "status"], "mintglow"),
+            (&["work", "live", "start"], "mintglow"),
+        ],
+    );
+    // A stored feed needs Python. Never print the event during handoff.
+    let feed = work.join("feed");
+    fs::create_dir_all(&feed).unwrap();
+    fs::write(
+        feed.join("events.jsonl"),
         r#"{"id":"ev-1","title":"mintglow","source":"demo"}"#,
     )
     .unwrap();
+    fs::write(root.join("plugins/demo/terms.txt"), "mintglow\n").unwrap();
     refuses(&h, &["work", "feed", "show"]);
-    fs::remove_file(event).unwrap();
-    // Remove just the matching terms. An empty or unrelated answer cannot
-    // satisfy the positive assertions above and this control together.
-    fs::write(terms, "unrelatedterm\n").unwrap();
-    for (args, term) in probes {
-        let (out, _) = oracle::compare_live(&h, args, true, "control without the matching term");
-        assert!(out.stdout.contains(term), "{args:?}: {}", out.stdout);
-    }
+}
+
+#[test]
+fn terms_in_task_promise_and_roster_output_are_redacted() {
+    common::strict(NOW);
+    let h = output_home();
+    check_output(
+        &h,
+        &[
+            (
+                &["work", "promise", "add", "Review", "--due", "mintglow"],
+                "mintglow",
+            ),
+            (&["work", "promise", "scan"], "promises"),
+            (
+                &["work", "task", "Review mintglow", "--why", "mintglow"],
+                "proposed",
+            ),
+            (
+                &["work", "team", "add", "Demo", "--email", "mintglow"],
+                "mintglow",
+            ),
+            (&["work", "team", "feed"], "no kept teammate"),
+        ],
+    );
+    let work = h._dir.path().join("snap/data/work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("team.yaml"),
+        "team:\n- name: mintglow\n  chat: U0TEST\n",
+    )
+    .unwrap();
+    check_output(
+        &h,
+        &[
+            (&["work", "team", "list"], "teammate"),
+            (
+                &["work", "team", "remove", "mintglow"],
+                "removed from your team",
+            ),
+        ],
+    );
 }
 
 #[test]

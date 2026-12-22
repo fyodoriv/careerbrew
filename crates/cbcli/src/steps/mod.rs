@@ -59,6 +59,8 @@ macro_rules! declare_steps {
 
 step_modules!(declare_steps);
 
+const PLUGIN_LOCK: &str = "plugins.lock.json";
+
 /// What a handler may read: the run's environment, the resolved data root
 /// (also exported as `CAREERBREW_HOME`) and the registry.
 pub struct Ctx<'a> {
@@ -69,7 +71,7 @@ pub struct Ctx<'a> {
 
 impl Ctx<'_> {
     pub fn team_defaults_present(&self) -> bool {
-        let team_plugin = self.root.join("plugins.lock.json").is_file()
+        let team_plugin = self.root.join(PLUGIN_LOCK).is_file()
             && careerbrew_setup::plugins::installed_with_check(false).map_or(true, |plugins| {
                 plugins
                     .iter()
@@ -137,7 +139,7 @@ impl Ctx<'_> {
     /// plugin resources or plugin policy keeps this refusal after it
     /// redacts natively.
     pub fn plugins_present(&self) -> bool {
-        self.root.join("plugins.lock.json").exists()
+        self.root.join(PLUGIN_LOCK).exists()
     }
 
     /// True when a plugin may make `may_show_business()` true: its policy
