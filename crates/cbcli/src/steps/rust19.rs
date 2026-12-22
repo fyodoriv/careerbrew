@@ -27,7 +27,11 @@ use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
-use careerbrew_teacher::interview::{self, ascii_fold, default_loop, find_company, get, loop_steps, map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs, Patterns, ROUNDS, extra_knowledge, float_repr};
+use careerbrew_teacher::interview::{
+    self, ascii_fold, default_loop, extra_knowledge, find_company, float_repr, get, loop_steps,
+    map_or_empty, maps, merged_step, pairs, py_text, text_or, texts, truthy, uncovered, Pairs,
+    Patterns, ROUNDS,
+};
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
