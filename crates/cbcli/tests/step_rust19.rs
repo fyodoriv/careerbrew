@@ -534,7 +534,7 @@ fn prep_check_matches_python() {
         cli: &[],
         files: &[],
     });
-    refused(
+    same(
         &sealed,
         &["prep", "check", "Stripe"],
         "prep.check encrypted",

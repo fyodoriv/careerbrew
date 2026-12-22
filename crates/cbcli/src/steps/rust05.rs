@@ -561,10 +561,6 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
         SetPlan::Raised(class, message) => return config_set_error(ctx, class, &message),
         SetPlan::Write(..) => {}
     }
-    // A sealed write differs on every run; leave it to Python.
-    if store.encryption_enabled() {
-        return None;
-    }
     // Plan the write once before the lock file exists, so a refusal
     // writes nothing; then again under the lock.
     let plan = |store: &Store| -> Option<(Canon, String)> {
@@ -601,13 +597,10 @@ fn config_set(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> {
 
 /// `telemetry off`: `telemetry.set_consent("no")`, which is
 /// `config.set_value("telemetry_consent", "no")` and nothing else, then the
-/// fixed line. Same refusals as `config.set`: a sealed store, a settings
+/// fixed line. Same refusals as `config.set`: a settings
 /// file outside the YAML subset, or a validator answer other than a write.
 fn telemetry_off(ctx: &Ctx, store: &Store) -> Option<Outcome> {
     let started = std::time::Instant::now();
-    if store.encryption_enabled() {
-        return None;
-    }
     let plan = |store: &Store| -> Option<String> {
         let settings = stored_settings(store)?;
         match set_plan(&settings, "telemetry_consent", "no")? {

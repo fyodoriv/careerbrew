@@ -13,7 +13,7 @@
 //! an empty catalog, rows that each miss a required field (Python's
 //! `validate` returns before it starts the child), or a missing file.
 //! `exercises sync <slug>...` (no `--leetcode`, which reaches the network)
-//! is served in a plaintext home with a pinned clock. `exercises submit` is
+//! is served with a pinned clock. `exercises submit` is
 //! served only for a missing solution file or an unknown exercise id; a
 //! known id runs the learner's code in a limited child, left to Python.
 //!
@@ -623,11 +623,6 @@ fn sync(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Ou
         crate::args::Value::Missing => {}
         crate::args::Value::Text(name) if name.is_empty() => {}
         _ => return None,
-    }
-    let store = vault.store();
-    // A sealed write differs on every run; leave it to Python.
-    if store.encryption_enabled() {
-        return None;
     }
     let at = pinned_utc(vault)?;
     mark_solved(vault, args.list("solved"), at, "manual")
