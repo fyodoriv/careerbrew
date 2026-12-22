@@ -31,10 +31,11 @@ mod rest;
 #[path = "rust29o_day_run.rs"]
 pub(crate) mod run;
 use crate::args::Parsed;
-use crate::steps::rust14::{event_version_ok, get, inputs_ok};
-use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};
+use crate::steps::rust14::{context_ok, event_version_ok, get};
+use crate::steps::rust15::{local_path, plan_locks, plan_with, step_source, Opts};
 use crate::steps::Ctx;
 use crate::Outcome;
+use careerbrew_setup::plugins::Installed;
 use careerbrew_vault::canon::Canon;
 use chrono::NaiveDate;
 use serde_json::{Map, Value};
@@ -1058,25 +1059,161 @@ fn reported_bodies(report: &Value, source: &str, required: &[&str]) -> Option<Ve
     Some(texts)
 }
 
-/// `workflow_check.check(declared)` with no plugin; `required` names the
-/// primary agents, whose installed `/work` copies agentbrew reports. None
-/// refuses.
-fn workflow_rows(repo: &Path, home: &Path, steps: &[Value], required: &[&str]) -> Option<Vec<J>> {
+/// The end of `start.labels`: each plugin's source checkout shows as
+/// `plugin:<name>`.
+fn plugin_labels(installed: &[Installed], labels: &mut Vec<(String, String)>) {
+    for p in installed.iter().filter(|p| !local_path(p).is_empty()) {
+        if let Some(top) = toplevel(Path::new(local_path(p))) {
+            let path = shown(&top);
+            if !labels.iter().any(|(k, _)| *k == path) {
+                labels.push((path, format!("plugin:{}", p.name)));
+            }
+        }
+    }
+}
+
+/// The Agentfiles `check` reads for `workSteps`.
+fn default_agentfiles(repo: &Path, home: &Path, installed: &[Installed]) -> Vec<PathBuf> {
+    let mut files = vec![
+        repo.join("Agentfile.yaml"),
+        home.join(".config/agentbrew/Agentfile.yaml"),
+    ];
+    for p in installed.iter().filter(|p| !local_path(p).is_empty()) {
+        files.push(Path::new(local_path(p)).join("Agentfile.yaml"));
+    }
+    files
+}
+
+/// `workflow_check.plugin_preflight(declared, show=may_show_business())`: the
+/// lines of the failed checks over the plugins' own Agentfiles, steps and
+/// step files; empty with no plugin. None refuses.
+pub(in crate::steps) fn plugin_preflight(
+    ctx: &Ctx,
+    steps: &[Value],
+    installed: &[Installed],
+) -> Option<Vec<String>> {
+    if installed.is_empty() {
+        return Some(Vec::new());
+    }
+    let repo = crate::steps::unowned::repo_root()?;
+    let home = PathBuf::from(std::env::var("HOME").ok()?);
+    if !home.is_absolute() {
+        return None;
+    }
+    let required = primary_agents(&home)?;
     let report = if required.is_empty() {
         Value::Null
     } else {
-        command_report(repo)?
+        command_report(&repo)?
     };
-    workflow_rows_with_report(repo, home, steps, required, &report)
+    let mut files = std::collections::BTreeSet::new();
+    for p in installed {
+        if !local_path(p).is_empty() {
+            files.insert(Path::new(local_path(p)).join("Agentfile.yaml"));
+        }
+        files.insert(p.root.join("Agentfile.yaml"));
+    }
+    let files: Vec<PathBuf> = files.into_iter().collect();
+    let found = check_facts(
+        &repo,
+        &home,
+        steps,
+        &required,
+        &report,
+        &files,
+        Some(installed),
+    )?;
+    let mut lines: Vec<String> = found
+        .rows()
+        .into_iter()
+        .filter(|row| !row.1)
+        .map(|(check, _, value, safe)| format!("{check}: {value}. {safe}"))
+        .collect();
+    if !crate::steps::rust16::business_hidden(ctx) {
+        lines.extend(found.lost);
+        for path in &found.missing {
+            lines.push(format!("missing instruction path: {path}"));
+        }
+        for step in &found.unresolved {
+            lines.push(format!("unresolved step: {step}"));
+        }
+    }
+    Some(lines)
 }
 
-fn workflow_rows_with_report(
+/// What `workflow_check.check` finds.
+struct Facts {
+    ready: bool,
+    missing: std::collections::BTreeSet<String>,
+    optional: std::collections::BTreeSet<String>,
+    lost: std::collections::BTreeSet<String>,
+    unresolved: Vec<String>,
+}
+
+impl Facts {
+    /// The four rows: `check`, `ok`, `value` and `safe`.
+    fn rows(&self) -> [(&'static str, bool, String, &'static str); 4] {
+        let ready = if self.ready {
+            "ready"
+        } else {
+            "missing, stale or readiness unavailable"
+        };
+        let optional = if self.optional.is_empty() {
+            String::new()
+        } else {
+            format!(", {} optional path(s) not found", self.optional.len())
+        };
+        [
+            ("installed-command", self.ready, ready.to_owned(), "preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit"),
+            ("command-paths", self.missing.is_empty(), format!("{} missing path(s){optional}", self.missing.len()), "repair the missing ~/ paths in the installed /work source, then agentbrew sync"),
+            ("plan-steps", self.lost.is_empty(), format!("{} missing legacy step(s)", self.lost.len()), "move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh"),
+            ("step-files", self.unresolved.is_empty(), format!("{} unresolved step(s)", self.unresolved.len()), "repair each source_error in careerbrew day run --json; restore its declared file in its owning source"),
+        ]
+    }
+}
+
+/// The texts `check` reads for a plugin's step when `plugin_roots` holds its
+/// origin: its own fields, then its file. False for a file it cannot read
+/// inside the plugin.
+fn plugin_texts(step: &Value, file: &Path, root: &Path, texts: &mut Vec<String>) -> Option<bool> {
+    for key in ["about", "verify", "cycle", "review_ask_cycle"] {
+        match step.get(key) {
+            None => {}
+            Some(value) => texts.push(value.as_str()?.to_owned()),
+        }
+    }
+    for key in ["watch", "uses", "scope"] {
+        match step.get(key) {
+            None => {}
+            Some(Value::Array(items)) => {
+                for item in items {
+                    texts.push(item.as_str()?.to_owned());
+                }
+            }
+            Some(_) => return None,
+        }
+    }
+    let inside = std::fs::canonicalize(file)
+        .ok()
+        .zip(std::fs::canonicalize(root).ok())
+        .is_some_and(|(file, root)| file.starts_with(root));
+    let text = inside.then(|| std::fs::read_to_string(file).ok()).flatten();
+    let read = text.is_some();
+    texts.extend(text);
+    Some(read)
+}
+
+/// `check`'s facts. `plugins` is `plugin_roots`: with it, a step with no file
+/// is not counted, and a plugin step's own texts are read too.
+fn check_facts(
     repo: &Path,
     home: &Path,
     steps: &[Value],
     required: &[&str],
     report: &Value,
-) -> Option<Vec<J>> {
+    agentfiles: &[PathBuf],
+    plugins: Option<&[Installed]>,
+) -> Option<Facts> {
     let (ready, first, installed) = match careerbrew_setup::workflow::work_command(repo).ok()? {
         Some((path, text)) => {
             let source = path.to_str()?;
@@ -1088,9 +1225,41 @@ fn workflow_rows_with_report(
         }
         None => (false, String::new(), Vec::new()),
     };
+    let mut texts = vec![first];
+    texts.extend(installed);
+    let mut unresolved = Vec::new();
+    for step in steps {
+        let name = step.get("step").and_then(Value::as_str)?;
+        let origin = step.get("from").and_then(Value::as_str).unwrap_or("");
+        let root = plugins.and_then(|list| {
+            list.iter()
+                .find(|p| origin.strip_prefix("plugin:") == Some(p.name.as_str()))
+        });
+        let file = match step.get("path").and_then(Value::as_str) {
+            Some(path) if !path.is_empty() => Some(expand(path, home)?),
+            _ => None,
+        };
+        // Python adds the step's fields before it looks at the file.
+        let mut own = Vec::new();
+        let read = match (&root, &file) {
+            (Some(p), Some(file)) => plugin_texts(step, file, &p.root, &mut own)?,
+            (Some(p), None) => {
+                plugin_texts(step, Path::new(""), &p.root, &mut own)?;
+                true
+            }
+            (None, _) => true,
+        };
+        texts.extend(own);
+        match &file {
+            None if plugins.is_none() => unresolved.push(name.to_owned()),
+            None => {}
+            Some(file) if !file.is_file() || !read => unresolved.push(name.to_owned()),
+            Some(_) => {}
+        }
+    }
     let mut missing: std::collections::BTreeSet<String> = Default::default();
     let mut optional: std::collections::BTreeSet<String> = Default::default();
-    for text in std::iter::once(&first).chain(installed.iter()) {
+    for text in &texts {
         for (p, fallback) in home_paths(&strip_fences(text)) {
             if !home_path_exists(&p, home) {
                 if fallback {
@@ -1101,66 +1270,53 @@ fn workflow_rows_with_report(
             }
         }
     }
-    let lost = careerbrew_setup::preflight::unplanned_steps(
-        steps,
-        &[
-            repo.join("Agentfile.yaml"),
-            home.join(".config/agentbrew/Agentfile.yaml"),
-        ],
-    )
-    .len();
-    let mut unresolved = 0;
-    for step in steps {
-        match step.get("path").and_then(Value::as_str) {
-            Some(path) if !path.is_empty() => {
-                if !expand(path, home)?.is_file() {
-                    unresolved += 1;
-                }
-            }
-            _ => unresolved += 1,
-        }
-    }
-    Some(vec![
+    let lost = careerbrew_setup::preflight::unplanned_steps(steps, agentfiles);
+    Some(Facts {
+        ready,
+        missing,
+        optional,
+        lost,
+        unresolved,
+    })
+}
+
+/// `workflow_check.check(declared)` with its default Agentfiles; `required`
+/// names the primary agents, whose installed `/work` copies agentbrew
+/// reports. None refuses.
+fn workflow_rows(
+    repo: &Path,
+    home: &Path,
+    steps: &[Value],
+    required: &[&str],
+    installed: &[Installed],
+) -> Option<Vec<J>> {
+    let report = if required.is_empty() {
+        Value::Null
+    } else {
+        command_report(repo)?
+    };
+    let files = default_agentfiles(repo, home, installed);
+    workflow_rows_with_report(repo, home, steps, required, &report, &files)
+}
+
+fn workflow_rows_with_report(
+    repo: &Path,
+    home: &Path,
+    steps: &[Value],
+    required: &[&str],
+    report: &Value,
+    agentfiles: &[PathBuf],
+) -> Option<Vec<J>> {
+    let found = check_facts(repo, home, steps, required, report, agentfiles, None)?;
+    let rows = found.rows().into_iter().map(|(check, ok, value, safe)| {
         J::M(vec![
-            ("check", s("installed-command")),
-            ("ok", J::B(ready)),
-            (
-                "value",
-                s(if ready {
-                    "ready"
-                } else {
-                    "missing, stale or readiness unavailable"
-                }),
-            ),
-            ("safe", s("preserve and adopt edited /work copies into the source, then run agentbrew sync; never remove an unknown owner edit")),
-        ]),
-        J::M(vec![
-            ("check", s("command-paths")),
-            ("ok", J::B(missing.is_empty())),
-            (
-                "value",
-                s(format!("{} missing path(s)", missing.len())
-                    + &if optional.is_empty() {
-                        String::new()
-                    } else {
-                        format!(", {} optional path(s) not found", optional.len())
-                    }),
-            ),
-            ("safe", s("repair the missing ~/ paths in the installed /work source, then agentbrew sync")),
-        ]),
-        J::M(vec![
-            ("check", s("plan-steps")),
-            ("ok", J::B(lost == 0)),
-            ("value", s(format!("{lost} missing legacy step(s)"))),
-            ("safe", s("move Agentfile workSteps into the plugin manifest work_steps, then careerbrew plugin refresh")),
-        ]),
-        J::M(vec![
-            ("check", s("step-files")),
-            ("ok", J::B(unresolved == 0)),
-            ("value", s(format!("{unresolved} unresolved step(s)"))),
-            ("safe", s("repair each source_error in careerbrew day run --json; restore its declared file in its owning source")),
-        ]),
-    ])
+            ("check", s(check)),
+            ("ok", J::B(ok)),
+            ("value", s(value)),
+            ("safe", s(safe)),
+        ])
+    });
+    Some(rows.collect())
 }
 
 /// `cron_check.check(env)` with no saved loop (the plan home has none).
@@ -1557,7 +1713,7 @@ fn earlier_day_session(root: &Path) -> Option<bool> {
 /// The plain `day start`, with or without `--json`.
 pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_workday::questions;
-    if !inputs_ok(ctx) || !event_version_ok() {
+    if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -1608,7 +1764,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None; // a label is a `re.sub` replacement
         }
         let from = step.get("from").and_then(Value::as_str)?;
-        if !matches!(from, "careerbrew" | "settings") {
+        if !matches!(from, "careerbrew" | "settings") && !from.starts_with("plugin:") {
             return None;
         }
         let uses: Vec<&str> = match step.get("uses") {
@@ -1630,7 +1786,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 expand(path, &home)?;
             }
         }
-        sources.push((name, outs, step_source(root, step)?));
+        sources.push((name, outs, step_source(root, step, &plan.installed)?));
     }
     if !need_signin.is_empty() && !probe.is_empty() {
         // `questions.record` must take the ask (its text has a length limit).
@@ -1697,6 +1853,13 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             add(toplevel(Path::new(&path)), "setting".to_owned(), true);
         }
     }
+    for p in plan.installed.iter().filter(|p| !local_path(p).is_empty()) {
+        add(
+            toplevel(Path::new(local_path(p))),
+            format!("plugin:{}", p.name),
+            true,
+        );
+    }
     for (name, outs, source) in &sources {
         for (_, path) in outs {
             add(toplevel(Path::new(path)), format!("uses:{name}"), true);
@@ -1732,6 +1895,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             labels.push((path, why[0].clone()));
         }
     }
+    plugin_labels(&plan.installed, &mut labels);
     for (name, outs, _) in &sources {
         for (raw, path) in outs {
             for key in [raw.clone(), shown(path)] {
@@ -1754,7 +1918,13 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     for (i, (top, why, _)) in found.iter().enumerate() {
         refresh.push((refresh_one(top), why.clone(), duplicate_of[i].clone()));
     }
-    checks.extend(workflow_rows(&repo, &home, &plan.steps, &agents)?);
+    checks.extend(workflow_rows(
+        &repo,
+        &home,
+        &plan.steps,
+        &agents,
+        &plan.installed,
+    )?);
     checks.push(cron_row(&goal));
     let (status, why) = if need_signin.is_empty() {
         ("none needed", String::new())
@@ -1955,7 +2125,7 @@ mod workflow_tests {
         fs::create_dir_all(source.parent().unwrap()).unwrap();
         fs::create_dir_all(wrapper.parent().unwrap()).unwrap();
         let check = |steps: &[Value], report: &Value, hosts: &[&str]| {
-            let rows = workflow_rows_with_report(&repo, &repo, steps, hosts, report).unwrap();
+            let rows = workflow_rows_with_report(&repo, &repo, steps, hosts, report, &[]).unwrap();
             let rows: Vec<_> = rows.iter().map(to_value).collect();
             let names: Vec<_> = rows.iter().map(|r| r["check"].as_str().unwrap()).collect();
             assert_eq!(

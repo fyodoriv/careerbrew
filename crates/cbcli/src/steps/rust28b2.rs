@@ -4,7 +4,7 @@
 //! fake `git` on `PATH` (`crates/cbcli/tests/common/mod.rs`, `fake_tools`)
 //! or with a settings error Python raises before any git, plugin or write.
 //! Every other case refuses (exit 64) and Python runs it.
-use super::rust14::{cli_error, event_version_ok, get, inputs_ok, read_yaml};
+use super::rust14::{cli_error, context_ok, event_version_ok, get, inputs_ok, read_yaml};
 use super::Ctx;
 use crate::args::Parsed;
 use crate::Outcome;
@@ -45,7 +45,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         return super::rust28b2_collect::work_collect(ctx);
     }
-    if !inputs_ok(ctx) || !event_version_ok() {
+    // `day run` reads an installed plugin itself; the others do not.
+    let ready = if name == "day.run" {
+        context_ok(ctx)
+    } else {
+        inputs_ok(ctx)
+    };
+    if !ready || !event_version_ok() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -54,7 +60,13 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "peer.status" => peer_status(args, ctx),
         "day.run" => day_run(ctx)
             .or_else(|| super::rust28b::day::run::day_run(args, ctx))
-            .or_else(|| super::rust15::day_run(args, ctx)),
+            .or_else(|| {
+                if ctx.plugins_present() {
+                    None
+                } else {
+                    super::rust15::day_run(args, ctx)
+                }
+            }),
         // `indie` is personal-only: on a corporate role Python's
         // `machine.guard` refuses, so hand over before any write (#849).
         "indie.run" if !super::rust19::personal(ctx) => None,

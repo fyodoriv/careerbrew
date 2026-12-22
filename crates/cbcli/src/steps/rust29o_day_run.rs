@@ -21,11 +21,11 @@
 //! - for a live preflight (no saved one): the forms the day start refuses.
 use super::rest;
 use super::{
-    cron_row, env_text, expand, machine_ok, mcp_rows, projects_ok, py_name, py_space, shell_rows,
-    truthy, workflow_rows, J,
+    cron_row, env_text, expand, machine_ok, mcp_rows, plugin_labels, projects_ok, py_name,
+    py_space, shell_rows, truthy, workflow_rows, J,
 };
 use crate::args::Parsed;
-use crate::steps::rust15::{plan_locks, plan_with, step_source, Opts};
+use crate::steps::rust15::{local_path, plan_locks, plan_with, plugin_steps, step_source, Opts};
 use crate::steps::rust16::business_hidden;
 use crate::steps::rust28b::start::{commit, primary_agents, shown, toplevel};
 use crate::steps::Ctx;
@@ -202,17 +202,21 @@ fn machine_role(root: &Path) -> Option<O> {
     }
 }
 
-/// `mode.decide` with no company plugin installed (the home holds no plugin
-/// lock) and no job search (no goals and no search start).
-fn mode(role: &O, argument: &str) -> O {
+/// `mode.decide` with `plugins` installed company plugins and no job search
+/// (no goals and no search start).
+fn mode(role: &O, argument: &str, plugins: usize) -> O {
     let corporate = matches!(role, O::S(r) if r == "corporate");
     let mut chosen: Vec<(&str, String)> = Vec::new();
     let mut skipped: Vec<(&str, &str)> = Vec::new();
     if corporate {
-        chosen.push((
-            "corporate-setup",
-            "corporate machine and no company plugin is installed".to_owned(),
-        ));
+        if plugins == 0 {
+            chosen.push((
+                "corporate-setup",
+                "corporate machine and no company plugin is installed".to_owned(),
+            ));
+        } else {
+            skipped.push(("corporate-setup", "a company plugin is installed"));
+        }
         chosen.push((
             "work-day",
             "corporate machine: the work day runs the plugin's steps".to_owned(),
@@ -585,7 +589,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         let from = step.get("from").and_then(Value::as_str)?;
-        if !matches!(from, "careerbrew" | "settings") {
+        if !matches!(from, "careerbrew" | "settings") && !from.starts_with("plugin:") {
             return None;
         }
         let uses: Vec<&str> = match step.get("uses") {
@@ -608,7 +612,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
         }
         names.push(name.clone());
-        sources.push((name, outs, step_source(root, step)?));
+        sources.push((name, outs, step_source(root, step, &plan.installed)?));
     }
     projects_ok(root)?;
     machine_ok(root)?;
@@ -640,7 +644,8 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .get("work_step_timeout")
         .and_then(Value::as_i64)
         .unwrap_or(30);
-    let found = careerbrew_workday::steps::declared(root, &configured, &[], timeout).ok()?;
+    let sets = plugin_steps(&plan.installed);
+    let found = careerbrew_workday::steps::declared(root, &configured, &sets, timeout).ok()?;
     let mut late = BTreeSet::new();
     if text_of(sign.get("status")) == "failed" {
         late.extend(need_signin.iter().cloned());
@@ -727,6 +732,13 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let path = rest::checkout_path(w, &home)?;
             add(toplevel(Path::new(&path)), "setting".to_owned(), true);
         }
+    }
+    for p in plan.installed.iter().filter(|p| !local_path(p).is_empty()) {
+        add(
+            toplevel(Path::new(local_path(p))),
+            format!("plugin:{}", p.name),
+            true,
+        );
     }
     for (name, outs, source) in &sources {
         for (_, path) in outs {
@@ -856,6 +868,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             labels.push((path, why[0].clone()));
         }
     }
+    plugin_labels(&plan.installed, &mut labels);
     for (name, outs, _) in &sources {
         for (raw, path) in outs {
             for key in [raw.clone(), shown(path)] {
@@ -888,7 +901,13 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             }
             let mut checks = shell_rows(&shell_env)?;
             checks.extend(mcp_rows(&home)?);
-            checks.extend(workflow_rows(&repo, &home, &plan.steps, &agents)?);
+            checks.extend(workflow_rows(
+                &repo,
+                &home,
+                &plan.steps,
+                &agents,
+                &plan.installed,
+            )?);
             checks.push(cron_row(&goal));
             O::L(checks.iter().map(from_j).collect())
         }
@@ -1093,7 +1112,7 @@ pub(crate) fn day_run(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ("day", st(day.to_string())),
         ("machine", role.clone()),
         ("rule", st(rule)),
-        ("mode", mode(&role, &argument)),
+        ("mode", mode(&role, &argument, plan.installed.len())),
         ("steps", O::L(steps)),
         (
             "about_missing",

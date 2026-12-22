@@ -33,6 +33,8 @@
 //! - a component returns an error Python does not print as `error: ...`.
 //!
 //! The helpers marked `pub(crate)` are shared with `rust17`.
+#[path = "rust16_suggest.rs"]
+mod suggest;
 use super::{Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
@@ -145,7 +147,7 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.accept" | "day.dismiss" | "day.answer" | "day.reopen" => {
             day_decide(name, args, ctx, &terms, started)
         }
-        "day.suggest" => one(inbox_suggest(args, ctx)?),
+        "day.suggest" => suggest::run(args, ctx, &terms),
         "day.suggestions" => super::said(inbox_suggestions(args, ctx)?, &terms, Said::Unknown),
         "day.accept-all" | "day.dismiss-all" => day_group(name, args, ctx, &terms),
         "day.handoff" => handoff(args, ctx, &terms),
@@ -2431,24 +2433,6 @@ fn day_group(command: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Optio
         stdout.push_str(&say_one(&format!("  {id}: {error}"), terms)?);
     }
     Some(out(stdout, i32::from(!result.failed.is_empty())))
-}
-
-/// Only the missing-plugin error is native. Python stores real suggestions.
-fn inbox_suggest(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let plugin = args.text("plugin")?;
-    if careerbrew_setup::redaction::installed()?
-        .iter()
-        .any(|p| p.name == plugin)
-    {
-        return None;
-    }
-    pin_clock(&ctx.root)?;
-    Some(super::rust14::cli_error(
-        ctx,
-        "day.suggest",
-        "inboxerror",
-        &format!("plugin {plugin} is not installed (see `careerbrew plugin list`)"),
-    ))
 }
 
 /// The characters `str.splitlines()` breaks on besides `\n`.

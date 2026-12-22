@@ -1,0 +1,247 @@
+//! `day start`, `run`, `check`, `end` and `suggest` in a home with a plugin,
+//! against what the pinned Python prints, writes and logs for the same
+//! synthetic home. Record `fixtures/day_plugin.json` again:
+//! `uv run python tests/oracles/day_plugin.py`.
+use serde_json::{json, Map, Value};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const EVENTS: &[&str] = &[
+    "day.inbox.suggest",
+    "workday.start",
+    "workday.end",
+    "report.write",
+    "cli.error",
+];
+const FIELDS: &[&str] = &[
+    "event",
+    "status",
+    "source_kind",
+    "checkouts",
+    "traps",
+    "signin",
+    "command",
+];
+
+fn str_of(value: &Value) -> &str {
+    value.as_str().unwrap()
+}
+
+fn git(folder: &Path, home: &Path, args: &[&str]) -> String {
+    let date = "2026-11-01T00:00:00+00:00";
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(folder)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", home)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_AUTHOR_NAME", "fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+        .env("GIT_AUTHOR_DATE", date)
+        .env("GIT_COMMITTER_NAME", "fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+        .env("GIT_COMMITTER_DATE", date)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}");
+    String::from_utf8(out.stdout).unwrap().trim().to_owned()
+}
+
+/// The case's files, the plugin's source checkout and fixed stand-ins for
+/// the tools the shell checks read.
+fn home_of(case: &Value, base: &Path) -> PathBuf {
+    let root = base.join("data");
+    std::fs::create_dir_all(&root).unwrap();
+    for (name, body) in case["files"].as_object().unwrap() {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let body = str_of(body).replace("<base>", base.to_str().unwrap());
+        std::fs::write(path, body).unwrap();
+    }
+    let source = base.join("src");
+    git(&source, base, &["init", "-q", "-b", "main"]);
+    git(&source, base, &["add", "-A"]);
+    git(&source, base, &["commit", "-qm", "test: create fixture"]);
+    std::fs::create_dir_all(base.join("bin")).unwrap();
+    for (name, line) in [
+        ("sed", "echo 'sed (GNU sed) 4.9'"),
+        ("bash", "echo 5"),
+        ("python3", "exit 0"),
+    ] {
+        let tool = base.join("bin").join(name);
+        std::fs::write(&tool, format!("#!/bin/sh\n{line}\n")).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    root
+}
+
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap()
+}
+
+fn native(root: &Path, base: &Path, case: &Value) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    command
+        .arg("day")
+        .args(case["args"].as_array().unwrap().iter().map(str_of))
+        .current_dir(repo())
+        .env_clear()
+        .env("PATH", format!("{}/bin:/usr/bin:/bin", base.display()))
+        .env("HOME", base)
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+        .env("CAREERBREW_NOW", str_of(&case["now"]))
+        .env("CAREERBREW_ENCRYPT", "off")
+        .env("CAREERBREW_EVENTS", "on")
+        .env("DO_NOT_TRACK", "1")
+        .env("SHELL", "/bin/sh");
+    command
+}
+
+/// The exit code and the text with all three streams on a pseudo-terminal.
+fn on_terminal(mut command: Command) -> (Option<i32>, String) {
+    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable. Request default terminal settings.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
+    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let mut child = command
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(command);
+    let mut out = Vec::new();
+    // Linux ends a PTY with EIO.
+    let _ = reader.read_to_end(&mut out);
+    let code = child.wait().unwrap().code();
+    (code, String::from_utf8_lossy(&out).replace("\r\n", "\n"))
+}
+
+fn masked(text: &str, base: &Path) -> String {
+    let repo = repo();
+    let commit = git(&repo, base, &["rev-parse", "--short=12", "HEAD"]);
+    text.replace(repo.to_str().unwrap(), "<repo>")
+        .replace(base.to_str().unwrap(), "<base>")
+        .replace(&commit, "<commit>")
+        .replace(&commit[..8], "<commit>")
+}
+
+/// Every file the command left in the data folder, but logs, locks and the
+/// plugin's own.
+/// `updated_at` is the wall clock, not `CAREERBREW_NOW`.
+fn timeless(text: &str) -> String {
+    let mut parts = text.split("\"updated_at\": \"");
+    let mut out = parts.next().unwrap_or("").to_owned();
+    for part in parts {
+        let end = part.find('"').unwrap_or(0);
+        out.push_str("\"updated_at\": \"<now>");
+        out.push_str(&part[end..]);
+    }
+    out
+}
+
+fn written(root: &Path, base: &Path) -> Value {
+    let mut out = Map::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+            if name.starts_with("logs") || name.starts_with("plugins") {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path.clone());
+            } else if !name.ends_with(".lock") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                out.insert(name.to_owned(), json!(timeless(&masked(&text, base))));
+            }
+        }
+    }
+    Value::Object(out)
+}
+
+fn events(root: &Path) -> Vec<Value> {
+    let mut logs: Vec<PathBuf> = std::fs::read_dir(root.join("logs"))
+        .map(|dir| dir.map(|entry| entry.unwrap().path()).collect())
+        .unwrap_or_default();
+    logs.sort();
+    logs.iter()
+        .filter(|path| path.extension().is_some_and(|e| e == "jsonl"))
+        .flat_map(|path| {
+            let text = std::fs::read_to_string(path).unwrap();
+            text.lines()
+                .map(|line| serde_json::from_str::<Value>(line).unwrap())
+                .collect::<Vec<_>>()
+        })
+        .filter(|row| EVENTS.contains(&str_of(&row["event"])))
+        .map(|row| {
+            let kept: Map<String, Value> = FIELDS
+                .iter()
+                .filter_map(|key| Some(((*key).to_owned(), row.get(*key)?.clone())))
+                .collect();
+            Value::Object(kept)
+        })
+        .collect()
+}
+
+#[test]
+fn day_commands_in_a_plugin_home_are_native_and_match_python() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let cases = record["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    let mut failed = Vec::new();
+    for case in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let root = home_of(case, &base);
+        let mut command = native(&root, &base, case);
+        let (code, stdout, stderr) = if case["terminal"] == json!(true) {
+            let (code, text) = on_terminal(command);
+            (code, text, String::new())
+        } else {
+            let out = command.output().unwrap();
+            (
+                out.status.code(),
+                String::from_utf8_lossy(&out.stdout).into_owned(),
+                String::from_utf8_lossy(&out.stderr).into_owned(),
+            )
+        };
+        let got = json!({
+            "code": code,
+            "stdout": masked(&stdout, &base),
+            "written": written(&root, &base),
+            "events": events(&root),
+        });
+        let want = json!({
+            "code": case["code"],
+            "stdout": case["stdout"],
+            "written": case["written"],
+            "events": case["events"],
+        });
+        if got != want {
+            failed.push(format!(
+                "{}\n got: {got}\nwant: {want}\nerr: {stderr}",
+                str_of(&case["name"])
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}

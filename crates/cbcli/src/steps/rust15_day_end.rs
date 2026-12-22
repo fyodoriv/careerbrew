@@ -25,7 +25,8 @@ const OPEN_PR_IN: &str = r#"s=$(gh pr view "$0" --repo "$1" --json state -q .sta
 /// The files an end of day meets beyond the plan home: the day's work rows,
 /// the day log, the shown PM draft and the dated handoffs.
 pub(super) fn end_file_ok(rel: &str) -> bool {
-    if rel == "machine.yaml" {
+    // The plugin lock and the plugins' own files: the plan reads them.
+    if rel == "machine.yaml" || rel == "plugins.lock.json" || rel.starts_with("plugins/") {
         return true;
     }
     let Some(name) = rel.strip_prefix("day/") else {

@@ -386,10 +386,10 @@ day.accept,plugin,native,handled
 day.accept-all,plugin,native,handled
 day.active,plugin,native,handled
 day.answer,plugin,native,handled
-day.check,plugin,python,exit-64
+day.check,plugin,native,handled
 day.dismiss,plugin,native,handled
 day.dismiss-all,plugin,native,handled
-day.end,plugin,python,exit-64
+day.end,plugin,native,handled
 day.handoff,plugin,native,handled
 day.history,plugin,python,exit-64
 day.inbox,plugin,native,handled
@@ -408,11 +408,11 @@ day.question.stamp,plugin,native,handled
 day.render,plugin,native,handled
 day.reopen,plugin,native,handled
 day.results,plugin,native,handled
-day.run,plugin,python,exit-64
+day.run,plugin,native,handled
 day.send,plugin,python,exit-64
 day.sessions-page,plugin,native,handled
-day.start,plugin,python,exit-64
-day.suggest,plugin,python,exit-64
+day.start,plugin,native,handled
+day.suggest,plugin,native,handled
 day.suggestions,plugin,native,handled
 day.update,plugin,native,handled
 day.watch,plugin,native,handled

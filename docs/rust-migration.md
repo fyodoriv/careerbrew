@@ -10536,7 +10536,7 @@ Every check runs before it claims the day, so a refusal leaves no `end` record.
 
 It still hands over to Python for:
 
-- a loop or session store, a plugin, or a file the day plan does not read;
+- a loop or session store, or a file the day plan does not read;
 - the owner's own edit of the PM draft, or a saved PM edit history it cannot read;
 - settings, rows or calendar data that the day log or the day plan refuses;
 - `--json` on a day that already ended.
@@ -10547,6 +10547,28 @@ The census moves `day.end` to native in the init and tty homes (2 rows).
 - **Measurement**: `cargo xtask python-need`, and `cargo test --locked -p careerbrew-cli --test day_end` on hosted Linux.
 - **Success**: `day.end` is native in init and tty, and 100% of the recorded cases match.
 - **Pivot**: 1 mismatch after 2 fix rounds keeps `day end` in Python.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Day commands in a home with a plugin
+
+`day start`, `day run`, `day check`, `day end` and `day suggest` now run without Python when a plugin is installed.
+The plan holds the plugin's `work_steps`, skills and source checkout.
+`day check` runs the plugin preflight (`plugin_preflight` in `crates/cbcli/src/steps/rust28b_day.rs`).
+`day suggest` writes the suggestion and its inbox item (`crates/cbcli/src/steps/rust16_suggest.rs`).
+
+These still hand over to Python:
+
+- a plugin whose policy lets an agent read business data;
+- a team setting, for these commands, or a plugin's ladder, for `day end`;
+- a plugin source folder that is not an absolute path;
+- every other condition the same command already hands over in a home with no plugin.
+
+The census moves the five commands to native in the plugin home (5 rows).
+
+- **Hypothesis**: the five day commands need no Python in a home with a plugin.
+- **Measurement**: `cargo xtask python-need`, and `cargo test --locked -p careerbrew-cli --test day_plugin` on hosted Linux.
+- **Success**: the five commands are native in the plugin home, and 100% of the recorded cases match.
+- **Pivot**: 1 mismatch after 2 fix rounds keeps that command in Python.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 **Missing records in an `init` home (#1278).** `open`, `notify.open`,
