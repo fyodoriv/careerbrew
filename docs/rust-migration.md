@@ -4756,6 +4756,12 @@ Evidence limits (not observable as a differential case):
 - **Pivot** — Forward any case with different output, stored status or events to Python before the write.
 - **Anchor** — [Project archive rules](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
+The CLI saves archive and unarchive changes under the same project lock
+as activation and deactivation. Archiving an already inactive project
+retains its original status date. Prep projects still need readiness
+checks and promises have a separate closure state. Rust forwards both
+kinds to Python before changing the file, including when given `--force`.
+
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.

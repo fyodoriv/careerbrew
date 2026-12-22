@@ -406,6 +406,40 @@ fn work_project_rules_set_matches_python() {
 }
 
 #[test]
+fn archive_keeps_the_first_date_and_unarchive_restores_watching() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "archive-dates",
+        cli: &[],
+        files: &[ZONE, PLAIN, (
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    archived_at: '2026-10-01T08:00:00+00:00'\n    status_reason: Earlier reason\n    title: Saved title\n",
+        )],
+    });
+    for action in ["archive", "unarchive"] {
+        let args = ["work", "project", action, "alpha"];
+        same(&home, &args, action);
+        let result = observe(&home, &args, &Side::Native);
+        assert_eq!(result.code, Some(0));
+        let yaml = std::fs::read_to_string(home.data.join("work/projects.yaml")).unwrap();
+        let saved = careerbrew_setup::value::yaml_read(&yaml).unwrap();
+        let project = &saved["projects"]["alpha"];
+        assert_eq!(project["title"], "Saved title");
+        if action == "archive" {
+            assert_eq!(project["archived_at"], "2026-10-01T08:00:00+00:00");
+            assert_eq!(project["status_since"], "2026-10-01");
+            assert_eq!(project["status_reason"], "archived");
+            assert_eq!(project["status"], "inactive");
+        } else {
+            assert!(project.get("archived_at").is_none());
+            assert_eq!(project["status_since"], "2026-11-20");
+            assert_eq!(project["status_reason"], "");
+            assert_eq!(project["status"], "active");
+        }
+    }
+}
+
+#[test]
 fn work_project_remove_and_archive_match_python() {
     strict(NOW);
     let home = projects_home("remove");
@@ -424,12 +458,17 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",
     );
+    refused(
+        &home,
+        &["work", "project", "archive", "prepper"],
+        "open prep gates stay with Python",
+    );
     same(
         &home,
         &["work", "project", "archive", "nope"],
         "work.project.archive unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "archive", "beta"],
         "work.project.archive real write",
@@ -444,7 +483,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "unarchive", "nope"],
         "work.project.unarchive no projects",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "unarchive", "beta"],
         "work.project.unarchive real write",
@@ -2873,6 +2912,20 @@ fn route302_project_status() {
   training:
     kind: prep
 "#,
+    );
+    for action in ["archive", "unarchive"] {
+        for project in ["training", "commitment"] {
+            assert_refused_unwritten(
+                &home,
+                &["work", "project", action, project],
+                "prep and promise state",
+            );
+        }
+    }
+    assert_refused_unwritten(
+        &home,
+        &["work", "project", "archive", "training", "--force"],
+        "forced prep archive",
     );
     for project in ["current", "paused", "missing", "commitment"] {
         same(
