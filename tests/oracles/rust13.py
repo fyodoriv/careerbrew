@@ -471,7 +471,9 @@ def _source_failures(base: Path) -> dict[str, Any]:
     _connectors(["slack", "pagerduty", "outlook"])
     store.write_text(paths.sub("sensitive-terms.txt"), "CANARYSOURCE\n")
     plugin_root = paths.sub("plugins", "feedplug")
-    store.write_yaml(plugin_root / "careerbrew-plugin.yaml", {"name": "feedplug", "version": "0.1.0", "sensitive_terms": "missing.txt"})
+    store.write_yaml(plugin_root / "careerbrew-plugin.yaml", {"name": "feedplug", "version": "0.1.0", "sensitive_terms": "none.txt"})
+    # The same input as the Rust side: a plugin with no term of its own (#1290).
+    store.write_text(plugin_root / "none.txt", "")
     store.write_json(paths.sub("plugins.lock.json"), {"plugins": {"feedplug": {"origin": "plugin:feedplug"}}})
 
     def fail_absent(_cfg):
