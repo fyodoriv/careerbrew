@@ -9,6 +9,7 @@ crates/cbcli/registry/registry.json:
   meta   the Python minor version, help width, row count and repeatable option modes
   notes  TERMINAL_ONLY, CONFIRM, YES_FROM_CONFIRM, and AGENT_NOTES, verbatim
   rows   the exact `careerbrew actions --json` rows
+  exclusive  CLI option groups and their required-choice rule, keyed by command
   help   each parser path ("" for the root, "day", "config set") to its --help text at 80 columns
 `actions.catalog()`, the web app's Actions view, and the native pilot binary read this file.
 
@@ -53,9 +54,11 @@ def export() -> dict[str, Any]:
         rows = json.loads(json.dumps(actions.registry_rows()))
         parser = build_parser()
         help_texts = _help_texts(parser)
+        leaves = actions._leaves(parser)
+        exclusive = {".".join(path): [{"required": group.required, "flags": [a.option_strings[0] for a in group._group_actions]} for group in leaf._mutually_exclusive_groups] for path, leaf in leaves if leaf._mutually_exclusive_groups}
         # Public rows expose only "many". Keep parser details out of the web forms.
         list_options: dict[str, dict[str, str]] = {}
-        for path, leaf in actions._leaves(parser):
+        for path, leaf in leaves:
             for action in leaf._actions:
                 if isinstance(action, argparse._ExtendAction) and action.nargs == "+":
                     mode = "extend"
@@ -79,6 +82,7 @@ def export() -> dict[str, Any]:
             "agent_notes": actions.AGENT_NOTES,
         },
         "rows": rows,
+        "exclusive": exclusive,
         "help": help_texts,
     }
 
