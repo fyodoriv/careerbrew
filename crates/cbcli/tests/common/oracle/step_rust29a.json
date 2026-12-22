@@ -25,7 +25,7 @@
         "stdout": "error: 'utf-8' codec can't decode byte 0xff in position 2: invalid start byte\n"
       },
       "served": true,
-      "start": "fe40f3df8ee53e01caa481426d349ee3846e017d7c88aec2771c9569c7a60ae9"
+      "start": "0bd1289f828e12d43d48051b682f24221cfe659d7136b02fa8f11d373af8cfc1"
     },
     "checkup_runs_plugin_steps_and_flags_a_changed_plugin#0": {
       "args": [
@@ -52,7 +52,7 @@
         "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\nFAIL  plugin files unchanged (1 changed)  -> careerbrew plugin refresh\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\npass  [REDACTED]: smoke\nFAIL  [REDACTED]: lint  -> exit 3\npass  [REDACTED]: step\ncheckup: 11/14 passed\n"
       },
       "served": true,
-      "start": "011a7fa607919505bc13ae08ef9a2bc969f0d125f4fb3429e178a0d7a0dc3948"
+      "start": "da7ab6aefb1a7f4b350db9917f8101ceec667fd42f36a4434dc29f0c74fccab3"
     },
     "checkup_with_a_profile_and_terms_matches_python#0": {
       "args": [
@@ -81,7 +81,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "52a4422d4d8fb2c04beb8877e7891f0e7030c9229a845b877294f9f9acf4c810"
+      "start": "ea4b62c51776b112fb79ec527f41c45bf10f9ba18f894acdbebd9b54cf7dd0ee"
     },
     "checkup_with_a_profile_and_terms_matches_python#1": {
       "args": [
@@ -111,7 +111,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "3314eaa150ef6fbc20b0663fd2c4981f50f92247f9e24677d1224af0abd2eed3"
+      "start": "0b1da299e95fe3676bdb6e9ddd49465433a33632c758c33cb3298c467bd0b13f"
     },
     "checkup_with_a_profile_and_terms_matches_python#2": {
       "args": [
@@ -135,7 +135,7 @@
         "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (3 file(s) not sealed by data encryption)\npass  evidence collect (skipped: --offline)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
       },
       "served": true,
-      "start": "0de4675b41db081128c2ec6a19dec05f990c6f281881b038ff0de3379c01e646"
+      "start": "51cac54270b3f697166fbc55edff2f97ac2e83d230220dc75c8662e8ccbfe8ab"
     },
     "checkup_with_a_profile_and_terms_matches_python#3": {
       "args": [
@@ -159,7 +159,7 @@
         "stdout": "pass  project sources fresh (0 stale)\npass  pull-only clone (personal role: not required)\npass  no cloud-synced data or backups (personal role: not required)\npass  venv architecture on matching hardware\nFAIL  web app built (web/dist)  -> cd web && npm ci && npm run build\npass  plugin files unchanged (0 changed)\npass  corporate readiness (personal role: not required)\npass  privacy scan 0 finding(s)\npass  data encryption (2 file(s) not sealed by data encryption)\npass  evidence collect 0 new, 0 source error(s)\npass  promo coverage 0% (first run)\ncheckup: 10/11 passed\n"
       },
       "served": true,
-      "start": "9880f83732a1993a1fc1a71d3598f1cc5f1c3e244c033bd9084cf1d16d499d35"
+      "start": "751651cf8d5ccf05b55e1df89cb9ae542cbf091319be24b815af76bee262db0a"
     },
     "checkup_with_an_installed_plugin_matches_python#0": {
       "args": [
@@ -194,11 +194,11 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 12/13 passed; 12 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "0cce2d58a39dc17ca648a34127825598d3b7636509972fc05e749e9d4b9aa8cd"
+      "start": "657fb082d1057e744bcb3cc20451cae15cc14b0d52338e69fcfbf916b5291c63"
     },
     "policy/second-lock": {
       "answer": "{\n  \"plugins\": {\n    \"<plugin>\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<home>/plugin-src\",\n      \"name\": \"<plugin>\",\n      \"origin\": \"plugin:<plugin>\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"a695dae21b9a538578c9a618d464fba495f53794d7580e87b725af953deb534d\",\n      \"version\": \"0.1.0\"\n    },\n    \"<plugin>-two\": {\n      \"commands\": [],\n      \"exec_allowed\": false,\n      \"extends\": null,\n      \"first_installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"installed_at\": \"2026-11-30T09:00:00+00:00\",\n      \"local_path\": \"<home>/plugin-two\",\n      \"name\": \"<plugin>-two\",\n      \"origin\": \"plugin:<plugin>-two\",\n      \"source\": \"local-folder\",\n      \"tree_sha256\": \"8e5d2d18d6ab6279956108cdae9ea48f697c156e757ebe4c6c4acabaacb5c866\",\n      \"version\": \"0.1.0\"\n    }\n  }\n}",
-      "start": "645291eea8594faf055a4059caccb3d0cca9c7f46de37d36363fefbecbba2c09"
+      "start": "c6d4efdd826058f2e9e341dc3fde7fdc60c974567ddca4e476fca24599173bfe"
     },
     "sealed_home_with_a_plugin_and_a_ds_store_matches_python#0": {
       "args": [
@@ -233,7 +233,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "e409ede43cb19b587889e0697f3d077ad111657450beae4f4874f4909c4e6a44"
+      "start": "e034373500377e5e703db32370d0afaf3e59cf37d7a1e3552703653bdd778ee3"
     },
     "sealed_home_with_a_profile_and_terms_matches_python#0": {
       "args": [
@@ -261,7 +261,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "fe4a71299d91bed43bcb20c479dda97bc41b9137c32d1d923a247a1377a27541"
+      "start": "2725f5d91305b11ad76ab02f5297bd5b428128e5ee3b7ac9c789de7ef6522c6d"
     },
     "sealed_home_with_a_profile_and_terms_matches_python#1": {
       "args": [
@@ -290,7 +290,7 @@
         "stdout": "page: <root>/live/data/out/reports/checkup-20261130-090000.html\ncheckup: blocked: checkup: 10/11 passed; 10 done, 1 blocker(s), 2 next action(s); next: cd web && npm ci && npm run build (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "9042a090c057caccf3ca3949df65d8ae5699860ebe570041d0c6225541e7118a"
+      "start": "7701baabd2b8165351b6b12cac0414988fd3eb03370ab008eebc577511fab463"
     },
     "sealed_home_with_a_profile_and_terms_matches_python#2": {
       "args": [
@@ -320,7 +320,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "e9527a4947340743dbdbff28ee9f4d2d4c04d89ee1d1befff2fe186dcd7255a7"
+      "start": "9c4b441057743beea6ad5b2ff471dff07eb45df32e606b68b105f35b05f5e67a"
     },
     "work_collect_follows_the_plugin_business_policy#0": {
       "args": [
@@ -355,7 +355,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "92b02010d3377a755eb197bfb30b1d3ab2396c21ae83fed91ac6bab1e12e30a6"
+      "start": "8bfcdd338a14c0c1087bd54a45188d59751b53a2cabe084bae04a23f2f3cb519"
     },
     "work_collect_follows_the_plugin_business_policy#1": {
       "args": [
@@ -391,7 +391,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "c97d391c029b716beec536378f316fa36ab08bcf419561de17c28c90cd3b4270"
+      "start": "baef48e9883b756278ceccd10b63114be482fd8da8f5dc3bba3aed73995bc2fe"
     },
     "work_collect_reads_plugin_evidence_sources#0": {
       "args": [
@@ -419,7 +419,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "b179ba7eb5c9a769d32145ec27f77c514f0e98a432f78110276aead3c36142d1"
+      "start": "de9c11eeb0ef2fa79c7f656813583f0ade7c72440c79af696a747e16db36e04b"
     },
     "work_collect_reads_plugin_evidence_sources#1": {
       "args": [
@@ -453,7 +453,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "90686679c57549453a35bdd8fc3fae4e9e34dcd79771d2df8b5ab4546e0458d1"
+      "start": "e2c30fb0dff0ae1ae11e865418f3a1e30625b759a22640dfed6edd37598d05c9"
     },
     "work_collect_reads_plugin_evidence_sources#2": {
       "args": [
@@ -480,7 +480,7 @@
         "stdout": "evidence: 0 new, 0 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "aac5b2693032d9b858944423a71da1e2def394f610b3a77b1942eda44aabc381"
+      "start": "b4ed31b57ad57ef5c67586ca372720143928ad410784a8f272f7fdc0338cab85"
     },
     "work_collect_with_a_profile_and_terms_matches_python#0": {
       "args": [
@@ -506,7 +506,7 @@
         "stdout": "evidence: 2 new, 2 total, 0 source error(s)\n"
       },
       "served": true,
-      "start": "145887ce047ad191e6ae31e386a13f51d0e7597d8195f8b695f5cb3f22fc6a78"
+      "start": "5341b16874a569eccb96ac18bb391e1dcc36b68f26970620f95be1f6c0394370"
     },
     "work_collect_with_a_profile_and_terms_matches_python#1": {
       "args": [
@@ -537,7 +537,7 @@
         "stdout": "page: <root>/live/data/out/reports/work-collect-20261130-090000.html\nwork-collect: ok: evidence: 2 new, 2 total, 0 source error(s); 1 done, 0 blocker(s), 2 next action(s); next: careerbrew work promo (agents: careerbrew report latest --json)\n"
       },
       "served": true,
-      "start": "2619a16b615c2c5e6b50499e06920aba7c91dbc8d75c383ef9a66fe328be50a7"
+      "start": "3d40398175ca4c5ec8726c08b1d73f77590015fbaa047e79f5b3736566d03664"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

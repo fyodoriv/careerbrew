@@ -36,6 +36,38 @@ exec "${0%/*}/fixture-tests" --exact server::run_child
     script
 }
 
+// The CLI starts the server as a separate process. Its port can still
+// be busy after the parent has probed it. Only retry that transient error.
+fn bind_with_retry(
+    mut bind: impl FnMut() -> std::io::Result<TcpListener>,
+) -> std::io::Result<TcpListener> {
+    for _ in 0..50 {
+        match bind() {
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                std::thread::sleep(Duration::from_millis(20))
+            }
+            result => return result,
+        }
+    }
+    bind()
+}
+
+#[test]
+fn a_transient_port_collision_recovers() {
+    let mut held = Some(TcpListener::bind(("127.0.0.1", 0)).unwrap());
+    let address = held.as_ref().unwrap().local_addr().unwrap();
+    let mut attempts = 0;
+    let server = bind_with_retry(|| {
+        attempts += 1;
+        let listener = TcpListener::bind(address);
+        drop(held.take());
+        listener
+    })
+    .unwrap();
+    assert_eq!(server.local_addr().unwrap(), address);
+    assert_eq!(attempts, 2);
+}
+
 #[test]
 fn run_child() {
     let Ok(mode) = std::env::var("STEP_CHILD") else {
@@ -56,7 +88,8 @@ fn run_child() {
         }
         return;
     }
-    let listener = TcpListener::bind(("127.0.0.1", mode.parse::<u16>().unwrap())).unwrap();
+    let port = mode.parse::<u16>().unwrap();
+    let listener = bind_with_retry(|| TcpListener::bind(("127.0.0.1", port))).unwrap();
     if let Some(path) = std::env::var_os("CAREERBREW_FRONT_MARKER") {
         writeln!(
             fs::OpenOptions::new()

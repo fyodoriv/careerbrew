@@ -338,7 +338,7 @@ fn start_and_checkup_hand_over_to_python_with_the_same_output() {
         cli: &[],
         files: &[ZONE, PLAIN],
     });
-    synthetic_index(&mut h);
+    oracle::checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
     // Mark a real handoff during recording. During replay validate its
     // arguments and environment without starting the interpreter.

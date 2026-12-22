@@ -56,8 +56,8 @@ same input digest and account for each answer they use.
 When Python on main changes the reference behavior after the pin, update
 `pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
 to the same reviewed full commit ID. Only that revision may record.
-Keep the previous full ID in `REPLAY_PINS` for suites whose Python behavior
-has not changed. Remove older entries once their last suite moves.
+Only add a previous full ID to `REPLAY_PINS` if a tracked suite still uses
+it and its Python behavior has not changed. Remove it when that suite moves.
 Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
 suite. Refresh all suites if the affected set is unclear or the file format
 changes. Review each changed answer and replay before committing.
@@ -76,13 +76,21 @@ Pass the actual inputs to `oracle::answer`, including any synthetic files
 outside the home. Never add personal data. Use temporary paths and keys
 only in the synthetic checkout. If the harness says to record again, check
 the input change and regenerate the affected suites. A full replay rejects
-any answer that no test read. A filtered Cargo test can run on its own.
+any answer that no test read, an empty suite or a binary that ran zero
+tests. A filtered Cargo test can run on its own.
+
+The start digest includes each fake tool's name, mode and script after
+temporary path normalization. The inbox retry also signs the mode it
+sets on the locked folder. The generic snapshot does not sign ambient
+permissions or stdin. Ordinary commands get EOF. The piped cards test
+checks live native refusal directly. Terminal probes use their own harness.
 
 In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or
 served observations fail. A formerly served command cannot refuse. A
 former refusal can be served if its entire observation matches the recorded
-Python answer. A refusal must return 64
+Python answer. Explicit refusal cases in the jobs and cards suites require
+both a recorded refusal and a native refusal. A refusal must return 64
 with no standard output or event. The console fallback is tested during
 recording because the console entry point still needs Python.
 

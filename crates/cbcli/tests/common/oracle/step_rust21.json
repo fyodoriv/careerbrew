@@ -254,7 +254,7 @@
         "stdout": "Question: Tell me about the project you are proudest of and your specific contribution.\nTranscript: The situation was ephemeralcanary\nProposed: star\nPractice: Focused on own actions (\"I\"), not the team's\nPractice: Gave a measurable result\nPractice: Named a trade-off or conflict and how it was resolved\nPractice: Ended with a lesson or what they would do differently\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer beh-impact-1 --met star\n"
       },
       "served": true,
-      "start": "4fe81fcfa70a66a95e93cf1c14af409c980186c999857a501c166b2f60366e40"
+      "start": "182c4edf9c44f9ebc0ce70d5595c732572344424f7527b058b55bde5aa855ae6"
     },
     "drill_speak_matches_python#0": {
       "args": [
@@ -484,7 +484,7 @@
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
       "served": true,
-      "start": "d8f691855b2c336b1ca46629ad60cb76d3a1105bffe08c62070f88dc30e48482"
+      "start": "2a425fd9b86996f7f70e62626d0c58bd908bf33214c7923a0c61a2a4e87a2763"
     },
     "drill_speak_matches_python#8": {
       "args": [
@@ -505,7 +505,7 @@
         "stdout": "Question: Close the lesson. From memory, retell the news feed design in its six steps: scope, numbers, design, trade-off, 10x and migration, operations. Then say which step you would cut first in a 35-minute round, and why.\nerror: give an answer: --audio <file> or --text <answer>\n"
       },
       "served": true,
-      "start": "7ee8b326c9ee38038aeba0febcea9acdc6d442ebddea3d021a72e9b5fda69982"
+      "start": "ab6445eaa88a178f1bccf5c6b87cecf13257203f59c61a8eb83bc7f241aea341"
     },
     "drill_speak_matches_python#9": {
       "args": [
@@ -529,7 +529,7 @@
         "stdout": "Question: Given a sorted array of integers and a target, return the indices of two numbers that add up to the target. State complexity.\nProposed: clarify\nPractice: Explained a brute-force idea and an improved approach before coding\nPractice: Final code is correct on normal and edge cases\nPractice: Stated correct time and space complexity\nPractice: Walked through at least one test case by hand\nNot recorded: the keyword grade is a proposal. Check each criterion, then record it:\n  careerbrew drill answer arrays-two-pointers-1 --met clarify\n"
       },
       "served": true,
-      "start": "657ee6d0c0667a09735cf481e8bc337690c9d75361bc351daf006b95d9de9145"
+      "start": "19f7116da782ba991728399f7d68996c73ec1f82bd899bb1bb13b80164edf369"
     },
     "goals_add_long_term_matches_python#0": {
       "args": [

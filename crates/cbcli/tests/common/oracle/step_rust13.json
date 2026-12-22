@@ -2776,6 +2776,7 @@
       "answer": {
         "inputs": [
           "work",
+          365,
           [
             "day",
             "accept-all",
@@ -2835,12 +2836,13 @@
           "tasks": "tasks:\n- id: t001\n  title: synthetic b\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t002\n  title: synthetic c\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n- id: t003\n  title: synthetic d\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: 'plugin acme:'\n  links: []\n"
         }
       },
-      "start": "92e271c2ebe41344ae2c48aaa4d16d2274a275d2b9f9a9d2b56ad26f660a32bd"
+      "start": "4b45f1d8dc9b14d464999302e40047349195e434600973dc3a893e4ceccecfca"
     },
     "locked/a_group_saves_each_task_before_the_inbox_write_fails#1": {
       "answer": {
         "inputs": [
           "day",
+          365,
           [
             "day",
             "accept-all",
@@ -2901,7 +2903,7 @@
           "tasks": "tasks:\n- id: t001\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t002\n  title: SYN-1 one\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t003\n  title: SYN-2 two\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n- id: t004\n  title: SYN-3 three\n  impact: 3\n  urgency: 3\n  estimate_h: 1.0\n  competencies: []\n  due: null\n  status: open\n  source: proposal\n  added_at: '2026-11-20T09:00:00+00:00'\n  why: a ticket assigned to you\n  links: []\n"
         }
       },
-      "start": "6521f6713515dd915010b6afbc759f8f69ad1337398cdedf0dccc5b2146db58f"
+      "start": "5816da89c34101fb081f66930bd6841527c08725723d45f4bef350cb70950c88"
     },
     "route302_feed_review#0": {
       "args": [

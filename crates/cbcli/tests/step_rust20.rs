@@ -28,7 +28,7 @@ const PUBLIC_ID: &str = "kb-b34d21ae5816";
 
 fn refuses(setup: &Setup, args: &[&str], label: &str) {
     let home = prepare_setup(setup);
-    assert_same(&home, args, false, label);
+    oracle::require_refusal(&home, args, label);
 }
 
 #[test]

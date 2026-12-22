@@ -318,6 +318,9 @@ fn sealed_data_decrypts_to_the_same_rows() {
 fn the_written_file_matches_python() {
     strict(NOW);
     let on = home("weekly-write", &[SHARE_ON, PLAIN, ID], true);
+    // Both hosts restore an empty review log before each run. Linux and
+    // macOS each append one row for collect and one for write.
+    plant(&on, "review.jsonl", "");
     same(&on, &["metrics", "weekly"], "metrics.weekly write");
     let expected = oracle::answer(
         "shared-rows",
@@ -325,7 +328,7 @@ fn the_written_file_matches_python() {
         || weekly(&on, true, &Side::Python),
     );
     assert_eq!(weekly(&on, true, &Side::Native), expected);
-    assert!(expected[1].as_u64().unwrap() >= 2);
+    assert_eq!(expected[1], 2);
 }
 
 /// First run: Python writes a random machine id, so only the native side
