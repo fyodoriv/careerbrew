@@ -286,10 +286,22 @@ build the release CLI.
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
-select one package and `workspace-libs` selects every other package. The CLI
-part runs its tests with pinned nextest and runs doctests with Cargo.
-macOS runs
+Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
+It requires a checkout without `.venv`. Cargo builds the selected tests, then
+each test executable and its CLI children run with only `cat` and `dirname`
+on PATH for the speech fixtures. The ordinary nextest run still follows.
+See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
+for the pinned recorder.
+
+Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
+each select one package and `workspace-libs` selects every other package. The
+`xtask` and CLI parts run their tests with pinned nextest, so test files run
+side by side, and run doctests with Cargo.
+The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+It checks for missing rows and new refusals against `config/python-need.csv`
+in this checkout. Against the merge base it rejects only new dependencies.
+Improvements pass with a refresh notice.
+macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests
@@ -569,6 +581,22 @@ Keep every rule when you change a workflow.
 - Never copy `private/`, a real `.env`, or the owner's private-pattern file to a runner.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
+
+### Native release pattern check (#303)
+
+- **Hypothesis**: S1 can count matching lines in the selected files, names and commit message using a pipe. No pattern or matching line may appear in arguments, child environments or diagnostics.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test release_pattern --test release_tree` against synthetic histories. Compare status, count and note with `scripts/public-readiness.py` at `2160f5d96`. Exercise exclusions, binary files, invalid expressions, repeated matches, old commits and an empty pipe.
+- **Success**: 100% agreement, 0 missed lines and 0 disclosures.
+- **Pivot**: Keep the script active and revise on 1 mismatch, leaked value or missed match.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The standalone `release-tree --pattern-check` action reads an expression from
+standard input. A trusted caller must supply it through a pipe. The tool never
+loads a settings file or accepts an argument or environment value as a pattern.
+A missing or empty input fails closed. Use `--tree <commit>` to select a revision
+or `--released` for a release commit. The JSON contains only S1 status, count and
+a fixed note. Exit 0 means no hits, 1 a finding or check failure, and 2 an input
+or tree error. The hosted release script remains the entry point.
 
 ### Owner publication checks (#303)
 

@@ -34,12 +34,30 @@ pub const STEP: super::Step = super::Step {
 };
 
 fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present()
+    if ctx.plugins_present()
         || read_map_yaml(&ctx.root.join("machine.yaml")).is_none()
         || careerbrew_setup::machine::role().ok()? == "corporate"
     {
         return None;
     }
+    let terms = ctx.say_terms()?;
+    let result = dispatch(name, args, ctx, &terms)?;
+    if result.code == 2 {
+        return super::said(result, &terms, super::Said::One);
+    }
+    // Only jobs levels uses say for JSON. Mode prints the path verbatim.
+    if name == "ops.mode" || (args.flag("json") && name != "jobs.levels") {
+        return Some(result);
+    }
+    let how = if args.flag("json") {
+        super::Said::One
+    } else {
+        super::Said::Lines
+    };
+    super::said(result, &terms, how)
+}
+
+fn dispatch(name: &str, args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if name == "jobs.levels" {
         return levels(args, ctx);
     }
@@ -177,7 +195,11 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             if !mark()? {
                 return error("could not write the career-ops data marker");
             }
-            Some(out(format!("{}\nrun it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}\n",path.display(),data.display()),0))
+            let hint = format!("run it with the career-ops checkout as the working folder; its .career-ops-data file sends every write to {}", data.display());
+            Some(out(
+                format!("{}\n{}", path.display(), super::say_text(&hint, terms)),
+                0,
+            ))
         }
         "ops.install" => {
             for (tool, package) in [("git", "git"), ("npm", "node")] {

@@ -44,8 +44,8 @@
 //! Every line goes through Python's `say`, which redacts it. The handler
 //! reads the terms first (`Ctx::say_terms`) and redacts each `say` text as
 //! Python does; a `--json` text is printed with `print` and stays as it is.
-//! `day render` and `day end` cut a redacted text to a length
-//! (`report._clip`), so they stay with Python when a redaction input exists.
+//! `day render` is served only with pages off and `day end` only on an ended
+//! day, so neither cuts a redacted text to a length.
 use super::rust14::{
     cli_error, context_ok, event_version_ok, get, int, iso, list, printable, read_json, read_yaml,
     string, written,
@@ -90,13 +90,8 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    // `plan.build` and `may_show_business()` read a plugin lock. `day
-    // render` and `day end` build a run report, which cuts each text to a
-    // length after it redacts it (`report._clip`): Python runs those two
-    // when a redaction input exists.
-    if ctx.plugins_present()
-        || (matches!(name, "day.render" | "day.end") && ctx.redact_inputs_present())
-    {
+    // `plan.build` and `may_show_business()` read a plugin lock.
+    if ctx.plugins_present() {
         return None;
     }
     // Read before any write: this refusal must come first.
@@ -120,8 +115,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "day.question.recheck" => question_recheck(args, ctx, &terms),
         "day.question.check-text" => one(question_check_text(args, ctx)?),
         "day.question.stamp" => one(question_stamp(args, ctx)?),
-        "day.render" => day_render(ctx),
-        "day.end" => day_end(args, ctx),
+        // `day render` with pages off and a second `day end` print one `say`
+        // text each, and cut nothing (only a written page does).
+        "day.render" => one(day_render(ctx)?),
+        "day.end" => one(day_end(args, ctx)?),
         _ => None,
     }
 }

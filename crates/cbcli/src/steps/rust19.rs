@@ -6,9 +6,17 @@
 //!
 //! The knowledge readers read the tracked `knowledge/` files of the checkout
 //! this binary was built from (`rust18::same_repo`). An installed plugin
-//! (its lock file is a redaction input) can add company files, so such a
-//! run refuses. A value Python would print, sort or compare differently (a
-//! non-ASCII name, a float outside the plain range, an odd shape) refuses.
+//! can add company files, so a run with a plugin lock refuses. A value
+//! Python would print, sort or compare differently (a non-ASCII name, a
+//! float outside the plain range, an odd shape) refuses.
+//!
+//! Python prints every line through `say`, which redacts the terms of
+//! `sensitive-terms.txt` and `profile.yaml`; the `--json` texts here are
+//! `say` texts too. `run` reads those terms before any write and redacts the
+//! same way (`steps::said`). `jobs strategy` and `prep check` print more
+//! than one text after a write, so they redact each text inside the
+//! handler. A reader whose lines do not show where one text ends refuses
+//! when a term matches across two lines.
 //!
 //! `jobs` and `prep` are personal-only: on a corporate machine Python raises
 //! `RoleError` and logs `cli.error`, so those runs refuse. Every refusal comes
@@ -17,7 +25,7 @@
 //! Python, as the vault emitter indents lists differently from
 //! `yaml.safe_dump`.
 use super::rust18::{emit, ok, py_now, py_now_utc, read_map_yaml, same_repo, zone_name};
-use super::Ctx;
+use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -52,24 +60,45 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !personal(ctx) {
+    // A plugin can add company files.
+    if ctx.plugins_present() || !personal(ctx) {
         return None;
     }
+    // Read before any write: a refusal here leaves the home as it was.
+    let terms = ctx.say_terms()?;
     let store_ctx = careerbrew_vault::transfer::Context::from_env().ok()?;
     let io = Io { ctx: &store_ctx };
-    match name {
-        "jobs.strategy" if same_repo() => strategy::run(args, ctx, &io),
-        "jobs.log" => jobs_log(args, ctx, &io),
-        "jobs.choose" => jobs_choose(args, ctx, &io),
-        "jobs.unchoose" => jobs_unchoose(args, &io),
-        "prep.story" => prep_story(args, ctx, &io),
-        "interview" if same_repo() => interview(args, ctx, &io),
-        "interview-patterns" if same_repo() => interview_patterns(args, &io),
-        "research.stale" if same_repo() => research_stale(args, ctx, &io),
-        "jobs.interview-gaps" if same_repo() => jobs_interview_gaps(&io),
-        "prep.check" if same_repo() => prep_check(args, ctx, &io),
-        _ => None,
-    }
+    let json = args.flag("json");
+    let listing = if json { Said::One } else { Said::Unknown };
+    let (out, how) = match name {
+        "jobs.strategy" if same_repo() => {
+            let out = strategy::run(args, ctx, &io, &terms)?;
+            // The text of a saved plan is redacted inside, text by text.
+            if !json && out.code == 0 {
+                return Some(out);
+            }
+            (out, Said::One)
+        }
+        "jobs.log" => (jobs_log(args, ctx, &io)?, Said::One),
+        "jobs.choose" => (jobs_choose(args, ctx, &io)?, Said::One),
+        "jobs.unchoose" => (jobs_unchoose(args, &io)?, Said::One),
+        "prep.story" => (prep_story(args, ctx, &io)?, Said::One),
+        // One `say` text, the whole guide with `--show`.
+        "interview" if same_repo() => (interview(args, ctx, &io)?, Said::One),
+        "interview-patterns" if same_repo() => (interview_patterns(args, &io)?, listing),
+        "research.stale" if same_repo() => (research_stale(args, ctx, &io)?, Said::Unknown),
+        "jobs.interview-gaps" if same_repo() => (jobs_interview_gaps(&io)?, Said::Unknown),
+        "prep.check" if same_repo() => {
+            let out = prep_check(args, ctx, &io, &terms)?;
+            // The text form is redacted inside, after its writes.
+            if !json {
+                return Some(out);
+            }
+            (out, Said::One)
+        }
+        _ => return None,
+    };
+    super::said(out, &terms, how)
 }
 
 /// `machine.guard(group)` passes: the role reads as personal. A truthy
@@ -217,6 +246,7 @@ fn stage_at(day: Option<&str>, ctx: &Ctx) -> Option<String> {
 
 // ---------- jobs choose, jobs unchoose ----------
 
+const COOLDOWN_DAYS: i64 = 365;
 const TIERS: &[&str] = &["dream", "target", "practice"];
 
 /// `career_ops.report_id`: the number without its padding (`007` is `7`),
@@ -325,14 +355,11 @@ fn report_text(text: &str) -> bool {
 }
 
 struct ReportFile {
+    name: String,
     id: String,
     company: String,
     title: String,
     text: String,
-}
-
-fn report_ids(ctx: &Ctx) -> Option<Vec<String>> {
-    Some(report_files(ctx)?.into_iter().map(|r| r.id).collect())
 }
 
 /// The inputs of `career_ops.reports()`: every `reports/*.md` file named
@@ -378,6 +405,7 @@ fn report_files(ctx: &Ctx) -> Option<Vec<ReportFile>> {
         });
         if let Some((company, title)) = found {
             files.push(ReportFile {
+                name,
                 id,
                 company,
                 title,
@@ -402,12 +430,37 @@ fn jobs_choose(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         return None;
     }
     let rid = report_id(posting)?;
-    if !report_ids(ctx)?.contains(&rid) {
+    let files = report_files(ctx)?;
+    let matching: Vec<_> = files.iter().filter(|file| file.id == rid).collect();
+    let Some(report) = matching.first() else {
         // `say(str(KeyError(msg)).strip("'\""))`: the message itself.
         return ok(
             format!(
                 "unknown career-ops report {posting} (evaluate the job first: `careerbrew ops mode oferta`)\n"
             ),
+            1,
+        );
+    };
+    if matching.len() > 1 {
+        let names = matching
+            .iter()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        return ok(
+            format!("reports {names} share number {rid}, so it cannot name one job; give one of them a free number, then choose again\n"),
+            1,
+        );
+    }
+    if strategy::report_score(report)?.is_none() {
+        return ok(
+            format!("report {rid} has no score yet, so it would never show in a tier; finish its evaluation first (`careerbrew ops mode oferta`)\n"),
+            1,
+        );
+    }
+    if strategy::used_this_season(ctx, io, &files, &report.company)? {
+        return ok(
+            format!("report {rid}: its company used its interview loop this season (a screen or later in the last {COOLDOWN_DAYS} days), so it would never show in a tier\n"),
             1,
         );
     }
@@ -2016,7 +2069,7 @@ fn prep_slug(company: &str) -> String {
 
 /// `prep check` without the terminal prompts (`--yes`, `--answers`, or a
 /// run whose stdin is not a terminal).
-fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
+fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io, terms: &[String]) -> Option<Outcome> {
     use std::io::IsTerminal;
     let raw = args.text("company")?;
     if !printable(raw) {
@@ -2300,17 +2353,19 @@ fn prep_check(args: &Parsed, ctx: &Ctx, io: &Io) -> Option<Outcome> {
         out.push('\n');
         return ok(out, 0);
     }
-    let mut out = format!(
-        "prep for {name}: {score_text} ready (trend {trend_text}); {} gap(s)\n",
+    // One `say` per text; a gap is one text of two lines.
+    let say = |text: &str| say_text(text, terms);
+    let mut out = say(&format!(
+        "prep for {name}: {score_text} ready (trend {trend_text}); {} gap(s)",
         gaps.len()
-    );
+    ));
     for g in head(&gaps, top) {
-        out.push_str(&format!(
-            "  [{}] {}\n      → {}\n",
+        out.push_str(&say(&format!(
+            "  [{}] {}\n      → {}",
             g.step, g.text, g.action
-        ));
+        )));
     }
-    out.push_str("answer items non-interactively: careerbrew prep check <company> --yes id,id   (ids via --json)\n");
+    out.push_str(&say("answer items non-interactively: careerbrew prep check <company> --yes id,id   (ids via --json)"));
     ok(out, 0)
 }
 
