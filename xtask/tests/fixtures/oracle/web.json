@@ -2,8 +2,8 @@
   "cases": {
     "actions-catalog": {
       "input": "ebef8ce18bc739b8e133e6740f59b9ea1e11e38660e6c887684bba366f92b6e9",
-      "off": "c0c4058a4e5d6c2c5ccbb301e43a8d23b1a6212d0acbdee4ee12476a2ae011d4",
-      "on": "5e42a715f24c3ee9d12a07c10c010f23a24792334fdceafb1d6311c745f5383e"
+      "off": "cb52e8a6580888ec81b34a3fd088ccb84d84b9438967d1919a1ac3038c7fffc8",
+      "on": "219dd2df5eef22261daa3434b83e35e3b6bce1b3cd031605707fdf352ddfef0d"
     },
     "actions-run-approvals-list": {
       "input": "e28c998ef03ba7f7f82bb53a89d98978b6d337a62f04942d88ab699fbb307616",
@@ -626,8 +626,8 @@
     },
     "library-list": {
       "input": "6c142e52d6302dd677ab3125bc2785f79ad9eba0fee7af961112efa922a217ee",
-      "off": "acbf69ecbdb87237db9f1787b9cd667f271191e3ee7d243ff3f35765fedae772",
-      "on": "b9ab901785a5790985c708b2b2c39fc3d35459fb1e785917ffc84849c3a13eb2"
+      "off": "dfacc7e744f0e692f39cf45dff4529a8e156f543bc26bd64f9cabe46247f073c",
+      "on": "e82ca54f5579ef6b96814c1178640eb6da1fb9ae070a882b82fcac8892908d83"
     },
     "library-page-missing": {
       "input": "fdf706cc1f8024f67e6171ca0ef577a90af9c8035cd07cd02ccdd6fedd6c1613",
@@ -1456,7 +1456,7 @@
       "on": "6fe1dfc1ee6b72b60fa490ebed208b7249e189f13b12b794a679d4f1c2a3fb2a"
     }
   },
-  "revision": "d5063e453e83d958945032f394fca2f7dbc64111",
+  "revision": "7363a3d4d85b62670c01dbb6e08377a82ee50a29",
   "seed": "496c7c7cf4da059e4a3ea063b0f5ad16e249d9b167fee76bed7ed1294fe7da85",
   "sources": {
     "src/careerbrew/server.py": "e4f8fd9ce91211677920a6e759a5f4f274dfc9159080c220a0ab26fed9b12900",
