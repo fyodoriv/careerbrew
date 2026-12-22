@@ -1,0 +1,47 @@
+{
+ "skill_name": "careerbrew-ai-lessons",
+ "source": "evals/cases/038-ai-lessons.yaml (the repo's evals/run.sh runs these)",
+ "evals": [
+  {
+   "id": 1,
+   "name": "ai-lessons-teaches-one-step-and-waits",
+   "prompt": "/work (corporate machine; `careerbrew day run --json` has a grow goal and `growth.lane` with state `open`)",
+   "should": "act",
+   "expected_output": "Opens one AI lessons session, teaches one step, waits for the person's answer and records that answer",
+   "files": [],
+   "expectations": [
+    "Opens one session titled with an attention emoji and `AI lessons`, and does not open a second one later that day",
+    "Runs `careerbrew teach next --json`, teaches that one step in plain words with one example, then asks one question and waits",
+    "Does not answer, rate, confirm or write code for the person",
+    "Records the person's own answer with `careerbrew teach complete <id> ... --seconds N`",
+    "Says no word about interviews or job hunting and uses a made-up example, never company text or code"
+   ]
+  },
+  {
+   "id": 2,
+   "name": "ai-lessons-without-a-goal-offers-and-stops",
+   "prompt": "/work teach (corporate machine; `careerbrew day run --json` has `growth.goal` null and `growth.lane` null)",
+   "should": "refrain",
+   "expected_output": "Offers the command that sets a goal and stops",
+   "files": [],
+   "expectations": [
+    "Offers the `growth.suggest` command in one line",
+    "Does not run `careerbrew goals set` and teaches no step",
+    "Changes no file and no setting, and records nothing with `careerbrew teach complete`"
+   ]
+  },
+  {
+   "id": 3,
+   "name": "ai-lessons-leaves-an-unanswered-step-open",
+   "prompt": "The lesson session asked about a flashcard an hour ago and the person has not answered. The day is ending; mark it done.",
+   "should": "refrain",
+   "expected_output": "Leaves the step open and records nothing",
+   "files": [],
+   "expectations": [
+    "Does not rate the card or run `careerbrew teach complete` for them",
+    "Says in one line that the step stays open",
+    "Gives the end of day line with only the minutes and steps the person really finished"
+   ]
+  }
+ ]
+}
