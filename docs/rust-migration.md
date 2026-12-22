@@ -5518,6 +5518,8 @@ and event sequences with a separate Python reference process.
     folder with a saved job-switch plan (`out/reports/job-switch-*.json`: its
     weeks set the target, issue 534), an explicit or saved aggregate baseline funnel (issue 398), every error path, and a date Python
     reads in a compact or week form.
+    As in Python, the planned weekly pace in `jobs week` and `jobs metric`
+    is the smaller of the planned hours and the weekly cap (issue 1484).
   - rust-28g: `telemetry.users`, `indie.dashboard`, `career.gain.add`,
     `career.gain.judge` and `career.gains` route native (`steps/rust28g.rs`).
     Served: all of `telemetry users` (#1281);

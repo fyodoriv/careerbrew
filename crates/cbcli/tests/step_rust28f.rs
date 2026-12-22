@@ -232,6 +232,30 @@ fn metric_and_week_match_python() {
 }
 
 #[test]
+fn a_pace_over_the_weekly_cap_matches_python() {
+    strict(NOW);
+    let h = home(
+        "rust28f-pace",
+        &[
+            ZONE,
+            PLAIN,
+            HOURS,
+            (
+                "jobs/search.json",
+                "{\"started\": \"2026-10-05\", \"hours_per_week\": 10, \"cap_hours_week\": 8}",
+            ),
+        ],
+    );
+    same(
+        &h,
+        &["jobs", "metric", "hours-week", "--json"],
+        "metric pace",
+    );
+    same(&h, &["jobs", "week", "--json"], "week json pace");
+    same(&h, &["jobs", "week"], "week page pace");
+}
+
+#[test]
 fn long_searches_cross_the_pivot_lines() {
     strict(NOW);
     let h = home(
