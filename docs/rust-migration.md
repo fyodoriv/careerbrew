@@ -5088,6 +5088,9 @@ promotion case.
 - **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
 Rust checks the other records twice, including once under the project lock.
+A test adds a reference between reads. The command must leave both
+projects and the new link intact. Aliases must reach Python without
+a write. A lost link or rewritten alias blocks the change.
 The command lists each referring project once. An unsupported link, memory
 field or priority setting goes to Python before the record changes.
 Keep the wider #172 suite while it also checks the watcher and inbox.
