@@ -90,8 +90,19 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !context_ok(ctx) || !event_version_ok() {
         return None;
     }
-    // `plan.build` and `may_show_business()` read a plugin lock.
-    if ctx.plugins_present() {
+    let blocked = if matches!(
+        name,
+        "work.session.pr-state"
+            | "work.session.handoff"
+            | "work.session.open"
+            | "work.session.ask"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // `plan.build` reads plugin steps.
+        ctx.plugins_present()
+    };
+    if blocked {
         return None;
     }
     // Read before any write: this refusal must come first.

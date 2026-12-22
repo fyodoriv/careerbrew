@@ -118,6 +118,17 @@ impl Ctx<'_> {
         self.root.join("plugins.lock.json").exists()
     }
 
+    /// True when a plugin may make `may_show_business()` true: its policy
+    /// grants reading, or Rust cannot read the policy. A command that uses
+    /// a plugin only for this and for its terms refuses on this alone.
+    pub fn plugins_grant_business(&self) -> bool {
+        self.plugins_present()
+            && careerbrew_setup::plugins::effective_policy()
+                .ok()
+                .and_then(|policy| policy.get("agent_may_read_business")?.as_bool())
+                != Some(false)
+    }
+
     /// True when Python's `privacy.redact` would read an input file.
     pub fn redact_inputs_present(&self) -> bool {
         REDACT_INPUTS

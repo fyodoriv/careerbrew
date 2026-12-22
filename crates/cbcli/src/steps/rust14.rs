@@ -14,8 +14,9 @@
 //! any write and redacts the same way (`steps::said`): a one-text result as
 //! one text, the lines of `work live start` one by one, and a listing only
 //! when the result cannot depend on how Python groups its lines. The
-//! `--json` texts are plain `print` calls and stay as they are. A plugin
-//! lock still refuses: Python then reads plugin sources and plugin policy.
+//! `--json` texts are plain `print` calls and stay as they are. The live
+//! feed, `notify check` and `notify act` refuse any plugin lock; the other
+//! commands refuse a plugin that grants business reading.
 //!
 //! `rust15` shares the small `Canon` and clock helpers marked `pub(super)`.
 use super::{Ctx, Said};
@@ -51,7 +52,17 @@ pub const STEP: super::Step = super::Step {
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let started = Instant::now();
-    if ctx.plugins_present() || !context_ok(ctx) {
+    let blocked = if matches!(
+        name,
+        "work.live.stop" | "notify.list" | "notify.status" | "work.session.list" | "work.session.end"
+    ) {
+        ctx.plugins_grant_business()
+    } else {
+        // The live feed, `notify check` and `notify act` read plugin sources
+        // or plugin inbox items.
+        ctx.plugins_present()
+    };
+    if blocked || !context_ok(ctx) {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
