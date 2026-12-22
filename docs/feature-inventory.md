@@ -2,7 +2,7 @@
 
 Use this index to find the workflow for a CLI action, web view, user story, agent skill or agent command. The [ranked guide](features.md) explains the benefits, attention estimates and scoring.
 
-Snapshot coverage is 43 workflows, 283 registered actions, 18 web views, 125 user stories, 38 skills and 4 repo-owned agent commands.
+Snapshot coverage is 43 workflows, 284 registered actions, 18 web views, 126 user stories, 39 skills and 4 repo-owned agent commands.
 
 Each entry has one primary home. Other workflows can reuse the same action or view. The shared action catalog lists command arguments, browser availability, confirmation requirements and agent notes. A command in the catalog may have role or policy checks when it runs.
 
@@ -448,7 +448,7 @@ The scan reads later inbox pages and names each account where the scan stopped e
 - **Actions** — `goals.show`, `goals.set`, `goals.add-long-term`, `work.growth`, `teach.next`, `teach.complete`, `teach.improvements`, `teach.feedback`
 - **Web views** — `goals`, `teach`
 - **Stories** — `US-45`, `US-47`, `US-49`, `US-133`
-- **Skills** — `careerbrew-teacher`
+- **Skills** — `careerbrew-teacher`, `careerbrew-ai-lessons` (the AI lesson lane of `/work`, [start guide](ai-growth-at-work.md))
 
 <a name="sessions"></a>
 ### Project sessions and claims

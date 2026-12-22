@@ -835,7 +835,74 @@ pub fn screen(r: &Canon) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::capped;
+    use super::{capped, get, lane, list, moves, shown, text, yaml_file, AI_TOPIC};
+    use serde_json::{json, Value};
+    use std::path::{Path, PathBuf};
+
+    fn repo() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn file(path: &str) -> String {
+        std::fs::read_to_string(repo().join(path)).unwrap_or_else(|_| panic!("{path} is missing"))
+    }
+
+    #[test]
+    fn the_lane_names_files_and_commands_that_exist() {
+        let lane = lane(&json!({"topics": [AI_TOPIC]}), 0);
+        let named = |key| shown(get(&lane, key));
+        let skill = file(&named("skill"));
+        let routes = file("config/native-routes.txt");
+        let course = "careerbrew learn next".to_owned();
+        for command in [named("start"), named("finish"), course] {
+            let words = command.split_whitespace().collect::<Vec<_>>();
+            let route = format!("{}.{} ", words[1], words[2]);
+            assert!(routes.lines().any(|l| l.starts_with(&route)), "{command}");
+        }
+        // Every file and command the lane's skill sends the agent to.
+        assert!(skill.contains("careerbrew learn next ai-engineering"));
+        for path in [
+            "skills/careerbrew-best-practices/SKILL.md",
+            "skills/careerbrew-learn-project/SKILL.md",
+            "knowledge/curricula/ai-engineering/areas.yaml",
+            "knowledge/curricula/ai-engineering/concepts.yaml",
+        ] {
+            file(path);
+        }
+    }
+
+    #[test]
+    fn each_agent_platform_topic_has_a_lesson_and_a_work_move() {
+        let course = repo().join("knowledge/curricula/ai-engineering");
+        let concepts = yaml_file(&course.join("concepts.yaml")).unwrap();
+        let work = yaml_file(&course.join("work.yaml")).unwrap();
+        let skill = file("skills/careerbrew-ai-lessons/SKILL.md");
+        // (concept, area, words its work move holds)
+        for (concept, area, marker) in [
+            ("ag-mcp", "agents", "MCP server"),
+            ("cx-memory", "context", "agent's state"),
+            ("pr-gateway", "production", "gateway"),
+            ("pr-host", "production", "cloud AI"),
+        ] {
+            assert!(skill.contains(&format!("`{concept}`")), "{concept}");
+            let taught = list(concepts.get("concepts"))
+                .iter()
+                .any(|c| text(c.get("id")) == concept && text(c.get("section")) == area);
+            assert!(taught, "{concept}");
+            // A move shows once the earlier moves of its area are tasks.
+            let state = [(area.to_owned(), true, 0)];
+            let mut tasks: Vec<Value> = Vec::new();
+            loop {
+                let offered = moves(&state, &tasks, &work);
+                let next = offered.first().map(|(_, offer)| text(offer.get("move")));
+                let next = next.unwrap_or_else(|| panic!("no move for {concept}"));
+                if next.contains(marker) {
+                    break;
+                }
+                tasks.push(json!({"title": next}));
+            }
+        }
+    }
 
     #[test]
     fn a_task_due_soon_stays_above_a_boosted_one() {

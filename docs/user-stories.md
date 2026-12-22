@@ -2356,6 +2356,7 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a Unicode topic or a multiline plan, native `day run` preserves the trimmed argument and applies the same track restrictions (`step_rust29o::day_run_reads_the_work_argument_natively`).
   - Given a word that is a key of `mode.arguments` (`indie`, `setup`, `learn`, `job`, `study`), when I run `/work <word>`, then only that track runs, and the rest of the words go to it (test: `test_an_argument_that_names_a_track_runs_it_alone`).
   - Given the repo, when agentbrew deploys its commands, then `commands/` holds `/work` and no `/work indie`, `/work setup` or `/work learn`, and `/work` names every track with its skills (test: `test_work_is_the_one_career_command_and_routes_by_mode`).
+  - Given an open lane in the day plan (`growth.lane`, US-133), when `/work` runs, then it opens that one session beside the day's tracks and does not wait for it (evals: `evals/cases/038-ai-lessons.yaml`).
 - **Metric**: career-work entry commands an owner must choose between (`ls commands/{work,indie,careerbrew-corporate,careerbrew-learn}.md | wc -l`). **Target**: 1 (was 4); the pivot line is 2.
 - **Skill**: `skills/careerbrew-work-day` (it hands each track to its own skill: `careerbrew-corporate-setup`, `careerbrew-corporate-plugin`, `careerbrew-switch-strategy`, `careerbrew-study-plan`, `careerbrew-interview-drill`, `careerbrew-indie`, `careerbrew-learn-project`, `careerbrew-work-plan`)
 - **Web views**: none
@@ -2539,8 +2540,12 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
   - Given a `grow` goal, when `day end` runs, then the day's AI hours, all hours and target are kept, with no titles, and the report shows the last 4 weeks (test: `one_idea_a_day_waits_in_the_inbox_and_the_day_keeps_counts`, `tests/e2e/us-133-corporate-growth.sh`).
   - Given `growth_share_max` set from 10 to 100, when the target climbs, then it stops there (default 50).
   - Given `/work` on any day, when it reads `day run --json`, then `growth` is computed again from the goal: absent goal, a suggestion and no lane; a goal, its share, tasks, moves and the AI lesson lane (tests: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given an open lesson lane, when `/work` runs, then it opens one lesson session after the day plan, the session teaches one step, waits for my own answer and records it, and it never blocks a work step or a deadline (evals: `evals/cases/038-ai-lessons.yaml`; test: `tests/e2e/us-133-corporate-growth.sh`).
+  - Given the lane, when its files and commands are looked up, then each one exists (test: `the_lane_names_files_and_commands_that_exist`).
+  - Given MCP servers, agent memory, LLM gateways or cloud AI hosting, when I ask for one in the lane, then the reading course has its concept and records my answer, and a work move matches it (tests: `each_agent_platform_topic_has_a_lesson_and_a_work_move`, `tests/e2e/us-133-corporate-growth.sh`).
+  - Given everything the lane can show on a corporate machine, when the shared work-safe word list checks it, then it finds no job-search word (test: `tests/e2e/us-133-corporate-growth.sh`).
 - **Metric**: AI share of finished work hours over 28 days (`careerbrew work growth --json`, `share.now`). **Target**: at or above `share.target` three months after the goal is set.
-- **Skill**: `skills/careerbrew-work-day`
+- **Skill**: `skills/careerbrew-work-day`, `skills/careerbrew-ai-lessons` (the lesson lane)
 - **Web views**: Goals
 
 | Case | Test | Log event |

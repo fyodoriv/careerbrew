@@ -694,7 +694,7 @@ concepts:
     answer: Your code.
   - bloom: understand
     prompt: Why not let a framework hide the loop?
-    answer: You cannot add approval, limits or resume at the step you need.
+    answer: You cannot add approval, limits or a stop at the step you need.
   - bloom: apply
     prompt: Which call should pause for a person?
     answer: One that sends money, deletes data or messages people.
@@ -753,7 +753,7 @@ concepts:
     prompt: How can an agent ask a person for input?
     answer: With a structured request, like any other tool call.
   - bloom: understand
-    prompt: Why must the agent be able to pause and resume?
+    prompt: Why must the agent be able to pause and continue?
     answer: People answer minutes or hours later.
   - bloom: apply
     prompt: What state do you save before asking?

@@ -104,7 +104,88 @@ expect "$out" '"error": "The growth report needs careerbrew-native' "the failure
 out="$(cb goals set "Onsite" --kind interview 2>&1 || true)"
 expect "$out" "corporate" "a job-hunt goal is still refused"
 
-for word in interview recruiter hiring résumé portfolio "job search" "job hunt" "job offer" LinkedIn applicant; do
-  if grep -qiF -- "$word" <<<"$seen"; then printf '%s\n' "$seen" >&2; fail "no job-search word in any output (found: $word)"; fi
+
+# 5. the lane: one lesson through the CLI, then the next step, with the minutes logged
+left() { growth | "$ROOT/.venv/bin/python" -c 'import json,sys; print(json.load(sys.stdin)["lane"]["minutes_left"])'; }
+step_id() { sed -n 's/.*"id": "\([^"]*\)".*/\1/p' <<<"$1" | tail -1; }
+cb goals set "Grow into AI engineering" --kind grow --topics "ai engineering" --minutes 30 >/dev/null
+before="$(left)"
+out="$(cb teach next --json)"; say "$out"
+expect "$out" '"kind": "lesson"' "the first step is a lesson"
+first="$(step_id "$out")"
+out="$(cb teach complete "$first" --confirm yes --seconds 300)"; say "$out"
+out="$(cb teach next --json)"; say "$out"
+[ "$(step_id "$out")" != "$first" ] || fail "the next step is a different step"
+[ "$(left)" -eq "$((before - 5))" ] || fail "the lane counts the logged minutes"
+
+# the four agent platform topics: the course takes them and records an answer (made-up guides, no network)
+guides="$SCRATCH/guides"
+"$ROOT/.venv/bin/python" -c '
+import pathlib, re, sys
+for cited in set(re.findall(r"repo:([^:\s]+):\d+", pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))):
+    path = pathlib.Path(sys.argv[2]) / cited
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("A made-up line.\n" * 2000, encoding="utf-8")
+' "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" "$guides"
+repos=()
+for dir in "$guides"/*; do repos+=(--repo "$dir"); done
+cb learn start ai-engineering "${repos[@]}" >/dev/null
+cb learn concepts ai-engineering "$ROOT/knowledge/curricula/ai-engineering/concepts.yaml" >/dev/null
+for concept in ag-mcp cx-memory pr-gateway pr-host; do
+  out="$(cb learn answer ai-engineering "$concept" --result correct --confidence high --level apply)"; say "$out"
+  expect "$out" "$concept: correct" "the course records the answer on $concept"
 done
+out="$(cb learn next ai-engineering)"; say "$out"
+
+# job-hunt practice stays blocked on this machine
+for blocked in "drill next" "cards next" "interview prep"; do
+  # shellcheck disable=SC2086
+  if out="$(cb $blocked 2>&1)"; then fail "$blocked runs on a corporate machine: $out"; fi
+  expect "$out" "corporate" "$blocked says why"
+done
+
+# 6. no job-search word in anything the lane can show: its messages, lessons, exercises, cards, drills and moves
+"$ROOT/.venv/bin/python" - "$ROOT/knowledge" > "$SCRATCH/lane-text" <<'PY'
+import pathlib, re, sys
+import yaml
+from careerbrew.tutor import exercises
+
+knowledge = pathlib.Path(sys.argv[1])
+course = knowledge / "curricula" / "ai-engineering"
+# Sources are addresses, not words the lane shows. A corporate machine renames the card heading.
+# Ids are names, not sentences.
+skip = {"id", "prereqs", "url", "cites", "repo", "source", "guides"}
+
+
+def show(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key not in skip:
+                show(child)
+    elif isinstance(value, list):
+        for child in value:
+            show(child)
+    elif isinstance(value, str):
+        print(value.replace("## In the interview", "## When you explain it to your team"))
+
+
+def load(path):
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+drills = [i for i in load(knowledge / "topics.yaml")["items"] if i["id"].startswith(("ai-sd-", "ai-debug-", "ai-deep-"))]
+rubrics = {i.get("rubric") for i in drills}
+show([load(knowledge / "cards" / "ai-engineering.yaml"), load(course / "concepts.yaml"), load(course / "work.yaml")])
+show([area["title"] for area in load(course / "areas.yaml")["areas"]])
+show(drills)
+show([load(p) for p in sorted((knowledge / "rubrics").glob("*.yaml")) if p.stem in rubrics])
+show([e for e in exercises.load() if 201 <= e["order"] <= 251])
+PY
+printf '%s\n' "$seen" >> "$SCRATCH/lane-text"
+[ "$(wc -l < "$SCRATCH/lane-text")" -gt 1000 ] || fail "the word scan read too little"
+# the shared list is config/work-safe-words.yaml; its checker prints each word it finds
+[ -f "$ROOT/config/work-safe-words.yaml" ] || fail "the shared word list is missing"
+if ! words="$(cd "$ROOT" && cargo run --quiet --locked -p careerbrew-reports --bin switch-report -- work-words < "$SCRATCH/lane-text")"; then
+  fail "job-search words in the lane: $words"
+fi
 echo "ok US-133 corporate growth"
