@@ -278,3 +278,115 @@ fn external_rewrite_preserves_mode_and_carries_an_owner_append() {
     assert!(!memory_sync::rewrite_external(&data, &path, "different", "bad").unwrap());
     drop(restore);
 }
+
+/// #230. Use separate processes so each writer must acquire the file lock.
+#[test]
+fn project_writers_and_import_preserve_the_lock_holders_edit() {
+    use std::process::{Child, Command};
+    use std::time::{Duration, Instant};
+
+    const ROLE: &str = "CB_PROJECT_LOCK_TEST_ROLE";
+    const WRITERS: [&str; 2] = ["billing", "search"];
+    if let Ok(role) = std::env::var(ROLE) {
+        let base = std::env::current_dir().unwrap();
+        let root = PathBuf::from(std::env::var_os("CAREERBREW_HOME").unwrap());
+        assert_eq!(root.canonicalize().unwrap(), base.join("data"));
+        assert!(matches!(role.as_str(), "billing" | "search" | "import"));
+        assert!(base.join("projects.csv").is_file());
+        std::fs::write(base.join(format!("{role}.ready")), "").unwrap();
+        if role == "import" {
+            project_import::run(&root, base.join("projects.csv").to_str().unwrap(), false).unwrap();
+        } else {
+            projects::record_update(&root, &role, "project", &format!("update from {role}"))
+                .unwrap();
+            assert_eq!(
+                projects::check(&root, &role, None, &format!("seen by {role}")).unwrap(),
+                1
+            );
+        }
+
+        return;
+    }
+
+    struct Writer(Child);
+    impl Drop for Writer {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let work = workspace("on");
+    let root = &work.root;
+    let base = root.parent().unwrap();
+    std::fs::write(base.join("projects.csv"), "name,title\nreports,Reports\n").unwrap();
+    let mut children = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    projects::with_lock(root, || {
+        for name in WRITERS {
+            projects::add(root, name, Default::default())?;
+            projects::add_source(root, name, "tracker", &format!("PROJ-{}", name.len()))?;
+        }
+        projects::record_update(root, "billing", "team", "a new lead")?;
+        let mut every = projects::load(root)?;
+        assert_eq!(every["billing"]["updates"][0]["text"], "a new lead");
+        for role in ["billing", "search", "import"] {
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "project_writers_and_import_preserve_the_lock_holders_edit",
+                ])
+                .current_dir(base)
+                .env(ROLE, role)
+                .spawn()
+                .unwrap();
+            children.push(Writer(child));
+            while !base.join(format!("{role}.ready")).is_file() {
+                assert!(Instant::now() < deadline, "{role} never started");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        // All three processes reached their entry points. None may save yet.
+        std::thread::sleep(Duration::from_millis(200));
+        for child in &mut children {
+            assert!(child.0.try_wait().unwrap().is_none());
+        }
+        assert_eq!(projects::load(root)?, every);
+        every["billing"]["title"] = json!("Billing");
+        projects::save(root, &every)
+    })
+    .unwrap();
+    for child in &mut children {
+        loop {
+            if let Some(status) = child.0.try_wait().unwrap() {
+                assert!(status.success(), "{status}");
+                break;
+            }
+            assert!(Instant::now() < deadline, "writer did not finish");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    let every = projects::load(root).unwrap();
+    assert_eq!(every.as_object().unwrap().len(), 3);
+    assert_eq!(every["billing"]["title"], "Billing");
+    assert_eq!(every["reports"]["title"], "Reports");
+    for name in WRITERS {
+        let updates = every[name]["updates"].as_array().unwrap();
+        let expected = if name == "billing" {
+            vec!["a new lead", "update from billing"]
+        } else {
+            vec!["update from search"]
+        };
+        assert_eq!(
+            updates
+                .iter()
+                .map(|row| row["text"].as_str().unwrap())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        let sources = every[name]["sources"].as_array().unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0]["status"], format!("seen by {name}"));
+    }
+}
