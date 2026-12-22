@@ -9916,3 +9916,17 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Workday dispatch checks (#303, #308, #310)
+
+**Hypothesis.** The native scheduler can preserve the ready set and the
+owner's first turn, including the instructions after a failed sign-in.
+**Measurement.** Compare the 17 examples in the two Python suites with
+`cargo test --locked -p careerbrew-cli --test step_rust29o dispatch`.
+Check the settings through the real day commands in a synthetic home.
+**Success.** Cover all 17 examples. Keep an unrelated step ready after a
+probe failure. Match Python's plan and sign-in output. Retire two suites.
+**Pivot.** Keep the affected suite if any assertion lacks a native check
+or either command differs from Python.
+**Anchor.** [Python 3.11 graphlib scheduling](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.get_ready)
+(2022) describes when predecessors release a node.
