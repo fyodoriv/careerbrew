@@ -8718,6 +8718,24 @@ home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
 
+## Recorded component answers (#303, #1236)
+
+**Hypothesis.** For components with exact output comparisons, a digest
+of each pinned response preserves byte equality without starting Python.
+The Rust binary must still pass all value checks and leak controls.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` in
+UTC and Tokyo and compare the results. Run
+`heavy-run scripts/component-oracle.sh replay` with no virtual environment.
+
+**Success.** Seven components pass twice without Python. Both recordings
+are identical. One changed input and one changed response both fail.
+
+**Pivot.** Keep a live oracle for any case that needs different file,
+event or numeric comparisons or cannot reproduce its normalized output.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds
