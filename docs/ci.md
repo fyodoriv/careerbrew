@@ -570,6 +570,22 @@ Keep every rule when you change a workflow.
 - Pin every action to a full 40-character commit SHA, with the version in a trailing comment.
 - Install a tool from a release only with a pinned version and a checked SHA-256. Never `curl | sh`.
 
+### Native release pattern check (#303)
+
+- **Hypothesis**: S1 can count matching lines in the selected files, names and commit message using a pipe. No pattern or matching line may appear in arguments, child environments or diagnostics.
+- **Measurement**: Run `heavy-run cargo test --locked -p careerbrew-xtask --test release_pattern --test release_tree` against synthetic histories. Compare status, count and note with `scripts/public-readiness.py` at `2160f5d96`. Exercise exclusions, binary files, invalid expressions, repeated matches, old commits and an empty pipe.
+- **Success**: 100% agreement, 0 missed lines and 0 disclosures.
+- **Pivot**: Keep the script active and revise on 1 mismatch, leaked value or missed match.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The standalone `release-tree --pattern-check` action reads an expression from
+standard input. A trusted caller must supply it through a pipe. The tool never
+loads a settings file or accepts an argument or environment value as a pattern.
+A missing or empty input fails closed. Use `--tree <commit>` to select a revision
+or `--released` for a release commit. The JSON contains only S1 status, count and
+a fixed note. Exit 0 means no hits, 1 a finding or check failure, and 2 an input
+or tree error. The hosted release script remains the entry point.
+
 ### Owner publication checks (#303)
 
 - **Hypothesis**: Rust can match the checkout scan (S2) and publication guards (S14) without posting or exposing scan output.
