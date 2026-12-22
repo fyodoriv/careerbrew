@@ -10164,3 +10164,9 @@ unsupported lines separate. Remove three Python files.
 the native web action. The report uses two synthetic tasks with their
 own evidence. The #373 source manifest includes the test so a later
 edit invalidates older proof.
+
+**Job search measure as a library (#1356, part 1):** `search.compute` moved from
+`crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
+same refusals, so the web server can use it without a copy.
+`GET /api/jobs/search` is still served by Python.
+Part 2 ports the rest of `center.build` and routes the request.
