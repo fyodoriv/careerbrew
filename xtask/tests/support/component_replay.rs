@@ -115,3 +115,155 @@ fn recorded_component_rejects_a_changed_pytest_input() {
     assert_eq!(status.code(), Some(125));
     assert!(!home.join("checks/0.code").exists());
 }
+
+// The feed fixture removes TZ before reading this timestamp. Use the system
+// zone for the date in the fixture, independent of the replay process's TZ.
+fn system_zone() -> chrono_tz::Tz {
+    fs::canonicalize("/etc/localtime")
+        .ok()
+        .and_then(|path| {
+            path.to_str()?
+                .split_once("/zoneinfo/")?
+                .1
+                .parse::<chrono_tz::Tz>()
+                .ok()
+        })
+        .unwrap_or(chrono_tz::UTC)
+}
+
+fn system_time() -> String {
+    use chrono::TimeZone;
+    system_zone()
+        .with_ymd_and_hms(2026, 10, 21, 16, 0, 0)
+        .single()
+        .unwrap()
+        .to_rfc3339()
+}
+
+// Keep the original byte comparison while recording. Only the digest uses
+// the UTC and Linux spelling, after checking the host's exact values.
+fn checked_field(text: &str, expected: &str, canonical: &str, count: usize) -> String {
+    assert_eq!(
+        text.matches(expected).count(),
+        count,
+        "unexpected host field {expected}"
+    );
+    text.replace(expected, canonical)
+}
+
+fn feed(text: &str, system: &str) -> String {
+    checked_field(
+        text,
+        &format!(r#""system": "{system}""#),
+        r#""system": "2026-10-21T16:00:00+00:00""#,
+        1,
+    )
+}
+
+// Only the unpinned header reads the wall clock. A run spanning midnight
+// may write either day's header. Leave the pinned dates and counts intact.
+pub fn memory(
+    text: &str,
+    started: chrono::DateTime<chrono::Utc>,
+    ended: chrono::DateTime<chrono::Utc>,
+) -> String {
+    let zone = system_zone();
+    let header = |stamp: chrono::DateTime<chrono::Utc>| {
+        format!(
+            r###""unpinned_header": "## {} work tools"###,
+            stamp.with_timezone(&zone).date_naive()
+        )
+    };
+    let first = header(started);
+    let expected = if text.contains(&first) {
+        first
+    } else {
+        header(ended)
+    };
+    checked_field(
+        text,
+        &expected,
+        r###""unpinned_header": "## <today> work tools"###,
+        1,
+    )
+}
+
+// The exercise runner sets a 768 MiB limit. Linux enforces it. On macOS
+// the kernel refuses the request and the runner inherits the soft limit.
+fn exercise_limits() -> (&'static str, i32) {
+    if !cfg!(target_os = "macos") {
+        return ("limited", libc::SIGKILL);
+    }
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit writes to a valid, exclusively borrowed structure.
+    assert_eq!(unsafe { libc::getrlimit(libc::RLIMIT_AS, &mut limit) }, 0);
+    let memory = match limit.rlim_cur {
+        libc::RLIM_INFINITY => "unlimited",
+        805_306_368 => "limited",
+        _ => "other",
+    };
+    (memory, libc::SIGXCPU)
+}
+
+fn exercises(text: &str, (memory, signal): (&str, i32)) -> String {
+    let text = checked_field(text, &format!(r#";as={memory}""#), r#";as=limited""#, 4);
+    let (before, cpu) = text.split_once(r#""label":"cpu-limit","#).unwrap();
+    let cpu = checked_field(
+        cpu,
+        &format!(r#""signal":{signal},"stage":"tests""#),
+        r#""signal":9,"stage":"tests""#,
+        1,
+    );
+    format!(r#"{before}"label":"cpu-limit",{cpu}"#)
+}
+
+pub fn report_digest(bin: Option<&str>, text: &str) -> String {
+    match bin {
+        Some("feed-component") => super::digest(&feed(text, &system_time())),
+        Some("exercises-component") => super::digest(&exercises(text, exercise_limits())),
+        _ => super::digest(text),
+    }
+}
+
+#[test]
+fn recorded_component_checks_system_offset_and_limits() {
+    let local = r#""system": "2026-10-21T16:00:00-04:00""#;
+    let utc = r#""system": "2026-10-21T16:00:00+00:00""#;
+    assert_eq!(feed(local, "2026-10-21T16:00:00-04:00"), utc);
+    assert!(std::panic::catch_unwind(|| feed(local, "2026-10-21T16:00:00+00:00")).is_err());
+    let sample = |memory: &str, signal: i32| {
+        json!({"checks": vec![format!("probe;as={memory}"); 4],
+               "label":"cpu-limit","signal":signal,"stage":"tests"})
+        .to_string()
+    };
+    let mac = sample("unlimited", 24);
+    let linux = sample("limited", 9);
+    assert_eq!(exercises(&mac, ("unlimited", 24)), linux);
+    assert_eq!(exercises(&linux, ("limited", 9)), linux);
+    for wrong in [
+        linux.replacen(";as=limited", ";as=unlimited", 1),
+        sample("limited", 24),
+    ] {
+        assert!(std::panic::catch_unwind(|| exercises(&wrong, ("limited", 9))).is_err());
+    }
+}
+
+#[test]
+fn recorded_component_checks_unpinned_day() {
+    let now = chrono::Utc::now();
+    let header = |stamp: chrono::DateTime<chrono::Utc>| {
+        format!(
+            r###""unpinned_header": "## {} work tools: 1 new item(s)""###,
+            stamp.with_timezone(&system_zone()).date_naive()
+        )
+    };
+    let later = now + chrono::Duration::days(2);
+    assert_eq!(
+        memory(&header(now), now, now),
+        memory(&header(later), later, later)
+    );
+    assert!(std::panic::catch_unwind(|| memory(&header(now), later, later)).is_err());
+}
