@@ -156,12 +156,12 @@
     "rust23": {
       "code": 0,
       "start": "0dc2e6feadaeb8a6d941f36a1829110b32f708d2e4d73079faae67433b105fef",
-      "stdout": "92bfb708e103bd7bd0f22ff4d5bcdabada24cad2029e2a4de14f1a44b4eface7"
+      "stdout": "016de911f2761a6c7c1de5e55d788f5e7b1d1132ba4af85a9baded479f4294e2"
     },
     "rust24": {
       "code": 0,
       "start": "430645c62cceaf42a54eb78087e5ad089e8652807a861c19b3ee49ccb4ba618a",
-      "stdout": "31289c38df4fbb0906a532087c24ac42ccd9cdbb786e2cbae2b29112fd640e0e"
+      "stdout": "1c84e74d19c77cf2f6f8bb02479dbbb8bb3619f00b12305668cdbebf897de4dd"
     }
   }
 }

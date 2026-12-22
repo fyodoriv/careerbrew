@@ -1,0 +1,508 @@
+//! The parts of `teacher.py` added for drills, on-time AI cards and the
+//! wording a corporate machine sees, ported line by line.
+
+use crate::seams;
+use crate::teacher::{self, list_of, step, today_rows};
+use crate::{err, field, now_local, text, truthy, Ctx, Result};
+use careerbrew_tutor::engine;
+use chrono::{DateTime, Datelike, Duration, FixedOffset, NaiveDate};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+const INTERVIEW_HEADING: &str = "## In the interview";
+const TEAM_HEADING: &str = "## When you explain it to your team";
+const AI_DRILL_TOPICS: [&str; 3] = ["llm system design", "ai debugging", "ai project deep-dive"];
+const AREAS: &str = "knowledge/curricula/ai-engineering/areas.yaml";
+
+/// `machine.role() == "corporate"`.
+pub fn corporate(ctx: &Ctx) -> Result<bool> {
+    let info = careerbrew_tutor::read_yaml(&ctx.root, "machine.yaml", json!({}))?;
+    Ok(text(field(&info, "role")) == "corporate")
+}
+
+/// `for_machine`: every string worded for this machine.
+pub fn for_machine(ctx: &Ctx, value: Value) -> Result<Value> {
+    Ok(if corporate(ctx)? {
+        at_work(value)
+    } else {
+        value
+    })
+}
+
+fn at_work(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(text.replace(INTERVIEW_HEADING, TEAM_HEADING)),
+        Value::Array(items) => Value::Array(items.into_iter().map(at_work).collect()),
+        Value::Object(map) => {
+            let mut out = Value::Object(map.into_iter().map(|(k, v)| (k, at_work(v))).collect());
+            if let Some(guides) = out.get_mut("guides").and_then(Value::as_array_mut) {
+                guides.retain(|guide| {
+                    let title = text(field(guide, "title"));
+                    let url = text(field(guide, "url"));
+                    !format!("{title} {url}")
+                        .to_lowercase()
+                        .contains("interview")
+                });
+            }
+            out
+        }
+        other => other,
+    }
+}
+
+struct Area {
+    pattern: Option<String>,
+    card_tag: String,
+    drills: Vec<String>,
+}
+
+fn areas(ctx: &Ctx) -> Result<Vec<Area>> {
+    let data = careerbrew_tutor::read_yaml_abs(&ctx.repo.join(AREAS), json!({}))?;
+    Ok(field(&data, "areas")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|area| Area {
+            pattern: area
+                .get("pattern")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            card_tag: text(field(area, "card_tag")),
+            drills: careerbrew_tutor::strings(field(area, "drills")),
+        })
+        .collect())
+}
+
+/// The card tags a corporate machine may show: the ten AI areas. None elsewhere.
+pub fn work_tags(ctx: &Ctx) -> Result<Option<BTreeSet<String>>> {
+    Ok(if corporate(ctx)? {
+        Some(areas(ctx)?.into_iter().map(|area| area.card_tag).collect())
+    } else {
+        None
+    })
+}
+
+fn confirmed(ctx: &Ctx) -> Result<BTreeSet<String>> {
+    Ok(list_of(&teacher::state(ctx)?, "confirmed_patterns")
+        .into_iter()
+        .collect())
+}
+
+fn every_lesson(areas: &[Area], known: &BTreeSet<String>) -> bool {
+    areas
+        .iter()
+        .filter_map(|area| area.pattern.as_ref())
+        .all(|pattern| known.contains(pattern))
+}
+
+fn design_drill(row: &Value) -> bool {
+    text(field(row, "kind")) == "drill"
+        && text(field(row, "outcome")) != "skipped"
+        && text(field(row, "ref")).starts_with("ai-sd-")
+}
+
+fn exercise_passed(row: &Value) -> bool {
+    text(field(row, "kind")) == "exercise" && text(field(row, "outcome")) == "pass"
+}
+
+/// `_new_area_card`: the new AI engineering card due now.
+pub fn new_area_card(ctx: &Ctx, patterns: &[String]) -> Result<Option<Value>> {
+    if !patterns
+        .iter()
+        .any(|p| seams::AI_PATTERNS.contains(&p.as_str()))
+    {
+        return Ok(None);
+    }
+    let rows = teacher::log(ctx)?;
+    let history = rows
+        .iter()
+        .filter(|row| {
+            text(field(row, "kind")) == "exercise" || truthy(field(row, "new")) || design_drill(row)
+        })
+        .collect::<Vec<_>>();
+    let Some(mut last) = history.last().copied() else {
+        return Ok(None);
+    };
+    let second = truthy(field(last, "new"));
+    if second {
+        if history.len() < 2 {
+            return Ok(None);
+        }
+        last = history[history.len() - 2];
+    }
+    let kind = text(field(last, "kind"));
+    if (kind == "exercise" && !exercise_passed(last)) || (second && kind != "exercise") {
+        return Ok(None);
+    }
+    let all = areas(ctx)?;
+    let known = confirmed(ctx)?;
+    let opened = every_lesson(&all, &known) || rows.iter().any(design_drill);
+    let mut started = all
+        .iter()
+        .filter(|area| match &area.pattern {
+            Some(pattern) => known.contains(pattern),
+            None => opened,
+        })
+        .collect::<Vec<_>>();
+    if kind == "drill" {
+        started.retain(|area| area.pattern.is_none());
+    }
+    let reference = text(field(last, "ref"));
+    let catalog = seams::load(ctx)?;
+    let solved = catalog
+        .iter()
+        .find(|e| text(field(e, "id")) == reference)
+        .map(|e| text(field(e, "pattern")));
+    if second {
+        let done = seams::status(ctx)?;
+        let mut left = BTreeMap::<String, usize>::new();
+        for exercise in &catalog {
+            let id = text(field(exercise, "id"));
+            let finished = done
+                .get(&id)
+                .is_some_and(|row| truthy(field(row, "solved")) || truthy(field(row, "synced")));
+            if !finished {
+                *left.entry(text(field(exercise, "pattern"))).or_default() += 1;
+            }
+        }
+        let mut short = Vec::new();
+        for area in started {
+            let remaining = area
+                .pattern
+                .as_ref()
+                .and_then(|p| left.get(p))
+                .copied()
+                .unwrap_or(0);
+            if careerbrew_tutor::cards::unseen(&ctx.root, &ctx.public, &area.card_tag)? >= remaining
+            {
+                short.push(area);
+            }
+        }
+        started = short;
+    }
+    // The area just practiced first.
+    started.sort_by_key(|area| area.pattern != solved);
+    let tags = started
+        .iter()
+        .map(|area| area.card_tag.clone())
+        .collect::<Vec<_>>();
+    careerbrew_tutor::cards::next_new(&ctx.root, &ctx.public, &tags, careerbrew_tutor::now())
+}
+
+/// `_local_day`: a bad saved date counts for no week.
+fn local_day(ctx: &Ctx, at: &Value) -> Result<NaiveDate> {
+    Ok(
+        careerbrew_tutor::parse_at(&text(Some(at))).map_or(NaiveDate::MIN, |at| {
+            at.with_timezone(&teacher::zone(ctx)).date_naive()
+        }),
+    )
+}
+
+/// `_started`: when the step began and the seconds to credit. A claim never
+/// reaches before the last saved step, today or two hours.
+pub fn started(ctx: &Ctx, seconds: i64) -> Result<(DateTime<FixedOffset>, i64)> {
+    let now = careerbrew_tutor::now();
+    let midnight = today(ctx)
+        .and_hms_opt(0, 0, 0)
+        .and_then(|at| at.and_local_timezone(teacher::zone(ctx)).earliest())
+        .map(|at| at.fixed_offset())
+        .unwrap_or(now);
+    let last = match teacher::log(ctx)?.last() {
+        Some(row) => careerbrew_tutor::parse_at(&text(field(row, "at")))?,
+        None => midnight,
+    };
+    let claimed = now - Duration::seconds(seconds.min(7_200));
+    let began = claimed.max(last).max(midnight).min(now);
+    Ok((began, (now - began).num_seconds()))
+}
+
+fn today(ctx: &Ctx) -> NaiveDate {
+    now_local(&ctx.root)
+        .with_timezone(&teacher::zone(ctx))
+        .date_naive()
+}
+
+fn iso_day(value: &str) -> Option<NaiveDate> {
+    NaiveDate::parse_from_str(value.get(..10)?, "%Y-%m-%d").ok()
+}
+
+/// Whether `text` names `id` as a whole word of `[\w-]`, and where.
+fn named_at(text: &str, id: &str) -> Option<usize> {
+    let part = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    text.match_indices(id).map(|(i, _)| i).find(|&i| {
+        !text[..i].chars().next_back().is_some_and(part)
+            && !text[i + id.len()..].chars().next().is_some_and(part)
+    })
+}
+
+/// `_plan_drills`: drill ids the saved job-switch plan names for this week.
+fn plan_drills(ctx: &Ctx, today: NaiveDate, ids: &[String]) -> Result<Vec<String>> {
+    let folder = ctx.root.join("out/reports");
+    let mut pages = std::fs::read_dir(&folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let day = name.strip_prefix("job-switch-")?.strip_suffix(".json")?;
+            (day.len() == 10 && iso_day(day).is_some()).then(|| (day.to_owned(), entry.path()))
+        })
+        .collect::<Vec<_>>();
+    pages.sort();
+    let mut weeks = Vec::new();
+    for (_, page) in pages.iter().rev() {
+        let Ok(data) = careerbrew_tutor::read_json_abs(page, Value::Null) else {
+            break;
+        };
+        if data.get("version").and_then(Value::as_i64) != Some(1) {
+            break;
+        }
+        if let Some(rows) = data.get("weeks").and_then(Value::as_array) {
+            if !rows.is_empty() {
+                weeks = rows.clone();
+                break;
+            }
+        }
+    }
+    for row in &weeks {
+        let Some(start) = row.get("date").and_then(Value::as_str).and_then(iso_day) else {
+            continue;
+        };
+        if start <= today && today < start + Duration::days(7) {
+            let words = ["main", "side", "check", "stage"]
+                .iter()
+                .map(|key| row.get(*key).and_then(Value::as_str).unwrap_or_default())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let mut found = ids
+                .iter()
+                .filter_map(|id| named_at(&words, id).map(|at| (at, id.clone())))
+                .collect::<Vec<_>>();
+            found.sort();
+            return Ok(found.into_iter().map(|(_, id)| id).collect());
+        }
+    }
+    Ok(Vec::new())
+}
+
+/// This week's drill and why the teacher offers it.
+pub struct Drill {
+    pub item: Value,
+    why: &'static str,
+}
+
+fn plugin(ctx: &Ctx, kind: &str) -> Result<Vec<(String, std::path::PathBuf)>> {
+    engine::resources(&ctx.root, &ctx.repo, kind)
+}
+
+/// `_week_drill`: the drill of `day`'s week. A corporate machine never reads a
+/// plan and gets AI drills only.
+pub fn week_drill(ctx: &Ctx, goal: &Value, day: Option<NaiveDate>) -> Result<Option<Drill>> {
+    let today = day.unwrap_or_else(|| today(ctx));
+    let since = today - Duration::days(i64::from(today.weekday().num_days_from_monday()));
+    let attempts = engine::attempts(&ctx.root)?;
+    let mut tried = BTreeSet::new();
+    for a in &attempts {
+        if local_day(ctx, &a["at"])? >= since {
+            tried.insert(text(field(a, "item")));
+        }
+    }
+    for row in teacher::log(ctx)? {
+        if text(field(&row, "kind")) == "drill" && local_day(ctx, &row["at"])? >= since {
+            tried.insert(text(field(&row, "ref")));
+        }
+    }
+    let knowledge = plugin(ctx, "knowledge")?;
+    let items = engine::items(&ctx.root, &ctx.repo, &knowledge)?;
+    let corporate = corporate(ctx)?;
+    if !corporate {
+        let ids = items.keys().cloned().collect::<Vec<_>>();
+        let named = plan_drills(ctx, today, &ids)?;
+        if !named.is_empty() {
+            return Ok(named
+                .iter()
+                .find(|id| !tried.contains(*id))
+                .map(|id| Drill {
+                    item: items[id].clone(),
+                    why: "Your plan names this drill for this week.",
+                }));
+        }
+    }
+    let ai = |item: &Value| AI_DRILL_TOPICS.contains(&text(field(item, "topic")).as_str());
+    let teaches_ai = goal.get("kind").and_then(Value::as_str) != Some("promotion")
+        && careerbrew_tutor::strings(field(goal, "topics"))
+            .iter()
+            .any(|topic| topic == seams::AI_TOPIC);
+    if !teaches_ai || tried.iter().any(|id| items.get(id).is_some_and(ai)) {
+        return Ok(None);
+    }
+    let done = attempts
+        .iter()
+        .map(|a| text(field(a, "item")))
+        .collect::<BTreeSet<_>>();
+    let states = engine::cards(&ctx.root)?;
+    let all = areas(ctx)?;
+    let known = confirmed(ctx)?;
+    let mut ladder = all
+        .iter()
+        .filter(|area| area.pattern.as_ref().is_some_and(|p| known.contains(p)))
+        .flat_map(|area| area.drills.clone())
+        .collect::<Vec<_>>();
+    if every_lesson(&all, &known) {
+        ladder.extend(
+            all.iter()
+                .filter(|area| area.pattern.is_none())
+                .flat_map(|area| area.drills.clone()),
+        );
+    }
+    for id in ladder {
+        let Some(item) = items.get(&id).filter(|item| ai(item)) else {
+            continue;
+        };
+        let due = states
+            .get(&id)
+            .is_some_and(|card| card.due <= engine::now());
+        if done.contains(&id) && !due {
+            continue;
+        }
+        return Ok(Some(Drill {
+            item: item.clone(),
+            why: "One AI drill a week. Answer from memory, then mark what you covered.",
+        }));
+    }
+    Ok(None)
+}
+
+pub fn drill_minutes(item: &Value) -> i64 {
+    if let Some(minutes) = item
+        .get("minutes")
+        .and_then(Value::as_i64)
+        .filter(|m| *m != 0)
+    {
+        return minutes;
+    }
+    match text(field(item, "topic")).as_str() {
+        "llm system design" => 30,
+        "ai debugging" | "ai project deep-dive" => 15,
+        _ => 20,
+    }
+}
+
+/// `_drill_step` with `engine.criteria`.
+pub fn drill_step(ctx: &Ctx, drill: &Drill) -> Result<Value> {
+    let item = &drill.item;
+    let rubrics = engine::rubrics(&ctx.root, &ctx.repo, &plugin(ctx, "rubrics")?)?;
+    let name = text(field(item, "rubric"));
+    let rubric = rubrics
+        .get(&name)
+        .ok_or_else(|| err("KeyError", format!("'{name}'")))?;
+    let criteria = field(rubric, "criteria")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|c| json!({"id": field(c, "id"), "text": field(c, "text")}))
+        .collect::<Vec<_>>();
+    let topic = text(field(item, "topic"));
+    Ok(step(
+        "drill",
+        format!("Drill: {topic}"),
+        drill.why,
+        json!({"drill": {
+            "id": field(item, "id"),
+            "topic": topic,
+            "teach": item.get("teach").cloned().unwrap_or_else(|| json!("")),
+            "prompt": field(item, "prompt"),
+            "minutes": drill_minutes(item),
+            "criteria": criteria,
+        }}),
+    ))
+}
+
+/// `_drill_waited`: that day's drill, when nothing is studied today and the
+/// last study day solved an exercise but had no room for it.
+pub fn drill_waited(ctx: &Ctx, goal: &Value, budget: i64) -> Result<Option<Drill>> {
+    let studied = |row: &Value| {
+        matches!(
+            text(field(row, "kind")).as_str(),
+            "card" | "lesson" | "exercise" | "drill"
+        )
+    };
+    if today_rows(ctx)?.iter().any(studied) {
+        return Ok(None);
+    }
+    let today = today(ctx);
+    let mut days = BTreeMap::<NaiveDate, Vec<Value>>::new();
+    for row in teacher::log(ctx)? {
+        let day = local_day(ctx, &row["at"])?;
+        if day < today {
+            days.entry(day).or_default().push(row);
+        }
+    }
+    let Some((last, rows)) = days.into_iter().next_back() else {
+        return Ok(None);
+    };
+    let spent = rows
+        .iter()
+        .map(teacher::seconds_of)
+        .sum::<i64>()
+        .div_euclid(60);
+    if !rows.iter().any(exercise_passed)
+        || rows.iter().any(|row| text(field(row, "kind")) == "drill")
+    {
+        return Ok(None);
+    }
+    let drill = week_drill(ctx, goal, Some(last))?;
+    Ok(drill.filter(|drill| spent + drill_minutes(&drill.item) > budget))
+}
+
+/// The drill part of `complete`: save the score and the typed answer.
+/// Returns the message and the outcome.
+pub fn record_drill(
+    ctx: &Ctx,
+    step: &Value,
+    result: &Value,
+    seconds: i64,
+) -> Result<(String, String)> {
+    let answer = text(field(result, "answer"))
+        .trim()
+        .chars()
+        .take(20_000)
+        .collect::<String>();
+    if answer.is_empty() {
+        return Err(err("ValueError", "type your answer first"));
+    }
+    let met = careerbrew_tutor::strings(field(result, "met"));
+    let knowledge = plugin(ctx, "knowledge")?;
+    let rubrics = plugin(ctx, "rubrics")?;
+    let row = engine::record(
+        &ctx.root,
+        &ctx.repo,
+        &knowledge,
+        &rubrics,
+        &text(field(&step["drill"], "id")),
+        &met,
+        engine::Attempt {
+            seconds: Some(seconds),
+            at: careerbrew_tutor::now(),
+            graded_by: "self",
+        },
+    )?;
+    careerbrew_tutor::append_jsonl(
+        &ctx.root,
+        "teach/explanations.jsonl",
+        &[json!({"at": row["at"], "pattern": row["topic"], "drill": row["item"], "text": answer})],
+    )?;
+    let lines = engine::feedback(&ctx.root, &ctx.repo, &knowledge, &rubrics, &row)?;
+    Ok((lines.join(" "), text(field(&row, "rating"))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::named_at;
+
+    #[test]
+    fn a_drill_id_inside_a_longer_word_is_not_named() {
+        assert_eq!(named_at("draft_ai-sd-evals-1", "ai-sd-evals-1"), None);
+        assert_eq!(named_at("Drill (ai-sd-evals-1)", "ai-sd-evals-1"), Some(7));
+    }
+}
