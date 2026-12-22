@@ -63,8 +63,8 @@
 //!   writes a run page and goes to Python.
 //!
 //! Each `say` text is redacted as Python does it (`Said`); the terms are
-//! read before any write. `cards publish` still refuses on a redaction
-//! input: Python also checks the cards against the profile.
+//! read before any write. `cards publish` checks public rows against the
+//! profile and other terms before printing its verdict.
 //!
 //! Every other form refuses (exit 64, Python runs it) before any write:
 //! redaction terms that cannot be read, an installed plugin, a `say` text
@@ -135,14 +135,12 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.plugins_present() || !ctx.root.is_absolute() {
         return None;
     }
-    // `cards publish` also matches the owner's terms against each card
-    // (`public.personal_hits`), which this port does not do.
-    if name == "cards.publish" && ctx.redact_inputs_present() {
-        return None;
-    }
-    // Every line prints through `say`; the terms are read before any write.
     let terms = ctx.say_terms()?;
-    let out = serve(name, args, ctx)?;
+    let out = if name == "cards.publish" {
+        cards_publish(args, ctx, &terms)?
+    } else {
+        serve(name, args, ctx)?
+    };
     let json = args.flag("json");
     let how = match name {
         // The `error:` line of `cli.main`, or one refusal line.
@@ -199,7 +197,6 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "work.project.set" => project_set(args, ctx),
         "work.project.explain" => project_explain(args, ctx),
         "metrics.time-saved" => time_saved(args, ctx),
-        "cards.publish" => cards_publish(args, ctx),
         "work.project.add" => project_add(args, ctx),
         "work.project.show" => project_show(args, ctx),
         "work.project.sync" => project_sync(ctx),
@@ -2401,7 +2398,7 @@ struct Verdict {
     skipped: usize,
 }
 
-fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)]) -> Option<Verdict> {
+fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)], terms: &[String]) -> Option<Verdict> {
     let mut new: Vec<String> = Vec::new();
     let mut new_private: Vec<String> = Vec::new();
     let mut problems: Vec<String> = Vec::new();
@@ -2421,11 +2418,17 @@ fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)]) -> Option<Verdict>
         let topic = row_text(row, "topic")?;
         let explanation = row_text(row, "explanation")?;
         let private = row_flag(row, "private")?;
-        match get(row, "tags") {
-            None | Some(Canon::Null) => {}
-            Some(Canon::List(items)) if items.iter().all(|t| matches!(t, Canon::Str(_))) => {}
+        let tags = match get(row, "tags") {
+            None | Some(Canon::Null) => Vec::new(),
+            Some(Canon::List(items)) => items
+                .iter()
+                .map(|tag| match tag {
+                    Canon::Str(text) => Some(careerbrew_learn::casefold(text)),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?,
             Some(_) => return None,
-        }
+        };
         let hash = careerbrew_tutor::public::qhash(&question_raw);
         let known = by_q
             .iter()
@@ -2446,6 +2449,14 @@ fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)]) -> Option<Verdict>
         };
         let answer = answer.trim().to_owned();
         let explanation = format!("{}\n", explanation.trim());
+        if !private && !terms.is_empty() {
+            let tags = careerbrew_career::py::list_repr(&tags[..tags.len().min(5)]);
+            let text = format!("{question} {answer} {explanation} {tags}");
+            // A hit needs Python's verdict, which lists term ids in term order.
+            if !careerbrew_policy::find_leaks(&text, terms).is_empty() {
+                return None;
+            }
+        }
         let bad = card_problems(&[
             ("id", &id),
             ("question", &question),
@@ -2473,7 +2484,7 @@ fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)]) -> Option<Verdict>
 /// `cards publish` while it writes nothing: `--dry-run`, or a card that
 /// fails the bar (`PublishError`, exit 1). Every read and check comes
 /// before the one write, the `tutor/` folder `paths.sub` makes.
-fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let file = args.text("file")?;
     if file.is_empty() || !printable(file) {
         return None;
@@ -2524,7 +2535,29 @@ fn cards_publish(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
     }
-    let verdict = publish_verdict(&rows, &by_q)?;
+    // public._personal_terms also matches the stripped name and employer.
+    let profile = store
+        .read_yaml(&ctx.root.join("profile.yaml"), Canon::Null, false)
+        .ok()?;
+    let mut personal = terms.to_vec();
+    if truthy(&profile) {
+        let profile = plain_map(&profile)?;
+        for key in ["name", "employer"] {
+            match get(profile, key) {
+                Some(Canon::Str(value)) => {
+                    let value = value.trim_matches(careerbrew_setup::redaction::py_space);
+                    if value.chars().count() >= 3
+                        && !careerbrew_policy::allow::TEMPLATE_PLACEHOLDERS.contains(&value)
+                    {
+                        personal.push(value.to_owned());
+                    }
+                }
+                Some(value) if truthy(value) => return None,
+                _ => {}
+            }
+        }
+    }
+    let verdict = publish_verdict(&rows, &by_q, &personal)?;
     let (stdout, code) = if !verdict.problems.is_empty() {
         (
             format!(
