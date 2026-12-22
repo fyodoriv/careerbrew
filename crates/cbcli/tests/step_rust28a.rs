@@ -749,11 +749,17 @@ fn open_starts_the_rust_server_over_an_old_pid() {
     let pid = tracked_pid(&h.data);
     assert!(!pid.is_empty() && pid != "999999", "{pid}");
     // The command line Python's `is_careerbrew_server` must know as ours.
-    let seen = Command::new("ps")
-        .args(["-o", "command=", "-p", &pid])
-        .output()
-        .unwrap();
-    let seen = String::from_utf8_lossy(&seen.stdout);
+    // The Linux runner has no `ps`; macOS has no `/proc`.
+    let seen = match std::fs::read(format!("/proc/{pid}/cmdline")) {
+        Ok(raw) => String::from_utf8_lossy(&raw).replace('\0', " "),
+        Err(_) => {
+            let out = Command::new("/bin/ps")
+                .args(["-o", "command=", "-p", &pid])
+                .output()
+                .unwrap();
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        }
+    };
     assert!(seen.contains("careerbrew-native serve --port"), "{seen}");
     assert!(get(port, "/api/ping").0.contains("200"));
     assert_eq!(run(&h, &browser, &["open"], true).code, Some(0));
