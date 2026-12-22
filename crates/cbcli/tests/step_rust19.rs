@@ -399,10 +399,43 @@ fn jobs_interview_gaps_matches_python() {
         cli: &[],
         files: &[],
     });
-    refused(
+    same(
         &empty,
         &["jobs", "interview-gaps"],
-        "jobs.interview-gaps scored fallback",
+        "jobs.interview-gaps nothing scored",
+    );
+    // An empty plan names the best scored career-ops reports.
+    let scored = prepare_setup(&Setup {
+        id: "gaps-scored",
+        cli: &[],
+        files: &[
+            (
+                "career-ops/reports/2-synthetic.md",
+                "# Evaluation: Synthetic Co \u{2014} Engineer\n\n**Score:** 3.6/5\n",
+            ),
+            (
+                "career-ops/reports/10-example.md",
+                "# Evaluation: Example Org \u{2014} Engineer\n\n**Score:** 4.5/5\n",
+            ),
+            (
+                "career-ops/reports/11-unscored.md",
+                "# Evaluation: Unscored Co \u{2014} Engineer\n",
+            ),
+            (
+                "career-ops/reports/1-stripe.md",
+                "# Evaluation: Stripe \u{2014} Engineer\n\n**Score:** 3.6/5\n",
+            ),
+        ],
+    });
+    same(
+        &scored,
+        &["jobs", "interview-gaps"],
+        "jobs.interview-gaps scored",
+    );
+    same(
+        &scored,
+        &["jobs", "interview-gaps", "--top", "1"],
+        "jobs.interview-gaps top scored",
     );
     let odd = prepare_setup(&Setup {
         id: "gaps-odd",

@@ -930,7 +930,10 @@ fn update_only_displays_the_failed_dependency_in_both_formats() {
     let mut h = start_home("repair-detail", &[ZONE, PLAIN], "current", "0", false);
     fake_tools(
         &mut h,
-        &[("uv", "echo \"no index in $HOME/private\"\necho 'retry later'\nexit 2")],
+        &[(
+            "uv",
+            "echo \"no index in $HOME/private\"\necho 'retry later'\nexit 2",
+        )],
     );
     h.path = h._dir.path().join("fake-bin").display().to_string();
     let args = ["day", "start", "--update-only", "--json"];

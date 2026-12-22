@@ -2166,7 +2166,9 @@ fn card_problems(fields: &[(&str, &str)]) -> Vec<String> {
 /// The input rows: `yaml.safe_load(text) or []`, a `cards` list when it is
 /// a map, every row a map. None for YAML the reader is not checked on
 /// (anchors, tags, merge keys, directives, complex keys, tabs).
-fn publish_rows(text: &str) -> Option<Vec<Pairs>> {
+/// The rows `cards publish` reads, or `Err(class)` when Python raises that
+/// exception on the shape, before it writes anything.
+fn publish_rows(text: &str) -> Option<Result<Vec<Pairs>, &'static str>> {
     if text.contains(['&', '*', '!', '\r', '\t', '\u{feff}'])
         || text.contains("<<")
         || text.lines().any(|line| {
@@ -2178,16 +2180,34 @@ fn publish_rows(text: &str) -> Option<Vec<Pairs>> {
     }
     let data = careerbrew_vault::json_yaml::yaml_read(text).ok()?;
     let rows = match &data {
-        value if !truthy(value) => return Some(Vec::new()),
+        value if !truthy(value) => return Some(Ok(Vec::new())),
         Canon::Map(_) => match get(plain_map(&data)?, "cards") {
-            None => return Some(Vec::new()),
-            Some(Canon::List(items)) => items,
-            Some(_) => return None,
+            None => return Some(Ok(Vec::new())),
+            Some(value) => value,
         },
+        value => value,
+    };
+    let items = match rows {
         Canon::List(items) => items,
+        // `enumerate` takes no number; a text yields characters, which have
+        // no `.get`.
+        Canon::Null | Canon::Bool(_) | Canon::Int(_) | Canon::Float(_) => {
+            return Some(Err("typeerror"))
+        }
+        Canon::Str(s) if !s.is_empty() => return Some(Err("attributeerror")),
         _ => return None,
     };
-    rows.iter().map(|row| plain_map(row).cloned()).collect()
+    if items
+        .first()
+        .is_some_and(|row| !matches!(row, Canon::Map(_)))
+    {
+        return Some(Err("attributeerror"));
+    }
+    items
+        .iter()
+        .map(|row| plain_map(row).cloned())
+        .collect::<Option<Vec<_>>>()
+        .map(Ok)
 }
 
 /// `load()` then `by_q`: the public deck as `{id: card}` (first-seen order,
@@ -2316,9 +2336,174 @@ fn publish_verdict(rows: &[Pairs], by_q: &[(String, String)], terms: &[String]) 
     })
 }
 
-/// `cards publish` while it writes nothing: `--dry-run`, or a card that
-/// fails the bar (`PublishError`, exit 1). Every read and check comes
-/// before the one write, the `tutor/` folder `paths.sub` makes.
+/// The key order of a card `publish` writes.
+const CARD_KEYS: [&str; 8] = [
+    "id",
+    "question",
+    "answer",
+    "topic",
+    "tags",
+    "explanation",
+    "match",
+    "prompt",
+];
+
+/// True when Python's company check could stop a card: the owner has an
+/// application log, or a question asks why one company.
+fn company_question(ctx: &Ctx, rows: &[Pairs]) -> bool {
+    std::fs::symlink_metadata(ctx.root.join("jobs/applications.jsonl")).is_ok()
+        || rows.iter().any(|row| {
+            !matches!(row_flag(row, "skip"), Some(true))
+                && get(row, "question").is_some_and(|question| {
+                    let Canon::Str(question) = question else {
+                        return true;
+                    };
+                    let card = serde_json::json!({ "question": question.trim() });
+                    !careerbrew_tutor::public::company_hits(&card, &Default::default()).is_empty()
+                })
+        })
+}
+
+/// True when the Rust writer keeps every card of the deck as Python does:
+/// only the known keys, in their order, with text values, and no question
+/// two cards share (their order in a file would differ).
+fn deck_writable(dir: &Path, rows: &[Pairs], by_q: &[(String, String)]) -> Option<bool> {
+    let mut questions: Vec<(String, String)> = Vec::new();
+    for path in deck_files(dir)? {
+        for card in card_rows(&repo_yaml(&path)?)? {
+            let mut next = 0;
+            for (key, value) in &card {
+                let Canon::Str(key) = key else {
+                    return Some(false);
+                };
+                let Some(at) = CARD_KEYS[next..].iter().position(|known| known == key) else {
+                    return Some(false);
+                };
+                next += at + 1;
+                let texts = match value {
+                    Canon::Str(_) => true,
+                    Canon::List(items) => items.iter().all(|i| matches!(i, Canon::Str(_))),
+                    _ => false,
+                };
+                if !texts {
+                    return Some(false);
+                }
+            }
+            let (Some(Canon::Str(id)), Some(Canon::Str(question))) =
+                (get(&card, "id"), get(&card, "question"))
+            else {
+                return Some(false);
+            };
+            questions.push((careerbrew_learn::casefold(question), id.clone()));
+        }
+    }
+    for row in rows {
+        if row_flag(row, "skip")? {
+            continue;
+        }
+        // Private explanations are written in the row order, which the
+        // Rust writer does not keep.
+        if row_flag(row, "private")? {
+            return Some(false);
+        }
+        let question = row_text(row, "question")?;
+        let rewrite = row_text(row, "rewrite")?;
+        let hash = careerbrew_tutor::public::qhash(&question);
+        let id = if !rewrite.is_empty() {
+            rewrite
+        } else {
+            by_q.iter()
+                .find(|(known, _)| *known == hash)
+                .map_or_else(|| format!("kb-{hash}"), |(_, id)| id.clone())
+        };
+        questions.push((careerbrew_learn::casefold(question.trim()), id));
+    }
+    questions.sort();
+    questions.dedup();
+    Some(!questions.windows(2).any(|pair| pair[0].0 == pair[1].0))
+}
+
+/// A publish with no problem: `careerbrew_tutor::public::publish` writes the
+/// deck and the skips, then the input goes and the event row is written.
+/// Every refusal comes before the first write.
+fn publish_write(
+    args: &Parsed,
+    ctx: &Ctx,
+    store: &Store,
+    rows: &[Pairs],
+    skipped: &Canon,
+    file: &str,
+) -> Option<Outcome> {
+    let repo = cards_repo()?;
+    let dir = cards_dir()?;
+    // The store would seal a deck under the data root; Python writes it plain.
+    if dir.starts_with(&ctx.root)
+        || std::fs::symlink_metadata(ctx.root.join("tutor/explanation-flags.json")).is_ok()
+        || !deck_writable(&dir, rows, &deck_by_question()?)?
+    {
+        return None;
+    }
+    // The skips in Python's insertion order.
+    let mut skips = match skipped {
+        Canon::Map(pairs) => pairs.clone(),
+        _ => Vec::new(),
+    };
+    for row in rows {
+        let source = row_text(row, "source_id")?;
+        if !row_flag(row, "skip")? || source.is_empty() {
+            continue;
+        }
+        let reason = row_text(row, "reason")?;
+        let reason = Canon::Str(if reason.is_empty() {
+            "personal".into()
+        } else {
+            reason
+        });
+        let key = Canon::Str(source);
+        match skips.iter_mut().find(|(known, _)| *known == key) {
+            Some(slot) => slot.1 = reason,
+            None => skips.push((key, reason)),
+        }
+    }
+    let values: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|row| careerbrew_setup::value::from_canon(&Canon::Map(row.clone())))
+        .collect();
+    make_dirs(&ctx.root, &["tutor"])?;
+    store.prepare_write_key().ok()?;
+    let result = careerbrew_tutor::public::publish(&ctx.root, &dir, &repo, &values, false).ok()?;
+    let count = |key: &str| result[key].as_u64().unwrap_or_default();
+    store
+        .write_json(
+            &ctx.root.join("tutor/public-skipped.json"),
+            &Canon::Map(skips),
+        )
+        .ok()?;
+    if !args.flag("keep") {
+        let _ = std::fs::remove_file(file);
+    }
+    let _ = careerbrew_feed::emit(
+        &ctx.root,
+        "cards.publish",
+        vec![
+            ("status", Canon::Str("ok".into())),
+            ("items", Canon::Int(count("published").into())),
+        ],
+    );
+    said(
+        format!(
+            "published {} card(s), skipped {} as personal, {} private explanation(s) saved; public deck: {} card(s) in knowledge/cards/\n",
+            count("published"),
+            count("skipped"),
+            count("private"),
+            count("total")
+        ),
+        0,
+    )
+}
+
+/// `cards publish`: `--dry-run`, a card that fails the bar (`PublishError`,
+/// exit 1), and a publish of public cards and skips.
 fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let file = args.text("file")?;
     if file.is_empty() || !printable(file) {
@@ -2370,6 +2555,19 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
             return None;
         }
     }
+    let rows = match rows {
+        Ok(rows) => rows,
+        Err(class) => {
+            make_dirs(&ctx.root, &["tutor"])?;
+            super::rust04::error_row(ctx, "cards.publish", class);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("{class}: the cards file is not a list of cards\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
+    };
     // public._personal_terms also matches the stripped name and employer.
     let profile = store
         .read_yaml(&ctx.root.join("profile.yaml"), Canon::Null, false)
@@ -2393,6 +2591,11 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
         }
     }
     let verdict = publish_verdict(&rows, &by_q, &personal)?;
+    // `company_hits` also reads the application log and the sample companies:
+    // Python runs a question that names why one company.
+    if company_question(ctx, &rows) {
+        return None;
+    }
     let (stdout, code) = if !verdict.problems.is_empty() {
         (
             format!(
@@ -2411,9 +2614,7 @@ fn cards_publish(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> 
             0,
         )
     } else {
-        // A publish writes the deck (YAML at width 100), the skips and the
-        // private explanations: Python runs it.
-        return None;
+        return publish_write(args, ctx, &store, &rows, &skipped, file);
     };
     if !printable_lines(&stdout) {
         return None;

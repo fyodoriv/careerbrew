@@ -229,6 +229,24 @@ pub(crate) fn public_term_pattern_source(term: &str) -> Option<String> {
     Some(format!(r"(?:\b(?:the|a|an)\s+)?(?<!\w)(?:{body})(?!\w)"))
 }
 
+/// Python sorts a set by length before replacing terms one at a time.
+/// For a longest-first list, check only ties whose matches can overlap.
+pub fn overlapping_ties(terms: &[String]) -> bool {
+    let rules = Rules::python();
+    terms
+        .chunk_by(|a, b| text::len(a) == text::len(b))
+        .any(|group| {
+            if group.len() < 2 {
+                return false;
+            }
+            let patterns: Vec<_> = group.iter().map(|term| rules.pattern(term)).collect();
+            patterns
+                .iter()
+                .enumerate()
+                .any(|(i, a)| patterns[..i].iter().any(|b| a.overlaps(b) || b.overlaps(a)))
+        })
+}
+
 enum Atom {
     Lit(char),
     Class(&'static [char]),
@@ -273,6 +291,32 @@ impl<'r> Pattern<'r> {
 
     fn is_sep(c: char) -> bool {
         text::is_space(c) || matches!(c, '_' | '-' | '.')
+    }
+
+    // Could the other match start inside this one? Compare the same
+    // character classes as redact, including optional separator runs.
+    fn overlaps(&self, other: &Self) -> bool {
+        let separator = |atom: &Atom| matches!(atom, Atom::Lit(c) if Self::is_sep(*c));
+        (0..self.atoms.len()).any(|mut i| {
+            let mut j = 0;
+            while let (Some(a), Some(b)) = (self.atoms.get(i), other.atoms.get(j)) {
+                let shared = match a {
+                    Atom::Lit(c) => self.atom(b, *c),
+                    Atom::Class(chars) => chars.iter().any(|&c| self.atom(b, c)),
+                };
+                if shared {
+                    i += 1;
+                    j += 1;
+                } else if self.spaced && i > 0 && separator(b) {
+                    j += 1;
+                } else if other.spaced && j > 0 && separator(a) {
+                    i += 1;
+                } else {
+                    return false;
+                }
+            }
+            true
+        })
     }
 
     /// The end of a greedy match of atoms[i..] from text[p], with backtracking.

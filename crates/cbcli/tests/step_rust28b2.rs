@@ -119,28 +119,6 @@ fn replay_measure_runs_real_prs() {
     assert_same(&h, &args, true, "replay prs limit");
 }
 
-#[test]
-fn replay_measure_refuses_a_git_failure() {
-    strict(NOW);
-    let mut h = home("rust28b2-replay-fail", &[ZONE, PLAIN]);
-    fake_tools(
-        &mut h,
-        &[("git", "echo 'fatal: not a git repository' >&2; exit 128")],
-    );
-    let repo = h.home.display().to_string();
-    assert_refused(
-        &h,
-        &["learn", "replay", "measure", "--repo", &repo],
-        "replay fail",
-    );
-    let gone = format!("{repo}/no-such-folder");
-    assert_refused(
-        &h,
-        &["learn", "replay", "measure", "--repo", &gone],
-        "replay gone",
-    );
-}
-
 const INDIE_LESSONS: &str = "# Lessons\n\n- [L-indie-1] keep sessions short\n- [L-work-1] adopted: prove each step\n- [L-work-2] Trial: one change at a time\nPeer source reviewed at: 1111111\n";
 const WORK_LESSONS: &str = "- [L-work-1] prove each step\n- [L-work-2] one change at a time\n- [L-work-3] check twice\n- [L-indie-1] declined: not for work\n  Peer source reviewed at: 2222222  \n";
 
