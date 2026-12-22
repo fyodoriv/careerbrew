@@ -8694,6 +8694,16 @@
               "default": null
             },
             {
+              "name": "yes",
+              "flag": "--yes",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the owner confirmed --monthly",
+              "default": null
+            },
+            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8706,7 +8716,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": null,
+          "confirm": "changes the income target when you supply a monthly amount",
           "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
         },
         {
@@ -8745,6 +8755,16 @@
               "default": null
             },
             {
+              "name": "yes",
+              "flag": "--yes",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the owner confirmed --amount",
+              "default": null
+            },
+            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -8757,7 +8777,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": null,
+          "confirm": "records income when you supply an amount",
           "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
         },
         {
@@ -9078,7 +9098,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "confirm removal of the latest reading",
+              "help": "confirm a typed reading or removal of the latest reading",
               "default": null
             },
             {
@@ -9094,8 +9114,8 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
-          "agent_note": null
+          "confirm": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
+          "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
         },
         {
           "name": "indie.review",
@@ -9982,7 +10002,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "183641",
+      "content-length": "184188",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",
@@ -18756,6 +18776,16 @@
               "default": null
             },
             {
+              "name": "yes",
+              "flag": "--yes",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the owner confirmed --monthly",
+              "default": null
+            },
+            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -18768,7 +18798,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": null,
+          "confirm": "changes the income target when you supply a monthly amount",
           "agent_note": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type"
         },
         {
@@ -18807,6 +18837,16 @@
               "default": null
             },
             {
+              "name": "yes",
+              "flag": "--yes",
+              "kind": "flag",
+              "choices": null,
+              "required": false,
+              "many": false,
+              "help": "the owner confirmed --amount",
+              "default": null
+            },
+            {
               "name": "json",
               "flag": "--json",
               "kind": "flag",
@@ -18819,7 +18859,7 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": null,
+          "confirm": "records income when you supply an amount",
           "agent_note": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type"
         },
         {
@@ -19140,7 +19180,7 @@
               "choices": null,
               "required": false,
               "many": false,
-              "help": "confirm removal of the latest reading",
+              "help": "confirm a typed reading or removal of the latest reading",
               "default": null
             },
             {
@@ -19156,8 +19196,8 @@
           ],
           "ui": true,
           "terminal_only": null,
-          "confirm": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
-          "agent_note": null
+          "confirm": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
+          "agent_note": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed"
         },
         {
           "name": "indie.review",
@@ -20044,7 +20084,7 @@
     },
     "headers": {
       "cache-control": "no-store",
-      "content-length": "183641",
+      "content-length": "184188",
       "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
       "content-type": "application/json",
       "cross-origin-resource-policy": "same-origin",

@@ -73,7 +73,7 @@ The evidence pointer is a public PR or commit URL, an event id (`event:<name>@<t
 2. Open each bet brief with a filled-in `/goal` line naming each item, its end state and check. On reuse, the child loads run-goal if the native hook is inactive. The main session checks each open item’s `Tried:` list and `Blocked because:` reason before accepting a stop. Each ranked bet gets one project session (`careerbrew work session open <bet>`), which delivers that task in full. Each session starts on the model and effort in the plan's `session_start` (default: `opus`, which is `claude-opus-5-5`, at `low` effort). Change them with `careerbrew config set indie_session_model sonnet` (an alias from `session_models` in `config/models.yaml`) and `careerbrew config set indie_session_effort medium` (low, medium, high, xhigh, or max). If a saved value is no longer valid (an alias removed from `config/models.yaml`, or a hand-edited `settings.yaml`), the plan uses the default and says why in `session_start.warning`. The agent passes `model_id` and `effort` to the session start. A host may ignore a model or effort above the one `/work indie` itself runs on, so start `/work indie` on that model or higher. In Claude Code desktop, `start_session` applies `model` and `effort` only to a fresh start, never to a fork. Each id in `session_models` says on its line when a host last confirmed it. An alias that is blank, null or not text is left out, and a padded alias such as `" sonnet "` reads as `sonnet`.
    At handoff, record the host read-back with `careerbrew work session handoff <id> "<status>" --actual-model <reported-id> --actual-effort <reported-effort>`. If either value is unavailable, omit both flags. Read the pair in `.sessions[].session_start_actual` from `careerbrew work session list --all --json`. Restricted output hides model IDs outside the configured session catalog.
    Each session's title is an emoji and its name, for example `🟢 alpha`. The emoji says how much the session needs you: 🔴 an open ask (or blocked on your answer, approval, purchase or sign-in), 🟡 idle with open work or a PR ready for your review, 🟢 working or waiting only on watched CI, ⚪ handed off with nothing newer in flight (a merged PR alone is not done). careerbrew works it out from what it records (asks, handoff, claims, agent events) in `sessions.attention`, shown as `attention` in `careerbrew work session list --json`; `/work` uses the same function. Each session re-titles itself when its state changes.
-3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. Two `PIVOT` readings in a row hold the bet until you decide. Use `careerbrew indie bet <bet> --first-reading YYYY-MM-DD` to delay regular readings until that local date. Activation still records its baseline. Pass an empty date to clear the schedule. To undo a mistake, use `careerbrew indie measure <bet> --remove-last --yes`. This removes only that bet’s latest reading and updates its hold. `careerbrew indie bets --json` reports the count of early non-baseline readings in `early_readings`.
+3. `careerbrew indie measure <bet>` reads the metric: `KEEP`, `WATCH`, or `PIVOT`. A typed reading (`--value N`) requires `--yes` after owner confirmation. Two `PIVOT` readings in a row hold the bet until you decide. Use `careerbrew indie bet <bet> --first-reading YYYY-MM-DD` to delay regular readings until that local date. Activation still records its baseline. Pass an empty date to clear the schedule. To undo a mistake, use `careerbrew indie measure <bet> --remove-last --yes`. This removes only that bet’s latest reading and updates its hold. `careerbrew indie bets --json` reports the count of early non-baseline readings in `early_readings`.
 4. `careerbrew indie end` records the day's agent-hours and asks per bet.
 5. `careerbrew indie review` shows each week: outcomes, agent-hours per outcome, and asks per outcome.
 
@@ -99,11 +99,11 @@ In a seeded 8-week simulation over 200 seeds, this ranking needs 38.5% fewer age
 ## Your income goal
 
 ```bash
-careerbrew indie goal --monthly <amount> --by 2027-12-31
+careerbrew indie goal --yes --monthly <amount> --by 2027-12-31
 ```
 
 ```bash
-careerbrew indie income --month 2026-11 --amount <amount>
+careerbrew indie income --yes --month 2026-11 --amount <amount>
 ```
 
 You type both. Every command prints only a percentage of the target, so an agent never sees an amount.

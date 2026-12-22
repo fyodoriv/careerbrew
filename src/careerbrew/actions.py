@@ -84,7 +84,9 @@ CONFIRM = {
     "day.dismiss-all": "dismisses every suggestion of the group at once; they do not come back",
     "work.session.end": "archives each project session that wrote its handoff and releases its claims (an ended session is not reopened)",
     "indie.decide": "records the owner's decision on a bet: it starts, keeps, pauses, or ends the bet's agent time",
-    "indie.measure": "records a value or runs the bet's measure command locally. Removing its latest reading requires --remove-last and --yes",
+    "indie.goal": "changes the income target when you supply a monthly amount",
+    "indie.income": "records income when you supply an amount",
+    "indie.measure": "records the reading you supply or runs the stored measure command on this machine; with --remove-last, removes the latest reading",
     "day.question.add": "runs the proposed recheck before saving the ask",
     "work.session.ask": "runs the proposed recheck before saving the session ask",
     "day.question.check-text": "runs the matching question's live recheck on this machine",
@@ -95,12 +97,27 @@ CONFIRM = {
 # and one typed string splits like a shell line (`--file u.txt`). Issue #698.
 PASS_THROUGH = {("ops.run", "args")}
 # Actions whose CLI asks for --yes: the confirm above is the owner's yes, so a web run passes it on.
-YES_FROM_CONFIRM = {"day.send", "web.rotate-token", "day.accept-all", "day.dismiss-all", "work.project.remove", "day.start", "work.promise.accept", "work.project.rules-set", "data.decrypt", "indie.decide", "indie.measure"}
+YES_FROM_CONFIRM = {
+    "day.send",
+    "web.rotate-token",
+    "day.accept-all",
+    "day.dismiss-all",
+    "work.project.remove",
+    "day.start",
+    "work.promise.accept",
+    "work.project.rules-set",
+    "data.decrypt",
+    "indie.decide",
+    "indie.goal",
+    "indie.income",
+    "indie.measure",
+}
 # What an agent must do differently, shown in `careerbrew actions` (issue #46).
 AGENT_NOTES = {
     "work.proofs.save": "agents: run it after every judge pass (verdict pass), with the proofs in a file, never in the command line",
     "ops.mode": "agents: choose the matching prompt if several paths are listed, then follow the prompt with the career-ops checkout as the working folder; never submit, send or post",
     "indie.decide": "agents (/work indie): a bet's state is the owner's call; add --yes only after the owner says so in this session",
+    "indie.measure": "agents: run the stored measure command freely; pass --value with --yes only for a reading the owner confirmed",
     "indie.goal": "agents: never ask for the amount in chat and never pass --monthly yourself; give the owner the command to type",
     "indie.income": "agents: never ask for the amount in chat and never pass --amount yourself; give the owner the command to type",
     "peer.experiment": "agents: one open trial per side; a kept or declined lesson reaches LESSONS.md by pull request, with the numbers",
@@ -314,7 +331,8 @@ def argv_for(action: dict[str, Any], values: dict[str, Any]) -> list[str]:
         raise ActionError(f"unknown field(s) {sorted(unknown)} for {action['name']}")
     for a in action["args"]:
         v = values.get(a["name"])
-        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0):
+        owner_number = (action["name"], a["name"]) in {("indie.goal", "monthly"), ("indie.income", "amount"), ("indie.measure", "value")}
+        if v is None or v is False or v == "" or v == [] or ("route" not in action and v == 0 and not owner_number):
             if a["required"]:
                 raise ActionError(f"{a['name']} is required for {action['name']}")
             continue
