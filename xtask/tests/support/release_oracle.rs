@@ -1,4 +1,4 @@
-//! Record only synthetic fixtures from the pinned release checks.
+//! Record only synthetic fixtures from the pinned release and receipt checks.
 #![allow(dead_code)]
 #[path = "oracle.rs"]
 mod oracle;
@@ -50,6 +50,10 @@ fn collect(root: &Path, path: &Path, files: &mut Value) {
         let bytes = fs::read(path).unwrap();
         let hex: String = bytes.iter().map(|n| format!("{n:02x}")).collect();
         files[name] = json!({"bytes":hex,"executable":meta.permissions().mode()&0o111!=0});
+        if SUITE == "browser_test_receipts" {
+            assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+            files[name]["private"] = json!(true);
+        }
     }
 }
 
@@ -75,7 +79,9 @@ fn restore(root: &Path, paths: &[&str], name: &str, value: &Value) {
             .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
             .collect();
         fs::write(&target, bytes).unwrap();
-        if value["executable"] == true {
+        if value["private"] == true {
+            fs::set_permissions(target, fs::Permissions::from_mode(0o600)).unwrap();
+        } else if value["executable"] == true {
             fs::set_permissions(target, fs::Permissions::from_mode(0o755)).unwrap();
         }
     }
@@ -130,6 +136,11 @@ pub fn signature(root: &Path, args: &[&str], paths: &[&str], generator: &str) ->
         files[".git/hooks/pre-push"] = file_signature(&hook);
     }
     files.sort_all_objects();
+    // The receipt fixtures contain reports, with no Git history.
+    if matches!(SUITE, "browser_test_receipts" | "native_dispatch") {
+        assert!(!root.join(".git").exists());
+        return digest(&serde_json::to_vec(&(args, paths, generator, files)).unwrap());
+    }
     // A dirty work tree, the index and HEAD~1 can each be different inputs.
     let git = |argv: &[&str]| {
         let out = std::process::Command::new("git")

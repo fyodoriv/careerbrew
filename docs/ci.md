@@ -270,7 +270,8 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 ## Parallel parts
 
 Before environment setup, the xtask job runs five release and leak-check
-suites with no Python on PATH and no virtual environment. It runs under
+suites plus the browser receipt and wrapper suites. They need no Python
+on PATH and no virtual environment. Each test binary runs under
 UTC and Asia/Tokyo. The test binaries receive a temporary home and only
 the tools their synthetic repositories need. The development-only
 recorder checks the saved arguments before restoring any files.

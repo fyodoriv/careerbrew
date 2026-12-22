@@ -7772,6 +7772,35 @@ missing file coverage, a lost negative control or a real service call.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Recorded browser receipt controls (#303, #1236)
+
+**Hypothesis.** Recording the browser report comparisons will let the
+receipt and wrapper suites run without an interpreter. Each run still
+executes the native command and checks the files it writes.
+
+**Measurement.** Use `heavy-run scripts/release-oracle.sh record` with
+the pinned reference. Run `heavy-run scripts/release-oracle.sh replay`
+in UTC and Asia/Tokyo without a virtual environment. Change one report
+byte and check for a stale input error.
+
+**Success.** All 28 original tests pass twice. Two fewer suites need
+Python. The changed report fails and no saved answer goes unused.
+
+**Pivot.** Keep live comparisons if any report, exit code, diagnostic,
+file content, access mode or failed-write cleanup differs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Both suites use the release recorder above. It captures the old
+wrapper result for relative arguments and the exact report diagnostics,
+receipt bytes and file permissions. Full replay checks every saved case.
+The native program still runs against each report and under the file
+size limit for the failed-write control.
+
+Keep the runtime fallback for now. At depths 901 and 2,000 the pinned
+interpreter accepts the synthetic reports. The native parser rejects
+them to bound stack use. The tests check both outcomes.
+
 ## State of rust-00
 
 **rust-00 is done (signed off 2026-11-18).** Its gate holds: the harness
