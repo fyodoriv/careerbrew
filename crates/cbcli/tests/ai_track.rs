@@ -61,6 +61,10 @@ fn a_lesson_without_a_usable_course_title_keeps_the_pattern_name() {
         Some(row("")),
         Some(row(", title: null")),
         Some(row(", title: 3")),
+        Some(row(", title: ''")),
+        Some(row(", title: ' '")),
+        Some("areas: [null]".to_string()),
+        Some(format!("areas: {{pattern: {pattern}}}")),
     ] {
         match &areas {
             Some(text) => std::fs::write(&file, text).unwrap(),

@@ -153,7 +153,8 @@ def _lesson_name(pattern: str) -> str:
         return pattern
     path = paths.REPO_ROOT / "knowledge" / "curricula" / "ai-engineering" / "areas.yaml"
     data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
-    return next((a["title"] for a in (data or {}).get("areas") or [] if a.get("pattern") == pattern and isinstance(a.get("title"), str)), pattern)
+    areas = data.get("areas") if isinstance(data, dict) else None
+    return next((t for a in (areas if isinstance(areas, list) else []) if isinstance(a, dict) and a.get("pattern") == pattern and isinstance(t := a.get("title"), str) and t.strip()), pattern)
 
 
 def _step(kind: str, title: str, why: str, **data: Any) -> dict[str, Any]:

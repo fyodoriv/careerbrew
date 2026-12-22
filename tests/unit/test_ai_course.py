@@ -85,16 +85,16 @@ SOURCE_FIELDS = {"url", "cites", "repo", "source"}
 SHARED_HEADING = re.compile(r"^## In the interview[ \t]*$", re.MULTILINE)  # every card explanation has it
 
 
-def _words(value, field=None):
+def _words(value, cards=False, field=None):
     if isinstance(value, dict):
         for key, child in value.items():
             if key not in SOURCE_FIELDS:
-                yield from _words(child, key)
+                yield from _words(child, cards, key)
     elif isinstance(value, list):
         for child in value:
-            yield from _words(child, field)
+            yield from _words(child, cards, field)
     elif isinstance(value, str):
-        yield from JOB_HUNT.findall(SHARED_HEADING.sub("", value) if field == "explanation" else value)
+        yield from JOB_HUNT.findall(SHARED_HEADING.sub("", value) if cards and field == "explanation" else value)
 
 
 def _course_texts():
@@ -117,15 +117,27 @@ def _course_texts():
 def test_the_ai_course_does_not_talk_about_a_job_hunt():
     assert JOB_HUNT.findall("Interviewers ask in an interview about a job search on LinkedIn.") and not JOB_HUNT.findall("Resume the run for each candidate.")
     assert list(_words("Plan your job\nhunt")) == ["job\nhunt"]
-    assert list(_words({"explanation": "Ask about ## In the interview today."})) == ["interview"]
-    assert list(_words({"answer": "## In the interview"})) == ["interview"]
-    assert list(_words({"explanation": "Text.\n## In the interview\nMore."})) == []
-    assert {name: found for name, text in _course_texts() if (found := list(_words(text)))} == {}
+    assert list(_words({"explanation": "Ask about ## In the interview today."}, cards=True)) == ["interview"]
+    assert list(_words({"answer": "## In the interview"}, cards=True)) == ["interview"]
+    assert list(_words({"rubric": {"explanation": "## In the interview"}})) == ["interview"]
+    assert list(_words({"explanation": "Text.\n## In the interview\nMore."}, cards=True)) == []
+    assert {name: found for name, text in _course_texts() if (found := list(_words(text, cards=name == "cards")))} == {}
 
 
 @pytest.mark.parametrize(
     "areas",
-    [None, "", "areas: null", "areas: [{pattern: python for ai work}]", "areas: [{pattern: python for ai work, title: null}]", "areas: [{pattern: python for ai work, title: 3}]"],
+    [
+        None,
+        "",
+        "areas: null",
+        "areas: [{pattern: python for ai work}]",
+        "areas: [{pattern: python for ai work, title: null}]",
+        "areas: [{pattern: python for ai work, title: 3}]",
+        "areas: [{pattern: python for ai work, title: ''}]",
+        "areas: [{pattern: python for ai work, title: ' '}]",
+        "areas: [null]",
+        "areas: {pattern: python for ai work}",
+    ],
 )
 def test_a_lesson_without_a_usable_course_title_keeps_the_pattern_name(areas, tmp_path, monkeypatch):
     if areas is not None:

@@ -156,6 +156,7 @@ pub fn lesson_name(repo: &std::path::Path, pattern: &str) -> Result<String> {
                 .find(|row| row["pattern"].as_str() == Some(pattern))
         })
         .and_then(|row| row["title"].as_str())
+        .filter(|title| !title.trim().is_empty())
         .unwrap_or(pattern)
         .to_string())
 }
