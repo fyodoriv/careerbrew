@@ -306,6 +306,14 @@ Issue #146 (US-73). Each view puts the block you act on first at the top, and no
 
 The Copy update and PM update blocks expose a content-free `data-daylog-fresh` state for their current loader. It is true only after that loader's fresh request succeeds; pending, cached, failed, and superseded loads are not fresh. The source-health expiry story waits for these states and the observed setup requests before its baseline, then still checks for later writes (`health-setup.spec.ts`, `live-source-health.spec.ts`).
 
+### Source-health expiry stability (#1144, 2026-12-21)
+
+- **Hypothesis**: Rebuilding Today across a minute boundary during working hours changes the saved plan even without new intake. Starting synthetic work after the test window should keep the version stable while real time still advances.
+- **Measurement**: Compare watched file metadata across the boundary. Run `npx playwright test live-source-health.spec.ts --grep "both views expire"` from `web/` on five fresh Linux runners.
+- **Success**: All five runs keep the initial version through both views’ expiry and change it after intake. No retry and no change to the timeouts.
+- **Pivot**: If one version changes early, trace the changed path to its writer before changing the fixture again.
+- **Anchor**: [Playwright, Best Practices (2026)](https://github.com/microsoft/playwright/blob/v1.59.1/docs/src/best-practices-js.md#make-tests-as-isolated-as-possible) and the [original expiry failure (2026)](https://github.com/fyodoriv/careerbrew/actions/runs/50943710936/job/157281816740).
+
 Every form, button, and inline answer shows a "working" note (Saving…, Sending…, Adding…, Running…) and disables its button while the request runs. When it fails, an alert shows the server's message and a **Fix:** step: start careerbrew (`uv run careerbrew`) when the server does not answer, reopen the link (`uv run careerbrew open`) on 401, see Setup on 403, reload on 404, check the input on other 4xx, and check the server log or `scripts/doctor.sh` on 5xx. What you typed stays in the box. A block whose data fails to load shows the same alert, with Retry (see Blocks above). A button with nothing to act on yet (Add task with no title, Open loop with no company, a long-term goal's Add with nothing typed) is disabled, so no click does nothing. The shared pieces are `web/src/act.ts` (`useAct`, `explain`) and `web/src/act-status.tsx`; `web/e2e/feedback.spec.ts` checks both states in every view. A view control that reloads its data only when an action succeeds calls `api.runActionOrThrow` inside `useAct().run`: `POST /api/actions/<name>` answers 200 with `exit !== 0` when the CLI fails, and `runActionOrThrow` turns that into the alert (issue #856). `api.runAction` stays for the Actions runner, which prints every run's exit code and output itself.
 
 ## Bad input
