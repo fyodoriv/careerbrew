@@ -2600,6 +2600,14 @@ installs. Python still verifies signatures and installs signed releases.
 
 ### rust-10: Port sessions, claims, agents and reply drafts
 
+#### Prior-session calendar and input checks (#303)
+
+- **Hypothesis** — Using the Python calendar range keeps invalid dates out of prior-day candidates. The typed selector and native tests can preserve the original 30 cases.
+- **Measurement** — Compare the Python selection suite with `cargo test --locked -p careerbrew-sessions --lib prior_selection` and the selector's compile-fail examples.
+- **Success** — Require all 22 classification cases, six malformed inputs, repeat and reversal checks, and both 10,001-entry refusals. Accept valid dates next to each limit. Return no input text, change no input and retire one Python suite.
+- **Pivot** — Keep the suite on any changed answer, accepted invalid date, leaked canary or lost assertion.
+- **Anchor** — [Python 3.13 date limits](https://docs.python.org/3.13/library/datetime.html#datetime.date.min) (2024).
+
 - **Depends on:** `rust-09`.
 - **Boundary:** session ownership and per-target write transactions.
 - **Change:**
