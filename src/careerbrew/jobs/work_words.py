@@ -20,7 +20,8 @@ def _pattern(phrase: str) -> re.Pattern[str]:
 @functools.lru_cache(maxsize=1)
 def _lists() -> tuple[tuple[tuple[str, re.Pattern[str]], ...], tuple[re.Pattern[str], ...]]:
     data = yaml.safe_load((paths.config_dir() / "work-safe-words.yaml").read_text(encoding="utf-8"))
-    return tuple((w, _pattern(w)) for w in data["blocked"]), tuple(_pattern(w) for w in data["allowed"])
+    allowed = [_pattern(w) for w in data["allowed"]] + [re.compile(p, re.IGNORECASE | re.MULTILINE) for p in data["allowed_patterns"]]
+    return tuple((w, _pattern(w)) for w in data["blocked"]), tuple(allowed)
 
 
 def find(text: str) -> list[str]:

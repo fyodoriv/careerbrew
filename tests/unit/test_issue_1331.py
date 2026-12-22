@@ -106,7 +106,7 @@ def test_each_gap_is_flagged_by_its_own_check_alone(name):
     assert _problems(body) == problems
 
 
-@pytest.mark.parametrize("baseline", ["0.4", "2026-12-21", "none as of Dec 21"])
+@pytest.mark.parametrize("baseline", ["0.4", "2026-12-21", "none as of Dec 21", "0.4 on 2027-02-30", "2nd attempt on 2027-02-01; score not measured"])
 def test_a_drill_score_start_needs_both_a_number_and_a_date(baseline):
     assert len(_problems(_plan(measures=_drill_baseline(baseline)))) == 1
 
@@ -118,6 +118,68 @@ def test_a_week_that_sends_the_person_to_their_employer_is_refused_by_place():
     with pytest.raises(ValueError, match=r"^plan\.weeks\.1\.check: asks the person to go to their employer"):
         switch_report.validate_no_employer_asks(body)
     assert _problems(body) == [], "it is the skill's check, not a Command center problem"
+
+
+@pytest.mark.parametrize("baseline", ["0.4 on 2027-02-01", "0 on 2027-02-01", "40% on Feb 1", "0.6 (Dec 21, 2026)"])
+def test_a_scored_and_dated_drill_start_passes(baseline):
+    assert _problems(_plan(measures=_drill_baseline(baseline))) == []
+
+
+@pytest.mark.parametrize("line", ["Speak to your current supervisor about whether your résumé claim is accurate.", "Check with HR before the interview."])
+def test_each_clear_employer_pair_is_refused(line):
+    with pytest.raises(ValueError, match="their employer"):
+        switch_report.validate_no_employer_asks([line])
+
+
+@pytest.mark.parametrize("line", ["Do not ask your manager about your résumé.", "Never tell your boss about the job search.", "Ask the hiring manager about the interview.", "Ask your manager for feedback on the design."])
+def test_a_negated_or_unrelated_line_passes_the_safety_net(line):
+    switch_report.validate_no_employer_asks([line])
+
+
+def _last_day_on(monday: str, *mains: tuple[int, str]) -> dict[str, Any]:
+    """The long plan with one top-pick company applying on `monday` and only the named practice lines."""
+    body = _long()
+    body["weeks"][2]["side"] = "System design: one design"
+    for number, text in mains:
+        body["weeks"][number - 1]["main"] = text
+    body["companies"] = [{**SAMPLE["companies"][1], "when": f"Top pick · {monday}"}]
+    return body
+
+
+@pytest.mark.parametrize(
+    "mains",
+    [
+        ((7, "System design: mock interview"),),  # the week of the last application, not an earlier one
+        ((3, "Admin: Book a practice interview for week 8"), (9, "System design: mock interview")),
+        ((3, "Coding: Mock the cache dependency"), (9, "System design: mock interview")),
+    ],
+    ids=["same week", "only a booking", "a test double"],
+)
+def test_practice_needs_a_real_interview_drill_in_an_earlier_week(mains):
+    got = _problems(_last_day_on("Mon Feb 15", *mains))
+    assert [p for p in got if "mock or practice interview" in p] == got and len(got) == 1
+
+
+@pytest.mark.parametrize(("weeks", "start_only"), [("4–7", False), ("4", True)])
+def test_the_phase_fallback_counts_to_its_last_week_and_never_from_its_start(weeks, start_only):
+    body = _last_day_on("Mon Feb 15", (7 if start_only else 5, "System design: mock interview"))
+    body["companies"], body["phases"] = [], [{"weeks": weeks, "dates": "", "stage": "Top pick", "do": "Apply each Monday", "check": ""}]
+    assert _problems(body) == []
+
+
+@pytest.mark.parametrize("line", ["Run `careerbrew day run --help`", "Run careerbrew teach next -h today"])
+def test_a_help_flag_does_not_start_a_lesson(line):
+    assert len(_problems(_plan(before_start=line))) == 1
+
+
+@pytest.mark.parametrize("text", ["Update your resume from home.", "I am applying for jobs.", "Send the resume the recruiter asked for."])
+def test_a_resume_the_document_is_never_read_as_the_verb(text):
+    assert work_words.find(text) != []
+
+
+@pytest.mark.parametrize("text", ["Resume the run.", "Resume from the saved state.", "Save a checkpoint to resume later."])
+def test_resume_the_verb_is_work_talk(text):
+    assert work_words.find(text) == []
 
 
 def test_work_text_with_job_search_words_is_named():

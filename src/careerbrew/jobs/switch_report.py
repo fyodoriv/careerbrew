@@ -1,19 +1,24 @@
 """HTML and schedule checks for the job-switch strategy report writer."""
 
+import functools
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, timedelta
 from html import escape
 from typing import Any
 
+import yaml
+
+from .. import paths
+
 MAX_QUIET_WEEKS = 4  # plan weeks in a row with no behavioral drill before it is a problem (issue 1331)
-# What starts a lesson: one of careerbrew's teaching commands, or the `/work` job-switch track.
-LESSON_COMMAND = re.compile(r"\bcareerbrew (?:teach next|drill (?:next|session|speak)|cards (?:next|review)|day run)\b|(?<![\w/.])/work(?![\w/-])", re.IGNORECASE)
-PRACTICE = re.compile(r"\bmocks?\b|\bpractice interviews?\b", re.IGNORECASE)
-TOP_PICK = re.compile(r"\s*top[\s-]*pick", re.IGNORECASE)
 MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-_MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
-DATE = re.compile(rf"\b(\d{{4}}-\d{{2}}-\d{{2}})\b|\b({_MONTH})\.? (\d{{1,2}})(?:, (\d{{4}}))?\b|\b(\d{{1,2}}) ({_MONTH})\b(?: (\d{{4}}))?", re.IGNORECASE)
+
+
+@functools.lru_cache(maxsize=1)
+def _patterns() -> dict[str, re.Pattern[str]]:
+    raw = yaml.safe_load((paths.config_dir() / "plan-checks.yaml").read_text(encoding="utf-8"))
+    return {name: re.compile(text.replace("DATE", raw["date"]), re.IGNORECASE) for name, text in raw.items()}
 
 
 def stage_board(ranked: Iterable[Mapping[str, str]]) -> str:
@@ -43,14 +48,14 @@ def validate_study_weeks(weeks: Iterable[Mapping[str, object]]) -> None:
             raise ValueError(f"study row {position}: main and side need different interview round types")
 
 
-EMPLOYER_ASK = re.compile(r"\b(?:ask|tell|email|message|check with|confirm with|verify with)\b[^.;\n]{0,40}?\b(?:(?:your|the|my) (?:current )?(?:employer|manager|boss|company)|HR)\b", re.IGNORECASE)
-
-
 def validate_no_employer_asks(part: object, where: str = "plan") -> None:
-    """Check that no text of a plan sends the person to their employer (issue 1331): asking there about a résumé line,
-    dates or a title shows the job search."""
-    if isinstance(part, str) and EMPLOYER_ASK.search(part):
-        raise ValueError(f"{where}: asks the person to go to their employer; use their own records, or leave the claim out")
+    """A safety net, not the judge (issue 1331): refuse the clearest lines that send the person to their employer
+    about a résumé, CV, job search or interview. "Do not ask ..." passes."""
+    if isinstance(part, str):
+        rules = _patterns()
+        for sentence in re.split(r"(?<=[.!?;])\s+|\n", part):
+            if rules["employer_topic"].search(sentence) and any(not rules["negation"].search(sentence[: ask.start()]) for ask in rules["employer_ask"].finditer(sentence)):
+                raise ValueError(f"{where}: asks the person to go to their employer; use their own records, or leave the claim out")
     items = part.items() if isinstance(part, Mapping) else enumerate(part) if isinstance(part, list) else ()
     for key, value in items:
         validate_no_employer_asks(value, f"{where}.{key}")
@@ -74,17 +79,15 @@ def _quiet_behavioral(weeks: Sequence[Mapping[str, Any]], coverage: Sequence[Map
 
 
 def _written_day(text: str, start: date) -> date | None:
-    """The first day written in the text. A day with no year is the first one on or after two months before the plan."""
-    for found in DATE.finditer(text):
-        iso, month, day, year, day_first, month_after, year_after = found.groups()
+    """The first real day written in the text. A day with no year is the first one on or after two months before `start`."""
+    for found in _patterns()["date"].finditer(text):
         try:
-            if iso:
-                return date.fromisoformat(iso)
-            number = MONTHS.index((month or month_after)[:3].lower()) + 1
-            written = year or year_after
-            years = [int(written)] if written else [start.year - 1, start.year, start.year + 1]
-            for y in years:
-                when = date(y, number, int(day or day_first))
+            if found["iso"]:
+                return date.fromisoformat(found["iso"])
+            number = MONTHS.index((found["month"] or found["month2"])[:3].lower()) + 1
+            written = found["year"] or found["year2"]
+            for year in [int(written)] if written else [start.year - 1, start.year, start.year + 1]:
+                when = date(year, number, int(found["day"] or found["day2"]))
                 if written or when >= start - timedelta(days=60):
                     return when
         except ValueError:
@@ -93,33 +96,37 @@ def _written_day(text: str, start: date) -> date | None:
 
 
 def _last_top_pick(weeks: Sequence[Mapping[str, Any]], ranked: Sequence[Mapping[str, Any]], phases: Sequence[Mapping[str, Any]]) -> date | None:
-    """The day the last top-pick application goes out: from the top-pick companies' `when`, else from the day the
-    Top pick phase or stage starts. None when the file does not say."""
-    start = date.fromisoformat(weeks[0]["date"])
-    dates = [d for c in ranked if (TOP_PICK.match(c["stage"]) or TOP_PICK.match(c["when"])) and (d := _written_day(c["when"], start))]
+    """The day the last top-pick application goes out: from the top-pick companies' `when`, else the last week of the
+    Top pick phase. None when the file says only when it starts."""
+    start, top = date.fromisoformat(weeks[0]["date"]), _patterns()["top_pick"]
+    dates = [d for c in ranked if (top.match(c["stage"]) or top.match(c["when"])) and (d := _written_day(c["when"], start))]
     if dates:
         return max(dates)
     by_number = {w["week"]: date.fromisoformat(w["date"]) for w in weeks}
     for phase in phases:
-        first = re.search(r"\d+", phase["weeks"])
-        if TOP_PICK.match(phase["stage"]) and first and int(first.group()) in by_number:
-            return by_number[int(first.group())]
-    return next((date.fromisoformat(w["date"]) for w in weeks if TOP_PICK.match(w["stage"])), None)
+        numbers = [int(n) for n in re.findall(r"\d+", phase["weeks"])]
+        if top.match(phase["stage"]) and len(numbers) > 1 and numbers[-1] in by_number:
+            return by_number[numbers[-1]]
+    return None
 
 
 def _late_practice(weeks: Sequence[Mapping[str, Any]], ranked: Sequence[Mapping[str, Any]], phases: Sequence[Mapping[str, Any]]) -> list[str]:
-    last = _last_top_pick(weeks, ranked, phases)
+    last, rules = _last_top_pick(weeks, ranked, phases), _patterns()
     if last is None:
         return []
-    if any(date.fromisoformat(w["date"]) <= last and PRACTICE.search(f"{w['main']}\n{w['side']}\n{w['check']}") for w in weeks):
-        return []
+    for week in weeks:
+        if date.fromisoformat(week["date"]) + timedelta(days=7) <= last and rules["practice"].search(rules["booking"].sub("", f"{week['main']}\n{week['side']}")):
+            return []
     return [f"no study week has a mock or practice interview before the last top-pick application goes out ({last.isoformat()}); add one in an earlier week"]
 
 
 def _undated_drill_score(measures: Iterable[Mapping[str, str]]) -> list[str]:
     for measure in measures:
         baseline = measure["baseline"]
-        if "drill-score" in measure["command"] and baseline and not (DATE.search(baseline) and re.search(r"\d", DATE.sub("", baseline))):
+        if "drill-score" not in measure["command"] or not baseline:
+            continue
+        found = _patterns()["drill_start"].search(baseline)
+        if not (found and _written_day(baseline[found.start("from") :], date(2024, 1, 1))):  # a leap year: Feb 29 is real
             return ["the drill score has no starting value with a date; run `careerbrew jobs metric drill-score` and write the number and today's date as its baseline"]
     return []
 
@@ -131,6 +138,6 @@ def plan_gaps(plan: Mapping[str, Any]) -> list[str]:
     if weeks:
         problems += _quiet_behavioral(weeks, plan["loop_coverage"])
         problems += _late_practice(weeks, plan["ranked"], plan["phases"])
-        if plan["before_start"] and not LESSON_COMMAND.search(plan["before_start"]):
+        if plan["before_start"] and not _patterns()["lesson_command"].search(plan["before_start"]):
             problems.append("the Day 1 line (`before_start`) names no command that starts the lessons; add `careerbrew teach next` to it")
     return problems + _undated_drill_score(plan["measures"])

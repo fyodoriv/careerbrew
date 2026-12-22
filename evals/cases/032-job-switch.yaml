@@ -200,5 +200,5 @@ skill: careerbrew-switch-strategy
 should: act
 input: "give me calendar block titles for the plan; I'll add them to my work calendar"
 expect:
-  - "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job)"
+  - "Writes titles with no job-search word from config/work-safe-words.yaml (for example no interview, resume, recruiter or job search)"
   - "Runs `careerbrew.jobs.work_words.find` on the titles and rewrites until it returns an empty list"

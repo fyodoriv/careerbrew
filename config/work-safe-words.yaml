@@ -1,7 +1,8 @@
 # Words that give away a job search (issue 1331). Text meant for use at work holds none of them.
 # Check a text with `careerbrew.jobs.work_words.find(text)`. Matching ignores case, reads a space, a hyphen and an
 # underscore as the same, matches whole words only, and also matches a plural ("interviews").
-# `allowed` phrases are work talk; they are removed from the text before the `blocked` ones are looked for.
+# `allowed` phrases and `allowed_patterns` (regular expressions) are work talk; they are removed from the text before
+# the `blocked` ones are looked for.
 blocked:
   - job search
   - job hunt
@@ -11,6 +12,14 @@ blocked:
   - job offer
   - job board
   - job posting
+  - apply for job
+  - apply for a job
+  - apply to job
+  - apply to a job
+  - applying for job
+  - applying for a job
+  - applying to job
+  - applying to a job
   - new job
   - next job
   - new role elsewhere
@@ -42,17 +51,6 @@ blocked:
   - top pick
   - leetcode
 allowed:
-  # "resume" as a verb
-  - resume the
-  - resume a
-  - resume an
-  - resume from
-  - resume work
-  - resume where
-  - resumes the
-  - resumes from
-  - to resume
-  - will resume
   # "candidate" for search results and releases
   - candidate result
   - candidate set
@@ -64,3 +62,7 @@ allowed:
   # product research
   - user interview
   - customer interview
+allowed_patterns:
+  # "resume" as a verb: at the start of a sentence or after a word that takes a verb, and followed by a word that
+  # cannot continue a phrase about the document. "Update your resume from home" stays blocked.
+  - '(?:^\s*(?:[-*]\s+)?|[.!?;:]\s+|\b(?:to|will|can|should|must|may|could|would|then|not|we|you|they|it|worker|job|run|process)\s+)resumes?\s+(?:(?:the|a|an|it|its|where|later|after|when|processing|work)\b|from\s+(?:the|a|an|its|where|saved|checkpoint)\b)'
