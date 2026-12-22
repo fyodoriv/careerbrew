@@ -11130,6 +11130,24 @@ reason for each row and split the work by reason.
 **Anchor.** Fowler (2024),
 [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
 
+## A single server start on failure (#743)
+
+**Hypothesis.** When a new server exits or stops answering, keeping the
+failure in Rust prevents a second start by Python for both `open` commands.
+
+**Measurement.** In hosted `native-cli`, use a synthetic front that logs
+each launch. Compare the result with Python and time the failed start.
+Check the exit code, error event, browser calls and saved server state.
+
+**Success.** One launch, exit 2, one matching error event, no browser
+call and less than 25 seconds for a 20-second wait.
+
+**Pivot.** Stop on one extra launch, one output mismatch or one wait
+of 25 seconds or more.
+
+**Anchor.** Python's `server.start_background` and `cli.main` (2026),
+tracked in issue #743.
+
 ## The Rust web server inside the CLI (#1470)
 
 With `web_server: native`, `careerbrew-native` is the web server for `serve`,
