@@ -6986,6 +6986,17 @@ answer, unstable fixture, real service call or missing terminal check.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+### Refresh the Python reference after #1218
+
+**Hypothesis.** Moving the pin to `f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0`
+restores the hidden-output check for `data show`. The previous Python
+revision predates the new path. **Measurement.** Regenerate every
+recorded suite twice and compare all JSON bytes. **Success.** One
+matching hidden-output case, zero regressions in the 21 earlier suites
+and zero unstable bytes. **Pivot.** Investigate any new mismatch before
+shipping the revised pin. **Anchor.** The [Python store change](https://github.com/fyodoriv/careerbrew/pull/1218)
+(2026) defines this case.
+
 ## State of rust-00
 
 **rust-00 is done (signed off 2026-11-18).** Its gate holds: the harness
