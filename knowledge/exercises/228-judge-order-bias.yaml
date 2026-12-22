@@ -38,6 +38,8 @@ tests:
   note: it favours the second place too}
 - {args: [[{pair: solo, first: A, winner: A}], 0.5], expected: {first_rate: 1.0, flipped: [], biased: false},
   note: a pair judged once cannot flip}
+- {args: [[{pair: solo, first: A, winner: A}], 0.2], expected: {first_rate: 1.0, flipped: [], biased: true},
+    note: one trial can show a bias}
 hints:
 - Group the trials by pair id.
 - A pair flipped when it has two trials with different winners.

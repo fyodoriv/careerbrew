@@ -35,6 +35,10 @@ tests:
     saved: 0.0009}, note: exactly the threshold is enough}
 - {args: [[{id: a, tokens: 2000, confidence: 0.0}, {id: b, tokens: 2000, confidence: 0.0}], 0.5, 5.0,
     0.1], expected: {escalated: [a, b], cost: 0.022, saved: -0.002}, note: a bad small model costs more}
+- {args: [[{id: a, tokens: 1, confidence: 1.0}], 0.15, 1.0, 0.5], expected: {escalated: [], cost: 0.0, saved: 1.0e-06},
+    note: rounded to 6 decimals}
+- {args: [[{id: a, tokens: 123, confidence: 1.0}], 1.0, 3.0, 0.5], expected: {escalated: [], cost: 0.000123,
+      saved: 0.000246}, note: the sixth decimal counts}
 hints:
 - 'Keep two totals: the cost of the cascade and the cost of the large model alone.'
 - Test 'confidence is None' before comparing it.
