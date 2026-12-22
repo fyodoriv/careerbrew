@@ -17,7 +17,7 @@ case "$mode" in
         ;;
     *) echo "usage: $0 record|replay" >&2; exit 2 ;;
 esac
-steps=(05 06 07 08 09 10 11)
+steps=(05 06 07 08 09 10 11 13 14 15 17 23)
 spec=xtask/tests/fixtures/component-parity.json
 filters=(recorded_component)
 targets=()
@@ -38,7 +38,11 @@ if [[ "$mode" == record ]]; then
     cp "$scratch/answers.json" "$file"
 else
     mkdir "$scratch/bin" "$scratch/used"
-    ln -s "$(command -v git)" "$scratch/bin/git"
+    # rust15 rechecks run the real success, failure and signal commands.
+    # Resolve files even when the shell also has builtins with these names.
+    for tool in git true false sh; do
+        ln -s "$(type -P "$tool")" "$scratch/bin/$tool"
+    done
     env -i CB_COMPONENT_USED="$scratch/used" PATH="$scratch/bin" HOME="$scratch" TZ="${TZ:-UTC}" CB_COMPONENT_BINS="$bins" \
         "$binary" "${filters[@]}" --test-threads=2
     jq -r '.cases | keys[]' "$file" > "$scratch/names"

@@ -9053,9 +9053,33 @@ individual values and file markers at replay. The MCP case supplies a
 fixed server map on Linux and macOS. Both expect the same rows.
 
 Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
-through rust-11. Review every change to `components.json`. Replay in a
+through rust-11, rust-13 to rust-15, rust-17 and rust-23. Review every
+change to `components.json`. Replay in a
 checkout without `.venv`. The live baseline and timing commands still
 use the Python scripts.
+
+### More exact component reports (#303, #1236)
+
+**Hypothesis.** The feed, live, workday, day and voice drivers can replay
+all 52 listed cases without starting Python or changing their checks.
+
+**Measurement.** Compare two runs of `heavy-run scripts/component-oracle.sh record`
+in UTC and Asia/Tokyo. Repeat `heavy-run scripts/component-oracle.sh replay`
+with no virtual environment.
+
+**Success.** Five more reports match exactly, all seven existing records
+stay unchanged and both runs use all 12 answers.
+
+**Pivot.** Leave a component live on the first host-specific mismatch or
+if replay would need to omit a value check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The replay path supplies Git plus `true`, `false` and `sh` for the
+workday rechecks. The signal case expects exit -15. The notification
+fixture supplies a fake notifier and selects the Darwin adapter on both
+platforms. Linux must produce the same synthetic notification log.
+The voice driver uses local test programs and a temporary certificate.
 
 ## Keep this page true
 
