@@ -79,19 +79,19 @@ cross	tutor.engine.cards	store.read_json	1	store.read_json(
 cross	tutor.engine.attempts	store.read_jsonl	1	store.read_jsonl(
 cross	teacher._sent_jobs	store.read_jsonl	3	store.read_jsonl(
 cross	teacher._sent_jobs	jobs.strategy.applications_path	3	strategy.applications_path()
-cross	teacher.next_step	tutor.exercises.next_exercise	24	exercises.next_exercise(
-cross	teacher.next_step	tutor.exercises.load	29	exercises.load()
-cross	teacher.next_step	tutor.exercises.attempts	43	exercises.attempts(
-cross	teacher.next_step	tutor.exercises.status	48	exercises.status()
-cross	teacher.next_step	tutor.exercises.load	49	exercises.load()
-cross	teacher.next_step	store.read_json	64	store.read_json(
+cross	teacher.next_step	tutor.exercises.next_exercise	31	exercises.next_exercise(
+cross	teacher.next_step	tutor.exercises.load	40	exercises.load()
+cross	teacher.next_step	tutor.exercises.attempts	54	exercises.attempts(
+cross	teacher.next_step	tutor.exercises.status	59	exercises.status()
+cross	teacher.next_step	tutor.exercises.load	60	exercises.load()
+cross	teacher.next_step	store.read_json	77	store.read_json(
 cross	teacher._retry_due	tutor.exercises.status	3	exercises.status()
 cross	teacher._retry_due	tutor.exercises.attempts	7	exercises.attempts(
 cross	teacher._retry_due	tutor.exercises.get	9	exercises.get(
-cross	teacher.complete	tutor.exercises.submit	32	exercises.submit(
-cross	teacher.complete	tutor.exercises.attempts	36	exercises.attempts(
-cross	teacher.complete	tutor.exercises.get	46	exercises.get(
-cross	teacher.complete	jobs.strategy.log_application	71	strategy.log_application(
+cross	teacher.complete	tutor.exercises.submit	43	exercises.submit(
+cross	teacher.complete	tutor.exercises.attempts	47	exercises.attempts(
+cross	teacher.complete	tutor.exercises.get	57	exercises.get(
+cross	teacher.complete	jobs.strategy.log_application	82	strategy.log_application(
 cross	teacher.improvements	tutor.exercises.attempts	12	exercises.attempts()
 cross	tutor.exercises.submit	tutor.mistakes.from_exercise	22	mistakes.from_exercise(
 local	changes.current	changes._h	6	_h(
@@ -109,10 +109,10 @@ local	tutor.engine.mastery	tutor.engine.now	1	now()
 local	tutor.engine.mastery	tutor.engine.items	2	items()
 local	tutor.engine.mastery	tutor.engine.cards	3	cards()
 local	tutor.engine.mastery	tutor.engine.attempts	5	attempts()
-local	teacher.next_step	teacher._retry_due	17	_retry_due()
-local	teacher.next_step	teacher._sent_jobs	67	_sent_jobs()
-local	teacher.complete	teacher.next_step	54	next_step()
-local	teacher.complete	teacher.next_step	78	next_step()
+local	teacher.next_step	teacher._retry_due	22	_retry_due()
+local	teacher.next_step	teacher._sent_jobs	80	_sent_jobs()
+local	teacher.complete	teacher.next_step	65	next_step()
+local	teacher.complete	teacher.next_step	89	next_step()
 local	tutor.exercises.submit	tutor.exercises.get	4	get(ex_id)
 local	tutor.exercises.submit	tutor.exercises.run	5	run(ex, code)
 local	tutor.exercises.submit	tutor.exercises.grade	6	grade(
@@ -128,4 +128,4 @@ unresolved	tutor.engine.mastery	11	sched.get_card_retrievability(	provider call 
 unresolved	tutor.exercises._child	21	[sys.executable, "-I", "-c", HARNESS]	embedded learner interpreter runs in a child process
 data	strategy-snapshot	write	jobs.strategy.build	69	paths.sub("jobs", "strategy.json")
 data	strategy-snapshot	read	changes.current	12	paths.sub("jobs", "strategy.json")
-data	strategy-snapshot	read	teacher.next_step	64	paths.sub("jobs", "strategy.json")
+data	strategy-snapshot	read	teacher.next_step	77	paths.sub("jobs", "strategy.json")

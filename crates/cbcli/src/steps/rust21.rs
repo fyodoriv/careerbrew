@@ -14,12 +14,15 @@
 //! or parse differently. Python reads no machine role for `goals`.
 //!
 //! Served only in part, with the reason:
-//! - `teach.next`: only the text form, and only for these steps: an
-//!   approval an agent waits on, no upcoming goal, a recent repeat mistake, and
-//!   today's study time used up or the first curriculum lesson or exercise. `--json` stays in Python: its `started`
-//!   field is the wall clock. Other step sources (cards, retries,
-//!   card checks, resumes) and an interview goal with a
-//!   company (rust-19 loops) stay in Python too.
+//! - `teach.next`: the text form only for these steps: an approval an agent
+//!   waits on, no upcoming goal, a recent repeat mistake, and today's study
+//!   time used up or the first curriculum lesson or exercise (never when the
+//!   teacher would pick a drill or a card there). `--json` comes from the
+//!   whole teacher (`careerbrew_web::teach_view::current`), as `teach.complete`
+//!   does.
+//! - `teach.complete`: every step, on a corporate machine too. It refuses
+//!   where the web view refuses, and for an exercise without the checkout's
+//!   Python. Standard input is read last, after every other refusal.
 //! - `goals.add-long-term` and `goals.set`: only the refusal for a caller
 //!   with no terminal (agents). The owner's own write replans the day
 //!   (`day.planner.build`, rust-24); that stays in Python.
@@ -46,7 +49,9 @@ use crate::Outcome;
 use careerbrew_teacher::teacher;
 use careerbrew_vault::canon::Canon;
 use careerbrew_voice::voice;
+use careerbrew_web::json::J;
 use serde_json::Value;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// The route keys this module serves. Each one must be routed `native` in
@@ -54,6 +59,7 @@ use std::path::{Path, PathBuf};
 /// `crates/cbcli/tests/step_rust21.rs`.
 pub const COMMANDS: &[&str] = &[
     "teach.next",
+    "teach.complete",
     "teach.feedback",
     "teach.improvements",
     "goals.add-long-term",
@@ -96,13 +102,20 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // One `say` per goal; a title may hold a line break.
         return super::said(goals_show(&vault)?, &terms, Said::Unknown);
     }
+    // `teach` runs on a corporate machine too; the teacher words it there.
+    if name == "teach.complete" {
+        return teach_complete(args, ctx, &vault, &terms);
+    }
+    if name == "teach.next" && args.flag("json") {
+        return teach_next_json(&vault);
+    }
     personal(&vault)?;
     let (out, how) = match name {
         "teach.feedback" => (feedback(args, &vault)?, Said::One),
         // One `say` per proposal, and no write.
         "teach.improvements" => (improvements(&vault)?, Said::Unknown),
         // `next: ...` and `why: ...` are one `say` text.
-        "teach.next" => (teach_next(args, &vault)?, Said::One),
+        "teach.next" => (teach_next(&vault)?, Said::One),
         "goals.add-long-term" | "goals.set" => (not_owner()?, Said::One),
         // Only the `error:` line of `cli.main` is served.
         "drill.answer" => (drill_answer(args, ctx, &vault)?, Said::One),
@@ -938,19 +951,43 @@ fn first_curriculum_step(
             &format!("Next in the curriculum for {why}: {pattern}, {difficulty}."),
         );
     }
+    let name = careerbrew_teacher::teacher::lesson_name(&repo()?, pattern).ok()?;
     next_text(
-        &format!("Lesson: {pattern}"),
+        &format!("Lesson: {name}"),
         &format!("You are about to start {pattern} exercises; learn the idea first."),
     )
 }
 
 /// `careerbrew teach next` (text form), for the steps this serves.
-fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
-    // `started` is the wall clock: two runs never print the same JSON.
-    if args.flag("json") {
-        return None;
-    }
+fn teach_next(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
     let goal = upcoming_goal(vault)?;
+    // Drills and new AI cards come from the full teacher. Ask it only where
+    // one can be due, so the other homes are read as before.
+    let may_study = goal.as_ref().is_some_and(|g| teaches_ai_goal(&g.raw))
+        || vault.root.join("out/reports").is_dir();
+    // A skipped lesson moves the order, which only the full teacher follows.
+    let skipped = vault
+        .store()
+        .read_jsonl(&vault.root.join("teach/steps.jsonl"), false)
+        .ok()?
+        .iter()
+        .any(|row| {
+            matches!(get(row, "kind"), Some(Canon::Str(k)) if k == "lesson")
+                && matches!(get(row, "outcome"), Some(Canon::Str(o)) if o == "skipped")
+        });
+    if (may_study || skipped) && goal.is_some() {
+        let current = full_teacher(vault)?;
+        if matches!(current.step["kind"].as_str(), Some("drill" | "card")) {
+            return None;
+        }
+        if skipped {
+            let title = current.step["title"].as_str()?;
+            if !printable(title) {
+                return None;
+            }
+            return next_text(title, current.step["why"].as_str()?);
+        }
+    }
     // `goals.focus(goal)` runs first; an interview loop is rust-19's.
     if let Some(goal) = &goal {
         focus_why(goal)?;
@@ -1013,6 +1050,249 @@ fn teach_next(args: &Parsed, vault: &careerbrew_vault::transfer::Context) -> Opt
         "That is today's study time. Well done.",
         &format!("You used your {budget} minutes for {}.", goal.title),
     )
+}
+
+fn teaches_ai_goal(goal: &Canon) -> bool {
+    !matches!(get(goal, "kind"), Some(Canon::Str(kind)) if kind == "promotion")
+        && matches!(get(goal, "topics"), Some(Canon::List(topics)) if topics.iter().any(|t| matches!(t, Canon::Str(t) if t == "ai engineering")))
+}
+
+/// The card decks `teach` reads: the shipped ones, or the test override.
+fn public_cards(repo: &Path) -> Option<PathBuf> {
+    match std::env::var_os("CAREERBREW_PUBLIC_CARDS") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir)),
+        Some(_) => None,
+        None => Some(repo.join("knowledge/cards")),
+    }
+}
+
+fn full_teacher(
+    vault: &careerbrew_vault::transfer::Context,
+) -> Option<careerbrew_web::teach_view::Current> {
+    let repo = repo()?;
+    let public = public_cards(&repo)?;
+    careerbrew_web::teach_view::current(vault, repo, public)
+}
+
+/// `teach next --json`: the step and its id.
+fn teach_next_json(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
+    let current = full_teacher(vault)?;
+    let mut out = String::new();
+    indented(&mut out, &current.json, 0);
+    out.push('\n');
+    ok(out, 0)
+}
+
+/// `json.dumps(value, indent=1, ensure_ascii=False)`.
+fn indented(out: &mut String, value: &J, depth: usize) {
+    let newline = |out: &mut String, depth: usize| {
+        out.push('\n');
+        out.extend(std::iter::repeat_n(' ', depth));
+    };
+    match value {
+        J::Null => out.push_str("null"),
+        J::Bool(flag) => out.push_str(if *flag { "true" } else { "false" }),
+        J::Int(n) => out.push_str(&n.to_string()),
+        J::Num(n) => out.push_str(n),
+        J::Str(text) => quoted(out, text),
+        J::List(items) if items.is_empty() => out.push_str("[]"),
+        J::Obj(items) if items.is_empty() => out.push_str("{}"),
+        J::List(items) => {
+            out.push('[');
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, depth + 1);
+                indented(out, item, depth + 1);
+            }
+            newline(out, depth);
+            out.push(']');
+        }
+        J::Obj(items) => {
+            out.push('{');
+            for (i, (key, item)) in items.iter().enumerate() {
+                if i > 0 {
+                    out.push(',');
+                }
+                newline(out, depth + 1);
+                quoted(out, key);
+                out.push_str(": ");
+                indented(out, item, depth + 1);
+            }
+            newline(out, depth);
+            out.push('}');
+        }
+    }
+}
+
+fn quoted(out: &mut String, text: &str) {
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+}
+
+/// A text file as `Path.read_text` reads it (universal newlines).
+fn universal(text: String) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// `teach complete`. Every refusal comes before a learner's file or standard
+/// input is read and before any record is written.
+fn teach_complete(
+    args: &Parsed,
+    ctx: &Ctx,
+    vault: &careerbrew_vault::transfer::Context,
+    terms: &[String],
+) -> Option<Outcome> {
+    // `cli.main` on a `ValueError`.
+    let refused = |message: &str| {
+        let out = super::rust14::cli_error(ctx, "teach.complete", "valueerror", message);
+        super::said(out, terms, super::Said::One)
+    };
+    let sid = args.text("step_id")?;
+    let skip = args.flag("skip");
+    let seconds = args.int("seconds")?;
+    let mut given = teacher::Given {
+        confirm: args.text("confirm").map(str::to_owned),
+        rating: args.text("rating").map(str::to_owned),
+        met: args.text("met").map(|met| {
+            met.split(',')
+                .map(str::trim)
+                .filter(|m| !m.is_empty())
+                .map(str::to_owned)
+                .collect()
+        }),
+        ..Default::default()
+    };
+    let files = ["code_file", "answer_file", "explain_file"]
+        .map(|key| args.text(key).filter(|path| !path.is_empty()));
+    let piped = files.iter().filter(|f| **f == Some("-")).count();
+    if piped > 1 {
+        return refused("read only one value from standard input");
+    }
+    if !(0..=86_400).contains(&seconds) {
+        return refused("--seconds must be from 0 to 86400");
+    }
+    let repo = repo()?;
+    let public = public_cards(&repo)?;
+    // The step `sid` names, now or when the learner started, and the seconds to credit.
+    let named_step = || -> Option<Result<(careerbrew_web::teach_view::Current, i64), String>> {
+        let (began, paid) =
+            careerbrew_web::teach_view::started(vault, repo.clone(), public.clone(), seconds)?;
+        let current = full_teacher(vault)?;
+        if sid == current.id {
+            return Some(Ok((current, paid)));
+        }
+        // A card can fall due while the learner works. The step that was current when they started still counts.
+        let then = careerbrew_tutor::as_of(began, || full_teacher(vault))?;
+        Some(if then.id == sid {
+            Ok((then, paid))
+        } else {
+            Err(format!(
+                "{sid} is not the current step; it is {}. Run `careerbrew teach next --json`.",
+                current.id
+            ))
+        })
+    };
+    let (current, _) = match named_step()? {
+        Ok(found) => found,
+        Err(message) => return refused(&message),
+    };
+    if current.step["kind"] == "exercise" && !repo.join(".venv/bin/python").is_file() {
+        return None;
+    }
+    // Wrong flag names are refused before any file is read: the paths stand in for the values.
+    let named = teacher::Given {
+        code: files[0].map(str::to_owned),
+        answer: files[1].map(str::to_owned),
+        explain: files[2].map(str::to_owned),
+        ..given.clone()
+    };
+    if let Err(error) = teacher::result_for(&current.step, &named, skip) {
+        return refused(&error.message);
+    }
+    let mut values: [Option<String>; 3] = [None, None, None];
+    for (slot, file) in values.iter_mut().zip(files) {
+        match file {
+            Some("-") => {
+                let mut text = String::new();
+                std::io::stdin().read_to_string(&mut text).ok()?;
+                *slot = Some(universal(text));
+            }
+            Some(path) => *slot = Some(universal(std::fs::read_to_string(path).ok()?)),
+            None => {}
+        }
+    }
+    let [code, answer, explain] = values;
+    given.code = code;
+    given.answer = answer;
+    given.explain = explain;
+    // One finish at a time per home, on the file Python locks. The input is
+    // read by now, so a waiting reader holds no lock. Check the step again.
+    let _lock =
+        careerbrew_vault::lock::acquire_exact(&vault.root.join(".teach-complete.lock")).ok()?;
+    let (current, seconds) = match named_step()? {
+        Ok(found) => found,
+        Err(message) => return refused(&message),
+    };
+    let result = match teacher::result_for(&current.step, &given, skip) {
+        Ok(result) => result,
+        Err(error) => return refused(&error.message),
+    };
+    let mut step = current.step.clone();
+    step["started"] = serde_json::json!((chrono::Utc::now() - chrono::Duration::seconds(seconds))
+        .to_rfc3339_opts(chrono::SecondsFormat::Micros, false));
+    let body = serde_json::json!({"step": step, "result": result});
+    let done = careerbrew_web::teach_view::complete(vault, repo, public, &body);
+    let mut done = match done {
+        Some(Ok(done)) => done,
+        Some(Err((_, message))) => return refused(&message),
+        // Standard input cannot be read twice, so this cannot go to Python.
+        None if piped > 0 => return refused("this step could not run here; pass a file, not -"),
+        None => return None,
+    };
+    let next = full_teacher(vault)?;
+    if let Some(J::Obj(fields)) = field_of(&mut done, "next") {
+        fields.push(("id".into(), J::Str(next.id.clone())));
+    }
+    if args.flag("json") {
+        let mut out = String::new();
+        indented(&mut out, &done, 0);
+        out.push('\n');
+        return ok(out, 0);
+    }
+    let mut out = String::new();
+    if let Some(J::Str(message)) = field_of(&mut done, "message") {
+        out.push_str(&say_text(message, terms));
+    }
+    if let Some(result) = field_of(&mut done, "result") {
+        if let Some(J::Str(solution)) = field_of(result, "solution") {
+            out.push_str(&say_text(&format!("solution:\n{solution}"), terms));
+        }
+    }
+    let title = next.step["title"].as_str().unwrap_or_default();
+    out.push_str(&say_text(&format!("next: {title}\nid: {}", next.id), terms));
+    ok(out, 0)
+}
+
+fn field_of<'a>(value: &'a mut J, key: &str) -> Option<&'a mut J> {
+    match value {
+        J::Obj(fields) => fields.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
+        _ => None,
+    }
 }
 
 // ---------- drill answer, speak, session ----------

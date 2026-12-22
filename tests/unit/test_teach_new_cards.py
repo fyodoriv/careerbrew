@@ -47,7 +47,8 @@ def _after(kind, outcome, confirmed, ref="x"):
 def test_a_new_card_follows_each_solved_exercise_from_an_area_already_taught():
     _goal()
     steps = _walk(9)
-    assert [k for k, _ in steps] == ["lesson", "exercise", "card", "exercise", "card", "exercise", "card", "exercise", "card"]
+    # Python has 6 cards and 4 exercises: a second card follows, so all six are out before the last exercise (#1329).
+    assert [k for k, _ in steps] == ["lesson", "exercise", "card", "card", "exercise", "card", "card", "exercise", "card"]
     assert {tag for kind, tag in steps if kind == "card"} == {"ai-python"}, "no card about an area with no lesson yet"
 
 
@@ -80,7 +81,10 @@ def test_a_review_in_between_does_not_cancel_the_new_card():
     step = teacher.next_step()
     assert (step["kind"], step["card"]["mode"]) == ("card", "new"), "the solved exercise still earns its card"
     teacher._record("card", "good", 0, {"card": step["card"]})
-    assert teacher.next_step()["kind"] == "exercise", "one card for each solved exercise"
+    second = teacher.next_step()
+    assert second["kind"] == "card", "this area has more cards than exercises"
+    teacher._record("card", "good", 0, {"card": second["card"]})
+    assert teacher.next_step()["kind"] == "exercise", "never a third card"
 
 
 def test_a_failed_exercise_brings_no_new_card():
@@ -95,6 +99,7 @@ def test_system_design_cards_open_after_every_other_lesson():
     for card in cards.all_cards().values():
         if set(card.get("tags") or []).intersection(TAGS[:-1]):
             cards.suspend(card["id"])
+    teacher._record("drill", "good", 0, {"drill": {"id": "ai-debug-rag-1"}})  # this week's drill is done
     _after("exercise", "pass", patterns[1:])
     assert teacher.next_step()["kind"] == "lesson", "one lesson is still open"
     _after("exercise", "pass", patterns)

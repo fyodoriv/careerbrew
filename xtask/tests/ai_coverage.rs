@@ -100,3 +100,29 @@ fn repeated_ids_and_a_section_without_concepts_are_refused() {
         assert_eq!(run(dir.path()).0, Some(2), "{old} -> {new}");
     }
 }
+
+#[test]
+fn a_guide_link_without_an_entry_is_refused() {
+    let base = "knowledge/curricula/ai-engineering";
+    let link = |url: &str| format!("pattern: p\nguides:\n  - {{title: t, url: \"{url}\"}}\n");
+    let entries = "guides:\n  - {name: g, licence: MIT, repo: o/r}\n\
+                   links:\n  - {url: \"https://site.example/a\", licence: MIT, checked: \"2000-01-01\"}\n  - {url: \"https://unchecked.example\"}\n\
+                   link_only:\n  - {url: \"https://read.example\"}\n";
+    for (url, code) in [
+        ("https://github.com/o/r/tree/main/x", 0),
+        ("https://site.example/a/b", 0),
+        ("https://read.example", 0),
+        ("https://github.com/o/r-other", 2),
+        ("https://unchecked.example", 2),
+        ("https://elsewhere.example", 2),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        course(dir.path(), 5, "MIT");
+        let path = dir.path().join(base).join("areas.yaml");
+        let areas = fs::read_to_string(&path).unwrap();
+        fs::write(&path, areas.replacen("pattern: null", "pattern: p", 1)).unwrap();
+        write(dir.path(), &format!("{base}/guides.yaml"), entries);
+        write(dir.path(), "knowledge/exercises/x.yaml", &link(url));
+        assert_eq!(run(dir.path()).0, Some(code), "{url}");
+    }
+}
