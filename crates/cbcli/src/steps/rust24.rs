@@ -4077,7 +4077,7 @@ pub(super) fn posthog_destination(variable: &str) -> bool {
 /// The outer None hands uncertain YAML to Python. Only an absent file
 /// or an explicit personal role permits PostHog.
 pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
-    use careerbrew_vault::json_yaml::{yaml_error_line, yaml_read};
+    use careerbrew_vault::json_yaml::{strict_documents, yaml_error_line};
     const UNREADABLE: &str =
         "PostHog is disabled because machine.yaml is unreadable. Repair the file and retry.";
     const NO_ROLE: &str = "machine.yaml names no known role. Run `careerbrew machine set personal` or `careerbrew machine set corporate`.";
@@ -4096,15 +4096,19 @@ pub(super) fn posthog_refusal(ctx: &Ctx) -> Option<Option<&'static str>> {
     if text.contains("<<") || text.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}', '\u{feff}']) {
         return None;
     }
-    let info = match yaml_read(text) {
-        Ok(value) => value,
+    // The ordinary store reader keeps the last duplicate. Require a
+    // single document with unique keys before trusting a personal role.
+    let docs = match strict_documents(text) {
+        Ok(docs) => docs,
         Err(_) if yaml_error_line(text).is_some() => return Some(Some(UNREADABLE)),
         Err(_) => return None,
     };
-    if !matches!(info, Canon::Map(_)) {
-        return Some(Some(NO_ROLE));
-    }
-    Some(match get(plain_map(&info)?, "role") {
+    let fields = match docs.as_slice() {
+        [Canon::Map(fields)] => fields,
+        [] | [_] => return Some(Some(NO_ROLE)),
+        _ => return None,
+    };
+    Some(match get(fields, "role") {
         Some(Canon::Str(role)) if role == "personal" => None,
         Some(Canon::Str(role)) if role == "corporate" => {
             Some("PostHog is disabled on corporate machines")

@@ -376,22 +376,35 @@ pub fn observe(home: &Home, args: &[&str], side: &Side) -> Observed {
 
 /// Observe after the caller restores the home and acquires any fixture locks.
 pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
-    let output = match side {
-        Side::Python => python(home, args)
-            .env("CAREERBREW_NATIVE", "off")
-            .output()
-            .unwrap(),
-        Side::Console => python(home, args)
-            .env("CAREERBREW_NATIVE_BIN", BIN)
-            .output()
-            .unwrap(),
+    observe_configured(home, args, side, |_| {})
+}
+
+/// Configure a single child process after applying the shared test environment.
+pub fn observe_configured(
+    home: &Home,
+    args: &[&str],
+    side: &Side,
+    configure: impl FnOnce(&mut Command),
+) -> Observed {
+    let mut cmd = match side {
+        Side::Python | Side::Console => {
+            let mut cmd = python(home, args);
+            if matches!(side, Side::Python) {
+                cmd.env("CAREERBREW_NATIVE", "off");
+            } else {
+                cmd.env("CAREERBREW_NATIVE_BIN", BIN);
+            }
+            cmd
+        }
         Side::Native => {
             let mut cmd = Command::new(BIN);
             cmd.args(args);
             base(&mut cmd, home);
-            cmd.output().unwrap()
+            cmd
         }
     };
+    configure(&mut cmd);
+    let output = cmd.output().unwrap();
     let mut files = Vec::new();
     walk_with(&home.data, &home.data, &mut files, &home.aliases);
     files.sort();

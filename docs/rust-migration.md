@@ -6161,7 +6161,10 @@ recorder also checked 28 successful settings cases and 16 opt-ins across
 plain and encrypted homes with and without terms. The test pins the planner
 to 2001, checks consent against UTC wall time and compares every other
 state field, including the byte offset through the last complete event.
-Tracking stays disabled. A prior complete yes keeps its timestamp.
+A prior complete yes keeps its timestamp. The added consent cases use
+a synthetic key, an empty key or no DO_NOT_TRACK variable. They disable
+event collection and have no pending install. All 12 match Python, as do
+the four edits with nested settings, integers and a long key.
 
 Additional settings and consent comparisons
 
@@ -8381,6 +8384,11 @@ The table records the original assignments. The lists below track retirements.
 - **Success**: 4 of 4 new questions match Python across both storage modes with and without terms. No plaintext day record in a sealed home and 0 writes across 8 missing or wrong key cases.
 - **Pivot**: Keep the guard if 1 protected record reaches disk as plaintext or 1 unreadable record causes a change.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+All four link rechecks saved the same day bytes after decryption. A
+missing or incorrect key on the session, project, current day or oldest
+carried day left the folder unchanged in all eight cases. The fresh-home
+probe has no open session, so it does not exercise this save.
 
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 

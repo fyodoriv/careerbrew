@@ -394,6 +394,11 @@ They do not install hooks or start the test suite.
 
 ### Damaged policy files and ambiguous roles
 
+A repeated role or a role with the wrong case cannot authorize telemetry.
+If the policy cannot load, check `plugins.lock.json` and the installed
+`careerbrew-plugin.yaml`. Restore a damaged lock from backup before running
+`careerbrew plugin refresh` to reinstall from the recorded source.
+
 - **Hypothesis**: A damaged policy or an ambiguous machine role can stop telemetry with a useful explanation without consulting broken redaction inputs again.
 - **Measurement**: Hosted Linux runs `uv run pytest tests/unit/test_telemetry.py -k corporate`. Use a custom endpoint, a damaged lock and a damaged manifest. Check mixed-case roles and duplicate roles in both orders.
 - **Success**: 0 requests and 0 tracebacks across both damaged files and three role inputs. Each damaged file gets a repair command.

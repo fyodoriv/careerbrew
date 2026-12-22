@@ -2061,6 +2061,7 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
         ("", no_role),
         ("label: test\n", no_role),
         ("role: unknown\n", no_role),
+        ("role: Personal\n", no_role),
     ] {
         let home = machine_telemetry_home(machine);
         for sub in ["on", "send", "status"] {
@@ -2087,6 +2088,24 @@ fn corporate_or_unreadable_role_blocks_posthog_even_after_a_yes() {
             }
             same_env(&home, &args, TRACK_NO_KEY, true, "corporate guard");
         }
+    }
+}
+
+#[test]
+fn corporate_guard_never_trusts_a_duplicate_role() {
+    strict(NOW);
+    for machine in [
+        "role: corporate\nrole: personal\n",
+        "role: personal\nrole: corporate\n",
+    ] {
+        let h = machine_telemetry_home(machine);
+        let args = ["telemetry", "on"];
+        let got = observe_env(&h, &args, &Side::Native, TRACK_NO_KEY);
+        assert_eq!(got.code, Some(64));
+        assert!(got.stdout.is_empty() && got.events.is_empty());
+        let console = observe_env(&h, &args, &Side::Console, TRACK_NO_KEY);
+        assert_eq!(console.code, Some(2));
+        assert!(console.stdout.contains("no known role"));
     }
 }
 
