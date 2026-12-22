@@ -2633,6 +2633,150 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
     }
 }
 
+const TERMINAL_PROOF_ROWS: &str = concat!(
+    r#"{"claim": "Synthetic zeta claim – café", "co_owners": ["Synthetic Peer", "Sam"], "end": "2026-09-02", "history": [], "id": "p1", "metric": "CPU fell 5%", "metric_scope": "one fixture", "project": "Beta", "role": "led", "round": 1, "sources": [{"fetched_at": "2026-09-03T09:30:00+00:00", "snapshot": "abc", "url": "https://example.com/a"}], "start": "2026-09-01", "status": "merged", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "", "history": [], "id": "p2", "metric": "", "metric_scope": "", "project": "Beta", "role": "co-led", "round": 1, "sources": [], "start": "", "status": "open", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-11-02", "history": [], "id": "p3", "metric": "", "metric_scope": "", "project": "Alpha", "role": "executed", "round": 1, "sources": [], "start": "2026-10-22", "status": "shipped", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-09-02", "history": [], "id": "p4", "metric": "", "metric_scope": "", "project": "", "role": "led", "round": 1, "sources": [], "start": "2026-09-01", "status": "shipped", "verdict": "pass"}"#,
+    "\n",
+    r#"{"claim": "Synthetic claim", "co_owners": [], "end": "2026-09-02", "history": [], "id": "p5", "metric": "", "metric_scope": "", "project": "Alpha", "retired": {"at": "2026-10-01", "reason": "old"}, "role": "led", "round": 1, "sources": [], "start": "2026-09-01", "status": "merged", "verdict": "unjudged"}"#,
+    "\n",
+);
+
+const TERMINAL_PROOF_FILES: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: Etc/UTC\n"),
+    ("sensitive-terms.txt", "zeta\n"),
+    ("work/proofs/records.jsonl", TERMINAL_PROOF_ROWS),
+];
+
+const TERMINAL_PROOFS: &[&[&str]] = &[
+    &["work", "proofs", "list"],
+    &["work", "proofs", "list", "--json", "--retired"],
+    &["work", "proofs", "view", "promo"],
+    &["work", "proofs", "view", "monthly"],
+    &["work", "proofs", "view", "monthly", "--json"],
+    &["work", "proofs", "view", "linkedin"],
+    &["work", "proofs", "view", "linkedin", "--json"],
+    &["work", "proofs", "view", "promo", "--json"],
+    &["work", "proofs", "list", "--month", "2026-09"],
+    &["work", "proofs", "view", "monthly", "--month", "2026-09"],
+];
+
+/// A home with these proof rows and terms for one terminal case.
+fn proof_home(id: &'static str, rows: &str, terms: &'static str) -> Home {
+    let files = Box::leak(Box::new([
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("sensitive-terms.txt", terms),
+        (
+            "work/proofs/records.jsonl",
+            &*Box::leak(rows.to_owned().into_boxed_str()),
+        ),
+    ]));
+    prepare_setup(&Setup {
+        id,
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files,
+    })
+}
+
+/// One well-formed proof with `field` replaced, or removed for null.
+fn proof_with(field: &str, value: serde_json::Value) -> String {
+    let mut row = serde_json::json!({"id": "p1", "claim": "Synthetic claim", "project": "Beta",
+        "status": "merged", "role": "led", "start": "2026-09-01", "end": "2026-09-02",
+        "verdict": "pass", "round": 1, "metric": "CPU fell 5%", "metric_scope": "one fixture",
+        "co_owners": [], "history": [],
+        "sources": [{"url": "https://example.com/a", "fetched_at": "2026-09-03T09:30:00+00:00"}]});
+    let map = row.as_object_mut().unwrap();
+    if value.is_null() {
+        map.remove(field);
+    } else {
+        map.insert(field.into(), value);
+    }
+    format!("{row}\n")
+}
+
+#[test]
+fn terminal_proofs_refuse_a_field_of_the_wrong_shape() {
+    strict(NOW);
+    use serde_json::json;
+    for (id, field, value) in [
+        ("tty-proof-no-claim", "claim", json!(null)),
+        ("tty-proof-no-scope", "metric_scope", json!(null)),
+        ("tty-proof-owner-text", "co_owners", json!("Sam")),
+        ("tty-proof-owner-number", "co_owners", json!([7])),
+        (
+            "tty-proof-url",
+            "sources",
+            json!([{"url": 7, "fetched_at": "2026-09-03T09:30:00+00:00"}]),
+        ),
+        (
+            "tty-proof-fetched",
+            "sources",
+            json!([{"url": "https://example.com/a"}]),
+        ),
+    ] {
+        let home = proof_home(id, &proof_with(field, value), "zeta\n");
+        assert_refused_tty(&home, &["work", "proofs", "list"], id);
+    }
+}
+
+#[test]
+fn terminal_proofs_cover_an_empty_store_and_a_term_across_lines() {
+    strict(NOW);
+    let empty = proof_home("tty-proof-none", "", "zeta\n");
+    for args in TERMINAL_PROOFS {
+        assert_same_tty(&empty, args, &format!("no proofs {args:?}"));
+    }
+    // Python redacts the whole row at once, and this term spans its lines.
+    let split = proof_home(
+        "tty-proof-split",
+        &proof_with("claim", serde_json::json!("Synthetic zeta\nomega")),
+        "zeta omega\n",
+    );
+    for args in [
+        &["work", "proofs", "list"][..],
+        &["work", "proofs", "view", "promo"],
+    ] {
+        assert_refused_tty(&split, args, &format!("split term {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_proofs_print_pythons_full_form() {
+    strict(NOW);
+    let full = prepare_setup(&Setup {
+        id: "tty-proofs",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    for args in TERMINAL_PROOFS {
+        assert_same_tty(&full, args, &format!("proofs {args:?}"));
+    }
+}
+
+#[test]
+fn terminal_proofs_refuse_with_a_plugin_or_without_utf8() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-proofs-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    let mut latin = prepare_setup(&Setup {
+        id: "tty-proofs-latin",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_PROOF_FILES,
+    });
+    with_env(&mut latin, "LC_ALL", "en_US.ISO8859-1");
+    for args in TERMINAL_PROOFS {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+        assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
+    }
+}
+
 /// A plugin's policy decides what shows, so a terminal with any plugin
 /// refuses each of the terminal reads (#1420).
 #[test]
