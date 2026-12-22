@@ -133,10 +133,27 @@ fn the_reader_answers_as_python_does_or_stops() {
 
     // A damaged plugin lock: an error, never a shorter list.
     fs::write(root.join("plugins.lock.json"), r#"{"plugins": []}"#).unwrap();
-    assert!(terms_or_reason(root).is_err());
-    linkedin_stops();
+    assert!(named(root, "plugins.lock.json").contains("careerbrew data edit"));
+    assert!(linkedin_stops().contains("plugins.lock.json"));
     assert!(!root.join("work").exists(), "nothing is written");
     fs::write(root.join("plugins.lock.json"), &lock).unwrap();
+
+    // Each other input that fails is named.
+    let terms = root.join("plugins/demo/terms.txt");
+    fs::remove_file(&terms).unwrap();
+    fs::create_dir(&terms).unwrap();
+    named(root, "the terms file of plugin demo");
+    fs::remove_dir(&terms).unwrap();
+    fs::write(&terms, "Cinderholt\n").unwrap();
+    fs::write(root.join("profile.yaml"), "- Quillfeather\n").unwrap();
+    named(root, "profile.yaml");
+    fs::write(root.join("profile.yaml"), profile).unwrap();
+    fs::remove_file(root.join("sensitive-terms.txt")).unwrap();
+    fs::create_dir(root.join("sensitive-terms.txt")).unwrap();
+    named(root, "sensitive-terms.txt");
+    fs::remove_dir(root.join("sensitive-terms.txt")).unwrap();
+    // The plugins come from `CAREERBREW_HOME`, so another root is refused.
+    named(&root.join("other"), "CAREERBREW_HOME");
 
     // An encrypted home whose key is missing.
     std::env::set_var("CAREERBREW_ENCRYPT", "on");
@@ -145,7 +162,18 @@ fn the_reader_answers_as_python_does_or_stops() {
         sensitive_terms(root, &installed().unwrap_or_default()),
         None
     );
+    named(root, "sensitive-terms.txt is sealed");
     assert!(!root.join("absent").exists(), "a read creates no key");
+}
+
+/// The reason names the input and holds no term.
+fn named(root: &Path, input: &str) -> String {
+    let reason = terms_or_reason(root).unwrap_err();
+    assert!(reason.contains(input), "{input}: {reason}");
+    for term in ["Quillfeather", "Cinderholt", "Ravenscar", "Hollowmere"] {
+        assert!(!reason.contains(term), "{reason}");
+    }
+    reason
 }
 
 fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
@@ -160,54 +188,267 @@ fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-/// The places outside the reader that may name its inputs, one reason each.
-const ALLOWED: &[(&str, &[(&str, &str)])] = &[
+/// The names of the reader's inputs, in the order of the counts below.
+const INPUTS: [&str; 5] = [
+    "\"sensitive-terms.txt\"",
+    "\"sensitive_terms\"",
+    "\"sensitive\"",
+    "\"plugins.lock.json\"",
+    "\"profile.yaml\"",
+];
+
+/// How often each file outside the reader may name each input, and why.
+const ALLOWED: &[(&str, [usize; 5], &str)] = &[
     (
-        "\"sensitive-terms.txt\"",
-        &[
-            ("cbcli/src/lib.rs", "asks whether any input exists"),
-            (
-                "cbcli/src/steps/rust07.rs",
-                "init and refresh preconditions",
-            ),
-            ("cbcli/src/steps/rust15.rs", "list of known data files"),
-            ("cbcli/src/steps/rust16.rs", "list of known data files"),
-            ("cbcli/src/steps/rust20_import.rs", "appends imported terms"),
-            ("cbcli/src/steps/rust28b2_collect.rs", "refuses odd text"),
-            ("cbcli/src/steps/rust28c.rs", "list of redaction inputs"),
-            ("cbcli/src/steps/rust28c_plugin.rs", "writes a new plugin"),
-            (
-                "cbcli/src/steps/rust28m_linkedin.rs",
-                "names it in a message",
-            ),
-            ("cbcli/src/steps/unowned.rs", "list of known data files"),
-            ("tutor/src/notion.rs", "appends imported terms"),
-            ("vault/src/store.rs", "seals the file"),
-        ],
+        "crates/cbcli/src/lib.rs",
+        [1, 0, 0, 1, 1],
+        "asks whether any input exists",
     ),
     (
-        "\"sensitive_terms\"",
-        &[
-            (
-                "cbcli/src/steps/plugin_install.rs",
-                "the plugin being installed",
-            ),
-            ("cbcli/src/steps/rust07.rs", "refuses a plugin that has one"),
-            ("cbcli/src/steps/rust28c_plugin.rs", "writes a new manifest"),
-            ("setup/src/plugins.rs", "validates the manifest"),
-        ],
+        "crates/cbcli/src/steps/machine_facts.rs",
+        [0, 0, 0, 0, 2],
+        "machine checks on the profile",
     ),
     (
-        "\"sensitive\"",
-        &[
-            (
-                "cbcli/src/steps/rust07.rs",
-                "refuses a template with a term",
-            ),
-            ("policy/src/allow.rs", "filters supplied vector values"),
-        ],
+        "crates/cbcli/src/steps/mod.rs",
+        [0, 0, 0, 2, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/plugin_install.rs",
+        [0, 1, 0, 2, 0],
+        "installs a plugin",
+    ),
+    (
+        "crates/cbcli/src/steps/rust06.rs",
+        [0, 0, 0, 1, 0],
+        "backup and sync file list",
+    ),
+    (
+        "crates/cbcli/src/steps/rust07.rs",
+        [3, 1, 1, 4, 4],
+        "init and refresh preconditions",
+    ),
+    (
+        "crates/cbcli/src/steps/rust09.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/rust13.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/rust14.rs",
+        [0, 0, 0, 4, 1],
+        "input preconditions",
+    ),
+    (
+        "crates/cbcli/src/steps/rust15.rs",
+        [1, 0, 0, 0, 1],
+        "list of known data files",
+    ),
+    (
+        "crates/cbcli/src/steps/rust16.rs",
+        [2, 0, 0, 0, 2],
+        "list of known data files",
+    ),
+    (
+        "crates/cbcli/src/steps/rust20.rs",
+        [0, 0, 0, 1, 1],
+        "import preconditions",
+    ),
+    (
+        "crates/cbcli/src/steps/rust20_import.rs",
+        [1, 0, 0, 0, 3],
+        "appends imported terms",
+    ),
+    (
+        "crates/cbcli/src/steps/rust24.rs",
+        [0, 0, 0, 0, 1],
+        "reads the name for public cards",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28a_start.rs",
+        [0, 0, 0, 0, 1],
+        "start page checks the profile",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28absorb.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28b.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28b2.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28b2_collect.rs",
+        [1, 0, 0, 0, 1],
+        "refuses odd text",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28b_newuser.rs",
+        [0, 0, 0, 0, 1],
+        "writes a new profile",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28c.rs",
+        [1, 0, 0, 4, 1],
+        "list of redaction inputs",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28c_plugin.rs",
+        [2, 1, 0, 1, 0],
+        "writes a new plugin",
+    ),
+    (
+        "crates/cbcli/src/steps/rust28m_linkedin.rs",
+        [1, 0, 0, 1, 0],
+        "refuses plugins, names the file",
+    ),
+    (
+        "crates/cbcli/src/steps/unowned.rs",
+        [1, 0, 0, 0, 3],
+        "list of known data files",
+    ),
+    (
+        "crates/day/src/bin/pm-sent-coverage.rs",
+        [0, 0, 0, 1, 0],
+        "coverage fixture",
+    ),
+    (
+        "crates/policy/src/allow.rs",
+        [0, 0, 1, 0, 0],
+        "filters supplied vector values",
+    ),
+    (
+        "crates/setup/src/cli.rs",
+        [0, 0, 0, 0, 1],
+        "setup component input",
+    ),
+    (
+        "crates/setup/src/machine.rs",
+        [0, 0, 0, 0, 1],
+        "machine checks on the profile",
+    ),
+    (
+        "crates/setup/src/plugins.rs",
+        [0, 2, 0, 2, 0],
+        "loads and validates plugins",
+    ),
+    (
+        "crates/setup/src/team_settings.rs",
+        [0, 0, 0, 1, 0],
+        "reads plugin team settings",
+    ),
+    (
+        "crates/tutor/src/notion.rs",
+        [2, 0, 0, 0, 5],
+        "appends imported terms and profile skills",
+    ),
+    (
+        "crates/tutor/src/public.rs",
+        [0, 0, 0, 0, 1],
+        "adds the name and employer",
+    ),
+    (
+        "crates/vault/src/backup.rs",
+        [0, 0, 0, 0, 1],
+        "backup file list",
+    ),
+    (
+        "crates/vault/src/store.rs",
+        [2, 0, 0, 0, 0],
+        "seals the file",
+    ),
+    (
+        "crates/vault/src/synthetic_transfer.rs",
+        [0, 0, 0, 1, 5],
+        "transfer fixtures",
+    ),
+    (
+        "crates/vault/src/transfer.rs",
+        [0, 0, 0, 1, 0],
+        "transfer file list",
+    ),
+    (
+        "crates/web/src/acts.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/web/src/day_views.rs",
+        [0, 0, 0, 2, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/web/src/jobs_views.rs",
+        [0, 0, 0, 1, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/web/src/views.rs",
+        [0, 0, 0, 2, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/web/src/work_views.rs",
+        [0, 0, 0, 2, 0],
+        "refuses a home with plugins",
+    ),
+    (
+        "crates/workexec/src/gate.rs",
+        [0, 0, 0, 1, 0],
+        "gate checks the plugin lock",
     ),
 ];
+
+/// Fixture writers: they make the inputs and read no term list.
+const SYNTHETIC: &[&str] = &[
+    "crates/career/src/synthetic.rs",
+    "crates/day/src/synthetic.rs",
+    "crates/feed/src/synthetic.rs",
+    "crates/learn/src/synthetic.rs",
+    "crates/live/src/synthetic.rs",
+    "crates/reports/src/synthetic.rs",
+    "crates/sessions/src/synthetic.rs",
+    "crates/setup/src/synthetic.rs",
+    "crates/tutor/src/synthetic.rs",
+    "crates/vault/src/synthetic.rs",
+    "crates/voice/src/synthetic.rs",
+    "crates/workday/src/synthetic.rs",
+    "crates/workexec/src/synthetic.rs",
+];
+
+/// What one source file does that only the reader may do.
+fn second_reader(path: &str, text: &str) -> Vec<String> {
+    if path == "crates/setup/src/redaction.rs" || SYNTHETIC.contains(&path) {
+        return Vec::new();
+    }
+    let mut bad = Vec::new();
+    if text.contains("fn sensitive_terms(") {
+        bad.push(format!("{path}: a second reader"));
+    }
+    let allowed = ALLOWED
+        .iter()
+        .find(|(name, _, _)| *name == path)
+        .map_or([0; 5], |(_, counts, _)| *counts);
+    for (input, allowed) in INPUTS.iter().zip(allowed) {
+        let found = text.matches(input).count();
+        if found > allowed {
+            bad.push(format!("{path}: {input} {found} times, {allowed} allowed"));
+        }
+    }
+    bad
+}
 
 /// A second reader has to name one of the reader's inputs, whatever its
 /// function is called.
@@ -220,22 +461,34 @@ fn no_second_reader_appears() {
     assert!(files.len() > 100, "the walk found the sources");
     let mut bad = Vec::new();
     for path in files {
-        // Fixture writers, and the reader itself.
-        if path.ends_with("synthetic.rs") || path.ends_with("setup/src/redaction.rs") {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        if text.contains("fn sensitive_terms(") {
-            bad.push(format!("{}: a second reader", path.display()));
-        }
-        for (literal, allowed) in ALLOWED {
-            if text.contains(literal) && !allowed.iter().any(|(name, _)| path.ends_with(name)) {
-                bad.push(format!("{}: {literal}", path.display()));
-            }
-        }
+        let name = path.strip_prefix(&repo).unwrap().to_str().unwrap();
+        bad.extend(second_reader(name, &fs::read_to_string(&path).unwrap()));
     }
     assert!(
         bad.is_empty(),
         "read terms with careerbrew_setup::redaction, or add a reason: {bad:#?}"
     );
+}
+
+/// One planted reader for each rule.
+#[test]
+fn a_planted_reader_is_found() {
+    let new = "crates/demo/src/lib.rs";
+    for input in INPUTS {
+        let planted = format!("read(root.join({input}))");
+        assert_eq!(second_reader(new, &planted).len(), 1, "{input}");
+    }
+    assert_eq!(second_reader(new, "fn sensitive_terms() {}").len(), 1);
+    // A second use in a file that may name the input once.
+    let once = "profile.get(\"sensitive\")";
+    let allow = "crates/policy/src/allow.rs";
+    assert!(second_reader(allow, once).is_empty());
+    assert_eq!(second_reader(allow, &once.repeat(2)).len(), 1);
+    // A `synthetic.rs` that is not on the list.
+    let planted = "read(\"sensitive-terms.txt\")";
+    assert_eq!(
+        second_reader("crates/demo/src/synthetic.rs", planted).len(),
+        1
+    );
+    assert!(second_reader(SYNTHETIC[0], planted).is_empty());
 }
