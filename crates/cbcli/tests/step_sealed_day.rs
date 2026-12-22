@@ -228,7 +228,13 @@ fn full_page_matches_python() {
 /// runs from a copy of the tree, so only that folder is masked. No checkout is
 /// refreshed, because the copy has no Git folder.
 fn start_matches_python() {
-    let h = home(true);
+    let mut h = home(true);
+    // The trap rows name this machine's shell tools. Fix them, so an answer
+    // recorded on macOS holds on Linux.
+    h.path = "/usr/bin:/bin".to_owned();
+    let gnu = "echo 'sed (GNU sed) 4.9'";
+    common::fake_tools(&mut h, &[("sed", gnu), ("bash", "echo 5")]);
+    common::with_env(&mut h, "SHELL", "/bin/zsh");
     let settings =
         "timezone: Etc/UTC\nladder: generic-swe\ntarget_level: senior\nwork_checkouts: []\n";
     apply(&h, &Change::Write(SETTINGS, settings));
