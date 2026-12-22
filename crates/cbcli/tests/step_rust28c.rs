@@ -103,6 +103,34 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     assert_refused(&home, &["work", "focus"], "rust28c-offset");
 
     a_home_with_tasks_is_served_for_work_focus();
+
+    strict("2026-11-30T10:00:00");
+    let home = prepare_setup(&Setup {
+        id: "rust28c-profile",
+        cli: &[],
+        files: &[(
+            "profile.yaml",
+            "sensitive: [Today, ladder, mailto, not sent, coverage]\n",
+        )],
+    });
+    for args in FORMS {
+        assert_same(&home, args, true, "planner with profile terms");
+    }
+    assert_same(
+        &home,
+        &["day", "log", "--show"],
+        true,
+        "day log with profile terms",
+    );
+    let home = prepare_setup(&Setup {
+        id: "rust28c-invalid-profile",
+        cli: &[],
+        files: &[("profile.yaml", "sensitive: true\n")],
+    });
+    let out = observe(&home, &["day", "send"], &Side::Native);
+    assert_eq!(out.code, Some(64));
+    assert!(out.stdout.is_empty() && out.events.is_empty());
+    assert!(!home.data.join("day").exists());
 }
 
 /// A synthetic task list: a tagged task, untagged ones the ladder reads by

@@ -113,6 +113,19 @@ fn day_start_update_only_runs_natively() {
     ];
     for (id, files, mode, uv) in [
         ("rust28b-update-behind", &[ZONE, PLAIN][..], "behind", "0"),
+        (
+            "rust28b-update-profile",
+            &[
+                ZONE,
+                PLAIN,
+                (
+                    "profile.yaml",
+                    "sensitive: [updated, dependencies, commands/work.md]\n",
+                ),
+            ][..],
+            "behind",
+            "0",
+        ),
         ("rust28b-update-sealed", &[ZONE][..], "behind", "0"),
         ("rust28b-update-current", &[ZONE, PLAIN][..], "current", "0"),
         ("rust28b-update-dirty", &[ZONE, PLAIN][..], "dirty", "0"),
@@ -399,7 +412,19 @@ fn day_start_fix_without_a_change_runs_natively() {
         &["day", "start", "--fix", "--yes", "--json"],
     ];
     for (id, body) in cases {
-        let mut h = home(id, &[ZONE, PLAIN]);
+        let files: &'static [(&str, &str)] = if id == "rust28b-fix-plain" {
+            &[
+                ZONE,
+                PLAIN,
+                (
+                    "profile.yaml",
+                    "sensitive: [GitHub, repair, verification]\n",
+                ),
+            ]
+        } else {
+            &[ZONE, PLAIN]
+        };
+        let mut h = home(id, files);
         let config = h._dir.path().join("claude-config.json");
         if let Some(body) = body {
             std::fs::write(&config, body).unwrap();

@@ -4,8 +4,7 @@
 //! Python's `cmd_metrics_field` (`src/careerbrew/cli.py`) and `field.py`
 //! are the reference; `careerbrew_reports::field::compute` holds the totals.
 //! The handler serves a run only when:
-//! - no redaction input exists (every text line goes through
-//!   `privacy.redact`);
+//! - redaction terms can be read and no plugin lock exists;
 //! - `field-salt` already exists (Python writes a new random salt when it
 //!   is missing) and reads as printable ASCII;
 //! - the host name is printable ASCII;
@@ -41,13 +40,18 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !ctx.root.is_absolute() {
+    if ctx.plugins_present() || !ctx.root.is_absolute() {
         return None;
     }
-    match name {
+    let terms = ctx.say_terms()?;
+    let out = match name {
         "metrics.field" => field(args, ctx),
         _ => None,
+    }?;
+    if args.flag("json") {
+        return Some(out);
     }
+    super::said(out, &terms, super::Said::One)
 }
 
 type Pairs = Vec<(Canon, Canon)>;

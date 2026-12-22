@@ -3,14 +3,14 @@
 //! checkout, then run the same repair commands, and print the same JSON or
 //! text. It serves a home with no installed plugin, no `work_steps` setting
 //! and a `work_checkouts` setting that is absent or names only `careerbrew`,
-//! so the only checkout is careerbrew's own and nothing is redacted.
+//! so the only checkout is careerbrew's own. Text output redacts terms.
 //!
 //! Every git call matches `start._git`: the same argv, time limit and
 //! environment, stripped stdout, and `(1, "")` when git cannot start or
 //! runs too long. Each refusal happens before the first git write.
 use crate::args::Parsed;
 use crate::steps::rust14::{get, read_yaml};
-use crate::steps::Ctx;
+use crate::steps::{say_text, Ctx};
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
 use std::fs::File;
@@ -502,12 +502,10 @@ fn write_stamp(
 pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let json = args.flag("json");
     let force = args.flag("force");
-    if !json && ctx.redact_inputs_present() {
-        return None; // `say` runs `privacy.redact`
-    }
-    if !absent(&ctx.root.join("plugins.lock.json")) {
+    if ctx.plugins_present() || !absent(&ctx.root.join("plugins.lock.json")) {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let settings = read_yaml(&ctx.root, "settings.yaml")?;
     match get(&settings, "work_steps") {
         None => {}
@@ -590,7 +588,7 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             let stdout = if json {
                 format!("{{\"ok\": true, \"updated\": false, \"changed_files\": [], \"refresh\": [], \"repairs\": [], \"skipped_minutes_ago\": {age}}}\n")
             } else {
-                format!("refresh: skipped, passed {age} min ago\n")
+                say_text(&format!("refresh: skipped, passed {age} min ago"), &terms)
             };
             return Some(Outcome {
                 stdout,
@@ -731,12 +729,15 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         stdout = out;
     } else {
         let yes = if updated { "yes" } else { "no" };
-        stdout.push_str(&format!("updated: {yes}\n"));
+        stdout.push_str(&say_text(&format!("updated: {yes}"), &terms));
         for name in &changed {
-            stdout.push_str(&format!("  changed: {name}\n"));
+            stdout.push_str(&say_text(&format!("  changed: {name}"), &terms));
         }
         for (r, _) in &refresh {
-            stdout.push_str(&format!("  {}: {}\n", r.path, r.status));
+            stdout.push_str(&say_text(
+                &format!("  {}: {}", r.path, r.status),
+                &terms,
+            ));
         }
         for (name, good, detail) in &repairs {
             let note = if *good {
@@ -744,12 +745,12 @@ pub fn update_only(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 "failed; repair this before starting /work"
             };
-            stdout.push_str(&format!("  {name}: {note}\n"));
+            stdout.push_str(&say_text(&format!("  {name}: {note}"), &terms));
             for line in detail.lines() {
-                stdout.push_str(&format!("    {line}\n"));
+                stdout.push_str(&say_text(&format!("    {line}"), &terms));
             }
         }
-        stdout.push_str("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.\n");
+        stdout.push_str(&say_text("Re-read commands/work.md and the careerbrew-work-day skill after updated: yes; then read the new day plan.", &terms));
     }
     Some(Outcome {
         stdout,

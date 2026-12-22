@@ -8,8 +8,8 @@
 //! `careerbrew_workday` gives the session listing and the open questions.
 //!
 //! The handler refuses (exit 64, and Python runs it) when:
-//! - a redaction input exists (every printed line goes through
-//!   `privacy.redact`), or the data root is not a plain absolute path;
+//! - the redaction terms cannot be read, a plugin lock exists, or the data
+//!   root is not a plain absolute path;
 //! - stdin is a terminal on the stdin form (the console script reads a
 //!   piped stdin first and hands it to Python on a refusal);
 //! - the host document holds a form Python's `json` module could read
@@ -47,11 +47,12 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if ctx.redact_inputs_present() || !plain_root(&ctx.root) {
+    if ctx.plugins_present() || !plain_root(&ctx.root) {
         return None;
     }
+    let terms = ctx.say_terms()?;
     match name {
-        "day.sessions-page" => sessions_page(args, ctx),
+        "day.sessions-page" => sessions_page(args, ctx, &terms),
         _ => None,
     }
 }
@@ -131,10 +132,11 @@ fn odd_char(c: char) -> bool {
 
 // ---------- the three forms ----------
 
-fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+fn sessions_page(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     let root = ctx.root.as_path();
     let settings = pin_clock(root)?;
     let day = careerbrew_workday::today().format("%Y-%m-%d").to_string();
+    let say = |text: &str| super::say_text(text, terms);
     let save = args.text("save_url").unwrap_or("");
     if !save.is_empty() {
         if save
@@ -145,7 +147,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         if !url_ok(save) {
             return out(
-                "error: artifact URL: must be an https:// link without spaces (US-115)\n".into(),
+                say("error: artifact URL: must be an https:// link without spaces (US-115)"),
                 2,
             );
         }
@@ -159,13 +161,16 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             .store()
             .write_json(&url_path(root, &day), &value)
             .ok()?;
-        return out(format!("sessions page: artifact link saved for {day}\n"), 0);
+        return out(
+            say(&format!("sessions page: artifact link saved for {day}")),
+            0,
+        );
     }
     if args.flag("show_url") {
         let url = read_url(root, &day)?;
         if url.is_empty() {
             return out(
-                format!("sessions page: no artifact link saved for {day}\n"),
+                say(&format!("sessions page: no artifact link saved for {day}")),
                 1,
             );
         }
@@ -184,7 +189,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let text = String::from_utf8(bytes).ok()?;
     let host = match parse(&text)? {
         Ok(host) => host,
-        Err(message) => return out(format!("error: {message} (US-115)\n"), 2),
+        Err(message) => return out(say(&format!("error: {message} (US-115)")), 2),
     };
     let rows = careerbrew_workday::work_session::listing(root, false).ok()?;
     let open_q =
@@ -197,7 +202,7 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let before = before_merged(&kept, &day)?;
     let page = day_sessions(&model, &day, before);
     if !pages {
-        return out(format!("{}\n", summary_line(&page)), 0);
+        return out(say(&summary_line(&page)), 0);
     }
     let at = careerbrew_workday::stamp();
     let at = at.get(..25).filter(|_| at.len() == 25)?.to_owned();
@@ -225,11 +230,11 @@ fn sessions_page(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     emit_write(ctx);
     out(
-        format!(
-            "page: {}\n{} (agents: careerbrew report latest --json)\n",
-            path.display(),
-            summary_line(&page)
-        ),
+        say(&format!("page: {}", path.display()))
+            + &say(&format!(
+                "{} (agents: careerbrew report latest --json)",
+                summary_line(&page)
+            )),
         0,
     )
 }
