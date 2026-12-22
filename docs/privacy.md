@@ -381,3 +381,11 @@ pushed range with gitleaks, then the most recent 20 commits.
 Both commands need Git, gitleaks and the same data root and key as
 `leak-check --configured`. These commands exercise the fallback hooks.
 They do not install hooks or start the test suite.
+
+## Corporate telemetry checks (#1306)
+
+- **Hypothesis**: Checking the current machine role before consent and each PostHog request prevents a restored yes or a role change from bypassing the destination rule.
+- **Measurement**: Hosted Linux runs `uv run pytest tests/unit/test_telemetry.py -k corporate` and `cargo test --locked -p careerbrew-cli --test step_rust24 corporate`. Use stubs or loopback only.
+- **Success**: 0 requests in all 6 cases covering saved yes, opt-in, restored settings, later role change, unreadable role and manual send. The personal cases keep their existing behavior.
+- **Pivot**: Stop and compare with #282 if more than 2 existing tests require a changed answer.
+- **Anchor**: Saltzer and Schroeder (1975), [The Protection of Information in Computer Systems](https://web.mit.edu/Saltzer/www/publications/protection/).
