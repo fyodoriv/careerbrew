@@ -33,13 +33,15 @@
 //!   target level the ladder lacks): it is logged as needing attention.
 //!   It also re-assesses and re-plans a ladder change when the model is off
 //!   and the day's plan has no scheduling inputs, in a plaintext or a sealed
-//!   home. Fetching pages, installed
-//!   plugins and other promotion replans stay on Python.
+//!   home. With an installed plugin it hashes the plugin trees, ladders and
+//!   company files, and serves a first run or an unchanged snapshot.
+//!   Fetching pages, a change with a plugin, and other promotion replans
+//!   stay on Python.
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, or on a corporate role for `indie`. The snapshot reader
-//! also refuses before it would have to hash an installed plugin.
+//! crash on, or on a corporate role for `indie`. The watcher and refresh
+//! check (`snapshot_check`) still refuses with an installed plugin.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -55,6 +57,8 @@
 use super::{Ctx, Said};
 use crate::args::{Parsed, Value};
 use crate::Outcome;
+use careerbrew_setup::plugins::Installed;
+use careerbrew_setup::redaction::plugin_resources;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -1533,12 +1537,14 @@ struct Ladder {
 
 /// `{lid: _h(lad without origin)}` over `promo.ladders()` with no plugin:
 /// the base ladders, then the user's.
-fn ladder_hashes(files: &Files) -> Option<Ladders> {
+fn ladder_hashes(files: &Files, plugins: &[Installed]) -> Option<Ladders> {
     let base = listed(&knowledge().join("ladders"), false)?;
     let user = listed(&files.root.join("ladders"), true)?;
+    let plugged = plugin_resources(plugins, "ladders")?;
     let found = base
         .into_iter()
         .map(|path| ("base", path))
+        .chain(plugged.into_iter().map(|(_, path)| ("plugin", path)))
         .chain(user.into_iter().map(|path| ("user", path)));
     let mut out = Ladders::default();
     for (origin, path) in found {
@@ -1916,7 +1922,8 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !plain_id(&ladder) || !plain_id(&level) {
         return None;
     }
-    let ladders = ladder_hashes(&files)?;
+    // A plugin home returned above.
+    let ladders = ladder_hashes(&files, &[])?;
     let record = ladders
         .records
         .get(&ladder)
@@ -2167,7 +2174,7 @@ fn promo_summary(
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.
-fn company_hashes() -> Option<Companies> {
+fn company_hashes(plugins: &[Installed]) -> Option<Companies> {
     let base = knowledge();
     // `plugins.resources("knowledge")` also lists this base folder.
     if base.join("knowledge").symlink_metadata().is_ok() {
@@ -2186,6 +2193,15 @@ fn company_hashes() -> Option<Companies> {
     }
     // `sorted(...)` over the paths of both folders: by folder, then name.
     found.sort();
+    // Then the plugins' company files, in lock order.
+    for (_, path) in plugin_resources(plugins, "knowledge")? {
+        let name = path.file_name()?.to_str()?;
+        let folder = path.parent()?.file_name()?.to_str()?;
+        if folder == "companies" || name.starts_with("company-") {
+            // A file without `.yaml` and without an `id` refuses below.
+            found.push((String::new(), path));
+        }
+    }
     let mut out = Companies::default();
     for (_, path) in found {
         let raw = std::fs::read(&path).ok()?;
@@ -2554,21 +2570,32 @@ fn section(items: &[(String, String)]) -> Canon {
     )
 }
 
-/// `changes.check(fetch=False)` for the supported offline inputs.
+/// The `plugins` section of the snapshot: each plugin's short tree hash.
+fn plugin_hashes(plugins: &[Installed]) -> Option<Vec<(String, String)>> {
+    plugins
+        .iter()
+        .map(|plugin| {
+            let hash = careerbrew_setup::plugins::tree_hash(&plugin.root).ok()?;
+            Some((plugin.name.clone(), hash.get(..16)?.to_owned()))
+        })
+        .collect()
+}
+
+/// `changes.check(fetch=False)` for the supported offline inputs. With a
+/// plugin it serves a first run and an unchanged snapshot; Python runs the
+/// pivot of a change.
 fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<Outcome> {
     if args.flag("fetch") {
         return None;
     }
-    // This snapshot port does not hash plugin trees or pivot their changes.
-    if !careerbrew_setup::redaction::installed()?.is_empty() {
-        return None;
-    }
-    let ladders = ladder_hashes(files)?;
-    let companies = company_hashes()?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    let ladders = ladder_hashes(files, &plugins)?;
+    let companies = company_hashes(&plugins)?;
+    let trees = plugin_hashes(&plugins)?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),
-        ("plugins", &none),
+        ("plugins", &trees),
         ("companies", &companies.hashes),
         ("pages", &none),
     ];
@@ -2583,11 +2610,15 @@ fn changes(args: &Parsed, ctx: &Ctx, files: &Files, terms: &[String]) -> Option<
     let changes = if prev == Canon::Null {
         Vec::new()
     } else {
-        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &none)? {
+        if !plain_map(&prev) || !same_section(get(&prev, "plugins"), &trees)? {
             return None;
         }
         pivots(&prev, &ladders, &companies)?
     };
+    // A pivot with a plugin re-plans from plugin files: Python runs it.
+    if !plugins.is_empty() && !changes.is_empty() {
+        return None;
+    }
     let snapshot = Canon::Map(
         now.iter()
             .map(|(kind, items)| (Canon::Str((*kind).to_owned()), section(items)))
@@ -2632,8 +2663,8 @@ pub(crate) fn snapshot_check(
     if !careerbrew_setup::redaction::installed()?.is_empty() {
         return None;
     }
-    let ladders = ladder_hashes(files)?;
-    let companies = company_hashes()?;
+    let ladders = ladder_hashes(files, &[])?;
+    let companies = company_hashes(&[])?;
     let none: Vec<(String, String)> = Vec::new();
     let now: [(&str, &[(String, String)]); 4] = [
         ("ladders", &ladders.hashes),

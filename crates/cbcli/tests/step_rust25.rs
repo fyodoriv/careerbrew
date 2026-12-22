@@ -1842,7 +1842,7 @@ fn changes_ladder_replan_sealed_refuses_without_the_key() {
 }
 
 #[test]
-fn indie_reads_terms_and_changes_requires_plugin_tree_hashes() {
+fn plugin_reads_match_and_a_changed_plugin_defers() {
     strict(NOW);
     let h = prepare_setup(&Setup {
         id: "indie-changes-plugin",
@@ -1854,9 +1854,38 @@ fn indie_reads_terms_and_changes_requires_plugin_tree_hashes() {
         &["indie", "income"],
         &["indie", "bets"],
         &["peer", "experiment"],
+        &["peer", "status"],
+        &["peer", "status", "--json"],
+        &["changes"],
     ] {
-        assert_same(&h, args, true, "indie and peer reads with a plugin");
+        assert_same(&h, args, true, "indie, peer and changes with a plugin");
     }
-    common::assert_refused(&h, &["changes"], "installed tree hash");
-    assert!(!h.data.join("changes/snapshot.json").exists());
+    // A term that the peer text prints: both sides must hide it.
+    let snap = h._dir.path().join("snap/data");
+    std::fs::write(snap.join("sensitive-terms.txt"), "founder\n").unwrap();
+    assert_same(
+        &h,
+        &["peer", "status"],
+        true,
+        "peer text with a hidden word",
+    );
+
+    let changed = prepare_setup(&Setup {
+        id: "changes-plugin-changed",
+        cli: &[
+            &["plugin", "add", "tests/fixtures/plugin-acme"],
+            &["changes"],
+        ],
+        files: &[PLAIN],
+    });
+    assert_same(&changed, &["changes"], true, "unchanged plugin snapshot");
+    // Another stored hash for the plugin's ladder: a change, so Python pivots.
+    let path = changed._dir.path().join("snap/data/changes/snapshot.json");
+    let mut snapshot: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for hash in snapshot["ladders"].as_object_mut().unwrap().values_mut() {
+        *hash = "0000000000000000".into();
+    }
+    std::fs::write(&path, snapshot.to_string()).unwrap();
+    common::assert_refused(&changed, &["changes"], "change with a plugin");
 }

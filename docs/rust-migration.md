@@ -10653,3 +10653,20 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+## Read-only commands with a company plugin (#302)
+
+**Hypothesis.** `changes`, `checklist` and `peer status` refuse a plugin home only because of a blanket guard, so they can answer without Python.
+
+- `checklist` counts each plugin's evidence sources for "Connect a work tool".
+  `GET /api/checklist` uses the same reader.
+- `changes` hashes each plugin tree, ladder and company file.
+  It serves a first run and an unchanged snapshot.
+  A change with a plugin goes to Python before any write, because the pivot re-plans from plugin files.
+- `peer status` reads no plugin file.
+  The plugin's terms redact its text.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** Three fewer plugin rows need Python, and the served cases equal Python.
+**Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.

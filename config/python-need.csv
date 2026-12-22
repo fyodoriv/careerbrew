@@ -368,8 +368,8 @@ cards.unsuspend,plugin,native,handled
 career.gain.add,plugin,native,handled
 career.gain.judge,plugin,native,handled
 career.gains,plugin,native,handled
-changes,plugin,python,exit-64
-checklist,plugin,python,exit-64
+changes,plugin,native,handled
+checklist,plugin,native,handled
 checkup,plugin,native,handled
 config.set,plugin,native,handled
 config.show,plugin,native,handled
@@ -506,7 +506,7 @@ pair.join,plugin,native,handled
 peer.experiment,plugin,native,handled
 peer.export,plugin,native,handled
 peer.import,plugin,native,handled
-peer.status,plugin,python,exit-64
+peer.status,plugin,native,handled
 plugin.add,plugin,native,handled
 plugin.list,plugin,native,handled
 plugin.new,plugin,python,exit-64

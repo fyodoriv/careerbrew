@@ -1567,10 +1567,6 @@ fn view_field<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a J> {
 /// returns None (Python runs the command) for any shape it reads another
 /// way, an installed plugin, or a folder it cannot make.
 fn checklist(ctx: &Ctx) -> Option<Outcome> {
-    let plugins = careerbrew_setup::redaction::installed()?;
-    if !careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?.is_empty() {
-        return None;
-    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
