@@ -691,9 +691,9 @@ fn plain_name(root: &Path, name: &str) -> bool {
 }
 
 fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // `--keys` parses YAML; that outline stays Python. A terminal may show
-    // business text (`may_show_business`).
-    if args.flag("keys") || ctx.terminal() || !utf8_stdout() {
+    // `--keys` parses YAML; that outline stays Python.
+    let show = ctx.shows_business()?;
+    if args.flag("keys") || !utf8_stdout() {
         return None;
     }
     let file = args.text("file")?;
@@ -705,7 +705,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let first = name.split('/').next().unwrap_or("");
     let personal = !name.contains('/') || matches!(first, "jobs" | "tutor" | "prep" | "linkedin");
     let target = ctx.root.join(name);
-    if personal && target.is_file() {
+    if (personal || show) && target.is_file() {
         let raw = std::fs::read(&target).ok()?;
         if raw.starts_with(careerbrew_vault::MAGIC) {
             let key = usable_key(&context)?;
@@ -717,7 +717,7 @@ fn data_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         &store,
         file,
         false,
-        false,
+        show,
         std::env::var("CAREERBREW_EVENTS").ok().as_deref(),
         &NowClock,
     )

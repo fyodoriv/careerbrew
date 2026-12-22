@@ -10833,3 +10833,30 @@ Part 2 ports the rest of `center.build` and routes the request.
 **Success.** One fewer plugin row needs Python, and the served case equals Python.
 **Pivot.** Keep the refusal if one fix round does not close a difference.
 **Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+
+## One answer for business text on a terminal (#1420)
+
+Python's `may_show_business()` is true on a terminal.
+`Ctx::shows_business()` gives the same answer for a home with no plugin.
+With a plugin, a terminal refuses, because the plugin policy decides.
+These nine commands print both forms: `data show`, `day history`,
+`day question list`, `day results`, `draft show`, `signals`,
+`work agent show`, `work claim list` and `work team list`.
+A form that is not ported still refuses, for example `day results --show`.
+`draft show`, `day question list`, `day history` and `day results` also refuse
+on a terminal that is not UTF-8, where Python stops with `UnicodeEncodeError`.
+`crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
+and the refusal cases.
+
+**Hypothesis.** One shared answer removes most of the 30 terminal refusals.
+
+**Measurement.** `cargo xtask python-need`, home `tty`.
+
+**Success.** 30 rows become 5 or fewer by 6 January 2027.
+
+**Pivot.** Fewer than 8 rows move in the first pull request: list the real
+reason for each row and split the work by reason.
+
+**Anchor.** Fowler (2024),
+[Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).

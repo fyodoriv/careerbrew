@@ -9,8 +9,9 @@
 //! - `work feed show` and `work feed links` with no feed events file,
 //! - `work feed open` when names are hidden (stdout is not a terminal and no
 //!   plugin policy grants business reading),
-//! - `work team list` (text and `--json`) when names are hidden and the
-//!   roster has the plain shape `team.load` reads.
+//! - `work team list` (text and `--json`), with names where business data
+//!   shows and hidden elsewhere, when the roster has the plain shape
+//!   `team.load` reads. A terminal with a plugin refuses (#1420).
 //!
 //! Wave 4 adds, each only in the case described at its handler:
 //! - `work team add` and `work team remove` (a plain roster, no feed data
@@ -318,20 +319,20 @@ impl<T, E> OkOf for Result<T, E> {
     type T = T;
 }
 
-/// One roster field as `team.load` keeps it: `str(value or "")`. Some(true)
-/// for a non-empty string, Some(false) for none; None for a value whose
-/// Python reading this module does not repeat (a number, a list, ...).
-fn field_set(value: Option<&Value>) -> Option<bool> {
+/// One roster field as `team.load` keeps it: `str(value or "")`. None for
+/// a value whose Python reading this module does not repeat (a number, a
+/// list, ...).
+fn field_value(value: Option<&Value>) -> Option<String> {
     match value {
-        None => Some(false),
-        Some(value) if value.is_null() => Some(false),
-        Some(value) => value.as_str().map(|text| !text.is_empty()),
+        None => Some(String::new()),
+        Some(value) if value.is_null() => Some(String::new()),
+        Some(value) => value.as_str().map(str::to_owned),
     }
 }
 
 /// Which of `name`, `chat`, `email`, `login` each teammate has, as
 /// `team.load` returns the roster, or None to refuse.
-fn roster(root: &Path) -> Option<Vec<[bool; 4]>> {
+fn roster(root: &Path) -> Option<Vec<[String; 4]>> {
     let path = root.join("work/team.yaml");
     let meta = match std::fs::symlink_metadata(&path) {
         Err(_) => return Some(Vec::new()),
@@ -358,23 +359,25 @@ fn roster(root: &Path) -> Option<Vec<[bool; 4]>> {
             // `isinstance(r, dict)` skips it.
             continue;
         };
-        let get = |key: &str| field_set(fields.get(key));
-        if !get("name")? {
+        let get = |key: &str| field_value(fields.get(key));
+        let name = get("name")?;
+        if name.is_empty() {
             continue;
         }
-        out.push([true, get("chat")?, get("email")?, get("login")?]);
+        out.push([name, get("chat")?, get("email")?, get("login")?]);
     }
     Some(out)
 }
 
-/// `work team list` with names hidden: the text form, or `--json` with each
-/// field as true or false (`json.dumps(..., indent=2)`).
+/// `work team list`: the roster where business data shows, else names hidden
+/// and each field as true or false (`--json` is `json.dumps(..., indent=2)`).
 fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !hidden(ctx) {
-        return None;
-    }
+    let show = ctx.shows_business()?;
     let root = &ctx.root;
     let rows = roster(root)?;
+    if show && !rows.iter().flatten().all(|text| printable(text)) {
+        return None;
+    }
     make_dirs(root, &["work"])?;
     const KEYS: [&str; 4] = ["name", "chat", "email", "login"];
     if args.flag("json") {
@@ -387,7 +390,14 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
                 let fields = KEYS
                     .iter()
                     .zip(row)
-                    .map(|(key, set)| format!("    \"{key}\": {set}"))
+                    .map(|(key, value)| {
+                        if !show {
+                            return format!("    \"{key}\": {}", !value.is_empty());
+                        }
+                        let mut text = String::new();
+                        crate::render::py_string(value, &mut text);
+                        format!("    \"{key}\": {text}")
+                    })
                     .collect::<Vec<_>>()
                     .join(",\n");
                 format!("  {{\n{fields}\n  }}")
@@ -404,8 +414,14 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         let ids = KEYS[1..]
             .iter()
             .zip(&row[1..])
-            .filter(|(_, set)| **set)
-            .map(|(key, _)| *key)
+            .filter(|(_, value)| !value.is_empty())
+            .map(|(key, value)| {
+                if show {
+                    format!("{key} {value}")
+                } else {
+                    (*key).to_owned()
+                }
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let ids = if ids.is_empty() {
@@ -413,9 +429,12 @@ fn team_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         } else {
             ids
         };
-        out.push_str(&format!("- (name hidden): {ids}\n"));
+        let name = if show { &row[0] } else { "(name hidden)" };
+        out.push_str(&format!("- {name}: {ids}\n"));
     }
-    out.push_str(&format!("names hidden: {HIDDEN}\n"));
+    if !show {
+        out.push_str(&format!("names hidden: {HIDDEN}\n"));
+    }
     done(out)
 }
 

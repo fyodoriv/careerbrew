@@ -730,7 +730,7 @@ data.decrypt,tty,native,handled
 data.edit,tty,native,handled
 data.encrypt,tty,native,handled
 data.set,tty,native,handled
-data.show,tty,python,exit-64
+data.show,tty,native,handled
 data.status,tty,native,handled
 day.accept,tty,native,handled
 day.accept-all,tty,native,handled
@@ -741,7 +741,7 @@ day.dismiss,tty,native,handled
 day.dismiss-all,tty,native,handled
 day.end,tty,native,handled
 day.handoff,tty,python,exit-64
-day.history,tty,python,exit-64
+day.history,tty,native,handled
 day.inbox,tty,python,exit-64
 day.log,tty,native,handled
 day.loop,tty,native,handled
@@ -752,12 +752,12 @@ day.pm-sent,tty,native,handled
 day.question.add,tty,native,handled
 day.question.check-text,tty,native,handled
 day.question.close,tty,python,exit-64
-day.question.list,tty,python,exit-64
+day.question.list,tty,native,handled
 day.question.recheck,tty,python,exit-64
 day.question.stamp,tty,native,handled
 day.render,tty,native,handled
 day.reopen,tty,native,handled
-day.results,tty,python,exit-64
+day.results,tty,native,handled
 day.run,tty,python,exit-64
 day.send,tty,python,exit-64
 day.sessions-page,tty,native,handled
@@ -772,7 +772,7 @@ draft.fit,tty,native,handled
 draft.judge,tty,native,handled
 draft.replace,tty,native,handled
 draft.route,tty,native,handled
-draft.show,tty,python,exit-64
+draft.show,tty,native,handled
 drill.answer,tty,native,handled
 drill.list,tty,native,handled
 drill.next,tty,native,handled
@@ -876,7 +876,7 @@ review,tty,native,handled
 secret.set,tty,native,handled
 serve,tty,python,python-exec
 settings.team,tty,native,handled
-signals,tty,python,exit-64
+signals,tty,native,handled
 start,tty,python,python-exec
 sync.export,tty,native,handled
 sync.import,tty,native,handled
@@ -893,8 +893,8 @@ telemetry.users,tty,native,handled
 time.baseline,tty,native,handled
 web.rotate-token,tty,native,handled
 work.agent.event,tty,native,handled
-work.agent.show,tty,python,exit-64
-work.claim.list,tty,python,exit-64
+work.agent.show,tty,native,handled
+work.claim.list,tty,native,handled
 work.claim.release,tty,native,handled
 work.claim.take,tty,native,handled
 work.collect,tty,native,handled
@@ -977,7 +977,7 @@ work.task,tty,native,handled
 work.task-set,tty,native,handled
 work.team.add,tty,python,exit-64
 work.team.feed,tty,native,handled
-work.team.list,tty,python,exit-64
+work.team.list,tty,native,handled
 work.team.remove,tty,native,handled
 GET /api/changes,tty,native,native-route
 GET /api/tab-key,tty,native,native-route

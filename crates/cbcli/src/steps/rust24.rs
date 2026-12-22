@@ -48,8 +48,9 @@
 //!   link (`://`) and whose ages are whole tenths of a day; `work project
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   before any card, attempt or readiness row exists.
-//! - wave 8: `signals` (text and `--json`) when stdout is no terminal and
-//!   plugin policy keeps sources and effects hidden. The vault handles
+//! - wave 8: `signals` (text and `--json`), with sources and effects on a
+//!   terminal with no plugin and hidden where stdout is no terminal and
+//!   plugin policy keeps them so (#1420). The vault handles
 //!   `signals reset` for an inbox key or a PM label.
 //!
 //! - wave 9: `telemetry status`, with the key from `CAREERBREW_POSTHOG_KEY` or
@@ -3946,22 +3947,42 @@ fn utc_iso_seconds(micros: i128) -> Option<String> {
 /// whether it changes what careerbrew does now.
 struct InboxRow {
     kind: String,
+    source: String,
+    run: i64,
     accepted: i64,
     dismissed: i64,
     weight: String,
+    lower: bool,
     muted: bool,
     changes: bool,
 }
 
 const HIDDEN_EFFECT: &str = "(hidden: run it in your terminal)";
 
-fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // A terminal shows business text (`may_show_business`): Python runs it.
-    if ctx.terminal() {
-        return None;
+/// `signals.summary`'s effect line for one inbox signal.
+fn signal_effect(row: &InboxRow) -> String {
+    let (kind, source) = (&row.kind, &row.source);
+    let undo = format!(" (undo: careerbrew signals reset {kind} {source})");
+    if row.muted {
+        format!(
+            "no new {kind} questions about {source} for {SIGNAL_MUTE_DAYS} days after you skipped the last {}{undo}",
+            row.run
+        )
+    } else if row.lower {
+        format!(
+            "{kind} items from {source} rank lower (weight {}){undo}",
+            row.weight
+        )
+    } else {
+        "no change yet".to_owned()
     }
+}
+
+fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
+    let show = ctx.shows_business()?;
     let action = args.text("action");
-    if !matches!(action, None | Some("reset")) {
+    // A reset writes; on a terminal it stays Python.
+    if !matches!(action, None | Some("reset")) || (show && action == Some("reset")) {
         return None;
     }
     let vault = vault_context()?;
@@ -3984,14 +4005,17 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let counts = inbox_counts(&store, &ctx.root, now)?;
     let pm = pm_counts(&store, &ctx.root)?;
     let mut inbox = Vec::new();
-    for ((kind, _), c) in &counts {
-        if !printable(kind) {
+    for ((kind, source), c) in &counts {
+        if !printable(kind) || (show && !printable(source)) {
             return None;
         }
         let (value, weight) = signal_weight(c)?;
         let muted = signal_muted(c, now)?;
         inbox.push(InboxRow {
             kind: kind.clone(),
+            source: source.clone(),
+            run: c.run,
+            lower: value < 1.0,
             accepted: c.accepted,
             dismissed: c.dismissed,
             weight,
@@ -4004,6 +4028,10 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .zip(pm)
         .flat_map(|(kind, n)| std::iter::repeat_n(*kind, n))
         .collect();
+    // A PM lesson's line names a label: Python writes the full form.
+    if show && !pm_kinds.is_empty() {
+        return None;
+    }
     make_dirs(&ctx.root, &["day"])?;
     let total = inbox.len() + pm_kinds.len();
     let mut out = String::new();
@@ -4013,6 +4041,26 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         }
         let mut blocks: Vec<String> = Vec::new();
         for row in &inbox {
+            // Where business data shows, `source` keeps its place; hidden,
+            // Python moves `source` and `effect` to the end.
+            let source = |out: &str| {
+                let mut text = String::new();
+                crate::render::py_string(out, &mut text);
+                text
+            };
+            if show {
+                blocks.push(format!(
+                    "  {{\n    \"signal\": \"inbox\",\n    \"kind\": {},\n    \"source\": {},\n    \"accepted\": {},\n    \"dismissed\": {},\n    \"weight\": {},\n    \"muted\": {},\n    \"effect\": {}\n  }}",
+                    quoted(&row.kind),
+                    source(&row.source),
+                    row.accepted,
+                    row.dismissed,
+                    row.weight,
+                    row.muted,
+                    source(&signal_effect(row))
+                ));
+                continue;
+            }
             blocks.push(format!(
                 "  {{\n    \"signal\": \"inbox\",\n    \"kind\": {},\n    \"accepted\": {},\n    \"dismissed\": {},\n    \"weight\": {},\n    \"muted\": {},\n    \"source\": \"(hidden)\",\n    \"effect\": \"{HIDDEN_EFFECT}\"\n  }}",
                 quoted(&row.kind),
@@ -4040,8 +4088,13 @@ fn signals(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         "{total} signal(s) from your decisions; {changing} change what careerbrew does now\n"
     ));
     for row in &inbox {
+        let (source, effect) = if show {
+            (row.source.as_str(), signal_effect(row))
+        } else {
+            ("(hidden)", HIDDEN_EFFECT.to_owned())
+        };
         out.push_str(&format!(
-            "- {:<12} from (hidden): {} accepted, {} dismissed -> {HIDDEN_EFFECT}\n",
+            "- {:<12} from {source}: {} accepted, {} dismissed -> {effect}\n",
             row.kind, row.accepted, row.dismissed
         ));
     }

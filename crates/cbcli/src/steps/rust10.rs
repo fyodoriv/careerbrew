@@ -73,7 +73,14 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // This JSON is one `say` text.
         "work.agent.show" if json => (work::agent_show(args, ctx)?, Said::One),
         "work.agent.show" => (work::agent_show(args, ctx)?, Said::Unknown),
-        "draft.show" => (work::draft_show(args, ctx)?, Said::One),
+        "draft.show" => {
+            let out = work::draft_show(args, ctx)?;
+            // The draft's text is a plain `print`; an error line is `say`.
+            if ctx.terminal() && out.code == 0 {
+                return Some(out);
+            }
+            (out, Said::One)
+        }
         "draft.replace" => {
             let out = work::draft_replace(args, ctx)?;
             // The JSON of a saved draft is a plain `print`; an error line
@@ -1375,11 +1382,9 @@ pub(crate) mod work {
     // ---------- work claim list ----------
 
     /// `cmd_work_claim` with no action: the claims that hold now, their
-    /// resources hidden (the hidden branch only: a terminal goes to Python).
+    /// resources in full where business data shows and hidden elsewhere.
     pub(super) fn claim_list(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.terminal() {
-            return None;
-        }
+        let show = ctx.shows_business()?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1388,6 +1393,9 @@ pub(crate) mod work {
         prune(&mut st, b.clock.at.timestamp(), &keep)?;
         // (session, at, until, kind) per claim, all printable ASCII.
         let mut rows: Vec<[&str; 4]> = Vec::new();
+        // The whole stored rows and their resources, where business data shows.
+        let mut full: Vec<String> = Vec::new();
+        let mut resources: Vec<&str> = Vec::new();
         for claim in list(&st, "claims") {
             let c = map(claim)?;
             let (res, session, at, until) = (
@@ -1401,8 +1409,15 @@ pub(crate) mod work {
             }
             let kind = res.split(':').next().unwrap_or(res);
             rows.push([session, at, until, kind]);
+            if show {
+                full.push(stored_row(c)?);
+                resources.push(res);
+            }
         }
         let mut out = String::new();
+        if args.flag("json") && show {
+            return served(format!("{{\"claims\": [{}]}}\n", full.join(", ")), 0);
+        }
         if args.flag("json") {
             out.push_str("{\"claims\": [");
             for (i, [session, at, until, kind]) in rows.iter().enumerate() {
@@ -1420,14 +1435,34 @@ pub(crate) mod work {
             out.push_str("]}\n");
             return served(out, 0);
         }
-        for [session, _, until, kind] in &rows {
+        for (i, [session, _, until, kind]) in rows.iter().enumerate() {
             let hhmm = until.get(11..16).unwrap_or("");
-            out.push_str(&format!(
-                "  {kind}:(hidden)  session {session}  until {hhmm}\n"
-            ));
+            let resource = match resources.get(i) {
+                Some(resource) => (*resource).to_owned(),
+                None => format!("{kind}:(hidden)"),
+            };
+            out.push_str(&format!("  {resource}  session {session}  until {hhmm}\n"));
         }
         out.push_str(&format!("claims: {} held\n", rows.len()));
         served(out, 0)
+    }
+
+    /// `json.dumps` of one stored row, keys in stored order. None for a
+    /// value this module does not spell as Python does.
+    fn stored_row(row: &Pairs) -> Option<String> {
+        let mut fields = Vec::new();
+        for (key, value) in row.iter() {
+            let Canon::Str(key) = key else {
+                return None;
+            };
+            let value = match value {
+                Canon::Str(text) => quote(text),
+                Canon::Int(n) => n.to_string(),
+                _ => return None,
+            };
+            fields.push(format!("{}: {value}", quote(key)));
+        }
+        Some(format!("{{{}}}", fields.join(", ")))
     }
 
     // ---------- work agent show ----------
@@ -1441,6 +1476,8 @@ pub(crate) mod work {
         at: String,
         started_at: String,
         events: u64,
+        title: String,
+        url: String,
     }
 
     /// A stored text field: absent reads as `default`, a non-text value
@@ -1502,6 +1539,13 @@ pub(crate) mod work {
                 Some(p) => (p.started_at.clone(), p.events + 1),
                 None => (at.clone(), 1),
             };
+            // `str(r.get("title", ""))` and `str(r.get("url") or "")`.
+            let title = field_text(r, "title", "")?;
+            let url = match get(r, "url") {
+                None | Some(Canon::Null) => String::new(),
+                Some(Canon::Str(value)) => value.clone(),
+                Some(_) => return None,
+            };
             let next = Run {
                 agent,
                 run,
@@ -1510,6 +1554,8 @@ pub(crate) mod work {
                 at,
                 started_at,
                 events,
+                title,
+                url,
             };
             match index {
                 Some(i) => out[i] = next,
@@ -1531,12 +1577,10 @@ pub(crate) mod work {
         Some(out)
     }
 
-    /// `cmd_work_agent` show with titles and links hidden (a terminal goes
-    /// to Python).
+    /// `cmd_work_agent` show, with titles and links where business data
+    /// shows and hidden elsewhere.
     pub(super) fn agent_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.terminal() {
-            return None;
-        }
+        let show = ctx.shows_business()?;
         let vault = vault()?;
         let store = vault.store();
         let b = base(&store, ctx)?;
@@ -1560,14 +1604,19 @@ pub(crate) mod work {
                     out.push_str(", ");
                 }
                 out.push_str(&format!(
-                    "{{\"agent\": {}, \"run\": {}, \"project\": {}, \"status\": {}, \"at\": {}, \"started_at\": {}, \"events\": {}}}",
+                    "{{\"agent\": {}, \"run\": {}, \"project\": {}, \"status\": {}, \"at\": {}, \"started_at\": {}, \"events\": {}{}}}",
                     quote(&r.agent),
                     quote(&r.run),
                     quote(&r.project),
                     quote(&r.status),
                     quote(&r.at),
                     quote(&r.started_at),
-                    r.events
+                    r.events,
+                    if show {
+                        format!(", \"title\": {}, \"url\": {}", quote(&r.title), quote(&r.url))
+                    } else {
+                        String::new()
+                    }
                 ));
             }
             out.push_str("]}\n");
@@ -1592,11 +1641,24 @@ pub(crate) mod work {
                 &r.project
             };
             out.push_str(&format!(
-                "  {:<8} {}{run}  {project}  {} event(s), last {}\n",
+                "  {:<8} {}{run}  {project}  {} event(s), last {}",
                 r.status, r.agent, r.events, r.at
             ));
+            if show {
+                // A title or link that breaks a line would split Python's row.
+                if !plain(&r.title) || !plain(&r.url) {
+                    return None;
+                }
+                out.push_str(&format!("  {}", r.title));
+                if !r.url.is_empty() {
+                    out.push_str(&format!("  {}", r.url));
+                }
+            }
+            out.push('\n');
         }
-        out.push_str("titles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+        if !show {
+            out.push_str("titles and links hidden: stdout is not a terminal and no plugin policy allows agents to read business data\n");
+        }
         served(out, 0)
     }
 
@@ -1649,10 +1711,12 @@ pub(crate) mod work {
         root.join("drafts").join(format!("{}.txt", &digest[..24]))
     }
 
-    /// `cmd_draft_show` where business data is hidden (a terminal goes to
-    /// Python, which prints the text).
+    /// `cmd_draft_show`: the saved text where business data shows, else its
+    /// length.
     pub(super) fn draft_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-        if ctx.terminal() {
+        let show = ctx.shows_business()?;
+        // Python cannot print the stored text where stdout is not UTF-8.
+        if show && !super::super::unowned::utf8_stdout() {
             return None;
         }
         let raw = args.text("target")?;
@@ -1669,6 +1733,9 @@ pub(crate) mod work {
         let shown = careerbrew_sessions::drafts::normalize(text.as_deref());
         if shown.is_empty() {
             return draft_fail(&format!("no draft saved for {raw} (the live cycle lists each target it saved: careerbrew work live cycle)"), 1);
+        }
+        if show {
+            return served(format!("{}\n", text?), 0);
         }
         served(
             format!("draft {raw}: {} characters, never sent (text hidden: stdout is not a terminal and no plugin policy allows agents to read business data)\n", shown.chars().count()),

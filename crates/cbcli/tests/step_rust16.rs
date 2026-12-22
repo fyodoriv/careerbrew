@@ -2398,3 +2398,95 @@ fn a_plugin_that_grants_business_reading_refuses() {
     ));
     assert_refused_unwritten(&home, &["day", "question", "list"], "plugin grant");
 }
+
+/// Private terms that occur in the stored text of the terminal reads (#1420).
+const TERMINAL_FILES: &[(&str, &str)] = &[
+    ("settings.yaml", "timezone: Etc/UTC\n"),
+    ("sensitive-terms.txt", "Synthetic\nzeta\n"),
+    (
+        "work/sessions.json",
+        r#"{"claims": [{"at": "2026-11-20T08:00:00+00:00", "resource": "slack-draft:C999/1", "session": "sess-7", "until": "2026-11-21T23:00:00+00:00"}], "sessions": [{"day": "2026-11-20", "ended": "", "id": "sess-7", "project": "synth", "started": "2026-11-20T08:00:00+00:00"}]}"#,
+    ),
+    (
+        "work/agents/events.jsonl",
+        "{\"agent\": \"bot\", \"at\": \"2026-11-19T12:00:00+00:00\", \"project\": \"synth\", \"run\": \"r-1\", \"status\": \"running\", \"title\": \"Synthetic step\", \"url\": \"https://example.com/r1\"}\n",
+    ),
+    (
+        "drafts/c283d17aeab8d626409a5aa3.txt",
+        "Saved reply for the Synthetic chat.\n",
+    ),
+    ("work/team.yaml", "team:\n- name: Synthetic Sam\n  chat: U0SAM\n"),
+    (
+        "day/work-2026-11-20.json",
+        "{\"day\": \"2026-11-20\", \"handled\": {}, \"questions\": [{\"closed\": \"\", \"closedAt\": \"\", \"createdAt\": \"2026-11-20T08:10:00+00:00\", \"id\": \"q-aaaa1111\", \"options\": [\"yes\", \"no\"], \"pick\": \"no\", \"recheck\": \"\", \"source\": \"agent\", \"step\": \"inbox\", \"text\": \"Synthetic ask\"}], \"rows\": []}",
+    ),
+    (
+        "day/inbox.json",
+        r#"{"items": [{"data": {"project": "Synthetic"}, "decided_at": "2026-11-19T11:00:00+00:00", "id": "source-1", "kind": "source", "status": "dismissed", "type": "proposal"}]}"#,
+    ),
+];
+
+#[test]
+fn terminal_reads_redact_private_terms_as_python_does() {
+    strict(NOW);
+    let full = prepare_setup(&Setup {
+        id: "tty-terms",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: TERMINAL_FILES,
+    });
+    for args in [
+        &["draft", "show", "chat:a1"][..],
+        &["work", "claim", "list"],
+        &["work", "agent", "show"],
+        &["work", "agent", "show", "--json"],
+        &["work", "team", "list"],
+        &["day", "question", "list"],
+        &["signals"],
+        &["signals", "--json"],
+        &["data", "show", "work/team.yaml"],
+    ] {
+        assert_same_tty(&full, args, &format!("terms {args:?}"));
+    }
+    // `day history` serves only a home with nothing else for the plan to read.
+    let history = prepare_setup(&Setup {
+        id: "tty-terms-history",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("sensitive-terms.txt", "zeta\n"),
+            (
+                "day/work-history.json",
+                "{\"days\": {\"2026-11-19\": {\"/zeta\": {\"seconds\": 3700, \"status\": \"failed\"}}}}",
+            ),
+        ],
+    });
+    for args in [&["day", "history"][..], &["day", "history", "--json"]] {
+        assert_same_tty(&history, args, &format!("terms history {args:?}"));
+    }
+}
+
+/// A plugin's policy decides what shows, so a terminal with any plugin
+/// refuses each of the terminal reads (#1420).
+#[test]
+fn terminal_reads_refuse_with_a_plugin() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-reads-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_FILES,
+    });
+    for args in [
+        &["draft", "show", "chat:a1"][..],
+        &["work", "claim", "list"],
+        &["work", "agent", "show"],
+        &["work", "team", "list"],
+        &["day", "question", "list"],
+        &["day", "history"],
+        &["signals"],
+        &["day", "results", "--date", "2026-11-20"],
+        &["data", "show", "work/team.yaml"],
+    ] {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+    }
+}
