@@ -216,6 +216,7 @@ dependencies = [
 name = "careerbrew-day"
 version = "0.1.0"
 dependencies = [
+ "careerbrew-career",
  "careerbrew-feed",
  "careerbrew-memory",
  "careerbrew-projects",
