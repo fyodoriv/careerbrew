@@ -9046,6 +9046,14 @@ The display cases check the replacement text in `data show` and
 `work proofs list`. The backup case checks which destination receives
 the archive and compares the restored files.
 
+### Plugin redaction and policy controls (#1248)
+
+- **Hypothesis**: A term in an argument, a saved row or a fixed message will expose a skipped redaction. Explicit denials will preserve Python's answer for every newly native command.
+- **Measurement**: Record `step_plugin_inputs` with the default zone and `CAREERBREW_TEST_ZONE=America/New_York`. Compare each answer, exit, file and event. Change only the term file in a control. Run `cargo xtask python-need --write` in New York.
+- **Success**: All 5 output probes hide the term, the control exposes it, all 31 newly native commands match with business reading denied, and 4 connector cases match. No new Python dependencies and 0 S3 findings.
+- **Pivot**: For 1 mismatch, hand the unsupported input to Python before writing and record the limit.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
