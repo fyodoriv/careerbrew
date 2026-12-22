@@ -2518,3 +2518,28 @@ fn terminal_lists_refuse_with_a_plugin_or_without_utf8() {
         assert_refused_tty(&latin, args, &format!("latin-1 {args:?}"));
     }
 }
+
+/// A plugin's policy decides what shows, so a terminal with any plugin
+/// refuses each of the terminal reads (#1420).
+#[test]
+fn terminal_reads_refuse_with_a_plugin() {
+    strict(NOW);
+    let plugin = prepare_setup(&Setup {
+        id: "tty-reads-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: TERMINAL_FILES,
+    });
+    for args in [
+        &["draft", "show", "chat:a1"][..],
+        &["work", "claim", "list"],
+        &["work", "agent", "show"],
+        &["work", "team", "list"],
+        &["day", "question", "list"],
+        &["day", "history"],
+        &["signals"],
+        &["day", "results", "--date", "2026-11-20"],
+        &["data", "show", "work/team.yaml"],
+    ] {
+        assert_refused_tty(&plugin, args, &format!("plugin {args:?}"));
+    }
+}
