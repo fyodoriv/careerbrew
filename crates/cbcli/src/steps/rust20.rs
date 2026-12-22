@@ -11,9 +11,9 @@
 //! `say` does.
 //!
 //! Left in Python, with the reason:
-//! - `cards.grade` is served here (rust-28d) with its own f64 port of
-//!   py-fsrs 6.3.2's default scheduler (the domain crate's scheduler
-//!   computes in f32). py-fsrs fuzzes a Review interval of 3 days or more
+//! - `cards.grade` is served here (rust-28d) with the tutor crate's f64 port
+//!   of py-fsrs 6.3.2's default scheduler (`careerbrew_tutor::fsrs`, also
+//!   used by the web app). py-fsrs fuzzes a Review interval of 3 days or more
 //!   with `random()` and gives a first review a wall-clock `card_id`; this
 //!   port draws its fuzz from the same range and takes its own wall-clock
 //!   id, so its parity test compares those two by range and every other
@@ -23,10 +23,8 @@
 //!   of 0 or less, an empty queue, or standard input at `/dev/null` (the
 //!   first prompt reads end of file and the session stops). Any other
 //!   input may grade a card, which Python does.
-//! - `import.notion` is served with `--check`, and without it in a
-//!   plaintext data folder only (`rust20_import.rs`, issue 294): an
-//!   encrypted folder seals every store it writes and the bundle, so Python
-//!   runs it there.
+//! - The Notion import seals both the output records and the input bundle
+//!   when encryption is enabled (rust20_import.rs).
 //! - `cards.stats` is served here, not through the domain crate's `stats`:
 //!   Python orders tied topics by first card in deck-file order, while the
 //!   domain crate sorts topics, so this module counts in Python's order
@@ -43,6 +41,7 @@
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
 use crate::Outcome;
+use careerbrew_tutor::fsrs;
 use careerbrew_vault::canon::Canon;
 use std::path::{Path, PathBuf};
 
@@ -90,11 +89,6 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let terms = if name == "import.notion" {
         Vec::new()
     } else {
-        // A plugin can add rubrics and knowledge files
-        // (`plugins.resources`), which this module does not read.
-        if ctx.plugins_present() {
-            return None;
-        }
         // Every line prints through `say`; the terms are read before any
         // write.
         ctx.say_terms()?
@@ -146,6 +140,9 @@ fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             drill_list(&files)
         }
         "drill.next" => {
+            if ctx.team_defaults_present() {
+                return None;
+            }
             files.personal()?;
             drill_next(args, &files)
         }
@@ -749,11 +746,7 @@ fn cards_add(args: &Parsed, files: &Files) -> Option<Outcome> {
     }
     // `store.write_yaml` is `yaml.safe_dump(sort_keys=False,
     // allow_unicode=True)`; a value the port cannot prove identical refuses.
-    // A sealed write differs on every run, so an encrypted folder refuses.
     let yaml = crate::pyyaml::safe_dump(&Canon::Map(pairs))?;
-    if files.vault.store().encryption_enabled() {
-        return None;
-    }
     std::fs::create_dir_all(path.parent()?).ok()?;
     files.vault.store().write_text(&path, &yaml).ok()?;
     emit(&files.root, "cards.add", "ok");
@@ -1541,31 +1534,41 @@ fn library_show(args: &Parsed, files: &Files) -> Option<Outcome> {
 
 // ---------- drill ----------
 
-/// `tutor.items()`: base topics, then generated gap items, each a map with
-/// text `id`, `topic` and `round`. A plugin knowledge folder (or an
-/// installed plugin, a redaction input) goes to Python.
-fn drill_list(files: &Files) -> Option<Outcome> {
-    let repo = repo()?;
+/// `tutor.items()`: base topics, plugin knowledge, then generated gap items.
+/// Plugin resource forms the native resolver cannot read go to Python.
+fn drill_sources(repo: &Path, files: &Files) -> Option<Vec<(Vec<Canon>, String)>> {
     if repo.join("knowledge/knowledge").exists() {
         return None;
     }
+    let mut sources = vec![(
+        rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
+        "base".to_owned(),
+    )];
+    let plugins = careerbrew_setup::redaction::installed()?;
+    for (origin, file) in careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")? {
+        if matches!(
+            file.extension().and_then(|ext| ext.to_str()),
+            Some("yaml" | "yml")
+        ) {
+            sources.push((rows_of(&repo_yaml(&file)?, "items")?, origin));
+        }
+    }
+    sources.push((
+        rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
+        "generated".to_owned(),
+    ));
+    Some(sources)
+}
+
+fn drill_list(files: &Files) -> Option<Outcome> {
     let mut items = std::collections::BTreeMap::new();
-    let sources = [
-        (
-            rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
-            "base",
-        ),
-        (
-            rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
-            "generated",
-        ),
-    ];
+    let sources = drill_sources(&repo()?, files)?;
     for (rows, origin) in sources {
         for item in rows {
             let id = text(&item, "id")?.to_owned();
             let topic = text(&item, "topic")?.to_owned();
             let round = text(&item, "round")?.to_owned();
-            items.insert(id, (topic, round, origin));
+            items.insert(id, (topic, round, origin.clone()));
         }
     }
     let mut out = String::new();
@@ -1750,33 +1753,44 @@ fn dump(value: &Canon, level: usize, out: &mut String) {
     }
 }
 
-/// `tutor.rubrics()` from the checkout's `knowledge/rubrics/` (plugins are
-/// a redaction input, refused earlier): id to rubric, the last file wins.
+/// `tutor.rubrics()`: base files followed by plugin files. The last file wins.
 fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
     let dir = repo.join("knowledge/rubrics");
     let mut out: Vec<(String, Canon)> = Vec::new();
-    if !dir.is_dir() {
-        return Some(out);
-    }
     let mut names = Vec::new();
-    for entry in std::fs::read_dir(&dir).ok()? {
-        let entry = entry.ok()?;
-        let name = entry.file_name().into_string().ok()?;
-        if !(name.ends_with(".yaml") || name.ends_with(".yml")) {
-            continue;
-        }
-        // A hidden name's suffix differs in `pathlib`; such a file goes to
-        // Python.
-        if name.starts_with('.') {
-            return None;
-        }
-        if entry.path().is_file() {
-            names.push(name);
+    if dir.is_dir() {
+        for entry in std::fs::read_dir(&dir).ok()? {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            if !(name.ends_with(".yaml") || name.ends_with(".yml")) {
+                continue;
+            }
+            // A hidden name's suffix differs in `pathlib`; such a file goes to
+            // Python.
+            if name.starts_with('.') {
+                return None;
+            }
+            if entry.path().is_file() {
+                names.push(name);
+            }
         }
     }
     names.sort();
-    for name in names {
-        let data = repo_yaml(&dir.join(&name))?;
+    let mut paths: Vec<_> = names.iter().map(|name| dir.join(name)).collect();
+    let plugins = careerbrew_setup::redaction::installed()?;
+    paths.extend(
+        careerbrew_setup::redaction::plugin_resources(&plugins, "rubrics")?
+            .into_iter()
+            .map(|(_, path)| path)
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("yaml" | "yml")
+                )
+            }),
+    );
+    for path in paths {
+        let data = repo_yaml(&path)?;
         let data = if falsy(&data) {
             Canon::Map(Vec::new())
         } else if plain_map(&data) {
@@ -1784,9 +1798,7 @@ fn rubrics(repo: &Path) -> Option<Vec<(String, Canon)>> {
         } else {
             return None;
         };
-        let stem = name
-            .rsplit_once('.')
-            .map_or(name.as_str(), |(stem, _)| stem);
+        let stem = path.file_stem()?.to_str()?;
         let id = match get(&data, "id") {
             None => stem.to_owned(),
             Some(Canon::Str(id)) => id.clone(),
@@ -1845,19 +1857,9 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             Some(_) => return None,
         }
     }
-    // `tutor.items()`: base items, then generated gap items; a later item
-    // with a known id replaces the value in place.
+    // A later item with a known id replaces the value in place.
     let mut items: Vec<(String, Canon)> = Vec::new();
-    let sources = [
-        (
-            rows_of(&repo_yaml(&repo.join("knowledge/topics.yaml"))?, "items")?,
-            "base",
-        ),
-        (
-            rows_of(&files.yaml("tutor/gap-items.yaml")?, "items")?,
-            "generated",
-        ),
-    ];
+    let sources = drill_sources(&repo, files)?;
     for (rows, origin) in sources {
         for item in rows {
             let id = text(&item, "id")?.to_owned();
@@ -1865,7 +1867,7 @@ fn drill_next(args: &Parsed, files: &Files) -> Option<Outcome> {
             let Canon::Map(mut pairs) = item else {
                 return None;
             };
-            set(&mut pairs, "origin", Canon::Str(origin.into()));
+            set(&mut pairs, "origin", Canon::Str(origin.clone()));
             let item = Canon::Map(pairs);
             match items.iter_mut().find(|(known, _)| *known == id) {
                 Some((_, old)) => *old = item,
@@ -2245,85 +2247,17 @@ fn import_notion(args: &Parsed, files: &Files) -> Option<Outcome> {
     ok(format!("{line}\n"), i32::from(have != want))
 }
 
-/// `privacy.sensitive_terms()` (in no set order) when every input reads the
-/// way Python reads it; None refuses. An installed plugin's term file is not
-/// read here: a plugin lock refuses.
+/// Import has a separate plugin guard. Use the same profile and file
+/// terms as the rest of the CLI.
 fn sensitive_terms(files: &Files) -> Option<Vec<String>> {
     if files.root.join("plugins.lock.json").exists() {
         return None;
     }
-    let mut terms = Vec::new();
-    let path = files.root.join("sensitive-terms.txt");
-    if path.exists() {
-        let raw = files.vault.store().read_text(&path, None, false).ok()??;
-        // `str.splitlines` also splits on these; a file with one goes to
-        // Python.
-        let odd = |ch: char| {
-            matches!(
-                ch,
-                '\r' | '\u{b}'
-                    | '\u{c}'
-                    | '\u{1c}'
-                    | '\u{1d}'
-                    | '\u{1e}'
-                    | '\u{85}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-            )
-        };
-        if raw.chars().any(odd) {
-            return None;
-        }
-        for line in raw.split_terminator('\n') {
-            let line = line.trim_matches(careerbrew_policy::text::is_space);
-            if !line.is_empty() && !line.starts_with('#') && line.chars().count() >= 3 {
-                terms.push(line.to_owned());
-            }
-        }
-    }
-    let profile = files.yaml("profile.yaml")?;
-    if empty_doc(&profile) {
-        return Some(terms);
-    }
-    if !plain_map(&profile) {
-        return None;
-    }
-    for key in ["name", "employer", "email"] {
-        if let Some(Canon::Str(value)) = get(&profile, key) {
-            if value.chars().count() >= 3 && value != "Your Name" && value != "Your Employer" {
-                terms.push(value.clone());
-            }
-        }
-    }
-    match get(&profile, "sensitive") {
-        None => {}
-        Some(value) if falsy(value) => {}
-        Some(Canon::List(items)) => {
-            for item in items {
-                if let Canon::Str(value) = item {
-                    if value.chars().count() >= 3 {
-                        terms.push(value.clone());
-                    }
-                }
-            }
-        }
-        Some(_) => return None,
-    }
-    Some(terms)
+    careerbrew_setup::redaction::sensitive_terms(&files.root, &[])
 }
 
 // ---------- cards grade (rust-28d) ----------
 
-/// py-fsrs 6.3.2 `DEFAULT_PARAMETERS`.
-const W: [f64; 21] = [
-    0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835,
-    0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542,
-];
-const DAY_MICROS: i64 = 86_400 * 1_000_000;
-/// `Scheduler.learning_steps` and `relearning_steps`, in seconds.
-const LEARNING: [i64; 2] = [60, 600];
-const RELEARNING: [i64; 1] = [600];
-const MAX_INTERVAL: i64 = 36_500;
 const LEECH_LAPSES: i64 = 8;
 
 /// One py-fsrs `Card` as `Card.to_dict` writes it; times in UTC
@@ -2450,233 +2384,43 @@ impl FsrsCard {
     }
 }
 
-/// `x ** y` for floats, as CPython's `float_pow` calls C `pow`.
-fn pow(x: f64, y: f64) -> f64 {
-    x.powf(y)
-}
-
-fn decay() -> f64 {
-    -W[20]
-}
-
-fn factor() -> f64 {
-    pow(0.9, 1.0 / decay()) - 1.0
-}
-
-fn clamp_difficulty(value: f64) -> f64 {
-    value.clamp(1.0, 10.0)
-}
-
-fn clamp_stability(value: f64) -> f64 {
-    value.max(0.001)
-}
-
-fn initial_stability(rating: i64) -> f64 {
-    clamp_stability(W[(rating - 1) as usize])
-}
-
-fn initial_difficulty(rating: i64, clamp: bool) -> f64 {
-    let value = W[4] - pow(std::f64::consts::E, W[5] * (rating - 1) as f64) + 1.0;
-    if clamp {
-        clamp_difficulty(value)
-    } else {
-        value
-    }
-}
-
-/// Python's `round` (half to even) of a float to an int.
-fn round_even(value: f64) -> i64 {
-    value.round_ties_even() as i64
-}
-
-fn next_interval(stability: f64) -> i64 {
-    let days = (stability / factor()) * (pow(0.9, 1.0 / decay()) - 1.0);
-    round_even(days).clamp(1, MAX_INTERVAL)
-}
-
-fn short_term_stability(stability: f64, rating: i64) -> f64 {
-    let mut increase =
-        pow(std::f64::consts::E, W[17] * ((rating - 3) as f64 + W[18])) * pow(stability, -W[19]);
-    if rating >= 2 {
-        increase = increase.max(1.0);
-    }
-    clamp_stability(stability * increase)
-}
-
-fn next_difficulty(difficulty: f64, rating: i64) -> f64 {
-    let arg_1 = initial_difficulty(4, false);
-    let delta = -(W[6] * (rating - 3) as f64);
-    let arg_2 = difficulty + (10.0 - difficulty) * delta / 9.0;
-    clamp_difficulty(W[7] * arg_1 + (1.0 - W[7]) * arg_2)
-}
-
-fn next_stability(difficulty: f64, stability: f64, retrievability: f64, rating: i64) -> f64 {
-    let value = if rating == 1 {
-        let long = W[11]
-            * pow(difficulty, -W[12])
-            * (pow(stability + 1.0, W[13]) - 1.0)
-            * pow(std::f64::consts::E, (1.0 - retrievability) * W[14]);
-        let short = stability / pow(std::f64::consts::E, W[17] * W[18]);
-        long.min(short)
-    } else {
-        let hard = if rating == 2 { W[15] } else { 1.0 };
-        let easy = if rating == 4 { W[16] } else { 1.0 };
-        stability
-            * (1.0
-                + pow(std::f64::consts::E, W[8])
-                    * (11.0 - difficulty)
-                    * pow(stability, -W[9])
-                    * (pow(std::f64::consts::E, (1.0 - retrievability) * W[10]) - 1.0)
-                    * hard
-                    * easy)
+/// py-fsrs `Scheduler().review_card` with the default settings, by the tutor
+/// crate's scheduler. `draw` is the fuzz draw, used only when the card ends
+/// in Review. None for a time chrono cannot hold.
+fn review_card(old: &FsrsCard, rating: u32, at: i64, draw: f64) -> Option<FsrsCard> {
+    let time = |micros| Some(chrono::DateTime::from_timestamp_micros(micros)?.fixed_offset());
+    let state = fsrs::CardState {
+        // The scheduler never reads the id; `old.card_id` is kept as written.
+        card_id: 0,
+        phase: match old.state {
+            2 => fsrs::Phase::Review,
+            3 => fsrs::Phase::Relearning,
+            _ => fsrs::Phase::Learning,
+        },
+        step: match old.step {
+            Some(step) => Some(usize::try_from(step).ok()?),
+            None => None,
+        },
+        stability: old.stability,
+        difficulty: old.difficulty,
+        due: time(old.due)?,
+        last_review: match old.last_review {
+            Some(last) => Some(time(last)?),
+            None => None,
+        },
     };
-    clamp_stability(value)
-}
-
-/// `timedelta.days` of a span in microseconds (floor).
-fn whole_days(micros: i64) -> i64 {
-    micros.div_euclid(DAY_MICROS)
-}
-
-fn retrievability(card: &FsrsCard, at: i64) -> f64 {
-    let (Some(last), Some(stability)) = (card.last_review, card.stability) else {
-        return 0.0;
-    };
-    let elapsed = whole_days(at - last).max(0);
-    pow(1.0 + factor() * elapsed as f64 / stability, decay())
-}
-
-/// A uniform float in [0, 1) from the system's random source, as Python's
-/// `random()` draws one (53 bits).
-fn random_unit() -> Option<f64> {
-    use std::io::Read;
-    let mut bytes = [0u8; 8];
-    std::fs::File::open("/dev/urandom")
-        .ok()?
-        .read_exact(&mut bytes)
-        .ok()?;
-    Some((u64::from_le_bytes(bytes) >> 11) as f64 / (1u64 << 53) as f64)
-}
-
-/// py-fsrs `_get_fuzzed_interval`: the same range, drawn from this
-/// process's random source. Returns microseconds.
-fn fuzzed(interval: i64, draw: f64) -> i64 {
-    let days = whole_days(interval);
-    if (days as f64) < 2.5 {
-        return interval;
-    }
-    let mut delta = 1.0;
-    for (start, end, scale) in [
-        (2.5, 7.0, 0.15),
-        (7.0, 20.0, 0.1),
-        (20.0, f64::INFINITY, 0.05),
-    ] {
-        delta += scale * ((days as f64).min(end) - start).max(0.0);
-    }
-    let mut min_ivl = round_even(days as f64 - delta);
-    let mut max_ivl = round_even(days as f64 + delta);
-    min_ivl = min_ivl.max(2);
-    max_ivl = max_ivl.min(MAX_INTERVAL);
-    min_ivl = min_ivl.min(max_ivl);
-    let value = draw * (max_ivl - min_ivl + 1) as f64 + min_ivl as f64;
-    round_even(value).min(MAX_INTERVAL) * DAY_MICROS
-}
-
-/// py-fsrs `Scheduler().review_card` with the default settings. `draw` is
-/// the fuzz draw, used only when the card ends in Review.
-fn review_card(old: &FsrsCard, rating: i64, at: i64, draw: f64) -> FsrsCard {
-    let mut card = old.clone();
-    let since = card.last_review.map(|last| whole_days(at - last));
-    let review_wait = |stability: f64| next_interval(stability) * DAY_MICROS;
-    let interval;
-    match card.state {
-        2 => {
-            let (stability, difficulty) = (
-                card.stability.unwrap_or(0.0),
-                card.difficulty.unwrap_or(0.0),
-            );
-            card.stability = Some(if since.is_some_and(|days| days < 1) {
-                short_term_stability(stability, rating)
-            } else {
-                next_stability(difficulty, stability, retrievability(old, at), rating)
-            });
-            card.difficulty = Some(next_difficulty(difficulty, rating));
-            if rating == 1 {
-                card.state = 3;
-                card.step = Some(0);
-                interval = RELEARNING[0] * 1_000_000;
-            } else {
-                interval = review_wait(card.stability.unwrap_or(0.0));
-            }
-        }
-        state => {
-            let steps: &[i64] = if state == 1 { &LEARNING } else { &RELEARNING };
-            match (card.stability, card.difficulty) {
-                (Some(stability), Some(difficulty)) => {
-                    if since.is_some_and(|days| days < 1) {
-                        card.stability = Some(short_term_stability(stability, rating));
-                    } else {
-                        card.stability = Some(next_stability(
-                            difficulty,
-                            stability,
-                            retrievability(old, at),
-                            rating,
-                        ));
-                    }
-                    card.difficulty = Some(next_difficulty(difficulty, rating));
-                }
-                _ => {
-                    card.stability = Some(initial_stability(rating));
-                    card.difficulty = Some(initial_difficulty(rating, true));
-                }
-            }
-            let current = card.step.unwrap_or(0);
-            let stability = card.stability.unwrap_or(0.0);
-            if current >= steps.len() as i64 && rating >= 2 {
-                card.state = 2;
-                card.step = None;
-                interval = review_wait(stability);
-            } else {
-                match rating {
-                    1 => {
-                        card.step = Some(0);
-                        interval = steps[0] * 1_000_000;
-                    }
-                    2 => {
-                        interval = if current == 0 && steps.len() == 1 {
-                            steps[0] * 3 / 2 * 1_000_000
-                        } else if current == 0 {
-                            (steps[0] + steps[1]) * 1_000_000 / 2
-                        } else {
-                            steps[current as usize] * 1_000_000
-                        };
-                    }
-                    3 if current + 1 == steps.len() as i64 => {
-                        card.state = 2;
-                        card.step = None;
-                        interval = review_wait(stability);
-                    }
-                    3 => {
-                        card.step = Some(current + 1);
-                        interval = steps[(current + 1) as usize] * 1_000_000;
-                    }
-                    _ => {
-                        card.state = 2;
-                        card.step = None;
-                        interval = review_wait(stability);
-                    }
-                }
-            }
-        }
-    }
-    let interval = if card.state == 2 {
-        fuzzed(interval, draw)
-    } else {
-        interval
-    };
-    card.due = at + interval;
-    card.last_review = Some(at);
-    card
+    let at_time = time(at)?;
+    let next = fsrs::next_state(Some(&state), rating, at_time).ok()?;
+    let next = fsrs::fuzz_with(next, at_time, draw);
+    Some(FsrsCard {
+        card_id: old.card_id.clone(),
+        state: next.phase.code() as i64,
+        step: next.step.map(|step| step as i64),
+        stability: next.stability,
+        difficulty: next.difficulty,
+        due: next.due.timestamp_micros(),
+        last_review: Some(at),
+    })
 }
 
 /// `cards.review(id, rating)` as `cmd_cards_grade` prints it. py-fsrs
@@ -2769,7 +2513,7 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
             }
         }
     };
-    let next = review_card(&old, rating, at, random_unit()?);
+    let next = review_card(&old, rating, at, fsrs::random_unit().ok()?)?;
     match states.iter_mut().find(|(key, _)| key == id) {
         Some((_, state)) => *state = next.clone(),
         None => states.push((id.to_owned(), next.clone())),
@@ -2839,73 +2583,4 @@ fn cards_grade(args: &Parsed, files: &Files) -> Option<Outcome> {
         format!("{id}: {rating_name}; next review {due_day}{suffix}\n"),
         0,
     )
-}
-
-#[cfg(test)]
-mod grade_tests {
-    use super::*;
-
-    fn new_card() -> FsrsCard {
-        FsrsCard {
-            card_id: Canon::Int(1u64.into()),
-            state: 1,
-            step: Some(0),
-            stability: None,
-            difficulty: None,
-            due: 0,
-            last_review: None,
-        }
-    }
-
-    /// Values py-fsrs 6.3.2 writes for a first review at a fixed time
-    /// (`Scheduler().review_card(Card(), rating, ...)`).
-    #[test]
-    fn a_first_review_matches_py_fsrs() {
-        let at = 1_000_000_000 * 1_000_000;
-        let good = review_card(&new_card(), 3, at, 0.5);
-        assert_eq!(good.state, 1);
-        assert_eq!(good.step, Some(1));
-        assert_eq!(good.stability, Some(2.3065));
-        assert_eq!(good.difficulty, Some(2.118103970459016));
-        assert_eq!(good.due, at + 600 * 1_000_000);
-        let hard = review_card(&new_card(), 2, at, 0.5);
-        assert_eq!(hard.due, at + 330 * 1_000_000);
-        let again = review_card(&new_card(), 1, at, 0.5);
-        assert_eq!(again.due, at + 60 * 1_000_000);
-        let easy = review_card(&new_card(), 4, at, 0.0);
-        assert_eq!(easy.state, 2);
-        assert_eq!(easy.step, None);
-    }
-
-    /// A chain py-fsrs 6.3.2 wrote: good, good 30 s later, good 5 days
-    /// later, again 40 days after the first.
-    #[test]
-    fn a_review_chain_matches_py_fsrs() {
-        let at = 1_000_000_000 * 1_000_000;
-        let one = review_card(&new_card(), 3, at, 0.5);
-        let two = review_card(&one, 3, at + 30 * 1_000_000, 0.5);
-        assert_eq!((two.state, two.step), (2, None));
-        assert_eq!(two.stability, Some(2.3065));
-        assert_eq!(two.difficulty, Some(2.111214235785395));
-        assert_eq!(two.due - (at + 30 * 1_000_000), 2 * DAY_MICROS);
-        let three = review_card(&two, 3, at + 5 * DAY_MICROS, 0.5);
-        assert_eq!(three.stability, Some(16.18802282851261));
-        assert_eq!(three.difficulty, Some(2.1043313908464483));
-        let four = review_card(&three, 1, at + 40 * DAY_MICROS, 0.5);
-        assert_eq!((four.state, four.step), (3, Some(0)));
-        assert_eq!(four.stability, Some(2.055073891063532));
-        assert_eq!(four.difficulty, Some(7.389975788014609));
-        assert_eq!(four.due - (at + 40 * DAY_MICROS), 600 * 1_000_000);
-    }
-
-    /// The fuzz range of py-fsrs: 8 days lands in 6..=10 (and 11 when the
-    /// draw rounds up, as py-fsrs can).
-    #[test]
-    fn the_fuzz_stays_in_the_py_fsrs_range() {
-        let day = DAY_MICROS;
-        assert_eq!(fuzzed(2 * day, 0.99), 2 * day);
-        assert_eq!(fuzzed(8 * day, 0.0), 6 * day);
-        assert_eq!(fuzzed(8 * day, 0.5), 8 * day);
-        assert_eq!(fuzzed(8 * day, 0.999), 11 * day);
-    }
 }

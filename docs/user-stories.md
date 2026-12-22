@@ -2466,6 +2466,33 @@ See [Agent hosts](agent-hosts.md) for runtime, deployment and regression details
 |---|---|---|
 | save and re-save, merge by source URL, query, unjudged rows left out of views, correct, retire, cache import with skipped entries, refusals, counts-only output, owner view | `tests/e2e/us-129-proof-store.sh` | `work.proofs` |
 
+## US-131: Know if a switch from one profession to another is realistic
+
+- **Host contract**: dual-host-shared-memory
+- **Mode**: job helper
+- **As** a person who thinks about a new profession, **I want** public postings, pay and occupation data compared with my own education, pay floor, hours and past results, **so that** I decide on numbers I can check before I plan a search.
+- **Acceptance criteria**:
+  - Given two professions, a country and a workplace kind, when I run `careerbrew jobs profession check`, then one report covers each of 1 to 5 meanings of the target job: openings, what my education is enough for, posted pay against mine in one currency with base and total apart, the gaps, one first step, and the number of silent applications after which to change course.
+  - Given a keyword rule, when its seeded sample (at most 30 rows) has a row with no label, then its count shows as "not checked" and no likelihood that needs it appears; the pay and education numbers of an unfinished sample do not show either.
+  - Given a row that I mark wrong, then it feeds no count, share or pay number; 6 or more wrong rows in one sample withhold the count and the verdict, and the page then says "not shown" and hides the first step, the gaps and the pay that rest on them. The "ask first" sample withholds nothing.
+  - Given finished samples, when a verdict shows, then it is a range labeled as an estimate, its inputs and formula are on the page, few openings lower it, and it states a condition only when an input models it.
+  - Given a board that marks a hybrid job as remote, a repost, a job in another country, a job seeker's post or a posting that only mentions the profession, then none of them counts as an opening here, and one company counts once.
+  - Given one job posted once per country, then it counts once, with the pay and the link of the version for the asked country.
+  - Given a middle pay that moves by 5% or more without one employer, then the report names that employer and the middle without it, next to the number.
+  - Given a posting whose label says the asked country but whose text opens it to other countries, or to a region without it, then the report lists it as "ask first" with that sentence; the count is a range whose low end leaves it out and whose high end counts it; when I mark it wrong, it counts as open.
+  - Given a source that cannot be read or a meaning with no opening, then the report names it; no opening found is never shown as a 0% chance. When every source fails, the check stops with an error, and the saved report and its labels stay as they were.
+  - Given private values in my data folder, when the report is made, then no request holds one; the report is saved encrypted in the private data folder.
+  - Given a corporate-role machine, when I run the command, then it refuses.
+  - Given the web app, when I open Job hunt, then I can ask the question, mark each sample row and read the same numbers as the report page; a save sends only the rows I marked, so it keeps marks made elsewhere; a save with no mark sends nothing and asks for one.
+- **Metric**: wrong labels out of 30 for each keyword rule, saved with each report. **Target**: at most 3 of 30 on the first real run; the pivot line is 6 of 30 after one fix.
+- **Skill**: `skills/careerbrew-profession-switch` (it hands off to US-121)
+- **Web views**: Job hunt
+
+| Case | Test | Log event |
+|---|---|---|
+| the web form, the sample marks, the estimate and a refused question | `web/e2e/profession.spec.ts`, `web/visual/us-131-profession-switch.spec.ts` | `jobs.profession`, `web.act` |
+| private inputs, companies counted once, no verdict before labels, labeled verdict with its conditions, unread board named, no private value in a request, corporate refusal | `tests/e2e/us-131-profession-switch.sh` | `jobs.profession` |
+
 ## US-132: Ask what a job pays, and hand the money question to cashcast
 
 - **Host contract**: dual-host-shared-memory

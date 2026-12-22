@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run from the repository root. Re-record only from the frozen Python tree.
 set -euo pipefail
-pin=75c94762b77ba1e2d16a9cf10c5387bf71d2f06c
+pin=7a3aa98ffb12d28af038aab77113b62b2bfed486
 tests=crates/cbcli/tests
 fixtures="$tests/common/oracle"
 scratch="$(mktemp -d)"
@@ -30,7 +30,8 @@ done
 
 case "$mode" in
 record)
-    git archive "$pin" -- . ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
+    # Later pins also contain old answers. Start each recording with an empty suite.
+    git archive "$pin" -- . ":!$fixtures/**" ':!private/**' ':!data/**' ':!**/private/**' ':!**/data/**' | tar -x -C "$scratch"
     mkdir -p "$scratch/$fixtures"
     uv sync --directory "$scratch" --locked --no-dev --quiet
     for suite in "${suites[@]}"; do

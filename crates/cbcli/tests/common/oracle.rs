@@ -4,7 +4,7 @@ use crate::common::{self, Home, Observed, Setup, Side};
 use serde_json::{json, Value};
 use std::{cell::Cell, fs, path::PathBuf, process::Command, sync::Mutex};
 
-const PIN: &str = "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c";
+const PIN: &str = "7a3aa98ffb12d28af038aab77113b62b2bfed486";
 const ZONE: &str = "UTC";
 // Each test runs on a named thread. Only the recorder writes the suite file.
 thread_local!(static CALL: Cell<usize> = const { Cell::new(0) });
@@ -68,6 +68,22 @@ pub fn setup_command(home: &Home, args: &[&str]) -> Command {
         cmd.env("CAREERBREW_NOTIFY", "off");
     }
     cmd
+}
+
+#[allow(dead_code)]
+pub fn checkup_fixture(h: &mut Home) {
+    common::synthetic_index(h);
+    // macOS probes sysctl even for a matching CPU. Exercise the same
+    // successful architecture check as Linux with a restricted tool path.
+    common::fake_tools(h, &[("sysctl", "echo 0")]);
+    let cpu = match std::env::consts::ARCH {
+        "aarch64" if cfg!(target_os = "macos") => "arm64",
+        arch => arch,
+    };
+    h.aliases.push((
+        format!("venv architecture {cpu} on {cpu} hardware"),
+        "venv architecture on matching hardware",
+    ));
 }
 
 pub fn prepare_setup(setup: &Setup) -> Home {
@@ -193,7 +209,14 @@ pub fn prepare_setup(setup: &Setup) -> Home {
 }
 
 pub fn result(observed: &Observed) -> Value {
-    json!({"code": observed.code, "stdout": observed.stdout, "files": observed.files, "events": observed.events})
+    // The new-user help includes the public feedback destination. Compare
+    // the exact bytes without duplicating an account name in each record.
+    let stdout = if observed.stdout.contains("gh issue create -R ") {
+        json!({"sha256": careerbrew_day::sha256_hex(&observed.stdout)})
+    } else {
+        json!(observed.stdout)
+    };
+    json!({"code": observed.code, "stdout": stdout, "files": observed.files, "events": observed.events})
 }
 
 fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bool {
@@ -217,7 +240,7 @@ fn compare(case: &Value, native: &Observed, must_serve: bool, label: &str) -> bo
 
 // A transfer or intake file lives under this case's random temporary
 // directory. Preserve every component below that directory in the record.
-fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
+pub fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
     if let ["pair", "join", key] = args {
         let marker = if key.len() == 44 {
             "<pair-key>"
@@ -226,8 +249,13 @@ fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
         };
         return vec!["pair".into(), "join".into(), marker.into()];
     }
+    // Some inputs put the path after a source name or URL.
     args.iter()
-        .map(|arg| common::portable((*arg).into(), &home.aliases))
+        .map(|arg| {
+            common::portable((*arg).into(), &home.aliases)
+                .replace(common::repo().to_str().unwrap(), "<repo>")
+                .replace(home._dir.path().to_str().unwrap(), "<root>")
+        })
         .collect()
 }
 
@@ -251,7 +279,11 @@ pub fn control(home: &Home, args: &[&str]) -> Observed {
         json!(portable_args(home, args)),
         "{key}: stale control"
     );
-    let mut value = saved["control"].clone();
+    observed(saved["control"].clone())
+}
+
+#[allow(dead_code)]
+pub fn observed(mut value: Value) -> Observed {
     Observed {
         code: serde_json::from_value(value["code"].take()).unwrap(),
         stdout: serde_json::from_value(value["stdout"].take()).unwrap(),
@@ -261,14 +293,34 @@ pub fn control(home: &Home, args: &[&str]) -> Observed {
 }
 
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
+    compare_live(home, args, must_serve, label).1
+}
+
+/// During recording, return the observation from the live comparison.
+/// Replay checks and returns the native result without running Python.
+pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let key = next_case();
     if recording() {
-        let (want, served) = common::compare_live(home, args, must_serve, label);
+        // These handlers require the console and binary to share a checkout
+        // for local knowledge. The frozen console runs in a different tree.
+        let (want, served) =
+            if must_serve && matches!(args, ["ladder", "import", ..] | ["prep", "check", ..]) {
+                let want = common::observe(home, args, &Side::Python);
+                let native = common::observe(home, args, &Side::Native);
+                assert_ne!(native.code, Some(64), "{label}: native refusal");
+                assert_eq!(native, want, "{label} natively");
+                let mut console = common::observe(home, args, &Side::Console);
+                assert!(console.events.remove(0).contains("cli.native_unsupported"));
+                assert_eq!(console, want, "{label} via the frozen console");
+                (want, true)
+            } else {
+                common::compare_live(home, args, must_serve, label)
+            };
         record(
             &key,
             json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
-        return served;
+        return (want, served);
     }
     let suite = read();
     let case = &suite["cases"][&key];
@@ -278,12 +330,9 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         "{key}: missing or stale arguments"
     );
     assert_eq!(case["label"], label, "{key}: stale case");
-    compare(
-        case,
-        &common::observe(home, args, &Side::Native),
-        must_serve,
-        label,
-    )
+    let direct = common::observe(home, args, &Side::Native);
+    let served = compare(case, &direct, must_serve, label);
+    (direct, served)
 }
 
 #[test]

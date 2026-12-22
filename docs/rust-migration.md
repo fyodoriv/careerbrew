@@ -5,7 +5,7 @@
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
-during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
 compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
@@ -216,6 +216,45 @@ weekly drill blocks.
 
 The session page applies the same terms to its plaintext JSON summary.
 It collapses whitespace, redacts, then limits summary fields to 300 characters.
+
+Day results and promise views use the native business-reading policy.
+The native tutor reads the plugin's knowledge and rubrics in the same order
+as Python, including a plugin rubric that overrides a built-in rubric.
+Cards and goals continue to read terms. Drill routing checks team settings
+before it chooses an item.
+
+Project and signal text still hands over when plugin policy grants business
+reading and the Rust form prints the hidden view. A matching agent reader
+also hands over the project source view. Cards use the same personal-term
+check. Drill progress and the first-run checklist hand over when a plugin
+supplies knowledge or evidence sources for them. The change checker hands over when it must hash
+an installed plugin tree. A successful plugin scaffold also hands over
+when it must preserve an installed plugin. Connector and telemetry policy
+denials use the native readers, including the allowed connector, host and
+secret backend checks.
+
+A cached checkout update can use installed plugin terms when the plugin
+adds no work step or local checkout. An update that must refresh installed
+plugins goes to Python before invalidating the cache. The planner uses
+plugin terms and keeps its hidden view when policy allows that view. Team
+defaults and a plugin that replaces the built-in ladder still hand over
+before the planner writes. The drill parity cases cover broken manifests,
+missing plugin folders, unreadable rubrics, and the order of overrides.
+
+The interview and job strategy commands now read installed plugin terms.
+Interview readers load company files from plugin knowledge after the base
+companies. Job strategy uses plugin tutor items when it computes readiness
+and hands over when a team can change the target level. Strategy and prep
+also hand over before writing if a plugin item has no ID or topic.
+
+The census uses a signed synthetic plugin. The planner parity case records
+Python's answers for native work focus and the Python handoff for day next
+and day plan with that plugin. The connector and telemetry cases check
+each denial reason before the CLI can resolve a token, make a request, or
+write a connector. A missing plugin lock and an empty plugin map both
+mean no plugins are installed. If the lock lacks a plugin map or has an
+entry with the wrong type, commands that read plugin terms or policy
+hand off before they print or write.
 
 ## Contents
 
@@ -846,7 +885,11 @@ Known gaps for `fsrs` (rejected meanings until a later PR covers them):
 vectors pin fuzzing off on both sides, and the Rust port needs its own fuzz
 with the same ranges; the crate computes in `f32` and py-fsrs in `f64`, so
 values agree to 2 decimals here but long histories can drift; the crate caps
-stability at 36,500 days and py-fsrs does not.
+stability at 36,500 days and py-fsrs does not. These gaps are the crate's: the
+shipped card and drill reviews (CLI and web) use the `f64` port of py-fsrs in
+`crates/tutor/src/fsrs.rs` instead (#1073). The crate stays in this vector set
+and in `crates/learn/src/cards.rs` (project decks), which only the
+`learn-component` harness reaches.
 
 **Set `runtime` (38 vectors):** `http-fixture-path` (the
 `connectors._fixture_path` key: netloc as written, path runs outside
@@ -3295,6 +3338,33 @@ Issue #1073 lists the other missing parts.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+#### Day log view, helper parts (#1073, 2026-12-22)
+
+`crates/day/src/log_parts.rs` holds the write time, ladder grade, meeting notes, references and evidence links.
+`crates/day/src/pm_text.rs` holds the plain-words helpers of the PM update.
+`content_checks_for` in `pm_checks.rs` now reads a day with done rows.
+`day send` keeps its empty-day call.
+No route calls the new parts yet.
+
+- **Hypothesis**: these parts can live in the library and give Python's output.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test log_parts` on hosted Linux.
+- **Success**: 7 of 7 tests pass, with 0 differences from Python's recorded values.
+- **Pivot**: 1 or more differences keeps the part in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Day log view, detail rows and promise view (#1073, 2026-12-22)
+
+`crates/day/src/log_detail.rs` holds the Done and Plan detail rows, the owner notes and the PM line.
+`crates/day/src/promises/view.rs` holds the sent promise view and its report lines.
+The caller passes the planner's workday test and the live session projects.
+No route calls these parts yet.
+
+- **Hypothesis**: these parts can live in the library and give Python's output.
+- **Measurement**: `cargo test --locked -p careerbrew-day --test log_detail` on hosted Linux.
+- **Success**: 5 of 5 tests pass, with 0 differences from Python's recorded values.
+- **Pivot**: 1 or more differences keeps the part in Python only.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 #### Receipt-backed promise reads (#291, 2026-12-14)
 
 - **Hypothesis**: Checking the committed sent receipt under the day and feed locks lets Rust serve both promise outcomes and stats for current observations. At b1c19f36d both handlers refuse these records (0/2 in step_rust17.rs).
@@ -4700,6 +4770,40 @@ with redaction inputs or unsupported YAML.
     above 1.10 keeps the previous handler in place.
   - **Anchor**: Kalibera and Jones (2013),
     https://doi.org/10.1145/2464157.2464160.
+- **Web card review (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can record a card review with the shared
+    FSRS code, so `POST /api/cards/<id>/review` needs no Python handler. Web
+    routes sent to Python fall from 25 to 24.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 6 of 6 `cards-review-*` cases match Python in status, headers,
+    body, events and written files, with no Python on hand. 0 other cases
+    change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A Review interval gets a random fuzz, as in py-fsrs, so the byte cases
+    cover the new, lapse, leech and refusal paths, which have none. A separate
+    test checks a fuzzed interval against the ones py-fsrs gives.
+  - The `fsrs` crate computes in `f32`, so card difficulty differed from Python.
+    The CLI's `f64` port moved to `crates/tutor/src/fsrs.rs`, and both routes
+    use it.
+  - A native POST that started a data write never forwards: a panic or a
+    failure after it answers 500 (`careerbrew_vault::write_mark`, thread
+    scope). `server::tests::a_card_review_never_runs_twice` plants the panic.
+- **Web PM draft (rust-25, #1073):** pre-registered before the hosted run.
+  - **Hypothesis**: The native front can save and reset the PM update draft
+    with the Rust learning step, so web routes sent to Python fall from 24 to
+    23.
+  - **Measurement**: Run `uv run pytest -q tests/unit/test_rust25_component.py`
+    and `cargo test --locked -p careerbrew-web` on hosted Linux.
+  - **Success**: 2 of 2 native `pm-draft-*` cases match Python in status,
+    headers, body, events and written files. 0 other cases change.
+  - **Pivot**: 1 or more differences keeps the route on Python.
+  - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+  - A ranked project, an installed plugin or an unlinked PR or ticket still
+    goes to Python.
+  - So does a text with a line break only Python splits at, or a `#` before a
+    non-ASCII digit: Python may refuse it.
 - **Component pre-registration (2026-11-27):** source revision
   `c2136a6633d1ea5a5d0b4d9e1d8edd9bd4c9b38b`; Python oracle
   `tests/oracles/rust25.py`. The design is incremental: a native front
@@ -6031,6 +6135,45 @@ The three modules follow the same rules as the parts above.
 After this change `Ctx::redact_inputs_present` has 33 calls in 26 step files
 (35 in 28 before, −5.7% and −7.1%).
 
+#### Machine and review redaction checks (#1282)
+
+- **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
+- **Measurement**: Run `cargo test --locked -p careerbrew-cli --lib --test step_rust14 --test step_rust28b --test step_unowned`. Check the same date as an unquoted value and as quoted text. Check the review helper with and without a lock, and one handoff with an embedded newline.
+- **Success**: All 3 cases match Python or refuse before use, with 0 exposed terms. Keep the invalid profile and invalid terms cases separate from the unconditional plugin refusal.
+- **Pivot**: If any term leaks or a recorded review runs with a lock, stop and isolate the mismatch.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+#### Sealed work and day records (#1277)
+
+- **Hypothesis**: Letting Store read and seal work and day records will reduce the 19 encryption refusals in the first group without exposing plaintext. Other guards can still return a command to Python.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_work` and `cargo xtask python-need --write`. Compare the initialized home with the 120 fallbacks on train #1272. Inspect synthetic writes for the vault header and verify the decrypted records. Exercise missing and incorrect keys.
+- **Success**: At least 10 of the 19 probes run natively, with 0 plaintext records written in sealed homes and 0 changed records after a key failure.
+- **Pivot**: Stop on any unsafe write. If fewer than 6 probes improve, identify the next guard for each remaining probe before extending the port.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+The first group removed 7 of 19 initialized-home fallbacks. Task and team
+writes and four promise commands now run in Rust. Seven day commands
+still reject files outside the day reader's list, and two reject extra
+settings (#1256). The three priority commands require settings in the
+exact YAML form the writer produces. The example uses an inline list
+for `backup_targets`. These checks still apply to both types of home.
+
+#### Sealed writes outside the initial probes (#1277)
+
+- **Hypothesis**: The census misses encrypted writes when a probe has no draft, concept source, profile fields or fresh review home. Store can handle all four without a plaintext append or deletion before key validation.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_records`, the full `step_rust10`, `step_rust12` and `step_unowned` files and `cargo xtask python-need --write`. Check the encrypted header and decrypt synthetic output. Try missing and incorrect keys against existing records.
+- **Success**: All 4 writes match Python, 0 sealed records become plaintext and 0 existing records change on key failure. The census must add 0 Python dependencies.
+- **Pivot**: Stop on 1 unsafe write or 1 new fallback. Keep a guard where the corresponding storage operation lacks coverage.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+Draft replacement opens the previous record before the lock and again
+under it. Store replaces the file atomically. The concepts importer opens
+both destinations before changing either one. Profile edits read through
+Store and review appends its history under the vault lock. The 16 recorded
+successes cover four home variants per command. The census probes do
+not reach these writes. Refreshing the table on train D also picks up
+two web routes in each home, for six rows independent of this change.
+
 #### Profile-aware CLI output (#1250)
 
 **Hypothesis.** Reading terms before a write and matching each Python
@@ -6060,7 +6203,7 @@ watcher startup by the guard that sent each to Python.
 
 - **Hypothesis**: Testing the six handlers with matching terms will expose missed redactions. Today zero probes distinguish the two text call boundaries. A local guard also keeps recorded reviews from using a plugin without relying on the caller.
 - **Measurement**: `cargo test --locked -p careerbrew-cli --test step_peertransfer --test step_rust14 --test step_rust19intake --test step_rust19ops --test step_rust19proofs --test step_unowned --test step_rust28b` on hosted Linux. Compare Python, native and console output.
-- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 3 of 3 broken inputs refuse before a write.
+- **Success**: 6 of 6 handlers mask a term, 2 of 2 text boundaries match Python and 2 malformed term sources refuse before a write. The feed also refuses every plugin lock. A direct reader test checks a malformed lock.
 - **Pivot**: If 1 or more cases expose a term or change stored content on refusal, stop and isolate the unsafe path. Investigate unrelated output differences separately.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
@@ -6068,6 +6211,34 @@ For `day start` and `jobs levels`, Rust redacts each text that Python
 passes to `say`. A term can match across a line break inside one field.
 It cannot match across two calls. The levels command sends its JSON to
 one `say` call. The day command prints its JSON directly.
+
+#### Sealed settings, learning and import records (#1277)
+
+- **Hypothesis**: Reusing Store for the other nine probes will let at least five run natively in an initialized home. The import must seal its input bundle as Python does.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_settings` and `cargo xtask python-need --write`. Compare the nine rows with train #1272, whose initialized home still needed Python for 120 probes.
+- **Success**: At least 5 of 9 probes improve with 0 unsealed writes or key failures that change existing records. Across both groups, the target is at most 6 remaining refusals out of 28.
+- **Pivot**: Stop on any unsafe write. If more than 14 of the original 28 probes still refuse, classify their next guards before broadening support.
+- **Anchor**: Parnas (1972), [On the Criteria To Be Used in Decomposing Systems into Modules](https://dl.acm.org/doi/10.1145/361598.361623).
+
+On train `5530e8432`, cards, exercise sync and prep account for 3 fewer
+initialized-home fallbacks. Seven rows change across all three homes.
+The 36 successful cases cover all nine commands with and without terms
+and with and without encryption. Import checks the old records before
+deleting library pages, then seals both the output and the source bundle.
+Ladder and prep use checkout-local knowledge. For those commands the
+recorder requires direct native parity and verifies that the console
+from the frozen checkout defers to Python.
+
+The two groups remove 10 of the original 28 initialized-home fallbacks.
+The 18 remaining cases exceed the pivot threshold. They need separate work.
+
+| Probes | Count | Remaining check |
+| --- | ---: | --- |
+| Day commands | 9 | Extra files or settings in the planner (#1256) |
+| Priority commands | 3 | The initial inline list changes when YAML is written again |
+| Config set, telemetry off, time baseline | 3 | The settings writer rejects the home-relative backup path |
+| Ladder and Notion imports | 2 | The probe home lacks the input file or bundle |
+| Telemetry on | 1 | A new opt-in needs a consent timestamp |
 
 #### Native redaction in the draft, claim, job and prep steps (#302, 2026-12-17)
 
@@ -6223,6 +6394,13 @@ Since #1256 the library (`crates/day/src/planner.rs`) reads the saved plan
 of the day before (`load_carry`) and the ratios (`load_ratios`), so the web
 server can call them. A whole-number ratio is served: an `int` median is
 written without a point, as Python writes it.
+
+Prep gates (#1256): `day plan`, `day next` and `work focus` also read
+`work/projects.yaml`. The open gates of events up to the next workday take
+the first free minutes (`planner.load_gates`), and a project's own ratio
+sets its tasks' estimates. A project with a source is refused (exit 64),
+because `day next` also reports stale sources. The day log and PM commands
+still refuse the file. Test: `crates/cbcli/tests/step_rust28c_gates.rs`.
 
 The guard also serves what the watcher, the web app and `day next` write
 beside these files, since these commands never read it: `day/watch.json`,
@@ -6642,9 +6820,9 @@ Notion page file that is not a plain relative name, and an interview goal
 that names a company (its focus reads the company's loop). Still answered
 by the Python handler: `GET /api/teach` (the step timer and the next-step
 seams), `GET /api/drill` (FSRS mastery of every drill item),
-`POST /api/cards/<id>/review` (py-fsrs fuzzes intervals with `random()`),
 `POST /api/teach/complete` (runs learner code) and `POST /api/goals` (it
-re-plans the day). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
+re-plans the day). `POST /api/cards/<id>/review` was on this list; #1073
+ported it (see "Web card review" under rust-25). Cases: `mistakes-*`, `goals-*`, `exercises-catalog`,
 `library-*`, `teach-improvements-*`, `cards-*` and `explanations-flag-*` in
 `tests/fixtures/web/rust25-cases.json`, checked with no Python at all in
 `test_tutor_views_answer_like_python_with_no_python_at_all`, with their
@@ -7046,6 +7224,16 @@ plugin. It still refuses where Python raises, and for a `standup_tz` default,
 which needs tzdata. Other handlers that refuse a saved team or a team-aware
 plugin keep that refusal until their own change.
 
+**Narrower plugin guards (#1248).** In a home with a plugin, `backup restore`,
+`init`, `machine set personal` and the `work` task-set, done, impact and
+priority commands now run natively: they use nothing from a plugin but its
+terms. The priority commands still refuse when a plugin or team defaults
+`project_priority`. `work feed pull` and `work review-ask` keep the refusal
+(feed sources and connector policy), as do `backup create` and `sync export`
+and `import` (policy and ladders). `work gaps`, `work plan`, `work standup`,
+`ladder levels` and `day sessions-page` now refuse a saved team that Python
+cannot layer.
+
 **What still needs Python, even for native commands:**
 
 1. The launcher. `careerbrew` is a Python console script;
@@ -7253,6 +7441,32 @@ step has a registered Rust candidate yet, so no real record exists.
   earlier work came in with the initial public release.
 - `docs/proof/` holds no Rust migration result. Its only Rust content is the
   crate licence list.
+
+## Release and leak-check replay (#1236 package 1)
+
+**Hypothesis.** Five release and privacy suites can check native
+outputs against a pinned Python reference without starting an interpreter.
+The controls must still detect changes in status, diagnostic output and
+the files the tools produce.
+
+**Measurement.** From a clean checkout, record twice, compare the
+fixture bytes, then run the five test binaries with no virtual
+environment and no Python on PATH.
+
+```sh
+heavy-run scripts/release-oracle.sh record
+git diff --exit-code -- xtask/tests/fixtures/oracle
+heavy-run scripts/release-oracle.sh replay
+```
+
+**Success.** All 32 original tests pass. Five fewer test files need
+Python for normal execution. Zero unstable records and zero changes
+to product dispatch.
+
+**Pivot.** Keep live comparison for any case with unstable output,
+missing file coverage, a lost negative control or a real service call.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## State of rust-00
 
@@ -8114,6 +8328,23 @@ The table records the original assignments. The lists below track retirements.
 - CLI handlers it ports out of `cli.py` (7): `cmd_day_check`, `cmd_day_end`, `cmd_day_history`, `cmd_day_loop`, `cmd_day_question`, `cmd_day_start`, `cmd_day_wrap`
 - Assertions it ports (11 test files, the files themselves are listed under `rust-27`): `us-103-work-day-watch.sh`, `test_issue_258.py`, `test_issue_305.py`, `test_issue_308.py`, `test_issue_310.py`, `test_issue_312.py`, `test_issue_330.py`, `test_issue_339.py`, `test_issue_356.py`, `test_issue_408.py`, `test_issue_426.py`
 
+#### Sealed approval decisions and learning writes (#1277)
+
+- **Hypothesis**: The existing vault can serve approval decisions, pretest answers, file staging and tour creation in encrypted homes. The initial census inputs do not reach those writes.
+- **Measurement**: Run `scripts/step-oracle.sh record step_sealed_learning`, replay the suite, run the full `step_rust05` and `step_rust17` files and refresh `cargo xtask python-need --write`. Compare plaintext with decrypted results and test missing and incorrect keys.
+- **Success**: 16 of 16 comparisons return success, 0 records lose encryption, 0 existing records change after a key error and 0 new census refusals appear.
+- **Pivot**: Stop at 1 changed record on key failure. Keep any unsupported operation behind its guard if the record cannot be checked before writing.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Read existing receipts, staged inputs and tour records without creating
+a replacement key. Check the model and log before saving a pretest.
+With `--consume`, keep input files until their records and manifest have
+been saved. All 16 recorded writes returned 0. Eight key failure cases
+preserved the existing records. The `learn answer` census command now
+returns 2 in all three homes. The separate pretest uses a known concept
+and returns 0. Refreshing the table also captures two native web routes
+on train D in each home.
+
 #### rust-17: Port daily planning, results and PM learning (12 files)
 
 - `src/careerbrew/day/` (10): `__init__.py`, `done_elsewhere.py`, `handoff.py`, `inbox.py`, `log.py`, `planner.py`, `pm_learn.py`, `pm_promises.py`, `results.py`, `watch.py`
@@ -8310,6 +8541,105 @@ existing publish step can create the tag or release.
 Run `heavy-run cargo test --locked -p careerbrew-xtask --bin release-checks --test release_checks --test release_driver`.
 Each case owns a temporary checkout and a stub GitHub API.
 The tests use no credentials.
+
+## Recorded plugin, connector and proof tests (#1236 package 1)
+
+**Hypothesis.** A fixed synthetic repository and explicit normalization
+of temporary paths and loopback addresses let plugin installation, new
+user setup, readiness, proof history and connector tests replay without
+Python. Keep the proof terminal refusal and the actual HTTP exchanges.
+
+**Measurement.** Record twice from the pinned tree. Compare the JSON bytes.
+Run replay in a clean checkout. Count live suites before and after.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_plugin_install step_rust19proofs step_rust28b_newuser step_rust28c_ready step_rust29b
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 33 existing tests pass, zero changed recording bytes,
+five fewer live suites, zero runtime refusal changes.
+
+**Pivot.** Keep a live test on any mismatch, lost negative control or
+dependency on a local Python installation.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Each case owns a fresh temporary directory. The canonical path length is
+fixed so sealed files that contain the path keep a stable size. In plain
+text and stdout the harness substitutes the case directory and, for the
+network tests, the loopback server address. It keeps the URL path, written
+file digests and event checks.
+
+The recorder replaces each test's home with `<home>` before replacing
+the parent with `<root>`. The new-user help names a public feedback
+destination. Compare the entire output by SHA-256 for that message so
+the fixture keeps no account name. The recorder compares the unmodified
+text against Python first.
+
+Machine readiness scans a temporary Git index with one tracked file. The
+plugin tests supply a synthetic machine role directly through the store.
+They create the local plugin before supplying the profile and redaction
+terms for the tested command. Proof history checks the native refusal on
+a real pseudoterminal. No Python PTY process runs in replay.
+
+### The day inbox in the shared library (#1255)
+
+`careerbrew-day` holds the inbox (`inbox.rs`) and its signal weights (`signals.rs`).
+The CLI and the web app use the same code.
+
+Native for every item type except the refusals below: `day accept`, `day dismiss`, `day reopen`, `day answer`, `day accept-all`, `day dismiss-all` and `GET /api/inbox`.
+Before, the six commands were native only for decisions that change nothing but the inbox file.
+`day inbox` was already native and now reads through the library.
+
+Still in Python: `POST /api/inbox/*` and `POST /api/inbox-group/*`.
+Both answer with the whole day log, which has no Rust code yet.
+
+Rust refuses before its first write, and Python then runs the command:
+
+- accepting a `feed-task` or a `feed-rule` item;
+- a `tasks.yaml` that Python would rewrite in another form, or one with an old `link` field;
+- a source ref that Python would rewrite;
+- a memory answer that names a folder, `~` or `MEMORY.md`;
+- an unusual Jira or GitHub web host;
+- an inbox item with an unexpected shape, an unreadable time or a time that is not text;
+- an inbox `text`, `title` or `link` that is not text;
+- a `signal-resets.json` that is not a map with a map of resets;
+- a task or project that is gone, a ladder that is not text, or an unknown competency with unusual characters;
+- on the web route only, an installed plugin (`plugins.lock.json`).
+
+- **Hypothesis**: One inbox library makes the inbox decisions and `GET /api/inbox` native with the same output, files and event rows as Python.
+- **Measurement**: `cargo test --locked -p careerbrew-cli --test step_rust13 --test step_rust16` and `uv run pytest tests/unit/test_rust25_component.py` on hosted Linux.
+- **Success**: 100% of the compared cases match and 0 writes happen before a refusal.
+- **Pivot**: More than 3 item types that need a refusal stop the port. The count now is 2.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+## Five recorded CLI suites (#1236 package 1, #303)
+
+**Hypothesis.** Recorded Python answers let telemetry, peer transfers,
+proof intake, watcher status and workday tests run without Python. Replacing
+only the per-test temporary directory in path arguments keeps comparisons
+stable across checkouts. The remaining path components must still match.
+
+**Measurement.** From a clean checkout, run the following twice and compare
+the JSON files. Replay with no virtual environment and no Python on PATH.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust02 step_peertransfer step_rust19intake step_rust23 step_rust29g
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 11 original tests and the new watcher control pass in both
+modes. The records match
+byte for byte. Five fewer step suites start Python. Relative to #1245 alone
+the count drops from 52 to 47. No runtime refusal changes.
+
+**Pivot.** Keep live checks for any suite with an unstable record, a missing
+native control, a path mismatch or a single failure in isolated replay.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 ## Recorded startup and pairing suites (#1236 package 1)
 

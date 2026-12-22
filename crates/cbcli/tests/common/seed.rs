@@ -25,7 +25,7 @@ from careerbrew.console import main
 index = int(sys.argv.pop(1))
 sequence = itertools.count(1 + index * 1000)
 uuid.uuid4 = lambda: uuid.UUID(int=next(sequence), version=4)
-if sys.argv[1:3] == ["learn", "answer"]:
+if sys.argv[1:3] in (["learn", "answer"], ["cards", "grade"]):
     from fsrs import Card
     original = Card.__init__
     def initialize(card, *args, **kwargs):
@@ -107,6 +107,9 @@ fn capture(h: &Home, dir: &Path, store: &Store, files: &mut Value, initial: bool
         text = text
             .replace(h.home.to_str().unwrap(), "<home>")
             .replace(h._dir.path().to_str().unwrap(), "<root>");
+        if rel == "plugins.lock.json" {
+            text = text.replace(common::repo().to_str().unwrap(), "<repo>");
+        }
         files[rel] = json!({"sealed":sealed,"text":text});
     }
 }
@@ -175,7 +178,12 @@ pub fn seed(h: &Home, args: Value, build: impl FnOnce()) {
         assert!(Path::new(rel)
             .components()
             .all(|p| matches!(p, Component::Normal(_))));
-        if recording() && !matches!(rel.as_str(), "day/cursors.json" | "day/watch.json") {
+        if recording()
+            && !matches!(
+                rel.as_str(),
+                "day/cursors.json" | "day/watch.json" | "plugins.lock.json"
+            )
+        {
             continue;
         }
         let path = h.data.join(rel);

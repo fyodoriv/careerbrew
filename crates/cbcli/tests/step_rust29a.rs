@@ -41,7 +41,7 @@ fn home_cli(
     let mut h = prepare_setup(&Setup { id, cli, files });
     // The synthetic plugin name must stay out of the checked-in file list.
     h.aliases.push((name(), "<plugin>"));
-    synthetic_index(&mut h);
+    oracle::checkup_fixture(&mut h);
     fake_tools(&mut h, &[("true", "exit 0")]);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h

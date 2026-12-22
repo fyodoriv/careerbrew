@@ -28,18 +28,7 @@ fn home_cli(
     files: &'static [(&'static str, &'static str)],
 ) -> Home {
     let mut h = prepare_setup(&Setup { id, cli, files });
-    synthetic_index(&mut h);
-    // macOS probes sysctl even for a matching CPU. Exercise the same
-    // successful architecture check as Linux with a restricted tool path.
-    fake_tools(&mut h, &[("sysctl", "echo 0")]);
-    let cpu = match std::env::consts::ARCH {
-        "aarch64" if cfg!(target_os = "macos") => "arm64",
-        arch => arch,
-    };
-    h.aliases.push((
-        format!("venv architecture {cpu} on {cpu} hardware"),
-        "venv architecture on matching hardware",
-    ));
+    oracle::checkup_fixture(&mut h);
     with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
     h
 }

@@ -273,11 +273,12 @@ exec {git} "$@"
             ("repo/scripts/leak-check.sh", "leaks", "--staged", 0),
             ("repo/scripts/check-docs.sh", "docs", "", 0),
             (
-                "repo/scripts/check-xtask-sources.py",
+                "repo/scripts/check-xtask-sources.sh",
                 "xtask-sources",
                 "",
                 0,
             ),
+            ("repo/scripts/check-commit-files.sh", "commit-files", "", 0),
             (
                 "bin/gitleaks",
                 "secrets",
@@ -627,6 +628,7 @@ fn contract(case: &'static str) {
             "leaks\t1\t--staged",
             "docs\t0",
             "xtask-sources\t0",
+            "commit-files\t0",
         ],
         "U07" => vec![root, secrets],
         _ => unreachable!(),
