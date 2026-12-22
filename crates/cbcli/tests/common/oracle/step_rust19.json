@@ -730,6 +730,43 @@
     },
     "jobs_interview_gaps_matches_python#5": {
       "answer": {
+        "inputs": "04ecda2c76c6bb43b6ad4556fac6807c370a6434adc2455899b25c2d29343e29",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.interview-gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "career-ops/reports/1-stripe.md 52 f95202989a7d9e7b",
+            "career-ops/reports/10-example.md 57 e25f582ab268a0fa",
+            "career-ops/reports/11-unscored.md 39 92bd355d0f840cf0",
+            "career-ops/reports/2-synthetic.md 58 30cda2a620ce6785"
+          ],
+          "stdout": "sha256:b798b1872494cbbcafd1150934da5893205fd779c5ca08e27953aed9e3b3aa93"
+        },
+        "served": false
+      },
+      "start": "e8ab8dbb1302dcfaf533eb60171e8ef945b0d1629ddde1209cb5dc2af2f472fb"
+    },
+    "jobs_interview_gaps_matches_python#6": {
+      "answer": {
+        "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
+        "python": {
+          "code": 0,
+          "events": [
+            "command\": \"jobs.interview-gaps\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            "career-ops/reports/1-stripe.md 52 f95202989a7d9e7b"
+          ],
+          "stdout": "sha256:0a9326826d6445aabcad040b6e02921f13c305463602c32a7f5ced337c1edf95"
+        },
+        "served": true
+      },
+      "start": "f4b768f35400139fe4f9a41337628ad664f9512b7baa08ea9cc4566e5f9f25c7"
+    },
+    "jobs_interview_gaps_matches_python#7": {
+      "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {
           "code": 0,
@@ -745,7 +782,7 @@
       },
       "start": "c0c06937b9492250e8bd3c9c9dec64bae5de94d6c0e573eeaca1719e721b8823"
     },
-    "jobs_interview_gaps_matches_python#6": {
+    "jobs_interview_gaps_matches_python#8": {
       "answer": {
         "inputs": "bc0611e893ed07275da68c2fd38f3ed1cd5834c6e80976885ccac71b6c47f408",
         "python": {
