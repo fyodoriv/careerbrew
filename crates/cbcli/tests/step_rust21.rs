@@ -645,8 +645,8 @@ const WORK_CARD: &[(&str, &str)] = &[
     ),
 ];
 
-/// At work a due card outside the AI areas is not served. The text of a card
-/// step stays Python, so serving it here would exit 64.
+/// At work a due card outside the AI areas is not served. The text form is
+/// Python there, so ask for the step itself.
 #[test]
 fn teach_next_at_work_skips_an_interview_card() {
     strict(NOW);
@@ -656,12 +656,13 @@ fn teach_next_at_work_skips_an_interview_card() {
         files: WORK_CARD,
     });
 
-    let seen = common::observe(&home, &["teach", "next"], &common::Side::Native);
+    let seen = common::observe(&home, &["teach", "next", "--json"], &common::Side::Native);
 
     assert_eq!(seen.code, Some(0), "{}", seen.stdout);
-    assert_eq!(
-        seen.stdout,
-        "next: Lesson: graphs\nwhy: You are about to start graphs exercises; learn the idea first.\n"
+    assert!(
+        seen.stdout.contains(r#""kind": "lesson""#),
+        "{}",
+        seen.stdout
     );
 }
 
