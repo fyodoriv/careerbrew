@@ -2211,12 +2211,7 @@ fn inbox_stopped(ctx: &Ctx, command: &str, stop: inbox::Stop, terms: &[String]) 
 
 /// A write failed after the first one could have happened, so Python must not
 /// run the command again. The exit code and the event row are Python's.
-fn inbox_not_saved(
-    ctx: &Ctx,
-    command: &str,
-    kind: ErrorKind,
-    terms: &[String],
-) -> Option<Outcome> {
+fn inbox_not_saved(ctx: &Ctx, command: &str, kind: ErrorKind, terms: &[String]) -> Option<Outcome> {
     let class = match kind {
         ErrorKind::PermissionDenied => "permissionerror",
         ErrorKind::NotFound => "filenotfounderror",
@@ -2224,9 +2219,11 @@ fn inbox_not_saved(
     };
     let message = "could not update the inbox (breaks US-74)";
     let mut outcome = super::rust14::cli_error(ctx, command, class, message);
-    // Python re-raises any other `OSError`.
+    // Python re-raises any other `OSError`: nothing on stdout.
     if class == "oserror" {
+        outcome.stderr = std::mem::take(&mut outcome.stdout);
         outcome.code = 1;
+        return Some(outcome);
     }
     super::said(outcome, terms, Said::One)
 }
