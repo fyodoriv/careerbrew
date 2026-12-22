@@ -9916,3 +9916,17 @@ writes to a new case. Reject a reordered write or a truncated log.
 **Pivot.** Keep investigating if any output, file, write count or
 unrelated step changes or a planted change passes.
 **Anchor.** Rust 1.83 (2024), [read_dir ordering](https://doc.rust-lang.org/1.83.0/std/fs/fn.read_dir.html).
+
+### Standup windows and speaking notes (#303, #200, #307)
+
+**Hypothesis.** Rust can preserve the comparison date, the report rows and
+the spoken bullets, including the repair hint for invalid notes.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test standup_contracts`
+and compare the 16 examples from the two Python suites.
+**Success.** Match all six clock readings and all six input refusals.
+Keep three separate items in HTML and exclude a row without proof.
+Retire two suites.
+**Pivot.** Keep a suite on any lost assertion, changed date, missing hint,
+or extra published row. Publishing on a live cycle stays out of this check.
+**Anchor.** The [W3C HTML 5.2 list specification](https://www.w3.org/TR/2017/REC-html52-20171214/grouping-content.html#the-ul-element)
+(2017) defines list items as separate elements.
