@@ -269,6 +269,14 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 
 ## Parallel parts
 
+Before environment setup, the xtask job runs five release and leak-check
+suites with no Python on PATH and no virtual environment. It runs under
+UTC and Asia/Tokyo. The test binaries receive a temporary home and only
+the tools their synthetic repositories need. The development-only
+recorder checks the saved arguments before restoring any files.
+A changed argument must fail the planted stale-record test. See the
+[recording steps](rust-migration.md#release-and-leak-check-replay-1236-package-1).
+
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
 Each part runs `scripts/setup.sh`, then `scripts/check.sh` with `CHECK_STEPS`.
 The nightly macOS gate uses five parts to fit the account's five macOS slots.
@@ -446,7 +454,11 @@ next poll by at least five minutes. Other read failures exit with status 1.
 Before commit, the hook checks for ignored, untracked Rust files under
 `xtask/src` and `xtask/tests`. A hosted checkout cannot see a file Git
 left behind. To run the same check by hand, use
-`scripts/check-xtask-sources.py` from the repository root.
+`scripts/check-xtask-sources.sh` from the repository root.
+Git lists ignored Rust files. If it finds one, the hook runs the locked
+offline Rust checker to report the exact path. A Git or Cargo error
+stops the commit. Before setup, CI runs `scripts/replay-source-guard.sh`
+in UTC and Asia/Tokyo with only Git and `dirname` on PATH.
 
 For a new source file, add its printed `!/` line to the root
 `.gitignore`, then stage the rule and the source together. For a new

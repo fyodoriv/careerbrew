@@ -323,3 +323,53 @@ fn connector_guide_and_plugin_error_with_terms() {
         assert_same(&h, args, true, "redacted connector guide or plugin error");
     }
 }
+
+#[test]
+fn connector_policy_refuses_before_resolving_or_writing() {
+    strict(NOW);
+    let mut h = prepare_setup(&Setup {
+        id: "connect-plugin-policy",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-policy-1249"]],
+        files: &[(".plaintext", "")],
+    });
+    with_env(&mut h, "SYNTHETIC_TOKEN", "synthetic-token");
+    let fixtures = h._dir.path().join("fixtures");
+    std::fs::create_dir(&fixtures).unwrap();
+    with_env(
+        &mut h,
+        "CAREERBREW_HTTP_FIXTURES",
+        fixtures.to_str().unwrap(),
+    );
+    for (args, code, reason) in [
+        (
+            &["connect", "github"][..],
+            3,
+            "connector github is not allowed by plugin policy",
+        ),
+        (
+            &["connect", "slack", "--ref", "keychain:synthetic"],
+            2,
+            "secret backend keychain is not allowed by plugin policy",
+        ),
+        (
+            &[
+                "connect",
+                "jira",
+                "--base-url",
+                "https://outside.example.com",
+                "--email",
+                "a@example.com",
+                "--ref",
+                "env:SYNTHETIC_TOKEN",
+            ],
+            1,
+            "host outside.example.com is not in the plugin policy allowed_hosts",
+        ),
+    ] {
+        assert_same(&h, args, true, reason);
+        let direct = observe(&h, args, &Side::Native);
+        assert_eq!(direct.code, Some(code), "{direct:?}");
+        assert!(direct.stdout.contains(reason), "{direct:?}");
+        assert!(!h.data.join("work/connectors.yaml").exists());
+    }
+}

@@ -85,7 +85,7 @@ EVENT_NAMES = frozenset(
     changes.pivot checkup cli.error cli.run config.set connector.feed connector.reconnect connector.run data.encrypt data.set
     data.show day.cycle day.inbox day.inbox.accept day.inbox.answer day.inbox.expire day.inbox.group day.inbox.reopen
     day.inbox.suggest day.log day.plan day.pm.draft day.pm.learned day.pm.send day.source.error day.watch.reload
-    day.watch.start day.watch.stop draft.fit draft.replace exercise.submit exercise.sync goals.update jobs.application
+    day.watch.start day.watch.stop draft.fit draft.replace exercise.submit exercise.sync goals.update jobs.application jobs.profession
     jobs.choose jobs.scan.daily jobs.strategy learn.answer learn.concepts learn.replay
     learn.start learn.tour llm.call llm.unavailable machine.split_evidence mail.error mail.fetch metrics.weekly
     metrics.weekly.skip notify.act notify.error notify.remind notion.import plugin.add plugin.remove prep.check report.public
@@ -118,7 +118,7 @@ SOURCE_KINDS = frozenset(
 TIERS = frozenset({"personal", "corporate", "dream", "target", "practice"})
 # The web app's views, by route name (`server._route`): a path parameter (a company, a page) is never part of the name.
 VIEW_ROUTES = frozenset(
-    """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search interviews interviews.company overview inbox
+    """today focus feed.asks week daylog daylog.day work priority agents jobs jobs.search jobs.profession interviews interviews.company overview inbox
     checklist standup actions review setup cards library library.page teach drill goals mistakes exercises reports
     reports.page promises indie work.projects""".split()
 )
@@ -126,7 +126,7 @@ VIEW_ROUTES = frozenset(
 WEB_ACTS = frozenset(
     """inbox.accept inbox.dismiss inbox.answer inbox.reopen inbox-group.accept inbox-group.dismiss notifications.read
     notifications.accept notifications.dismiss notifications.snooze promises.done promises.dropped actions.run pm.draft
-    pm.send config drill.voice teach.complete teach.draft teach.feedback goals jobs.choose jobs.unchoose approvals.decide
+    pm.send config drill.voice teach.complete teach.draft teach.feedback goals jobs.choose jobs.unchoose jobs.profession approvals.decide
     tasks tasks.done cards.review explanations.flag watch.on watch.off watch.pause watch.resume watch.reload""".split()
 )
 # What an event did (`action`): the fixed verbs careerbrew's own code emits; any other value never leaves.

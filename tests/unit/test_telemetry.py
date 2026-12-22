@@ -921,6 +921,7 @@ def test_step_outcomes_count_each_status_and_the_steps_that_need_the_owner(home,
         ("/api/pm/send", "pm.send"),
         ("/api/goals", "goals"),
         ("/api/jobs/choose", "jobs.choose"),
+        ("/api/jobs/profession", "jobs.profession"),
     ],
 )
 def test_a_web_control_is_named_by_a_fixed_route_never_by_its_id(path, route):

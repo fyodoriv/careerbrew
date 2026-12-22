@@ -49,7 +49,7 @@
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   before any card, attempt or readiness row exists.
 //! - wave 8: `signals` (text and `--json`) when stdout is no terminal and
-//!   no plugin is installed, so sources and effects are hidden; `signals
+//!   plugin policy keeps sources and effects hidden; `signals
 //!   reset` of an inbox key or a PM label in a plaintext folder.
 //!
 //! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
@@ -67,7 +67,7 @@
 //! profile and other terms before printing its verdict.
 //!
 //! Every other form refuses (exit 64, Python runs it) before any write:
-//! redaction terms that cannot be read, an installed plugin, a `say` text
+//! redaction terms that cannot be read, a plugin reader this port cannot use, a `say` text
 //! whose lines are not known and redact differently as one piece, any read
 //! error, a write of project data, any text that is not printable ASCII, a
 //! clock or zone Python could read differently, and anything a terminal
@@ -132,11 +132,22 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    // With no plugin lock no plugin policy can allow business reading.
-    if ctx.plugins_present() || !ctx.root.is_absolute() {
+    if !ctx.root.is_absolute() || (name == "drill.progress" && ctx.team_defaults_present()) {
         return None;
     }
     let terms = ctx.say_terms()?;
+    let reads_business = matches!(
+        name,
+        "work.project.rules" | "work.project.list" | "work.project.show" | "work.project.sync"
+    ) || (name == "signals" && args.text("action") != Some("reset"));
+    if reads_business
+        && careerbrew_setup::plugins::effective_policy()
+            .ok()?
+            .get("agent_may_read_business")?
+            .as_bool()?
+    {
+        return None;
+    }
     let out = if name == "cards.publish" {
         cards_publish(args, ctx, &terms)?
     } else {
@@ -1505,6 +1516,10 @@ fn view_field<'a>(fields: &'a [(String, J)], key: &str) -> Option<&'a J> {
 /// returns None (Python runs the command) for any shape it reads another
 /// way, an installed plugin, or a folder it cannot make.
 fn checklist(ctx: &Ctx) -> Option<Outcome> {
+    let plugins = careerbrew_setup::redaction::installed()?;
+    if !careerbrew_setup::redaction::plugin_resources(&plugins, "evidence_sources")?.is_empty() {
+        return None;
+    }
     let vault = vault_context()?;
     if vault.root != ctx.root {
         return None;
@@ -2849,17 +2864,12 @@ fn proposed_of(record: &Pairs) -> Option<Vec<(String, String)>> {
     }
 }
 
-/// `work project show <name>` when stdout is not a terminal and no plugin
-/// is installed (so `may_show_business()` is false).
+/// `work project show <name>` with business text hidden and native readers.
 fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if ctx.terminal() {
         return None;
     }
     let name = printable_name(args)?;
-    // A plugin may hand reads to the agent or allow business text.
-    if !absent(&ctx.root.join("plugins.lock.json")) {
-        return None;
-    }
     let vault = vault_context()?;
     let store = vault.store();
     let settings = read_map(&store, &ctx.root.join("settings.yaml"))?;
@@ -2890,6 +2900,25 @@ fn project_show(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         return None;
     }
     let rows = show_rows(record, limit, pinned_utc(&settings))?;
+    let plugins = careerbrew_setup::redaction::installed()?;
+    // A matching agent reader can change the "read by" label.
+    if rows.iter().any(|row| {
+        let connector = match row.kind.as_str() {
+            "tracker" => "jira",
+            "repo" => "github",
+            "doc" => "gdocs",
+            "chat" => "slack",
+            "url" => "url",
+            _ => return false,
+        };
+        plugins.iter().any(|plugin| {
+            plugin.manifest["agent_reads"]
+                .as_array()
+                .is_some_and(|kinds| kinds.iter().any(|kind| kind.as_str() == Some(connector)))
+        })
+    }) {
+        return None;
+    }
     let Some(Canon::List(tasks)) = get(record, "tasks") else {
         return None;
     };
@@ -2990,9 +3019,6 @@ const SYNC_IDLE: &str = concat!(
 /// terminal (so no note may be written).
 fn project_sync(ctx: &Ctx) -> Option<Outcome> {
     if ctx.terminal() {
-        return None;
-    }
-    if !absent(&ctx.root.join("plugins.lock.json")) {
         return None;
     }
     let vault = vault_context()?;
@@ -3108,8 +3134,9 @@ fn base_topics() -> Option<Vec<String>> {
 fn drill_progress(ctx: &Ctx) -> Option<Outcome> {
     use careerbrew_reports::charts::{Fmt, Report};
     let root = printed_root(ctx)?;
-    // A plugin may add knowledge items (`plugins.resources`).
-    if !absent(&ctx.root.join("plugins.lock.json")) {
+    // The chart below reads base topics. Plugin knowledge can add topics.
+    let plugins = careerbrew_setup::redaction::installed()?;
+    if !careerbrew_setup::redaction::plugin_resources(&plugins, "knowledge")?.is_empty() {
         return None;
     }
     let vault = vault_context()?;
@@ -3882,11 +3909,7 @@ fn yaml_or_null(store: &Store, path: &Path) -> Option<Canon> {
 }
 
 /// Let Python stamp a saved yes only when PostHog is available.
-fn telemetry_consent(
-    restricted: bool,
-    settings: &Pairs,
-    state: &Pairs,
-) -> Option<&'static str> {
+fn telemetry_consent(restricted: bool, settings: &Pairs, state: &Pairs) -> Option<&'static str> {
     match get(settings, "telemetry_consent") {
         Some(Canon::Str(answer)) if answer == "yes" => {
             return (restricted || get(state, "telemetry_consent_time").is_some_and(truthy))
@@ -3901,9 +3924,8 @@ fn telemetry_consent(
     Some(if restricted { "no" } else { "unset" })
 }
 
-/// `telemetry.blocked()` with no plugin installed (a plugin lock is a
-/// redaction input, refused in `run`). None refuses: an endpoint override
-/// Python would parse and check.
+/// `telemetry.blocked()` for the default endpoint. An override still
+/// goes to Python for URL validation.
 fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'static str> {
     let off = telemetry_env_off()?;
     if !off.is_empty() {
@@ -3912,15 +3934,32 @@ fn telemetry_blocked(refusal: Option<&'static str>, consent: &str) -> Option<&'s
     if let Some(why) = refusal {
         return Some(why);
     }
+    let installed = careerbrew_setup::redaction::installed()?;
+    if installed.iter().any(|plugin| {
+        plugin
+            .manifest
+            .get("policy")
+            .and_then(|policy| policy.get("telemetry"))
+            == Some(&serde_json::Value::Bool(false))
+    }) {
+        return Some("a plugin policy forbids telemetry on this machine");
+    }
     match consent {
         "no" => return Some("you said no; turn on: careerbrew telemetry on"),
         "yes" => {}
         _ => return Some("not answered yet; turn on: careerbrew telemetry on"),
     }
-    // The default host is a valid name and, with no plugin policy, allowed.
-    std::env::var_os("CAREERBREW_TELEMETRY_URL")
-        .is_none()
-        .then_some("")
+    if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
+        return None;
+    }
+    let hosts = careerbrew_sources::allowed_hosts().ok()?;
+    Some(
+        if careerbrew_sources::http::host_allowed("eu.i.posthog.com", hosts.as_deref()) {
+            ""
+        } else {
+            "the plugin policy allowed_hosts does not list eu.i.posthog.com"
+        },
+    )
 }
 
 /// A state value printed with `or <fallback>`: a text, or a falsy value.
@@ -4066,7 +4105,8 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     if !posthog_destination("CAREERBREW_TELEMETRY_URL") {
         return None;
     }
-    if let Some(why) = posthog_refusal(ctx) {
+    let refusal = posthog_refusal(ctx);
+    if let Some(why) = refusal {
         return Some(Outcome {
             stdout: format!("error: {why}\n"),
             stderr: String::new(),
@@ -4093,12 +4133,10 @@ fn telemetry_on(ctx: &Ctx) -> Option<Outcome> {
     if install_left {
         return None;
     }
-    let note = if !off.is_empty() {
-        format!("note: nothing is sent while {off}\n")
+    let blocked = telemetry_blocked(refusal, "yes")?;
+    let note = if !blocked.is_empty() {
+        format!("note: nothing is sent while {blocked}\n")
     } else {
-        if std::env::var_os("CAREERBREW_TELEMETRY_URL").is_some() {
-            return None;
-        }
         let (has_key, _) = telemetry_key()?;
         if has_key {
             String::new()

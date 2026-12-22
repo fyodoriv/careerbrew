@@ -32,6 +32,10 @@
 //! the ladders exists: the goal proposal for the top promotion gap, the
 //! decided and expired items kept, and the `day.inbox` event row.
 //!
+//! #1255 adds `day accept`, `dismiss`, `reopen`, `answer`, `accept-all` and
+//! `dismiss-all` over `careerbrew_day::inbox`. It refuses the accept of a
+//! `feed-task` or `feed-rule` suggestion, and the inputs that module names.
+//!
 //! Wave 9 adds `work task` for an agent's proposal (its inbox offer, the
 //! `--source user` refusal and the missing `--why` error), and the
 //! `LadderError` lines of `work promo`.
@@ -1129,12 +1133,13 @@ fn feed_add(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
 // ---------- wave 8: day inbox ----------
 
-/// `inbox.EXPIRED_SHOWN`: `view()` lists at most this many expired items,
-/// and the CLI counts that list.
-const EXPIRED_SHOWN: usize = 100;
+use careerbrew_day::inbox::{self, cstr, ctext, set_key, Pairs, EXPIRED_SHOWN};
 
-/// `done_elsewhere.CHECKED`: the only kinds `check()` can expire.
-const CHECKED: [&str; 3] = ["agent-task", "plugin", "new-task"];
+/// `inbox.load()` for this module and `rust29f_refresh`; None refuses.
+pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<inbox::InboxFile> {
+    // Every caller passes `<root>/day/inbox.json`.
+    inbox::load(store, path.parent()?.parent()?).ok()
+}
 
 /// The files `inbox.candidates`, `done_elsewhere.signals`, `signals` and
 /// `inbox.Context` read besides the inbox, the settings and the ladders.
@@ -1155,116 +1160,6 @@ const INBOX_ABSENT: [&str; 10] = [
 /// The settings keys this handler reads as Python does. Any other key could
 /// change a `config.get` value (`inbox_expire_done`, `project_priority`).
 const INBOX_SETTINGS: [&str; 3] = ["ladder", "target_level", "timezone"];
-
-/// True when every value `json.loads` gives reads the same here: text keys
-/// that never repeat, integers within i64, no float.
-fn inbox_plain(value: &Canon) -> bool {
-    match value {
-        Canon::Null | Canon::Bool(_) | Canon::Str(_) => true,
-        Canon::Int(n) => n.to_string().parse::<i64>().is_ok(),
-        Canon::Float(_) | Canon::Date(_) | Canon::DateTime(_) => false,
-        Canon::List(items) => items.iter().all(inbox_plain),
-        Canon::Map(pairs) => {
-            let mut seen: Vec<&str> = Vec::new();
-            pairs.iter().all(|(k, v)| match k {
-                Canon::Str(key) if !seen.contains(&key.as_str()) => {
-                    seen.push(key);
-                    inbox_plain(v)
-                }
-                _ => false,
-            })
-        }
-    }
-}
-
-fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
-    match super::rust14::get(value, key) {
-        Some(Canon::Str(text)) => Some(text),
-        _ => None,
-    }
-}
-
-fn ctext(text: &str) -> Canon {
-    Canon::Str(text.to_owned())
-}
-
-/// `value or {}` that Python then reads with `.get`: absent, falsy, or a
-/// map. False for a truthy value that is not a map (Python would raise).
-fn map_or_falsy(value: Option<&Canon>) -> bool {
-    match value {
-        None | Some(Canon::Map(_)) => true,
-        Some(other) => !truthy(other),
-    }
-}
-
-/// `d[key] = value`: an existing key keeps its place, a new one goes last.
-fn set_key(pairs: &mut Vec<(Canon, Canon)>, key: &str, value: Canon) {
-    match pairs
-        .iter_mut()
-        .find(|(k, _)| matches!(k, Canon::Str(k) if k == key))
-    {
-        Some((_, slot)) => *slot = value,
-        None => pairs.push((ctext(key), value)),
-    }
-}
-
-/// The text of `inbox.json` and `inbox.load()`'s items, or None when
-/// Python could read the file another way, or crash on an item in
-/// `_merge`, `signals.inbox_counts`, `done_elsewhere.check` or
-/// `expired_items`.
-pub(super) type InboxFile = (Option<String>, Vec<Canon>);
-
-pub(super) fn inbox_items(store: &Store, path: &Path) -> Option<InboxFile> {
-    if std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_file()) {
-        return None;
-    }
-    let text = store.read_text(path, None, true).ok()?;
-    let items = match &text {
-        None => Vec::new(),
-        Some(body) => {
-            let data = careerbrew_vault::json_yaml::json_read(body).ok()?;
-            if !inbox_plain(&data) {
-                return None;
-            }
-            match &data {
-                Canon::Map(pairs) => match map_get(pairs, "items").ok()? {
-                    None => Vec::new(),
-                    Some(Canon::List(items)) => items.clone(),
-                    Some(_) => return None,
-                },
-                other if !truthy(other) => Vec::new(),
-                _ => return None,
-            }
-        }
-    };
-    let mut ids: Vec<&str> = Vec::new();
-    for item in &items {
-        let Canon::Map(pairs) = item else {
-            return None;
-        };
-        let id = cstr(item, "id")?;
-        let status = cstr(item, "status")?;
-        // `{i["id"]: i for i in load()}` keeps one item per id.
-        if ids.contains(&id) {
-            return None;
-        }
-        ids.push(id);
-        match map_get(pairs, "kind").ok()? {
-            None | Some(Canon::Str(_)) => {}
-            Some(_) => return None,
-        }
-        if !map_or_falsy(map_get(pairs, "data").ok()?) {
-            return None;
-        }
-        if status == "expired"
-            && (!CHECKED.contains(&cstr(item, "kind")?)
-                || !map_or_falsy(map_get(pairs, "expired").ok()?))
-        {
-            return None;
-        }
-    }
-    Some((text, items))
-}
 
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
@@ -1483,7 +1378,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         {
             return None;
         }
-        let (id, item) = agent_task_item(tid, title, why)?;
+        let (id, item) = inbox::agent_task_item(tid, title, why).ok()?;
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
@@ -1522,7 +1417,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     for (id, fields) in fresh {
-        (items, _) = offer(&items, &fields, &id, created.clone())?;
+        (items, _) = inbox::offer(&items, &fields, &id, created.clone()).ok()?;
     }
     let (expired_now, maybe) = complete_proposals(&store, root, &mut items, &proposed, &created)?;
     let open: Vec<_> = items
@@ -1693,8 +1588,6 @@ fn plain_date(text: &str) -> bool {
     y >= 1 && (1..=len).contains(&d)
 }
 
-type Pairs = Vec<(Canon, Canon)>;
-
 /// `priorities.load()` (copied from `rust09`,
 /// which keeps it private): the tasks when the file is absent, or its text
 /// is exactly what `safe_dump` writes for the value it reads, a mapping
@@ -1735,35 +1628,6 @@ fn task_list(store: &Store, path: &Path) -> Option<Vec<Pairs>> {
     }
 }
 
-/// `inbox._offer(item)` on `items`: the new items and the status, with
-/// `created_at` on a new item.
-fn offer(
-    items: &[Canon],
-    item: &[(Canon, Canon)],
-    id: &str,
-    at: String,
-) -> Option<(Vec<Canon>, &'static str)> {
-    let mut items = items.to_vec();
-    let Some(pos) = items.iter().position(|i| cstr(i, "id") == Some(id)) else {
-        let mut new = item.to_vec();
-        new.push((ctext("status"), ctext("open")));
-        new.push((ctext("created_at"), Canon::Str(at)));
-        items.push(Canon::Map(new));
-        return Some((items, "new"));
-    };
-    if cstr(&items[pos], "status")? != "open" {
-        return Some((items, "decided"));
-    }
-    let Canon::Map(pairs) = &mut items[pos] else {
-        return None;
-    };
-    for (key, value) in item {
-        let Canon::Str(key) = key else { return None };
-        set_key(pairs, key, value.clone());
-    }
-    Some((items, "updated"))
-}
-
 fn done_code(stdout: String, code: i32) -> Option<Outcome> {
     Some(Outcome {
         stdout,
@@ -1771,45 +1635,6 @@ fn done_code(stdout: String, code: i32) -> Option<Outcome> {
         code,
         emit_event: true,
     })
-}
-
-fn agent_task_item(tid: &str, title: &str, why: &str) -> Option<(String, Pairs)> {
-    // `inbox._agent_task_item(t)`: `_full` is one line, at most 500 chars.
-    let short = |text: &str| -> String { one_line(text).chars().take(500).collect() };
-    let why_full = short(why);
-    let why_full = if why_full.is_empty() {
-        "no reason given".to_owned()
-    } else {
-        why_full
-    };
-    let digest = careerbrew_vault::helpers::digest(&[ctext("agent-task"), ctext(tid)]).ok()?;
-    let iid = format!("agent-task-{}", digest.get(..8)?);
-    let item = vec![
-        (ctext("id"), ctext(&iid)),
-        (ctext("type"), ctext("proposal")),
-        (ctext("kind"), ctext("agent-task")),
-        (
-            ctext("text"),
-            Canon::Str(format!(
-                "Plan {tid}: {} (added by agent: {why_full})",
-                short(title)
-            )),
-        ),
-        (
-            ctext("why"),
-            Canon::Str(format!("an agent added it: {why_full}")),
-        ),
-        (
-            ctext("data"),
-            Canon::Map(vec![
-                (ctext("task"), ctext(tid)),
-                (ctext("title"), Canon::Str(short(title))),
-                (ctext("source"), ctext("agent")),
-                (ctext("why"), Canon::Str(why_full.clone())),
-            ]),
-        ),
-    ];
-    Some((iid, item))
 }
 
 /// `work task TITLE ...` (`cmd_work_task`) when the caller is not the
@@ -1949,13 +1774,13 @@ fn work_task(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ctext("tasks"),
         Canon::List(tasks.into_iter().map(Canon::Map).collect()),
     )]))?;
-    let (iid, item) = agent_task_item(&tid, title, &why)?;
+    let (iid, item) = inbox::agent_task_item(&tid, title, &why).ok()?;
     let web_links = links.iter().filter(|l| l.2).count();
     // Never retry in Python after writing the task, even if the inbox write fails.
     let result = (|| -> Option<&'static str> {
         let (_, stored) = inbox_items(&store, &inbox)?;
         let created = careerbrew_career::when::iso_seconds(&work::clock(&settings)?.at);
-        let (items, status) = offer(&stored, &item, &iid, created)?;
+        let (items, status) = inbox::offer(&stored, &item, &iid, created).ok()?;
         let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
             ctext("items"),
             Canon::List(items),

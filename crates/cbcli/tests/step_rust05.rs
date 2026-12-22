@@ -237,7 +237,12 @@ fn approvals_decide_matches_python() {
             ("settings.yaml", "timezone: Asia/Tokyo\n"),
         ]),
     });
-    for home in [&plain, &zoned] {
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-records",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![("approvals.json", RECORDS)]),
+    });
+    for home in [&plain, &zoned, &sealed] {
         let decide = ["approvals", "decide", "aaaa0001", "approved"];
         assert_same_env(home, &decide, OWNER, true, "approvals.decide");
         let noted = [
@@ -262,17 +267,10 @@ fn approvals_decide_refuses_before_any_write() {
         cli: &[],
         files: files(vec![PLAIN, ("approvals.json", RECORDS)]),
     });
-    let sealed = prepare_setup(&Setup {
-        id: "sealed-records",
-        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
-        files: files(vec![("approvals.json", RECORDS)]),
-    });
-    let cases: [(&Home, &[&str]); 4] = [
+    let cases: [(&Home, &[&str]); 3] = [
         // Already decided, and an unknown id: Python's errors.
         (&plain, &["approvals", "decide", "aaaa0002", "approved"]),
         (&plain, &["approvals", "decide", "nosuch", "rejected"]),
-        // A sealed write differs on every run.
-        (&sealed, &["approvals", "decide", "aaaa0001", "approved"]),
         // Not a listed choice: argparse's usage error.
         (&plain, &["approvals", "decide", "aaaa0001", "maybe"]),
     ];
@@ -282,11 +280,7 @@ fn approvals_decide_refuses_before_any_write() {
         assert_eq!(direct.code, Some(64), "{args:?} must refuse");
         assert_eq!(direct.files, before, "{args:?} wrote before refusing");
         assert!(direct.stdout.is_empty() && direct.events.is_empty());
-        // Python's own sealed write has a new IV each run, so only the
-        // plaintext home compares whole runs.
-        if std::ptr::eq(home, &plain) {
-            assert_same_env(home, args, OWNER, false, "approvals.decide");
-        }
+        assert_same_env(home, args, OWNER, false, "approvals.decide");
     }
 }
 
@@ -527,6 +521,101 @@ fn config_show_refuses_team_settings_it_cannot_layer() {
     ];
     for (id, settings) in cases {
         let home = team_home(id, settings);
+        assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
+        assert_same(&home, &["config", "show"], false, "config.show");
+    }
+}
+
+/// A base that is not installed, or a cycle, orders nothing; a plugin with
+/// no `team_settings` gives no default; a sealed store reads the same.
+#[test]
+fn config_show_orders_and_skips_plugins_as_python() {
+    strict(NOW);
+    let unknown = prepare_setup(&Setup {
+        id: "extends-unknown",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1","extends":"nosuch"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+        ]),
+    });
+    let cycle = prepare_setup(&Setup {
+        id: "extends-cycle",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"aa-squad":{"name":"aa-squad","version":"1","extends":"base-co"},"base-co":{"name":"base-co","version":"1","extends":"aa-squad"}}}"#,
+            ),
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+        ]),
+    });
+    let no_teams = prepare_setup(&Setup {
+        id: "defaults-without-teams",
+        cli: &[],
+        files: files(vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            (
+                "plugins/base-co/careerbrew-plugin.yaml",
+                "name: base-co\nversion: '1'\nsettings_defaults: {work_start: '08:00'}\n",
+            ),
+        ]),
+    });
+    let sealed = prepare_setup(&Setup {
+        id: "sealed-team-settings",
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files: files(vec![
+            TEAM_LOCK,
+            BASE_MANIFEST,
+            BASE_TEAMS,
+            SQUAD_MANIFEST,
+            SQUAD_TEAMS,
+            ("settings.yaml", "selected_team: team-a\n"),
+        ]),
+    });
+    for home in [&unknown, &cycle, &no_teams, &sealed] {
+        assert!(assert_same(home, &["config", "show"], true, "config.show"));
+    }
+}
+
+#[test]
+fn config_show_refuses_a_missing_or_invalid_team_file() {
+    strict(NOW);
+    let cases: [(&str, &[(&str, &str)]); 2] = [
+        ("team-file-missing", &[]),
+        (
+            "team-file-invalid",
+            &[("plugins/base-co/teams.yaml", "- not\n- a map\n")],
+        ),
+    ];
+    for (id, team_file) in cases {
+        let mut list = vec![
+            PLAIN,
+            (
+                "plugins.lock.json",
+                r#"{"plugins":{"base-co":{"name":"base-co","version":"1"}}}"#,
+            ),
+            BASE_MANIFEST,
+        ];
+        list.extend_from_slice(team_file);
+        let home = prepare_setup(&Setup {
+            id,
+            cli: &[],
+            files: files(list),
+        });
         assert!(refused(&home, &["config", "show"], &[]), "{id} must refuse");
         assert_same(&home, &["config", "show"], false, "config.show");
     }

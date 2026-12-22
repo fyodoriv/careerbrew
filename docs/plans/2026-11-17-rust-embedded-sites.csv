@@ -179,7 +179,7 @@ lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""
 lefthook-run,lefthook.yml,"run: command -v gitleaks >/dev/null 2>&1 || { echo ""gitleaks missing (fix - brew install gitleaks)""; exit 1; }; gitleaks git --staged --no-banner --redact -l warn",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-commit-files.sh",rust-27
 lefthook-run,lefthook.yml,"run: scripts/check-docs.sh",rust-27
-lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.py",rust-27
+lefthook-run,lefthook.yml,"run: scripts/check-xtask-sources.sh",rust-27
 lefthook-run,lefthook.yml,"run: scripts/leak-check.sh --staged",rust-27
 npm-script,web/package.json,"build",rust-27
 npm-script,web/package.json,"dev",rust-27
@@ -200,6 +200,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: git show-ref --verify --quiet
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: npx playwright install --with-deps chromium #2",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/check.sh",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: scripts/replay-source-guard.sh",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/step-oracle.sh replay",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: scripts/visual-pictures.sh failures",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: cargo build --locked -p careerbrew-xtask --bin wait-for-apt && sudo timeout 120s target/debug/wait-for-apt",rust-27
@@ -209,6 +210,7 @@ workflow-run,.github/workflows/gate-part.yml,"run: | #3",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #4",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #5",rust-27
 workflow-run,.github/workflows/gate-part.yml,"run: | #6",rust-27
+workflow-run,.github/workflows/gate-part.yml,"run: | #7",rust-27
 workflow-run,.github/workflows/macos-nightly.yml,"run: '[ ""$FULL"" = success ]'",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: uv sync --locked",rust-27
 workflow-run,.github/workflows/migration-measure.yml,"run: |",rust-27
@@ -253,3 +255,4 @@ embedded,evals/fixtures/artifact-proof/visual-v3-cases.json,"""html"": ""<!docty
 agent-skill,skills/careerbrew-switch-strategy/SKILL.md,"skills/careerbrew-switch-strategy/SKILL.md",rust-27
 agent-skill,skills/careerbrew-company-shortlist/SKILL.md,"skills/careerbrew-company-shortlist/SKILL.md",rust-27
 agent-skill,skills/careerbrew-study-plan/SKILL.md,"skills/careerbrew-study-plan/SKILL.md",rust-27
+agent-skill,skills/careerbrew-profession-switch/SKILL.md,"skills/careerbrew-profession-switch/SKILL.md",rust-27

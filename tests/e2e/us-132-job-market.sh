@@ -24,6 +24,13 @@ expect "$json" '"schema": "careerbrew.jobs-market/1"' "the contract name"
 expect "$json" '"id": "offer-exampleco"' "a private row is added"
 expect "$json" '"private": true' "a private row is marked"
 
+# The skill keeps its two hand-offs: money goes to cashcast, and its answer rules come from there.
+skill="$(cat "$ROOT/skills/careerbrew-job-market/SKILL.md")"
+expect "$skill" "Money questions go to cashcast" "the skill hands money questions over"
+expect "$skill" 'skills/job-compare/SKILL.md' "the skill names cashcast's answer rules"
+# shellcheck disable=SC2016 # the backticks are text to find
+expect "$skill" 'Never pass `--show` yourself' "the skill keeps private rows hidden"
+
 rc=0; out="$(cb data show jobs/market.yaml 2>&1)" || rc=$?
 [ "$rc" -eq 3 ] || fail "a piped data show of your offers is refused (got $rc)"
 refute "$out" "exampleco" "and prints none of them"

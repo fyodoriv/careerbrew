@@ -1397,9 +1397,17 @@ fn day_accept_matches_python() {
         "impact-dddd0000",
         "task-done-ffff0000",
         "missing-0000",
+        "plugin-73eced0d",
+        "agent-task-gggg0000",
     ] {
         assert_same(&home, &["day", "accept", id], true, "day.accept");
     }
+    assert_same(
+        &prepare_setup(&INBOX_SEALED),
+        &["day", "accept", "plugin-b49eb357"],
+        true,
+        "day.accept sealed",
+    );
     assert_same(
         &prepare_setup(&PLAIN),
         &["day", "accept", "plugin-b49eb357"],
@@ -1411,12 +1419,8 @@ fn day_accept_matches_python() {
 #[test]
 fn day_accept_refuses_what_it_cannot_match() {
     strict(NOW);
-    let home = prepare_setup(&INBOX_HOME);
-    // A task to add, or an agent's task to plan: effects outside the inbox.
-    for id in ["plugin-73eced0d", "agent-task-gggg0000"] {
-        refuses(&home, &["day", "accept", id], "day.accept");
-    }
-    for setup in [&INBOX_SEALED, &INBOX_REDACTION, &INBOX_ODD] {
+    // A profile `say` cannot read, and an inbox with a float.
+    for setup in [&INBOX_REDACTION, &INBOX_ODD] {
         native_refuses(
             &prepare_setup(setup),
             &["day", "accept", "plugin-b49eb357"],
@@ -1437,24 +1441,29 @@ fn day_dismiss_matches_python() {
         "task-done-ffff0000",
         "source-hhhh0000",
         "missing-0000",
+        "agent-task-gggg0000",
     ] {
         assert_same(&home, &["day", "dismiss", id], true, "day.dismiss");
     }
+    assert_same(
+        &prepare_setup(&INBOX_SEALED),
+        &["day", "dismiss", "goal-cccc0000"],
+        true,
+        "day.dismiss sealed",
+    );
 }
 
 #[test]
 fn day_dismiss_refuses_what_it_cannot_match() {
     strict(NOW);
-    refuses(
-        &prepare_setup(&INBOX_HOME),
-        &["day", "dismiss", "agent-task-gggg0000"],
-        "day.dismiss",
-    );
-    native_refuses(
-        &prepare_setup(&INBOX_SEALED),
-        &["day", "dismiss", "goal-cccc0000"],
-        "day.dismiss",
-    );
+    // A profile `say` cannot read, and an inbox with a float.
+    for setup in [&INBOX_REDACTION, &INBOX_ODD] {
+        native_refuses(
+            &prepare_setup(setup),
+            &["day", "dismiss", "goal-cccc0000"],
+            "day.dismiss",
+        );
+    }
 }
 
 #[test]
@@ -1467,25 +1476,29 @@ fn day_answer_matches_python() {
         ("task-done-ffff0000", "x"),
         ("missing-0000", "x"),
         ("note-eeee0000", " \t "),
+        ("impact-dddd0000", "20% faster"),
     ] {
         assert_same(&home, &["day", "answer", id, text], true, "day.answer");
     }
+    assert_same(
+        &prepare_setup(&INBOX_SEALED),
+        &["day", "answer", "note-eeee0000", "x"],
+        true,
+        "day.answer sealed",
+    );
 }
 
 #[test]
 fn day_answer_refuses_what_it_cannot_match() {
     strict(NOW);
-    // An impact answer writes an evidence note.
-    refuses(
-        &prepare_setup(&INBOX_HOME),
-        &["day", "answer", "impact-dddd0000", "20% faster"],
-        "day.answer",
-    );
-    native_refuses(
-        &prepare_setup(&INBOX_SEALED),
-        &["day", "answer", "note-eeee0000", "x"],
-        "day.answer",
-    );
+    // A profile `say` cannot read, and an inbox with a float.
+    for setup in [&INBOX_REDACTION, &INBOX_ODD] {
+        native_refuses(
+            &prepare_setup(setup),
+            &["day", "answer", "note-eeee0000", "x"],
+            "day.answer",
+        );
+    }
 }
 
 #[test]
@@ -1495,12 +1508,19 @@ fn day_reopen_matches_python() {
     for id in ["source-hhhh0000", "plugin-b49eb357", "missing-0000"] {
         assert_same(&home, &["day", "reopen", id], true, "day.reopen");
     }
+    assert_same(
+        &prepare_setup(&INBOX_SEALED),
+        &["day", "reopen", "source-hhhh0000"],
+        true,
+        "day.reopen sealed",
+    );
 }
 
 #[test]
 fn day_reopen_refuses_what_it_cannot_match() {
     strict(NOW);
-    for setup in [&INBOX_SEALED, &INBOX_REDACTION] {
+    // A profile `say` cannot read, and an inbox with a float.
+    for setup in [&INBOX_REDACTION, &INBOX_ODD] {
         native_refuses(
             &prepare_setup(setup),
             &["day", "reopen", "source-hhhh0000"],
@@ -1598,18 +1618,12 @@ fn day_accept_all_and_dismiss_all_match_python() {
 #[test]
 fn day_accept_all_and_dismiss_all_refuse_what_they_cannot_match() {
     strict(NOW);
-    // Open proposals: their groups need the ranked projects and tasks.
-    let home = prepare_setup(&INBOX_HOME);
-    refuses(
-        &home,
-        &["day", "accept-all", "grp-0000000000"],
-        "day.accept-all",
-    );
-    refuses(
-        &home,
-        &["day", "dismiss-all", "grp-0000000000", "--yes"],
-        "day.dismiss-all",
-    );
+    for setup in [&INBOX_REDACTION, &INBOX_ODD] {
+        let home = prepare_setup(setup);
+        for sub in ["accept-all", "dismiss-all"] {
+            native_refuses(&home, &["day", sub, "grp-0000000000"], "day group");
+        }
+    }
 }
 
 /// Negative control: accepting, dismissing and a missing id print, exit

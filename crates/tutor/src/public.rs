@@ -195,13 +195,9 @@ pub fn lint(card: &Value) -> Vec<String> {
 }
 
 fn installed_plugin_terms(root: &Path) -> Result<Vec<String>> {
-    let lock = read_json(root, "plugins.lock.json", json!({}))?;
+    let lock = read_json(root, "plugins.lock.json", json!({"plugins": {}}))?;
     let mut out = Vec::new();
-    for name in field(&lock, "plugins")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flat_map(|plugins| plugins.keys())
-    {
+    for name in careerbrew_setup::plugins::lock_entries(&lock)?.keys() {
         let manifest = read_yaml(
             root,
             &format!("plugins/{name}/careerbrew-plugin.yaml"),

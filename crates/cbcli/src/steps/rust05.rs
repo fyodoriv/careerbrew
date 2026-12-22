@@ -748,10 +748,12 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         crate::args::Value::Text(note) => note.as_str(),
         _ => return None,
     };
-    // Every refusal comes before the lock file and the write: a sealed
-    // write, a bad clock, or a request Python would refuse.
+    // Receipts::load may create a key. Verify a sealed record first so
+    // a missing or incorrect key cannot change the home before refusal.
     if store.encryption_enabled() {
-        return None;
+        store
+            .read_bytes(&ctx.root.join("approvals.json"), false)
+            .ok()?;
     }
     let stamp = decide_stamp(store, &ctx.root)?;
     let loaded = Receipts::new(store, &ReadRuntime).load().ok()?;
@@ -759,6 +761,7 @@ fn approvals_decide(args: &Parsed, ctx: &Ctx, store: &Store) -> Option<Outcome> 
         stamp.clone()
     })
     .ok()?;
+    store.prepare_write_key().ok()?;
     let runtime = DecideRuntime { stamp, ctx };
     let decided = Receipts::new(store, &runtime)
         .decide(id, decision, note)

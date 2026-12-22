@@ -1,0 +1,193 @@
+{
+ "https://jobs.example.com/ashby": {
+  "jobs": [
+   {
+    "jobUrl": "https://jobs.example.com/1",
+    "company": "Sample One",
+    "title": "AI Engineer",
+    "location": "Toronto, Canada",
+    "workplaceType": "remote",
+    "text": "Requirements:\n- Bachelor's degree in Computer Science\n- Python and Docker",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": [
+      {
+       "title": "Canada",
+       "components": [
+        {
+         "compensationType": "Salary",
+         "interval": "1 YEAR",
+         "currencyCode": "CAD",
+         "minValue": 150000,
+         "maxValue": 190000
+        }
+       ]
+      },
+      {
+       "title": "US",
+       "components": [
+        {
+         "compensationType": "Salary",
+         "interval": "1 YEAR",
+         "currencyCode": "USD",
+         "minValue": 200000,
+         "maxValue": 240000
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/2",
+    "company": "Sample One Inc.",
+    "title": "Senior AI Engineer",
+    "location": "Toronto, Canada",
+    "workplaceType": "remote",
+    "text": "Requirements:\n- Bachelor's degree or equivalent experience\n- Python",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": [
+      {
+       "title": "Canada",
+       "components": [
+        {
+         "compensationType": "Salary",
+         "interval": "1 YEAR",
+         "currencyCode": "CAD",
+         "minValue": 170000,
+         "maxValue": 210000
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/3",
+    "company": "Sample Two",
+    "title": "AI Engineer",
+    "location": "Remote - Canada",
+    "workplaceType": "hybrid",
+    "text": "Requirements:\n- Master's or PhD in Computer Science\n- Python",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": [
+      {
+       "title": "Canada",
+       "components": [
+        {
+         "compensationType": "Salary",
+         "interval": "1 YEAR",
+         "currencyCode": "CAD",
+         "minValue": 140000,
+         "maxValue": 160000
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/4",
+    "company": "Sample Three",
+    "title": "AI Engineer",
+    "location": "Remote - US",
+    "workplaceType": "remote",
+    "text": "Requirements:\n- PhD in Computer Science required",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": [
+      {
+       "title": "US",
+       "components": [
+        {
+         "compensationType": "Salary",
+         "interval": "1 YEAR",
+         "currencyCode": "USD",
+         "minValue": 250000,
+         "maxValue": 300000
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/5",
+    "company": "Sample Four",
+    "title": "AI Engineer",
+    "location": "Remote, North America",
+    "workplaceType": "remote",
+    "text": "&lt;p&gt;We build tools.&lt;/p&gt;&lt;h3&gt;Nice to have&lt;/h3&gt;&lt;ul&gt;&lt;li&gt;PhD in Statistics&lt;/li&gt;&lt;/ul&gt;<p>Pay: CA$160,000 - CA$200,000</p>",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": []
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/6",
+    "company": "Sample Five",
+    "title": "AI Engineer Intern",
+    "location": "Toronto, Canada",
+    "workplaceType": "remote",
+    "text": "Students only.",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": []
+    }
+   },
+   {
+    "jobUrl": "https://jobs.example.com/7",
+    "company": "Sample Six",
+    "title": "Retrieval Engineer",
+    "location": "Toronto, Canada",
+    "workplaceType": "remote",
+    "text": "We build search.",
+    "published": "2026-12-10T00:00:00Z",
+    "compensation": {
+     "compensationTiers": []
+    }
+   }
+  ]
+ },
+ "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=60": {
+  "hits": [
+   {
+    "title": "Ask HN: Who is hiring? (December 2026)",
+    "objectID": "1",
+    "created_at": "2026-12-01T16:00:00Z"
+   },
+   {
+    "title": "Ask HN: Who wants to be hired? (December 2026)",
+    "objectID": "2",
+    "created_at": "2026-12-01T16:00:00Z"
+   }
+  ]
+ },
+ "https://hn.algolia.com/api/v1/items/1": {
+  "children": [
+   {
+    "id": 100,
+    "text": "Sample Seven | AI Engineer | Remote (Canada) | Full-time<p>We build tools."
+   },
+   {
+    "id": 101,
+    "text": "Sample One | AI Engineer | Remote (Canada)<p>The same company again."
+   },
+   {
+    "id": 102,
+    "text": "Sample Eight | AI Engineer | San Francisco | ONSITE<p>Come to the office."
+   },
+   {
+    "id": 103,
+    "text": "SEEKING WORK | Remote<p>I am an AI engineer.<p>Resume: https://example.com"
+   },
+   {
+    "id": 104,
+    "text": "Sample Nine | Product Designer | Remote (Canada)<p>You work closely with our AI engineers."
+   }
+  ]
+ },
+ "https://www.jobbank.gc.ca/jobsearch/feed/jobSearchRSSfeed?searchstring=ai+engineer": "<feed><entry><title>AI Engineer (remote)</title><link rel=\"alternate\" href=\"https://www.jobbank.gc.ca/jobsearch/jobposting/1\"/><summary><![CDATA[<strong>Location:</strong> Toronto (ON)<br /><strong>Employer:</strong> Sample Ten<br /><strong>Salary:</strong> $85.00 to $95.00 hourly]]></summary></entry></feed>"
+}
