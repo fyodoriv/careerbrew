@@ -50,7 +50,7 @@ fn absent_plugin_errors_match() {
 #[test]
 fn installed_plugin_is_removed_and_a_team_selected() {
     let h = home();
-    let folder = h._dir.path().join("snap/home/acme");
+    let folder = h._dir.path().join("snap").join("home").join("acme");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(
         folder.join("careerbrew-plugin.yaml"),

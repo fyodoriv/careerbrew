@@ -1094,7 +1094,11 @@ fn plugin_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let store = vault.store();
     plugin_lock(&store, &ctx.root, name)??;
     // Printed once the plugin is gone, so without its terms.
-    let line = said(ctx, &[], &format!("removed plugin {name}; purged 0 record(s)"))?;
+    let line = said(
+        ctx,
+        &[],
+        &format!("removed plugin {name}; purged 0 record(s)"),
+    )?;
     let plugins = ctx.root.join("plugins");
     if !matches!(kind(&plugins)?, Kind::Absent | Kind::Dir) {
         return None;
@@ -1226,9 +1230,8 @@ fn missing_source(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         .chars()
         .take(200)
         .collect();
-    let message = format!(
-        "could not clone plugin source (fix: check the URL and your git access): {detail}"
-    );
+    let message =
+        format!("could not clone plugin source (fix: check the URL and your git access): {detail}");
     plugin_error(ctx, "plugin.add", "pluginerror", &installed, &message)
 }
 
