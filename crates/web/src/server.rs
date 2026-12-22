@@ -126,7 +126,8 @@ pub const ROUTES: &[Route] = &[
     get("/api/standup", Python("rust-18")),
     get("/api/priority", Ported("rust-09")),
     get("/api/focus", Python("rust-09")),
-    get_prefix("/api/focus/", Python("rust-09")),
+    // The blocks of `focus_views`; the planner blocks forward.
+    get_prefix("/api/focus/", Ported("rust-09")),
     get("/api/promises", Ported("rust-09")),
     get("/api/agents", Ported("rust-10")),
     get("/api/feed/asks", Ported("rust-13")),

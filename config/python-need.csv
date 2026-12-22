@@ -299,7 +299,7 @@ GET /api/work/projects,init,native,ported
 GET /api/standup,init,python,forwarded
 GET /api/priority,init,native,ported
 GET /api/focus,init,python,forwarded
-GET /api/focus/*,init,python,forwarded
+GET /api/focus/*,init,native,ported
 GET /api/promises,init,native,ported
 GET /api/agents,init,native,ported
 GET /api/feed/asks,init,native,ported
@@ -647,7 +647,7 @@ GET /api/work/projects,plugin,native,ported
 GET /api/standup,plugin,python,forwarded
 GET /api/priority,plugin,native,ported
 GET /api/focus,plugin,python,forwarded
-GET /api/focus/*,plugin,python,forwarded
+GET /api/focus/*,plugin,native,ported
 GET /api/promises,plugin,native,ported
 GET /api/agents,plugin,native,ported
 GET /api/feed/asks,plugin,native,ported
@@ -995,7 +995,7 @@ GET /api/work/projects,tty,native,ported
 GET /api/standup,tty,python,forwarded
 GET /api/priority,tty,native,ported
 GET /api/focus,tty,python,forwarded
-GET /api/focus/*,tty,python,forwarded
+GET /api/focus/*,tty,native,ported
 GET /api/promises,tty,native,ported
 GET /api/agents,tty,native,ported
 GET /api/feed/asks,tty,native,ported

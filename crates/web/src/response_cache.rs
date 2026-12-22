@@ -1,7 +1,7 @@
 //! Cached native responses. Each server owns its entries and rebuild locks;
 //! requests and the warmer share them until that server stops.
 
-use crate::{json, token, version, work_rest, work_views};
+use crate::{focus_views, json, token, version, work_rest, work_views};
 use careerbrew_vault::transfer::Context;
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -14,6 +14,8 @@ const MAX_ENTRIES: usize = 64;
 pub(crate) enum View {
     Asks,
     Projects,
+    /// One of `focus_views::BLOCKS`.
+    Focus(&'static str),
 }
 
 impl View {
@@ -24,7 +26,11 @@ impl View {
         match path {
             Self::ASKS => Some(Self::Asks),
             Self::PROJECTS => Some(Self::Projects),
-            _ => None,
+            _ => {
+                let block = path.strip_prefix("/api/focus/")?;
+                let block = focus_views::BLOCKS.iter().find(|b| **b == block)?;
+                Some(Self::Focus(block))
+            }
         }
     }
 
@@ -32,7 +38,7 @@ impl View {
         let now = token::local_now(ctx);
         match self {
             Self::Asks => now.format("%Y-%m-%dT%H:%M%:z").to_string(),
-            Self::Projects => now.date_naive().to_string(),
+            Self::Projects | Self::Focus(_) => now.date_naive().to_string(),
         }
     }
 
@@ -40,6 +46,7 @@ impl View {
         let data = match self {
             Self::Asks => work_rest::feed_asks(ctx),
             Self::Projects => work_views::work_projects(ctx),
+            Self::Focus(block) => focus_views::block(ctx, block),
         }?;
         Some(json::dumps(&data).into_bytes())
     }
@@ -50,6 +57,7 @@ pub(crate) struct ResponseCache {
     entries: Mutex<Entries>,
     asks_rebuild: Mutex<()>,
     projects_rebuild: Mutex<()>,
+    focus_rebuild: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -81,6 +89,7 @@ impl ResponseCache {
         let lock = match view {
             View::Asks => &self.asks_rebuild,
             View::Projects => &self.projects_rebuild,
+            View::Focus(_) => &self.focus_rebuild,
         };
         let _rebuild = lock.lock().expect("response cache rebuild");
         self.response(ctx, view, target, version::cache_version(&ctx.root), ttl)
