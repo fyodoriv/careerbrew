@@ -117,6 +117,7 @@ step leaks scripts/leak-check.sh
 key="$content_key"
 step sources cargo xtask check-sources
 step handbook cargo xtask handbook
+step ai-coverage cargo xtask ai-coverage
 step stories cargo xtask check-stories
 if command -v gitleaks >/dev/null 2>&1 && git rev-parse -q --verify HEAD >/dev/null; then
   # gitleaks reads commits, not files: key it by HEAD too, so every new commit is scanned.

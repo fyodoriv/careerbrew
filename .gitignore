@@ -319,6 +319,7 @@ __pycache__/
 !/xtask/src/handbook/manifest.rs
 !/xtask/src/handbook/generate.rs
 !/xtask/src/lib.rs
+!/xtask/src/ai_coverage.rs
 !/xtask/tests/
 /xtask/tests/*
 !/xtask/tests/activation_manifest.rs
@@ -385,6 +386,7 @@ __pycache__/
 !/xtask/tests/fixtures/depvec/
 /xtask/tests/fixtures/depvec/*
 !/xtask/tests/handbook.rs
+!/xtask/tests/ai_coverage.rs
 !/xtask/tests/fixtures/depvec/driver.py
 !/xtask/tests/fixtures/depvec/json-yaml.json
 !/xtask/tests/fixtures/depvec/calendar.json
