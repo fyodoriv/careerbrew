@@ -748,7 +748,6 @@ web/e2e/live-source-health.spec.ts,keep-ui,,Shared source notice expiry and dire
 web/src/feedHealth.tsx,keep-ui,,Shared Today and Standup source acquisition notice
 web/src/feedHealth.test.tsx,keep-ui,,Source notice and visible timer boundary assertions
 web/src/useFeedHealth.ts,keep-ui,,Per-mounted-view visible source health refresh lifecycle
-tests/unit/test_issue_422.py,port,rust-27,Port stale connector credential detection controls with workday
 tests/unit/test_issue_423.py,port,rust-27,Port encryption and replay boundary controls with data storage
 tests/unit/test_issue_355_owner_steps.py,port,rust-27,Port owner work-step settings and source boundary controls
 tests/unit/test_issue_412.py,port,rust-27,Port non-interactive encrypted profile update controls
