@@ -8974,6 +8974,7 @@ native control, a path mismatch or a single failure in isolated replay.
 A pinned `CAREERBREW_NOW` without a zone is local time.
 `rust16::pin_naive_clock` writes it back with the zone's offset.
 A value that is not a time stays with Python, which prints its own error.
+`work session handoff` and the question stamp commands no longer need a UTC clock: `rust16::pin_local_clock` reads the local offset, and stored stamps keep it.
 `Ctx::python_error` prints the answer of an error that `cli.main` catches.
 `backup verify` with a backup is not recorded: the backup name holds the wall clock.
 The second batch answers bad input files: `draft fit`, `draft route` and `draft judge` on text that is not JSON, `learn tour add`, `peer import`, `work proofs save` and `import`, `learn note` and an unpaired `sync export`.

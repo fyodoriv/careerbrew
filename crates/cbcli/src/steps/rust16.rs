@@ -321,6 +321,34 @@ pub(crate) fn pin_naive_clock(root: &Path) -> Option<()> {
     Some(())
 }
 
+/// Pins the components' clock to `calendar.now()` for a command that reads
+/// one instant: the local time and its offset, a clock-change day included.
+/// A pin with an offset stays. None for a pin that is not a time, or a
+/// `timezone` setting that names no zone.
+pub(crate) fn pin_local_clock(root: &Path) -> Option<()> {
+    let settings: Value =
+        careerbrew_projects::read_yaml(root, "settings.yaml", Default::default()).ok()?;
+    if let Some(name) = settings.get("timezone").filter(|zone| !zone.is_null()) {
+        let name = name.as_str()?;
+        if !name.is_empty() && careerbrew_tutor::local_zone(root).name() != name {
+            return None;
+        }
+    }
+    match std::env::var("CAREERBREW_NOW") {
+        Ok(pin) if !pin.is_empty() => {
+            if stamp_form(&pin)? {
+                return chrono::DateTime::parse_from_rfc3339(&pin).ok().map(|_| ());
+            }
+        }
+        Ok(_) | Err(std::env::VarError::NotPresent) => {}
+        Err(_) => return None,
+    }
+    let (now, _, _) = local_now(root)?;
+    std::env::set_var("CAREERBREW_NOW", now);
+    std::env::set_var("CAREERBREW_VERSION", crate::events::version());
+    Some(())
+}
+
 fn restore_now(pinned: Option<&str>) {
     match pinned {
         Some(text) => std::env::set_var("CAREERBREW_NOW", text),

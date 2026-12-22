@@ -237,13 +237,15 @@ fn opened(home: &Home) -> Value {
     let days = names
         .into_iter()
         .map(|name| format!("day/{}", name.to_str().unwrap()))
-        .filter(|name| name.ends_with(".json"));
+        .filter(|name| name.ends_with(".json") && !name.ends_with("loops.json"));
     let mut out = serde_json::Map::new();
     for name in days.chain(["work/sessions.json".to_owned()]) {
-        let text = store
+        let Some(text) = store
             .read_text(&home.data.join(&name), None, false)
             .unwrap()
-            .unwrap();
+        else {
+            continue;
+        };
         out.insert(name, serde_json::from_str(&text).unwrap());
     }
     Value::Object(out)
@@ -393,4 +395,71 @@ fn a_note_of_an_unknown_project_and_an_unpaired_export() {
         served(home, &["learn", "note", "nobody", "01/a.md"]);
         served(home, &["sync", "export", "out.cbsync"]);
     });
+}
+
+const HANDOFF: &[&str] = &["work", "session", "handoff", "sess-1", "Next is review."];
+const CHECK: &[&str] = &["day", "question", "check-text", "Ship it now?"];
+const STAMP: &[&str] = &[
+    "day",
+    "question",
+    "stamp",
+    "q-562b333d",
+    "--evidence",
+    "https://example.com/seen",
+];
+/// The clocks of New York go back on this day.
+const CHANGE: (&str, &str) = ("CAREERBREW_NOW", "2026-11-01T01:30:00");
+const ZONES: &[(&str, &[(&str, &str)])] = &[
+    ("utc", &[("TZ", "UTC")]),
+    ("new-york", &[("TZ", "America/New_York")]),
+    ("tokyo", &[("TZ", "Asia/Tokyo")]),
+    ("change", &[("TZ", "America/New_York"), CHANGE]),
+];
+const ASKED: (&str, &str) = (
+    "day/work-2026-11-20.json",
+    "{\"day\": \"2026-11-20\", \"handled\": {}, \"questions\": [{\"closed\": \"\", \"closedAt\": \"\", \"createdAt\": \"2026-11-20T08:00:00+00:00\", \"id\": \"q-562b333d\", \"options\": [], \"pick\": \"\", \"recheck\": \"https://example.com/x\", \"source\": \"agent\", \"step\": \"session:sess-1\", \"text\": \"Ship it now?\"}], \"rows\": []}\n",
+);
+
+/// Each command in turn, in one home, against Python's answers and records.
+fn same_run(home: &Home, key: &str, commands: &[&[&str]], env: &[(&str, &str)]) {
+    let shown = |side: &Side| {
+        common::restore(home);
+        let answers: Vec<_> = commands
+            .iter()
+            .map(|args| {
+                let got = run_with(home, args, side, env);
+                json!({"code": got.code, "stdout": got.stdout})
+            })
+            .collect();
+        json!({"answers": answers, "records": opened(home)})
+    };
+    let want = oracle::answer(key, || shown(&Side::Python));
+    assert_eq!(shown(&Side::Native), want, "{key}");
+}
+
+#[test]
+fn a_handoff_keeps_the_local_offset() {
+    strict(NOW);
+    let plain: Vec<_> = SESSION
+        .iter()
+        .copied()
+        .chain([(".plaintext", "")])
+        .collect();
+    let home = home_of(&plain);
+    for (zone, env) in ZONES {
+        same_run(&home, &format!("handoff-{zone}"), &[HANDOFF], env);
+    }
+}
+
+#[test]
+fn a_live_check_keeps_the_local_offset() {
+    strict(NOW);
+    // The check reads a day-plan home: no project file beside the day file.
+    let home = home_of(&[(".plaintext", ""), ASKED]);
+    let early = home_of(&[(".plaintext", ""), ("day/work-2026-11-01.json", ASKED.1)]);
+    for (zone, env) in ZONES {
+        // A question is carried from before the pinned day only.
+        let at = if *zone == "change" { &early } else { &home };
+        same_run(at, &format!("stamp-{zone}"), &[STAMP, CHECK], env);
+    }
 }
