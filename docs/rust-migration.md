@@ -1533,6 +1533,16 @@ is lost.
 
 **Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+Run `heavy-run scripts/replay-source-guard.sh record-policy` to refresh
+the synthetic vectors and the responses to the Unicode probe and each
+set. Review `policy.json` before committing it. Keep the script revision
+and `PIN` in `rust04_verify.rs` in sync. The Rust test checks the vector
+digest and gives each test its own answers. The shared script compares
+the vector file before serving a set. Five synthetic scrub values are built
+at runtime as in the original generator. The input digest covers the
+complete generator output before substitution. The baseline and timing commands
+still run the live Python generator and driver.
+
 #### Oracle and generator (rust-04c)
 
 - Generator: `python -I tests/oracles/rust04_vectors.py <new-file>` writes
