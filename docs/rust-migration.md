@@ -48,17 +48,28 @@ It copies results back only after all selected tests pass.
 
 When Python on main changes the reference behavior after the pin, update
 `pin` in `scripts/step-oracle.sh` and `PIN` in `crates/cbcli/tests/common/oracle.rs`
-to the same reviewed full commit ID. Run `heavy-run scripts/step-oracle.sh record`
-to regenerate all suites. Review every changed answer and replay in a clean
-checkout before committing both pins and the regenerated records together.
+to the same reviewed full commit ID. Only that revision may record.
+Keep the previous full ID in `REPLAY_PINS` for suites whose Python behavior
+has not changed. Remove older entries once their last suite moves.
+Run `heavy-run scripts/step-oracle.sh record <suite> ...` for every affected
+suite. Refresh all suites if the affected set is unclear or the file format
+changes. Review each changed answer and replay before committing.
 
 The file `crates/cbcli/tests/common/oracle/<suite>.json` contains a Git
 `revision` and a `cases` object. Each `<test name>#<zero-based call>`
-holds `args`, `label`, `served` and `python`. The latter holds the exit
+holds `start`, `args`, `label`, `served` and `python`. The latter holds the exit
 `code`, exact `stdout`, sorted `files` and ordered `events`. As in live
 parity, file rows contain path, size and plaintext digest. Randomized
 ciphertext uses size only. Event rows omit clock fields. A `plugin/<id>`
 entry holds the synthetic installation lock with the checkout path removed.
+
+The `start` field is a SHA-256 digest of the normalized setup, snapshot,
+environment and arguments. Auxiliary probes store `start` and `answer`.
+Pass the actual inputs to `oracle::answer`, including any synthetic files
+outside the home. Never add personal data. Use temporary paths and keys
+only in the synthetic checkout. If the harness says to record again, check
+the input change and regenerate the affected suites. A full replay rejects
+any answer that no test read. A filtered Cargo test can run on its own.
 
 In a fresh checkout, run `heavy-run scripts/step-oracle.sh replay`. It
 runs the native binary against fresh homes. Changed arguments, labels or

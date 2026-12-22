@@ -74,6 +74,8 @@ pub struct Home {
     /// (`fake_tools`).
     pub path: String,
     pub console_bin: PathBuf,
+    /// Synthetic inputs before the setup commands change the home.
+    pub fixture: String,
     /// Temporary values specific to this synthetic home, for portable records.
     pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
@@ -280,6 +282,7 @@ fn prepare_with(
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
         console_bin: BIN.into(),
+        fixture: serde_json::to_string(&(scenario.id, scenario.files, scenario.cli)).unwrap(),
         aliases: Vec::new(),
         env: Vec::new(),
         _dir: dir,

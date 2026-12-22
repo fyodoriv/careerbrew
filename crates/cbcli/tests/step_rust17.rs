@@ -376,11 +376,15 @@ fn shown_draft_learns_once_and_emits_only_counts() {
         let (result, rows, output) = run(side);
         serde_json::json!([oracle::result(&result), rows, output])
     };
-    let expected = oracle::answer(&format!("shown-draft/{}", oracle::next_case()), || {
-        let answer = probe(&Side::Python);
-        assert_eq!(probe(&Side::Console), answer);
-        answer
-    });
+    let expected = oracle::answer(
+        &format!("shown-draft/{}", oracle::next_case()),
+        oracle::start(&home, &args),
+        || {
+            let answer = probe(&Side::Python);
+            assert_eq!(probe(&Side::Console), answer);
+            answer
+        },
+    );
     assert_eq!(probe(&Side::Native), expected);
 }
 
@@ -961,11 +965,15 @@ fn corrected_decision_options_are_bound_to_the_current_receipt() {
                 let (result, rows) = run(side);
                 serde_json::json!([oracle::result(&result), rows])
             };
-            let expected = oracle::answer(&format!("resolution/{}", oracle::next_case()), || {
-                let answer = probe(&Side::Python);
-                assert_eq!(probe(&Side::Console), answer);
-                answer
-            });
+            let expected = oracle::answer(
+                &format!("resolution/{}", oracle::next_case()),
+                oracle::start(&home, &confirm),
+                || {
+                    let answer = probe(&Side::Python);
+                    assert_eq!(probe(&Side::Console), answer);
+                    answer
+                },
+            );
             assert_eq!(probe(&Side::Native), expected);
             assert_same(&home, &confirm, true, "a pipe cannot resolve a correction");
         }

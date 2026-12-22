@@ -265,11 +265,15 @@ fn data_decrypt_preserves_appended_terms() {
         result
     };
 
-    let expected = oracle::answer("appended-terms", || {
-        let python = decrypt(Side::Python);
-        assert_eq!(decrypt(Side::Console), python);
-        oracle::result(&python)
-    });
+    let expected = oracle::answer(
+        "appended-terms",
+        oracle::start(&home, &["data", "decrypt", "--yes", "encryption"]),
+        || {
+            let python = decrypt(Side::Python);
+            assert_eq!(decrypt(Side::Console), python);
+            oracle::result(&python)
+        },
+    );
     assert_eq!(oracle::result(&decrypt(Side::Native)), expected);
 }
 
@@ -509,9 +513,22 @@ fn observe_repo(home: &Home, repo: &Path, args: &[&str], native: bool) -> Observ
     if native {
         return probe();
     }
-    let saved = oracle::answer(&format!("public/{}", oracle::next_case()), || {
-        oracle::result(&probe())
+    let files = [
+        "scripts/check.sh",
+        ".metrics/events.jsonl",
+        ".metrics/e2e-results.json",
+    ]
+    .map(|path| {
+        let file = repo.join(path);
+        file.try_exists()
+            .unwrap()
+            .then(|| std::fs::read(file).unwrap())
     });
+    let saved = oracle::answer(
+        &format!("public/{}", oracle::next_case()),
+        serde_json::json!([oracle::start(home, args), files]),
+        || oracle::result(&probe()),
+    );
     oracle::observed(saved)
 }
 

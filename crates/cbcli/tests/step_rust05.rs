@@ -112,32 +112,40 @@ fn assert_same_env(
     let direct = observe_env(home, args, &Side::Native, extra);
     let key = oracle::next_case();
     let inputs = serde_json::json!([args, extra, label]);
-    let case = oracle::answer(&key, || {
-        let want = observe_env(home, args, &Side::Python, extra);
-        let served = direct.code != Some(64);
-        let mut console = observe_env(home, args, &Side::Console, extra);
-        if !served {
-            if let Some(at) = console
-                .events
-                .iter()
-                .position(|row| row.contains("cli.native_unsupported"))
-            {
-                console.events.remove(at);
+    let case = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(home, args), inputs]),
+        || {
+            let want = observe_env(home, args, &Side::Python, extra);
+            let served = direct.code != Some(64);
+            let mut console = observe_env(home, args, &Side::Console, extra);
+            if !served {
+                if let Some(at) = console
+                    .events
+                    .iter()
+                    .position(|row| row.contains("cli.native_unsupported"))
+                {
+                    console.events.remove(at);
+                }
             }
-        }
-        assert_eq!(console, want, "{label}: {args:?} via the console script");
-        serde_json::json!({"inputs":inputs,"served":served,"python":oracle::result(&want)})
-    });
+            assert_eq!(console, want, "{label}: {args:?} via the console script");
+            serde_json::json!({"inputs":inputs,"served":served,"python":oracle::result(&want)})
+        },
+    );
     assert_eq!(case["inputs"], inputs);
     oracle::compare(&case, &direct, must_serve, label)
 }
 
 fn control_env(home: &Home, args: &[&str], extra: &[(&str, &str)]) -> Observed {
     let inputs = serde_json::json!([args, extra]);
-    let case = oracle::answer(&oracle::next_case(), || {
-        let want = observe_env(home, args, &Side::Python, extra);
-        serde_json::json!({"inputs":inputs,"control":oracle::result(&want)})
-    });
+    let case = oracle::answer(
+        &oracle::next_case(),
+        serde_json::json!([oracle::start(home, args), inputs]),
+        || {
+            let want = observe_env(home, args, &Side::Python, extra);
+            serde_json::json!({"inputs":inputs,"control":oracle::result(&want)})
+        },
+    );
     assert_eq!(case["inputs"], inputs);
     oracle::observed(case["control"].clone())
 }

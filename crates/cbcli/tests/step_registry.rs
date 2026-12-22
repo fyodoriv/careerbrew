@@ -79,11 +79,58 @@ fn reference(value: &Value) -> Option<Value> {
     })
 }
 
+// Adding a synthetic web action changes the count and appends one row.
+// Reuse the tracked registry so its help text is never copied into a record.
+fn registry_parts() -> (String, &'static str) {
+    let count = committed()["rows"].as_array().unwrap().len();
+    let end = REGISTRY.find("\n ],\n \"exclusive\":").unwrap();
+    let (rows, rest) = REGISTRY.split_at(end);
+    let before = rows.replacen(
+        &format!("\"rows\": {count},"),
+        &format!("\"rows\": {},", count + 1),
+        1,
+    );
+    (before, rest)
+}
+
+fn pack_registry(text: &str) -> Value {
+    if text == REGISTRY {
+        return pack(json!(text));
+    }
+    let (before, after) = registry_parts();
+    let row = text
+        .strip_prefix(&before)
+        .and_then(|s| s.strip_suffix(after))
+        .expect("the web probe must only append one action");
+    let saved = json!({"append":row, "digest":careerbrew_day::sha256_hex(text)});
+    assert_eq!(unpack(&saved).as_str().unwrap(), text);
+    saved
+}
+
+#[test]
+#[should_panic(expected = "stale web registry")]
+fn changed_registry_row_fails_replay() {
+    let (before, after) = registry_parts();
+    let mut saved = pack_registry(&format!("{before}, {{}}{after}"));
+    saved["append"] = json!(", null");
+    unpack(&saved);
+}
+
 fn pack(value: Value) -> Value {
     reference(&value).unwrap_or_else(|| json!({"value":value}))
 }
 
 fn unpack(saved: &Value) -> Value {
+    if let Some(row) = saved["append"].as_str() {
+        let (before, after) = registry_parts();
+        let text = format!("{before}{row}{after}");
+        assert_eq!(
+            saved["digest"],
+            careerbrew_day::sha256_hex(&text),
+            "stale web registry"
+        );
+        return json!(text);
+    }
     if let Some(v) = saved.get("value") {
         return v.clone();
     }
@@ -106,31 +153,43 @@ fn probe(home: &Home, code: &str, args: &[&str]) -> Output {
     let inputs = json!([careerbrew_day::sha256_hex(code), args]);
     let key = oracle::next_case();
     let files = ["registry.json", "native-routes.txt"];
-    let saved = oracle::answer(&key, || {
-        // Skip unchanged input files, including the intentionally stale registry.
-        let before = files.map(|file| fs::read_to_string(home.home.join(file)).ok());
-        let out = live_probe(home, code, args);
-        let encode = |bytes: Vec<u8>| {
-            String::from_utf8(bytes)
-                .unwrap()
-                .replace(home.home.to_str().unwrap(), "<home>")
-                .replace(repo().to_str().unwrap(), "<repo>")
-        };
-        let stdout = encode(out.stdout);
-        let mut outputs = json!({});
-        for (file, old) in files.into_iter().zip(before) {
-            let changed = fs::read_to_string(home.home.join(file)).ok();
-            if changed != old {
-                outputs[file] = changed.map(|text| pack(json!(text))).unwrap_or(Value::Null);
+    // Bind even the deliberately stale registry to the probe.
+    let before = files.map(|file| fs::read_to_string(home.home.join(file)).ok());
+    let saved = oracle::answer(
+        &key,
+        json!([oracle::start(home, args), inputs, before]),
+        || {
+            let out = live_probe(home, code, args);
+            let encode = |bytes: Vec<u8>| {
+                String::from_utf8(bytes)
+                    .unwrap()
+                    .replace(home.home.to_str().unwrap(), "<home>")
+                    .replace(repo().to_str().unwrap(), "<repo>")
+            };
+            let stdout = encode(out.stdout);
+            let mut outputs = json!({});
+            for (file, old) in files.into_iter().zip(before) {
+                let changed = fs::read_to_string(home.home.join(file)).ok();
+                if changed != old {
+                    outputs[file] = changed
+                        .map(|text| {
+                            if file == "registry.json" {
+                                pack_registry(&text)
+                            } else {
+                                pack(json!(text))
+                            }
+                        })
+                        .unwrap_or(Value::Null);
+                }
             }
-        }
-        let stdout = if let Ok(Value::Array(values)) = serde_json::from_str::<Value>(&stdout) {
-            json!({"items":values.into_iter().map(pack).collect::<Vec<_>>()})
-        } else {
-            json!({"text":stdout})
-        };
-        json!({"inputs":inputs,"code":out.status.code().unwrap(),"stdout":stdout,"stderr":encode(out.stderr),"files":outputs})
-    });
+            let stdout = if let Ok(Value::Array(values)) = serde_json::from_str::<Value>(&stdout) {
+                json!({"items":values.into_iter().map(pack).collect::<Vec<_>>()})
+            } else {
+                json!({"text":stdout})
+            };
+            json!({"inputs":inputs,"code":out.status.code().unwrap(),"stdout":stdout,"stderr":encode(out.stderr),"files":outputs})
+        },
+    );
     assert_eq!(saved["inputs"], inputs, "stale generator probe");
     for file in files {
         if let Some(value) = saved["files"].get(file) {

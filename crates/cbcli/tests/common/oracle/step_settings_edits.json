@@ -1,324 +1,372 @@
 {
   "cases": {
     "consent-incomplete-false-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 25 6c3a9486a439b93a"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 25 6c3a9486a439b93a"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "41b4bcb345fad2b8b6029ce6f291e39cee3d274505dc4cae86aa630f8ceef31b"
     },
     "consent-incomplete-false-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 25 6c3a9486a439b93a"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 25 6c3a9486a439b93a"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "b5a8f0600f39c5016940f529872901bd4532cad90c0038a672aa4a14680e1068"
     },
     "consent-incomplete-true-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 125"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 125"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "d22672e260b84ebb531ddc02d9d8ebdf0e2c6c9fd7e4bce6b46759f20be1e362"
     },
     "consent-incomplete-true-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 125"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 125"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "e2d76376066ee9bacff358093bc6bca29b2b51b1230c5e3101db5e0a521b87ec"
     },
     "consent-new-false-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 165 4a1c52a0104fd939"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 165 4a1c52a0104fd939"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "d6507539608fc8be3b7fdd57cebbe57b9c99c0219c293e14a8286f13dca3d5f5"
     },
     "consent-new-false-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 165 4a1c52a0104fd939"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 165 4a1c52a0104fd939"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "5145495df7fff1b56ccde8795c3f69de169274979d500f1610f9d75e80510460"
     },
     "consent-new-true-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 317"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 317"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "493b8bd33901ad9daf86e92079ee1a9c6dfab75cc9dc62dc731b668eff793fb2"
     },
     "consent-new-true-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 317"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 317"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "a86ee2fb87b4f4711782c917845268c070d0572f247fe60ffd97320d4280300e"
     },
     "consent-partial-false-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          ";",
-          "part;"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 165 4a1c52a0104fd939"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            ";",
+            "part;"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 165 4a1c52a0104fd939"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 3
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 3
-      }
+      "start": "7cb0917f9f6c516ac9e7e9d792411c3b626fa43b8c8996512f3f5895d9586fc2"
     },
     "consent-partial-false-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          ";",
-          "part;"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 165 4a1c52a0104fd939"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            ";",
+            "part;"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 165 4a1c52a0104fd939"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 3
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 3
-      }
+      "start": "b1a94241f4ddc1e9a68e25f4ed5610a94c13794f398c1dc0e87ac4b9abe8a50d"
     },
     "consent-partial-true-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          ";",
-          "part;"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 317"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            ";",
+            "part;"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 317"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 3
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 3
-      }
+      "start": "1715853f46d3f4a814b5b03719d4e7bd4e9acfa6ad09486111593dd745818455"
     },
     "consent-partial-true-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          ";",
-          "part;"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 317"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            ";",
+            "part;"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 317"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 3
+        }
       },
-      "settings": "ladder: generic-swe\ntarget_level: senior\nbackup_targets:\n- ~/Backups/careerbrew\nproject_priority:\n- notes\n- docs\ntitle: 'notes: #1 & more!'\ntelemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 3
-      }
+      "start": "edd76d04500dc641dd927aa6b7ac3a01da13a660753ed688ead183c66a38a71b"
     },
     "consent-renew-false-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 25 6c3a9486a439b93a"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 25 6c3a9486a439b93a"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "c6411640e5945478fb7b928895969deceab34f5000f94789133041601c4c940c"
     },
     "consent-renew-false-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".plaintext 0 cbf29ce484222325",
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 25 6c3a9486a439b93a"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".plaintext 0 cbf29ce484222325",
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 25 6c3a9486a439b93a"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "334bf46036067bebdaef4f6b3031ffe5ddbb7a24e08e97613f0705ba99099af9"
     },
     "consent-renew-true-false": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "settings.yaml 125"
-        ],
-        "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "settings.yaml 125"
+          ],
+          "stdout": "telemetry on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew telemetry send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "3d2dfaf7af0e2c10d2c6db2eb60cdeffde6d0c595a501627ea530a2492d5105d"
     },
     "consent-renew-true-true": {
-      "run": {
-        "code": 0,
-        "events": [
-          "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
-          "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
-        ],
-        "files": [
-          ".settings.yaml.lock 0 cbf29ce484222325",
-          "sensitive-terms.txt 37 134cf97669ca92ce",
-          "settings.yaml 125"
-        ],
-        "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+      "answer": {
+        "run": {
+          "code": 0,
+          "events": [
+            "event\": \"config.set\";status\": \"ok\";v\": \"0.1.0\";",
+            "command\": \"telemetry.on\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+          ],
+          "files": [
+            ".settings.yaml.lock 0 cbf29ce484222325",
+            "sensitive-terms.txt 37 134cf97669ca92ce",
+            "settings.yaml 125"
+          ],
+          "stdout": "[REDACTED] on: careerbrew sends the event name, the command, ok or error, the error class, durations and counts, the careerbrew version, your OS and CPU type, and a random install id; never content, titles, names, paths, arguments, the host name, or the user name; no IP-based location, no person profile\nwhere: PostHog EU (eu.i.posthog.com); the maintainer reads only totals and medians; see the exact request: careerbrew [REDACTED] send --dry-run\nnote: nothing is sent while DO_NOT_TRACK is set\n"
+        },
+        "settings": "telemetry_consent: 'yes'\n",
+        "state": {
+          "keep": true,
+          "offset": 84
+        }
       },
-      "settings": "telemetry_consent: 'yes'\n",
-      "state": {
-        "keep": true,
-        "offset": 84
-      }
+      "start": "136781af46e4d6768bb2d3bdb955a1c12105dae4304402b675ad5d32a0920bc4"
     },
     "initial_settings_match_python#0": {
       "args": [
@@ -338,7 +386,8 @@
         ],
         "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "319cdae9570e872010622a357b68b7a929af74ac5aa336ab8e2b2a71c11f6e3d"
     },
     "initial_settings_match_python#1": {
       "args": [
@@ -359,7 +408,8 @@
         ],
         "stdout": "project [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "a31c33ebdaa010aaf5ab7f5585191a3866216ec704d4ccfd25de01d1589d2f50"
     },
     "initial_settings_match_python#10": {
       "args": [
@@ -382,7 +432,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "1f2fe7a76319f287b45ae0951cf28981f448fdd58f6e973461f61e310e8ec6f7"
     },
     "initial_settings_match_python#11": {
       "args": [
@@ -406,7 +457,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c6518ea226b6ad2c978ba78589d14f67ce6102e071246f518cd11e9991a778f"
     },
     "initial_settings_match_python#12": {
       "args": [
@@ -429,7 +481,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2097eb51c2f904ab2db83efc8ff56d581c5fa09ee58b0cdbeb168a6f98d6b7e4"
     },
     "initial_settings_match_python#13": {
       "args": [
@@ -453,7 +506,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "25db4f523d2351726e8e0efb87a041189958ff2d9b7af431a3f3ce01ba98290a"
     },
     "initial_settings_match_python#14": {
       "args": [
@@ -475,7 +529,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to settings.yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "93042c003c449a8cfa6531650653db7477bab2a704d4812b63500d1e17db9363"
     },
     "initial_settings_match_python#15": {
       "args": [
@@ -498,7 +553,8 @@
         ],
         "stdout": "serve_port = 8800 (saved to [REDACTED].yaml)\n"
       },
-      "served": true
+      "served": true,
+      "start": "0a66c9226c2ed2fdbb150d007b8d8f8006e60816b318c738bd5bd31d160cecc8"
     },
     "initial_settings_match_python#16": {
       "args": [
@@ -519,7 +575,8 @@
         ],
         "stdout": "ladder back to its default\n"
       },
-      "served": true
+      "served": true,
+      "start": "3b4322b2b0ad2ef40d6bba1547fc19e17e3ee6a28e7f4b977743a954028c5bd0"
     },
     "initial_settings_match_python#17": {
       "args": [
@@ -541,7 +598,8 @@
         ],
         "stdout": "ladder back to its default\n"
       },
-      "served": true
+      "served": true,
+      "start": "7e668d225bb1c5e8a95e95f95346b63cc6a3b6fd526a539fe3978ae9e95e58c3"
     },
     "initial_settings_match_python#18": {
       "args": [
@@ -561,7 +619,8 @@
         ],
         "stdout": "ladder back to its default\n"
       },
-      "served": true
+      "served": true,
+      "start": "79a9000570dd0f955cd9db3036a2684f4d6431768a69d821a8ae498727846b33"
     },
     "initial_settings_match_python#19": {
       "args": [
@@ -582,7 +641,8 @@
         ],
         "stdout": "ladder back to its default\n"
       },
-      "served": true
+      "served": true,
+      "start": "ee8fe65ac0af5cab466fe91c52560e7041a9195295111778f47156bdaff17d59"
     },
     "initial_settings_match_python#2": {
       "args": [
@@ -601,7 +661,8 @@
         ],
         "stdout": "project priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "ddacb94313401880b443c1e5483feb56ea0af176a64a1c43933b20730b145d58"
     },
     "initial_settings_match_python#20": {
       "args": [
@@ -622,7 +683,8 @@
         ],
         "stdout": "telemetry off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "0d57b83bb8b7e1c9494ec873d52c16e7676d320d4e249e0489f43def7ae33217"
     },
     "initial_settings_match_python#21": {
       "args": [
@@ -644,7 +706,8 @@
         ],
         "stdout": "[REDACTED] off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "a2af17c65a450d0cd6e9770eef6fde5c14215ded3869325abd9b8bd1f85135a6"
     },
     "initial_settings_match_python#22": {
       "args": [
@@ -664,7 +727,8 @@
         ],
         "stdout": "telemetry off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "1b19c5744cd99908da103ce8a008aa8d0122d78c33fcfada4cdf160a349a1691"
     },
     "initial_settings_match_python#23": {
       "args": [
@@ -685,7 +749,8 @@
         ],
         "stdout": "[REDACTED] off: nothing is sent\n"
       },
-      "served": true
+      "served": true,
+      "start": "0b098fd424d93f43915c1f80004033447799f2fdaa07967dc70e04b2bf476ce2"
     },
     "initial_settings_match_python#24": {
       "args": [
@@ -708,7 +773,8 @@
         ],
         "stdout": "baseline pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1ff167b071050c4ee96e44ae38af3477a061f801e71d88f7ff44d30e27979852"
     },
     "initial_settings_match_python#25": {
       "args": [
@@ -732,7 +798,8 @@
         ],
         "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "aaa69a282d31d61d13b612f2d7b993bbd4b4580bf97265a9c6f17ff455d70eb6"
     },
     "initial_settings_match_python#26": {
       "args": [
@@ -754,7 +821,8 @@
         ],
         "stdout": "baseline pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ee6a4816d08be2a483776eb746f72f937a0f82e08d21be7e347c8055351ab430"
     },
     "initial_settings_match_python#27": {
       "args": [
@@ -777,7 +845,8 @@
         ],
         "stdout": "[REDACTED] pm_update: 12 min (measured)\n"
       },
-      "served": true
+      "served": true,
+      "start": "e3055861a7e2d37c76ac49ff50c5c5c9d39ba432c3a7030a834dbce71e298555"
     },
     "initial_settings_match_python#3": {
       "args": [
@@ -797,7 +866,8 @@
         ],
         "stdout": "project [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\n  2. docs             docs                             0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "93d875ebdc2c6ce4469e81243d5c8dba6e2bd8e1996ba1a6b5a31a5e315600a7"
     },
     "initial_settings_match_python#4": {
       "args": [
@@ -823,7 +893,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "8c3c4299496d90b548dcb6946e383785a825a339dba3c46e753b24535f699751"
     },
     "initial_settings_match_python#5": {
       "args": [
@@ -850,7 +921,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "9c17d57c68b32e6ee03e9fb93c55ba39177bcbf0ded40d97f0afe27f73dc9662"
     },
     "initial_settings_match_python#6": {
       "args": [
@@ -875,7 +947,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "1829bfc3d419e1be6e0b23a9457143e0102816e68930d18a924c427ba78153d5"
     },
     "initial_settings_match_python#7": {
       "args": [
@@ -901,7 +974,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. docs             docs                             0 open tasks, 0 items today\n  2. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "9fdf99ffbb5661c278c2b2502cd94964133dbe666d6ef9a9e032d3bbc6dde564"
     },
     "initial_settings_match_python#8": {
       "args": [
@@ -925,7 +999,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject priority, rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work priority set <project> --rank <n> [--match <glob> ...], or careerbrew work priority remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "02c48fd2ba005b8ad833c4ff7ad44d74fb23401f9afb2487474f417f22b204a3"
     },
     "initial_settings_match_python#9": {
       "args": [
@@ -950,7 +1025,8 @@
         ],
         "stdout": "saved: the PM update and the web app use it now; rebuild today's saved plan for `day next` with: careerbrew day plan\nproject [REDACTED], rank 1 first (the PM update, the plan, and Next step follow it):\n  1. notes            notes                            0 open tasks, 0 items today\nchange it: careerbrew work [REDACTED] set <project> --rank <n> [--match <glob> ...], or careerbrew work [REDACTED] remove <project>\n"
       },
-      "served": true
+      "served": true,
+      "start": "1537594f8a63fa5839ac67103c4b4210389fe4f00eaa5d2b47e9637846978fed"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

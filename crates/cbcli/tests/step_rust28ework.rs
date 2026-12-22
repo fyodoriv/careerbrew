@@ -953,15 +953,27 @@ fn import_control(
     read: impl FnOnce(&Home) -> String,
 ) -> (Observed, String) {
     let key = format!("import/{}", oracle::next_case());
-    let saved = oracle::answer(&key, || {
-        let mut out = observe(h, args, &Side::Python);
-        for line in &mut out.files {
-            if line.starts_with("work/projects.yaml ") {
-                *line = "work/projects.yaml".into();
+    // In-home sheets are already covered by the restored snapshot.
+    let path = std::path::Path::new(args[3]);
+    let sheet = if path.starts_with(&h.data) {
+        None
+    } else {
+        assert!(path.starts_with("tests/fixtures/rust28e") || path.starts_with(h._dir.path()));
+        Some(std::fs::read(repo().join(path)).unwrap())
+    };
+    let saved = oracle::answer(
+        &key,
+        serde_json::json!([oracle::start(h, args), sheet]),
+        || {
+            let mut out = observe(h, args, &Side::Python);
+            for line in &mut out.files {
+                if line.starts_with("work/projects.yaml ") {
+                    *line = "work/projects.yaml".into();
+                }
             }
-        }
-        serde_json::json!([oracle::result(&out), read(h)])
-    });
+            serde_json::json!([oracle::result(&out), read(h)])
+        },
+    );
     (
         oracle::observed(saved[0].clone()),
         saved[1].as_str().unwrap().to_owned(),

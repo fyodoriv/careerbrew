@@ -178,14 +178,15 @@ fn new_consent_uses_wall_time_and_preserves_state() {
                 fs::write(root.join("logs/events.jsonl"), "{}\npart").unwrap();
             }
             let key = format!("consent-{id}-{sealed}-{terms}");
-            let want = if oracle::recording() {
-                let python = consent(&h, Side::Python);
-                assert_eq!(consent(&h, Side::Console), python);
-                oracle::record(&key, python.clone());
-                python
-            } else {
-                oracle::read()["cases"][&key].clone()
-            };
+            let want = oracle::answer(
+                &key,
+                json!([oracle::start(&h, &["telemetry", "on"]), state]),
+                || {
+                    let python = consent(&h, Side::Python);
+                    assert_eq!(consent(&h, Side::Console), python);
+                    python
+                },
+            );
             let actual = consent(&h, Side::Native);
             assert_eq!(actual, want, "{key}");
             assert_eq!(actual["state"]["keep"], true);

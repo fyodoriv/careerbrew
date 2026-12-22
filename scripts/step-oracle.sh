@@ -51,7 +51,13 @@ replay)
     for suite in "${suites[@]}"; do
         binary="$(cargo test --locked --no-run -p careerbrew-cli --test "$suite" --message-format=json |
             jq -er --arg name "$suite" 'select(.reason == "compiler-artifact" and .target.name == $name and .profile.test) | .executable')"
-        env -i PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"
+        used="$scratch/used"
+        : > "$used"
+        env -i CB_REPLAY_USED="$used" PATH="$scratch/bin" CAREERBREW_TEST_TOOL_PATH="$scratch/bin" "$binary"
+        jq -e --slurpfile used "$used" '.cases | keys == ($used | unique)' "$fixtures/$suite.json" >/dev/null || {
+            echo "$suite has unused records, record again" >&2
+            exit 1
+        }
     done
     ;;
 esac

@@ -125,7 +125,7 @@ fn reference(home: &Home, browser: &(PathBuf, PathBuf), args: &[&str]) -> Run {
         .lines()
         .find_map(|s| s.strip_prefix("serve_port: "))
         .unwrap();
-    let saved = oracle::answer(&oracle::next_case(), || {
+    let saved = oracle::answer(&oracle::next_case(), oracle::start(home, args), || {
         let out = run(home, browser, args, false);
         assert!(out.links.iter().all(|link| link.contains(token)));
         let text = serde_json::to_string(&(out.code, out.stdout, out.links, out.events))
@@ -388,7 +388,7 @@ fn same_unstamped(h: &Home, args: &[&str], label: &str) {
             .collect::<Vec<_>>();
         assert_eq!(actual.lines().collect::<Vec<_>>(), expected);
     }
-    let saved = oracle::answer(label, || {
+    let saved = oracle::answer(label, oracle::start(h, args), || {
         let python = stamp_free(observe(h, args, &Side::Python));
         assert_eq!(stamp_free(observe(h, args, &Side::Console)), python);
         assert_eq!(direct, python);

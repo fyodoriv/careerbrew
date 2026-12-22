@@ -303,7 +303,11 @@ fn sealed_data_decrypts_to_the_same_rows() {
     strict(NOW);
     let sealed = sealed_home("weekly-sealed");
     same(&sealed, &["metrics", "weekly"], "metrics.weekly sealed");
-    let rows = oracle::answer("sealed-rows", || weekly(&sealed, false, &Side::Python));
+    let rows = oracle::answer(
+        "sealed-rows",
+        serde_json::json!([oracle::start(&sealed, &["metrics", "weekly"]), false]),
+        || weekly(&sealed, false, &Side::Python),
+    );
     assert_eq!(rows, weekly(&sealed, false, &Side::Native));
     assert!(rows.as_str().unwrap().contains("\"readiness\""));
 }
@@ -315,7 +319,11 @@ fn the_written_file_matches_python() {
     strict(NOW);
     let on = home("weekly-write", &[SHARE_ON, PLAIN, ID], true);
     same(&on, &["metrics", "weekly"], "metrics.weekly write");
-    let expected = oracle::answer("shared-rows", || weekly(&on, true, &Side::Python));
+    let expected = oracle::answer(
+        "shared-rows",
+        serde_json::json!([oracle::start(&on, &["metrics", "weekly"]), true]),
+        || weekly(&on, true, &Side::Python),
+    );
     assert_eq!(weekly(&on, true, &Side::Native), expected);
     assert!(expected[1].as_u64().unwrap() >= 2);
 }

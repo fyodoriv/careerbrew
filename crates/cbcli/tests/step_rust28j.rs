@@ -185,7 +185,7 @@ fn start_wakes_a_running_watcher_and_reuses_the_web_app_like_python() {
         &["--no-refresh"][..],
         &["--no-web", "--no-refresh"][..],
     ] {
-        let saved = oracle::answer(&oracle::next_case(), || {
+        let saved = oracle::answer(&oracle::next_case(), oracle::start(&h, args), || {
             let want = observe_locked(&h, args, &Side::Python);
             assert_eq!(want.code, Some(0));
             assert_eq!(observe_locked(&h, args, &Side::Console), want);
@@ -403,7 +403,7 @@ fn start_starts_the_watcher_and_the_web_app_like_python() {
     strict(NOW);
     let port = free_port();
     let h = home("rust28j-first", port, vec![PLAIN]);
-    let saved = oracle::answer("first-start", || {
+    let saved = oracle::answer("first-start", oracle::start(&h, &["start"]), || {
         let _stop = Stop(&h, port);
         let text = serde_json::to_string(&first_start(&h, &Side::Python)).unwrap();
         serde_json::json!(portable(text, &h.aliases))
@@ -442,6 +442,9 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     strict(NOW);
     let port = free_port();
     let mut h = home("rust28j-dead-web", port, vec![PLAIN]);
+    let args = ["start", "--no-watch", "--no-refresh"];
+    with_env(&mut h, "STEP_FAIL_WEB", "yes");
+    let dead_inputs = oracle::start(&h, &args);
     if oracle::recording() {
         let site = h._dir.path().join("site");
         std::fs::create_dir_all(&site).unwrap();
@@ -452,8 +455,6 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
     .unwrap();
         with_env(&mut h, "PYTHONPATH", &site.display().to_string());
     }
-    with_env(&mut h, "STEP_FAIL_WEB", "yes");
-    let args = ["start", "--no-watch", "--no-refresh"];
     let run = |side: &Side| {
         restore(&h);
         let out = match side {
@@ -496,7 +497,7 @@ fn start_names_a_web_app_that_did_not_start_like_python() {
             events,
         )
     };
-    let saved = oracle::answer("dead-server", || {
+    let saved = oracle::answer("dead-server", dead_inputs, || {
         serde_json::json!(portable(
             serde_json::to_string(&run(&Side::Python)).unwrap(),
             &h.aliases

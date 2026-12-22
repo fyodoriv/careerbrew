@@ -23,7 +23,7 @@ fn prepare_setup(setup: &Setup) -> Home {
 fn job_control(home: &Home, args: &[&str]) -> Observed {
     let key = oracle::next_case();
     let inputs = careerbrew_day::sha256_hex(&serde_json::json!(args).to_string());
-    let saved = oracle::answer(&key, || {
+    let saved = oracle::answer(&key, oracle::start(home, args), || {
         let value = oracle::job_output(common::observe(home, args, &Side::Python));
         serde_json::json!({"inputs":inputs,"control":oracle::result(&value)})
     });
@@ -1244,7 +1244,7 @@ fn jobs_strategy_reads_installed_tutor_knowledge() {
     });
     let args = ["jobs", "strategy", "--json"];
     let inputs = careerbrew_day::sha256_hex(&serde_json::json!(args).to_string());
-    let plan = oracle::answer("tutor-readiness", || {
+    let plan = oracle::answer("tutor-readiness", oracle::start(&home, &args), || {
         let python = observe(&home, &args, &Side::Python);
         let plan: serde_json::Value = serde_json::from_str(&python.stdout).unwrap();
         serde_json::json!({"inputs": inputs, "readiness": plan["readiness"]})
@@ -1328,10 +1328,14 @@ fn malformed_plugin_items_match_python_error_by_refusing() {
         restore(&home);
         std::fs::write(&item, body).unwrap();
         let inputs = careerbrew_day::sha256_hex(&serde_json::json!([args, body]).to_string());
-        let saved = oracle::answer(&format!("missing-{key}"), || {
-            let python = observe_current(&home, &args, &Side::Python);
-            serde_json::json!({"inputs": inputs, "code": python.code, "stdout": python.stdout})
-        });
+        let saved = oracle::answer(
+            &format!("missing-{key}"),
+            serde_json::json!([oracle::start(&home, &args), body]),
+            || {
+                let python = observe_current(&home, &args, &Side::Python);
+                serde_json::json!({"inputs": inputs, "code": python.code, "stdout": python.stdout})
+            },
+        );
         assert_eq!(saved["inputs"], inputs, "stale plugin inputs");
         assert_eq!(saved["code"], 2);
         assert_eq!(saved["stdout"], format!("error: '{key}'\n"));

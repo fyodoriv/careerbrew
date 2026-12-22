@@ -1275,6 +1275,10 @@ fn import_notion_matches_python() {
         cli: IMPORT,
         files: rich(&[]),
     });
+    assert!(!full_again
+        .data
+        .join("library/notion/old-page-zzzz.md")
+        .exists());
     assert_same(
         &full_again,
         &["import", "notion"],
@@ -1407,7 +1411,11 @@ fn graded(home: &common::Home, args: &[&str], side: &common::Side) -> Graded {
            "state":read("tutor/card-state.json"),"reviews":read("tutor/card-reviews.jsonl")})
     };
     let value = if matches!(side, common::Side::Python) {
-        oracle::answer(&format!("grade/{}", oracle::next_case()), probe)
+        oracle::answer(
+            &format!("grade/{}", oracle::next_case()),
+            oracle::start(home, args),
+            probe,
+        )
     } else {
         probe()
     };
