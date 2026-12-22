@@ -111,6 +111,9 @@ pub fn base(cmd: &mut Command, home: &Home) {
     if let Some(now) = pinned_now() {
         cmd.env("CAREERBREW_NOW", now);
     }
+    if let Ok(zone) = std::env::var("CAREERBREW_TEST_ZONE") {
+        cmd.env("TZ", zone);
+    }
     for (key, value) in &home.env {
         cmd.env(key, value);
     }
