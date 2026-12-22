@@ -167,7 +167,50 @@
         "stdout": "[REDACTED] [REDACTED]-c0a5abd6        [REDACTED]  (accept or dismiss)\n"
       },
       "served": true
+    },
+    "sealed_proposal_and_previously_closed_goal_match_python#0": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "sealed candidate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 2;status\": \"ok\";v\": \"0.1.0\";",
+          "event\": \"day.inbox.expire\";expired\": 0;maybe\": 1;status\": \"ok\";story\": \"us-74\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 1641",
+          "day/inbox.lock 0 cbf29ce484222325",
+          "work/evidence.jsonl 253",
+          "work/tasks.yaml 233"
+        ],
+        "stdout": "proposal agent-task-24ae61cd  agent-task t1  (accept or dismiss)\nproposal goal-c0a5abd6        goal  (accept or dismiss)\n"
+      },
+      "served": true
+    },
+    "sealed_proposal_and_previously_closed_goal_match_python#1": {
+      "args": [
+        "day",
+        "inbox"
+      ],
+      "label": "sealed candidate",
+      "python": {
+        "code": 0,
+        "events": [
+          "event\": \"day.inbox\";items\": 0;status\": \"ok\";v\": \"0.1.0\";",
+          "command\": \"day.inbox\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          "day/inbox.json 361",
+          "day/inbox.lock 0 cbf29ce484222325"
+        ],
+        "stdout": "nothing to decide or answer\n"
+      },
+      "served": true
     }
   },
-  "revision": "75c94762b77ba1e2d16a9cf10c5387bf71d2f06c"
+  "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"
 }

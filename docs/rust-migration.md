@@ -8468,9 +8468,10 @@ The table records the original assignments. The lists below track retirements.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 A supported `day inbox` now uses the vault for either storage mode.
-Rust reads the old inbox and candidate inputs, prepares the write key
-and checks the inbox again under the lock. All eight recorded refreshes
-matched Python. The four encrypted saves matched the plaintext bytes
+Rust gathers candidates, evidence and feed signals before taking the
+inbox lock. It checks the merge first, reads the inbox under the lock and
+repeats the merge if another writer changed the file. It prepares the key
+only after the final merge. All eight original refreshes matched Python. The four encrypted saves matched the plaintext bytes
 after decryption. Missing or wrong keys on the inbox, tasks, evidence,
 settings, feed events and user ladders left every path and byte unchanged
 in 12 cases. Unsupported candidate sources and grouping still use Python.
@@ -8482,6 +8483,14 @@ in 12 cases. Unsupported candidate sources and grouping still use Python.
 - **Success**: 1 concurrent decision survives, both damaged plaintext inputs leave 0 changes, and 0 decisions reopen. The sealed proposal matches Python. Damaged ciphertext, an answered item with a proposal and a linked sealed task with no key cause 0 writes.
 - **Pivot**: Stop on 1 lost decision, 1 unexpected plaintext output or 1 new path after a refusal.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A competing dismissal now survives the refresh. Rust bases the output
+and event counts on the saved decision. An agent proposal alongside an
+accepted, dismissed or answered item still needs Python for ordering.
+The sealed proposal and the already dismissed goal both matched the
+pinned answers. A malformed inbox, truncated ciphertext and a symlink to
+a sealed task without a key all left the home unchanged. The task reader
+opens existing records without creating a key.
 
 #### rust-14: Port live listening, review asks and notifications (11 files)
 
@@ -8512,6 +8521,12 @@ All four link rechecks saved the same day bytes after decryption. A
 missing or incorrect key on the session, project, current day or oldest
 carried day left the folder unchanged in all eight cases. The fresh-home
 probe has no open session, so it does not exercise this save.
+
+Before creating either lock, the question writer checks the carried
+records and validates today's JSON, key order and question list. It
+repeats the checks under the project and day locks. Only then does it
+prepare a key. Three damaged plaintext cases in keyless homes returned
+64 without changing any files or directories (#1322).
 
 #### rust-16: Port work-day execution, scheduling and watch loops (7 files)
 

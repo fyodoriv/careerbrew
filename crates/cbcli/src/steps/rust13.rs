@@ -1163,20 +1163,25 @@ const INBOX_SETTINGS: [&str; 3] = ["ladder", "target_level", "timezone"];
 /// One gap: its id, name and coverage.
 pub(super) type Gap = (String, String, f64);
 
-/// The top promotion gap as `inbox.candidates` reads it:
-/// `promo.gaps(promo.assess(ladder, level))[0]`, or Some(None) with no
-/// gap. None refuses: a setting, a ladder or a value Python could read
-/// another way, or a `LadderError`.
-fn top_gap(ctx: &Ctx, at: &careerbrew_career::when::At) -> Option<Option<Gap>> {
-    top_gap_with(ctx, at, &INBOX_SETTINGS)
-}
-
 /// `top_gap` for a caller that knows more settings keys leave the gap as
 /// it is (`keys`: every key `settings.yaml` may hold).
 pub(super) fn top_gap_with(
     ctx: &Ctx,
     at: &careerbrew_career::when::At,
     keys: &[&str],
+) -> Option<Option<Gap>> {
+    top_gap(ctx, at, keys, None)
+}
+
+/// The top promotion gap as `inbox.candidates` reads it:
+/// `promo.gaps(promo.assess(ladder, level))[0]`, or Some(None) with no
+/// gap. None refuses: a setting, a ladder or a value Python could read
+/// another way, or a `LadderError`.
+fn top_gap(
+    ctx: &Ctx,
+    at: &careerbrew_career::when::At,
+    keys: &[&str],
+    evidence: Option<&[Value]>,
 ) -> Option<Option<Gap>> {
     use careerbrew_career::promo;
     let settings = super::rust18::read_map_yaml(&ctx.root.join("settings.yaml"))?;
@@ -1224,7 +1229,12 @@ pub(super) fn top_gap_with(
             return None;
         }
     }
-    let assessment = promo::assess(&ladder, &level, at).ok()?;
+    // The inbox has already checked that goals are absent. Its read must
+    // not create work/ via evidence::path before we know we can save.
+    let assessment = match evidence {
+        Some(rows) => promo::assess_inputs(&ladder, &level, at, lad, rows, &Default::default()),
+        None => promo::assess(&ladder, &level, at).ok()?,
+    };
     let gaps = promo::gaps(&assessment);
     if gaps
         .iter()
@@ -1261,32 +1271,12 @@ pub(super) fn goal_item(gap: Gap, when: String) -> Option<Goal> {
 }
 
 fn complete_proposals(
-    store: &Store,
-    root: &Path,
+    signals: &careerbrew_day::done_elsewhere::Signals,
     items: &mut [Canon],
     proposed: &[(String, Canon)],
     created: &str,
 ) -> Option<(usize, usize)> {
     use careerbrew_setup::value::{from_canon, to_canon};
-    let feed = careerbrew_feed::feed::load(root).ok()?;
-    if feed.iter().any(|r| {
-        r["id"].as_str().is_none()
-            || ["agent_analysis", "ask_mark", "marked"]
-                .iter()
-                .any(|key| r.get(*key).is_some())
-    }) {
-        return None;
-    }
-    if proposed.is_empty() {
-        return Some((0, 0));
-    }
-    let evidence = store
-        .read_jsonl(&root.join("work/evidence.jsonl"), true)
-        .ok()?
-        .iter()
-        .map(from_canon)
-        .collect::<Vec<_>>();
-    let signals = careerbrew_day::done_elsewhere::Signals::load(&evidence, &feed)?;
     let now = chrono::DateTime::parse_from_rfc3339(created)
         .ok()?
         .with_timezone(&chrono::Utc)
@@ -1378,7 +1368,14 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         proposed.push((id.clone(), task));
         fresh.push((id, item));
     }
-    if let Some(gap) = top_gap(ctx, &at)? {
+    use careerbrew_setup::value::from_canon;
+    let evidence = store
+        .read_jsonl(&root.join("work/evidence.jsonl"), false)
+        .ok()?
+        .iter()
+        .map(from_canon)
+        .collect::<Vec<_>>();
+    if let Some(gap) = top_gap(ctx, &at, &INBOX_SETTINGS, Some(&evidence))? {
         let (id, text, why, data) = goal_item(gap, when.to_string())?;
         fresh.push((
             id.clone(),
@@ -1392,13 +1389,105 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
             ],
         ));
     }
+    let feed = store
+        .read_jsonl(&careerbrew_feed::feed::events_path(root), false)
+        .ok()?
+        .iter()
+        .map(from_canon)
+        .collect::<Vec<_>>();
+    if feed.iter().any(|r| {
+        r["id"].as_str().is_none()
+            || ["agent_analysis", "ask_mark", "marked"]
+                .iter()
+                .any(|key| r.get(*key).is_some())
+    }) {
+        return None;
+    }
+    let signals = if proposed.is_empty() {
+        None
+    } else {
+        Some(careerbrew_day::done_elsewhere::Signals::load(
+            &evidence, &feed,
+        )?)
+    };
+    // As in inbox.regenerate, gather candidates and signals outside the lock.
+    // Validate before creating a lock. A concurrent writer may change the
+    // decisions while we wait, so merge those same candidates into its version.
+    let merge = |items| {
+        merge_inbox(
+            items,
+            &fresh,
+            &proposed,
+            signals.as_ref(),
+            &created,
+            args,
+            terms,
+        )
+    };
+    let checked = merge(stored)?;
+    let _lock = careerbrew_vault::lock::acquire_exact(&lock).ok()?;
+    let (current, latest) = inbox_items(&store, &path)?;
+    let Refresh {
+        body,
+        stdout,
+        open_count,
+        expired_now,
+        maybe,
+    } = if current == before {
+        checked
+    } else {
+        merge(latest)?
+    };
+    make_dirs(root, &["work", "feed"])?;
+    store.prepare_write_key().ok()?;
+    store.write_text(&path, &body).ok()?;
+    emit(
+        ctx,
+        "day.inbox",
+        &[
+            ("items", Field::Int(open_count)),
+            ("status", Field::Id("ok")),
+        ],
+    );
+    if expired_now + maybe > 0 {
+        emit(
+            ctx,
+            "day.inbox.expire",
+            &[
+                ("expired", Field::Int(expired_now)),
+                ("maybe", Field::Int(maybe)),
+                ("status", Field::Id("ok")),
+                ("story", Field::Id("us-74")),
+            ],
+        );
+    }
+    done(stdout)
+}
+
+struct Refresh {
+    body: String,
+    stdout: String,
+    open_count: usize,
+    expired_now: usize,
+    maybe: usize,
+}
+
+fn merge_inbox(
+    stored: Vec<Canon>,
+    fresh: &[(String, Pairs)],
+    proposed: &[(String, Canon)],
+    signals: Option<&careerbrew_day::done_elsewhere::Signals>,
+    created: &str,
+    args: &Parsed,
+    terms: &[String],
+) -> Option<Refresh> {
     let mut items = Vec::new();
     for item in stored {
         let id = cstr(&item, "id")?;
         let status = cstr(&item, "status")?;
         if status != "open" {
             // Prior decisions can reorder the fresh candidates.
-            if !proposed.is_empty() && matches!(status, "accepted" | "dismissed") {
+            if !proposed.is_empty() && careerbrew_day::signals::DECIDED.contains(&status) {
                 return None;
             }
             items.push(item);
@@ -1413,9 +1502,12 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         }
     }
     for (id, fields) in fresh {
-        (items, _) = inbox::offer(&items, &fields, &id, created.clone()).ok()?;
+        (items, _) = inbox::offer(&items, fields, id, created.to_owned()).ok()?;
     }
-    let (expired_now, maybe) = complete_proposals(&store, root, &mut items, &proposed, &created)?;
+    let (expired_now, maybe) = match signals {
+        Some(signals) => complete_proposals(signals, &mut items, proposed, created)?,
+        None => (0, 0),
+    };
     let open: Vec<_> = items
         .iter()
         .filter(|item| cstr(item, "status") == Some("open"))
@@ -1428,11 +1520,7 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
         .filter(|i| cstr(i, "status") == Some("expired"))
         .count()
         .min(EXPIRED_SHOWN);
-    let body = careerbrew_vault::json_yaml::json_write(&Canon::Map(vec![(
-        ctext("items"),
-        Canon::List(items.clone()),
-    )]))
-    .ok()?;
+    let body = inbox::inbox_json(&items).ok()?;
     // `getattr(a, "group", None) or ""`: an empty value is no group.
     let group = args.text("group").filter(|g| !g.is_empty());
     let mut stdout = String::new();
@@ -1467,46 +1555,13 @@ fn day_inbox(args: &Parsed, ctx: &Ctx, terms: &[String]) -> Option<Outcome> {
     if open.is_empty() {
         stdout.push_str(&say_text("nothing to decide or answer", terms));
     }
-    // All inputs have been opened. The vault refuses to replace a lost
-    // key when sealed data exists. Prepare the write before taking the lock.
-    store.prepare_write_key().ok()?;
-    // `paths.sub` makes each folder the reads touch.
-    make_dirs(root, &["day"])?;
-    make_dirs(root, &["work", "feed"])?;
-    let saved = careerbrew_vault::lock::with_exact_lock(&lock, || {
-        let again = store.read_text(&path, None, false).ok()?;
-        if again != before {
-            return None;
-        }
-        store.write_text(&path, &body).ok()
-    });
-    if !matches!(saved, Ok(Some(()))) {
-        return done_code(
-            say_text("error: could not update the inbox (breaks US-74)", terms),
-            1,
-        );
-    }
-    emit(
-        ctx,
-        "day.inbox",
-        &[
-            ("items", Field::Int(open.len())),
-            ("status", Field::Id("ok")),
-        ],
-    );
-    if expired_now + maybe > 0 {
-        emit(
-            ctx,
-            "day.inbox.expire",
-            &[
-                ("expired", Field::Int(expired_now)),
-                ("maybe", Field::Int(maybe)),
-                ("status", Field::Id("ok")),
-                ("story", Field::Id("us-74")),
-            ],
-        );
-    }
-    done(stdout)
+    Some(Refresh {
+        body,
+        stdout,
+        open_count: open.len(),
+        expired_now,
+        maybe,
+    })
 }
 
 // ---------- wave 9: work task (an agent's proposal) ----------
