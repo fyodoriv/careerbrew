@@ -143,7 +143,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/cards", Ported("rust-20")),
     get("/api/library", Ported("rust-20")),
     get_prefix("/api/library/", Ported("rust-20")),
-    get("/api/teach", Python("rust-21")),
+    get("/api/teach", Ported("rust-21")),
     get("/api/teach/improvements", Ported("rust-21")),
     get("/api/drill", Ported("rust-21")),
     get("/api/goals", Ported("rust-21")),
