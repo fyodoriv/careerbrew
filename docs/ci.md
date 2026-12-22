@@ -74,6 +74,7 @@ can follow.
 | Push to `main`, any other | `gate marker` and every part | Yes |
 | Schedule (nightly), or `workflow_dispatch` with `part=all` | every part | Yes |
 | `workflow_dispatch` with one `part` | that part only (`e2e` means both shares) | No |
+| `workflow_dispatch` with `part=transport-repeat` | `scripts/transport-repeat.sh`: the transport tests 50 times (issue #1458); `macos-nightly.yml` runs it too, after its parts | No |
 
 The jobs with `rust-fmt` also check the format of `crates/cbcli/src/steps/*.rs`,
 which `cargo fmt` cannot see. Fix a failure with
@@ -325,6 +326,8 @@ On a pull request:
   Without a merged member it is judged as a normal pull request.
   A member is a fix when a commit of it is `fix:` or `security:` and none is `feat:`, `perf:` or breaking.
   The train's own commits that add Python must be fixes. The step prints the net total of the train.
+  When the merges together add lines that no commit holds, the train fails.
+  Only a net deletion by the train's own commits in the same file offsets such a line, and it counts once.
 - A change that was open at the decision has a row in `config/python-growth-allowed.csv`.
   A row names the number, the first own commit, the most net lines and the last day.
   The number alone allows nothing. Do not add a pull request opened after 22 December 2026.

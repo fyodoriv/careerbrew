@@ -11,8 +11,8 @@
 //! on and `--dry-run` is not given).
 //!
 //! The handler refuses (exit 64, Python serves the run) when:
-//! - a redaction input exists, an installed plugin exists, or the machine
-//!   role is `corporate` (plugin resources, policies and readiness rows);
+//! - a sensitive term matches the closing line, or the machine role is
+//!   `corporate` (readiness rows);
 //! - the strategy names dream or target companies (`interview.find_company`
 //!   reads the research files), or `tutor/gap-items.yaml` exists;
 //! - the data folder holds career-ops data (`score_separation` runs Node);
@@ -318,11 +318,21 @@ fn out_dir() -> Option<String> {
 fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let vault = vault_context()?;
     let repo = repo_root()?;
-    if !careerbrew_setup::plugins::installed().ok()?.is_empty()
-        || careerbrew_setup::machine::role().ok()? == "corporate"
-    {
+    if careerbrew_setup::machine::role().ok()? == "corporate" {
         return None;
     }
+    // `metrics_share.allowed`: a plugin policy can forbid sharing.
+    let forbidden = careerbrew_setup::plugins::installed()
+        .ok()?
+        .iter()
+        .any(|plugin| {
+            plugin
+                .manifest
+                .get("policy")
+                .and_then(|policy| policy.get("metrics_share"))
+                .and_then(|value| value.as_bool())
+                == Some(false)
+        });
     let settings = or_empty_map(
         vault
             .store()
@@ -338,6 +348,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         Some(Canon::Bool(b)) => *b,
         Some(_) => return None,
     };
+    let on = on && !forbidden;
     let clock = Clock::now(&ctx.root)?;
     let day = clock.date();
     let week = format!("{}-W{:02}", day.iso_week().year(), day.iso_week().week());
@@ -366,6 +377,7 @@ fn weekly(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // no sensitive term matches it.
     let note = match &target {
         Some(dir) => format!("wrote {dir}/{name}"),
+        None if forbidden => "metrics sharing is a plugin policy forbids sharing metrics on this machine; nothing written".to_owned(),
         None if on => "dry run: nothing written".to_owned(),
         None => "metrics sharing is off (opt in: careerbrew config set metrics_share true); nothing written".to_owned(),
     };

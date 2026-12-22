@@ -240,6 +240,7 @@ The check prints nothing during normal operation. It exits 0 from today's latest
 `day start` until 14 hours have elapsed, local midnight arrives, or `day end`
 records the end. It exits 1 outside that window. Use
 `careerbrew day active --window-hours 8` to select an eight-hour window.
+A start without a time zone offset is inactive. A window of zero or fewer hours returns exit code 2.
 The guard treats an inactive pass as a successful skip and passes on other errors.
 
 ```yaml

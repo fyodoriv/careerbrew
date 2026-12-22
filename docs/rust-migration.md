@@ -176,6 +176,14 @@ targets. Paired timing is no longer a condition for merging a port.
 
 ## Ports resumed (2026-12-14)
 
+### Career-ops reports and tracker (#303)
+
+- **Hypothesis** — Native checks can replace the re-filter, score and vault boundary suites while preserving the data the external tool reads.
+- **Measurement** — Compare the 22 cases for #649, #712 and #834 with `cargo test --locked -p careerbrew-cli --test career_ops_contracts` and the Rust CLI argument and career strategy unit tests.
+- **Success** — Match all 14 scores in both formats, both dry-run flags in order and all three stage aliases. Keep both excluded files byte-identical through encryption and restore. Seal the neighboring record. Remove three Python suites.
+- **Pivot** — Retain the affected suite on one missed assertion, unexpected fallback or byte difference.
+- **Anchor** — [Career-ops score and tracker reader](../src/careerbrew/jobs/career_ops.py#L321-L438) at `0f5ed5964` (2026).
+
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
 ports resume, in parallel with the rest of the revamp plan, so milestone M11
 (careerbrew fully native, stories S15 and S16) can finish. The build order and
@@ -255,6 +263,19 @@ A reply Python crashes on ends the run with exit 1 and the same `cli.error` row,
 A checkout named in `CAREERBREW_NATIVE_REPO` is served when its `knowledge` folder is the built one.
 
 Python still runs it when a plugin is installed, when a team sets the defaults, and for goal or evidence shapes that Python could read another way.
+
+### Native promotion evidence checks (#1505, #303)
+
+- **Hypothesis** — Rust can check ladder grading and promotion evidence together without launching Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test ladder_evidence` on hosted Linux. Compare the checks with the two Python suites.
+- **Success** — Preserve all 15 cases. Three graded lines must add three records on the first pass and zero on the second. No line text may reach the agent. Retire two Python files.
+- **Pivot** — Keep the affected suite if one assertion needs Python, a record repeats or an agent sees a line.
+- **Anchor** — The [ladder grader](../src/careerbrew/work/ladder_grade.py) and [promotion matcher](../src/careerbrew/work/promo.py) at `49a1ad70b` (2026).
+
+Four isolated cases cover the two original suites. The privacy check first
+finds the synthetic task in the saved draft. It then checks that the agent
+receives the grade without the task text. A repeat grade must leave both
+the record count and the design credit unchanged.
 
 ## Plugin commands in an initialized home (#1279)
 
@@ -2252,6 +2273,36 @@ unexpectedly accepted destination.
 
 ### rust-07: Port plugin, machine and account setup
 
+**Hypothesis.** Shared plugins can flag personal values for a second
+user and update their command list without deleting an unowned file.
+A temporary file that Rust drops after a failed identity check may
+otherwise remove a different entry at the same path.
+
+**Measurement.** Run the native plugin metadata tests in
+`cargo test --locked -p careerbrew-setup --lib metadata` and the
+second-user checks in `cargo test --locked -p careerbrew-cli --test plugin_users`.
+Compare with the five Python metadata controls and four second-user cases.
+
+**Success.** Two concurrent writers produce separate, complete files
+with mode 0600. No temporary appears in a vault scan. On failure, keep
+all previous and foreign contents and close the descriptor. Flag only
+the plugin with personal values, preserve both setup errors and limit
+discovery to two levels. Retire both Python suites.
+
+**Pivot.** Keep the affected suite after one lost file, leaked value,
+changed readiness result, extra repository or missing assertion.
+
+**Anchor.** [POSIX.1-2024 rename](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html)
+(2024) describes atomic replacement of a directory entry.
+
+The metadata tests pause two real command-list writes before replacement.
+They read each temporary file and verify its mode and contents, then
+release both writers. A failed descriptor lookup must leave the path
+alone. A later replacement at the same name must survive both failure
+and cleanup. The second-user test installs a temporary plugin through
+the setup library and runs `machine ready` and `machine new-user`
+through the native CLI.
+
 - **Depends on:** `rust-04`, `rust-05`.
 - **Boundary:** plugin manifest, machine role and credential adapters.
 - **Change:**
@@ -2758,6 +2809,20 @@ bytes in the home and data folders before and after the refusal.
   `decide` returned component-only `activate`; fresh extra, missing and duplicate
   controls returned `keep-python`. The crate table marks `careerbrew-sessions`
   `none: component parity only`; routes, shipped crates and activation are unchanged.
+#### Prior-session calendar and input checks (#303)
+
+- **Hypothesis** — Using the Python calendar range keeps invalid dates out of prior-day candidates. The typed selector and native tests can preserve the original 30 cases.
+- **Measurement** — Compare the Python selection suite with `cargo test --locked -p careerbrew-sessions --lib prior_selection` and the selector's compile-fail examples.
+- **Success** — Require all 22 classification cases, six malformed inputs, repeat and reversal checks, and both 10,001-entry refusals. Accept valid dates next to each limit. Return no input text, change no input and retire one Python suite.
+- **Pivot** — Keep the suite on any changed answer, accepted invalid date, leaked canary or lost assertion.
+- **Anchor** — [Python 3.13 date limits](https://docs.python.org/3.13/library/datetime.html#datetime.date.min) (2024).
+
+The Rust type checker rejects a datetime, tuples in place of slices and a missing project ID before execution.
+The compile-fail examples cover these four cases.
+The first two error labels in the component fixture stand for type errors.
+Runtime refusals keep the same content-free error for date and size limits and malformed IDs.
+The xtask source check rejects direct file access and output in the selector.
+The live rust-10 comparison still imports the Python reference.
 
 ### rust-11: Port project imports, exact source links and memory sync
 
@@ -3464,6 +3529,19 @@ installed files unchanged. Retire the third suite.
 **Anchor.** [Rust 1.83 canonical paths](https://doc.rust-lang.org/1.83.0/std/fs/fn.canonicalize.html)
 (2024) describes how to compare resolved sources.
 
+#### Day activity checks (#1519, #303)
+
+- **Hypothesis** — The native activity check can answer malformed and date-only starts and reject a nonpositive window with the same status as Python.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test day_active` on hosted Linux. Check exit codes, silent output for valid calls and the action catalog.
+- **Success** — Match all eight Python cases, including the last active second before the window ends, without changing the action row. Retire one Python test.
+- **Pivot** — Keep the original test if one case falls back to Python, a window boundary moves or the row changes.
+- **Anchor** — [Activity window semantics](../src/careerbrew/workday/status.py) at `49a1ad70b` (2026).
+
+A nonpositive window gets the CLI usage error before reading the start
+record. A date alone, a value without a four-digit year and a parsed
+time without an offset all mean inactive. Other timestamp spellings
+outside the native parser still go to Python.
+
 ### rust-16: Port work-day execution, scheduling and watch loops
 
 - **Depends on:** `rust-07`, `rust-14`, `rust-15`.
@@ -4086,6 +4164,26 @@ and retirement reasons to history, and skips unchanged records.
 Unsupported field formats, redaction inputs, save and import still use
 Python.
 
+#### Sourced interview rounds and study focus (#303)
+
+- **Hypothesis** — Native guide and focus tests can distinguish a partial loop from an explicitly complete one without adding unverified steps to the loop.
+- **Measurement** — Compare the five #780 Python tests with `cargo test --locked -p careerbrew-cli --test interview_focus` and the native rust-19 guide replay.
+- **Success** — Keep exactly two sourced steps for the partial loop, retain coding and behavioral practice, honor the complete flag, and require design only at the higher level. Retire one Python suite.
+- **Pivot** — Retain the suite on any missed assertion or change to a study list, step list or warning.
+- **Anchor** — [Interview loop selection at the train revision](../src/careerbrew/interview.py) (2026).
+
+#### Job-switch skill checks (#1511, #303)
+
+- **Hypothesis** — The Rust argument parser and the two evaluation files can check the study plan alongside the job-switch safety rules.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test switch_guidance` in hosted `native-cli`. Parse each documented command without executing it.
+- **Success** — Keep the 11 rules, three evidence checks, two sibling routes, all documented command forms and both evaluation copies. Retire one Python file.
+- **Pivot** — Keep the original test if one command cannot be checked or one required assertion is lost.
+- **Anchor** — The [study-plan instructions](../skills/careerbrew-study-plan/SKILL.md) at `49a1ad70b` (2026).
+
+The native test reads the study-plan examples up to the shared host
+instructions. It uses the shell argument splitter, the command registry
+and the static help pages. It runs no study or job command.
+
 ### rust-20: Port flashcards, FSRS and Notion import
 
 - **Depends on:** `rust-01`, `rust-05`, `rust-08`.
@@ -4535,6 +4633,20 @@ Keep the Python cases if any confirmation fails that check.
   a logarithmic lookup into a linear one. A full walk joins the quadratic
   and cubic negative controls.
 
+#### Exercise validation after an external change (#1508, #303)
+
+- **Hypothesis** — The native exercise gate rechecks a reference when the exercise stays the same but a runner input changes.
+- **Measurement** — Run `cargo test --locked -p careerbrew-exercises --test references` in hosted `native`. Count runner calls and compare the saved file byte for byte.
+- **Success** — Both cache settings must show a pass then a failure, two validations, zero saved-file changes and the same four ordered errors for duplicate rows. Retire one Python test file.
+- **Pivot** — Keep the suite if either mode skips one validation, writes one byte or reorders an error.
+- **Anchor** — The [exercise validator](../src/careerbrew/tutor/exercises.py) at `49a1ad70b` (2026).
+
+The native reference test starts with the real Sudoku reference. It then
+changes a marker outside the temporary checkout. The second validation
+must see the failing runner even though the exercise stayed the same.
+This checks validation results. The separate Python loading test still
+checks how often unchanged YAML files are parsed.
+
 ### rust-23: Port local voice, model routes and judge adapters
 
 - **Depends on:** `rust-04`, `rust-05`, `rust-21`.
@@ -4603,6 +4715,18 @@ Keep the Python cases if any confirmation fails that check.
   grader skips negated cues and reads a hyphen as a space (`voice.clauses`,
   `voice.affirms`). The `voice-answer` case covers all of it on both sides.
   Fewer recorded attempts leave 8 float leaves, not 12 (`FLOAT_LEAVES`).
+
+#### Voice grade confirmation (#303, #770)
+
+- **Hypothesis** — The native grader, command and web handler can enforce the same boundary between a proposal and a saved attempt.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test voice_grade` on hosted Linux and compare the six cases in `test_voice_grade.py`.
+- **Success** — Match all nine cue examples. Proposals and four rejected web confirmations add zero attempts. Each valid confirmation saves exactly the selected criteria. Retire one Python suite.
+- **Pivot** — Keep the suite if any cue, command hint, status or saved attempt differs.
+- **Anchor** — [Voice proposals and confirmations](../src/careerbrew/tutor/voice.py) at `c5c5e5f0b` (2026).
+
+The native check uses two temporary homes. It reads back the attempt log
+after the command, after each rejected confirmation and after valid writes.
+Keep `test_voice.py` for audio while malformed base64 still goes to Python.
 
 #### Voice CLI prediction (#298, 2026-12-14)
 
@@ -6162,6 +6286,29 @@ They also check the existing plugin path and the two shell warnings.
 
 ### rust-27: Port developer tools, test harnesses, installers and release checks
 
+**Hypothesis.** The native event lists, work-day counters and model
+routes can detect drift in the documents and the local model reservation.
+
+**Measurement.** Compare the original tile and reservation tests with
+`cargo test --locked -p careerbrew-cli --test repository_contracts`.
+Use static query text and one synthetic event. Send nothing.
+
+**Success.** Check all 18 queries, the complete activity command list,
+the event properties and the one reserved local model. Reject a planted
+unknown event and a second reservation. Retire two Python suites.
+
+**Pivot.** Retain the affected suite on one missing assertion, a changed
+answer or a planted example that passes.
+
+**Anchor.** [Rust 1.83 set equality and subsets](https://doc.rust-lang.org/1.83.0/std/collections/struct.BTreeSet.html#method.is_subset)
+(2024) defines the set comparisons used by these checks.
+
+The reservation check reads the local route through the voice crate
+and compares it with the single uncommented entry in `.agents/local-models`.
+The query checks compare the tiles with the reports crate's command and
+event lists. They also check work-day counters and the proxy event fields
+that survive filtering. The test does not send telemetry.
+
 - **Depends on:** `rust-00` to start. Each sub-step names what it waits for.
   The step ends after `rust-26`.
 - **Boundary:** repository operations, checks and distribution.
@@ -7474,6 +7621,19 @@ labels), an agentbrew state file it could read otherwise, and text output
 with a redaction input. `day.start` stays in the narrow row: the plain day
 start (the plan, the shell preflight, the sign-in probe and the morning
 handoff) and `--fix` still run in Python.
+
+**Refresh with local edits (#303, #225).**
+
+- **Hypothesis** — A real local upstream can exercise the native refresh command without changing the developer's checkout.
+- **Measurement** — Run `cargo test --locked -p careerbrew-cli --test refresh_checkouts` on hosted Linux. Compare the report with the commit IDs, index and file contents.
+- **Success** — Match all six Git states, including the four-commit overlap and the two-commit clean advance with edits. Mark the latter as updated. Keep all five skill and eval assertions. Retire one Python suite.
+- **Pivot** — Keep the suite if any edit moves, a count differs, a command forwards or a skill assertion fails.
+- **Anchor** — [Git 2.43 fast-forward behavior](https://git-scm.com/docs/git-merge/2.43.0) (2023).
+
+The command runs in a temporary clone with a local upstream.
+Git may access only that clone and its command directory. The installer
+and dependency commands are stubs. The test reads the index directly
+to check that a staged edit remains staged after a fast-forward.
 
 **`day.start --update-only` refresh stamp (2026-12-13, #477).** A successful
 refresh writes the encrypted `work/update-success.json` (Unix seconds from the shared calendar clock,
@@ -9951,6 +10111,19 @@ An unassessable ladder also refuses.
 - **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
+## Day-start repair and connector checks (#303)
+
+- **Hypothesis** — Native checks can reproduce failed repairs and stale connector warnings without looking up real credentials or running an update.
+- **Measurement** — Compare #422 and #1137 with `cargo test --locked -p careerbrew-cli --test startup_checks` and the native connector unit tests.
+- **Success** — Preserve the three-line tail, 200-character limit, repair order, exit codes and text and JSON details. Reject malformed responses and 4,097 bytes. Accept 4,096 bytes. Leave no live child after timeout or overflow. Retire two Python suites.
+- **Pivot** — Keep the affected suite for any lost assertion, surviving child, exposed value or unexpected lookup.
+- **Anchor** — [Original repair behavior](../src/careerbrew/workday/self_update.py) and [connector checks](../src/careerbrew/workday/mcp_check.py) at `3efe58ea1` (2026).
+
+The desktop connector rows run on macOS. Linux skips them in normal day start.
+The native unit tests supply the desktop values and fake command on both platforms.
+They check that an unknown value or unrelated server never starts a credential lookup.
+The repair tests run the native update command with a temporary launcher and fake tools.
+
 ## Recorded startup and pairing suites (#1236 package 1)
 
 **Hypothesis.** Recording the startup flag matrix and the masked refresh
@@ -10195,6 +10368,14 @@ and refuses plain HTTP outside this machine.
 **Pivot.** 1 run that sends a request Python would refuse: route the command back to Python.
 
 **Anchor.** Fowler (2024), [Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
+
+## The watcher controls in the web server (#1280)
+
+`POST /api/watch/pause`, `resume`, `off` and `reload` are native, and so is `on` while the watcher runs.
+They change `day/watch.json` under `day/watch.state.lock` and signal the watcher, as `day/watch.py` does.
+`on` with no running watcher goes to Python, which owns the process that it starts.
+A state file that Rust cannot read as Python does goes to Python before any write or signal.
+The test `test_a_watch_control_answers_writes_and_signals_as_python_does` runs both servers against a stand-in watcher that names each signal.
 
 ## The setup view in the web server (#1280)
 
@@ -10702,3 +10883,81 @@ The key file has mode 600 before it holds the key.
 - `day render` redacts its page lines once.
 - A day row with a summary, link or step text that is not a string goes to Python.
 - A promotion plan keeps its own ladder and level, and again needs the machine's own time zone.
+
+
+**Job search measure as a library (#1356, part 1):** `search.compute` moved from
+`crates/cbcli/src/steps/rust28f.rs` to `crates/career/src/search.rs`, with the
+same refusals, so the web server can use it without a copy.
+`GET /api/jobs/search` is still served by Python.
+Part 2 ports the rest of `center.build` and routes the request.
+
+
+## Read-only commands with a company plugin (#302)
+
+**Hypothesis.** `changes`, `checklist` and `peer status` refuse a plugin home only because of a blanket guard, so they can answer without Python.
+
+- `checklist` counts each plugin's evidence sources for "Connect a work tool".
+  `GET /api/checklist` uses the same reader.
+- `changes` hashes each plugin tree, ladder and company file.
+  It serves a first run and an unchanged snapshot.
+  A change with a plugin goes to Python before any write, because the pivot re-plans from plugin files.
+- `peer status` reads no plugin file.
+  The plugin's terms redact its text.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** Three fewer plugin rows need Python, and the served cases equal Python.
+**Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+## Review and weekly metrics with a company plugin (#302)
+
+**Hypothesis.** `review` and `metrics weekly` refuse a plugin home only because of a blanket guard.
+
+- `metrics weekly` obeys a plugin policy `metrics_share: false`.
+  A corporate machine still goes to Python, because of the readiness rows.
+- `review` accepts installed plugin files in a fresh home.
+  A home with outcome data still goes to Python, as before.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** Two fewer plugin rows need Python, and the served cases equal Python.
+**Pivot.** Keep the refusal for a command with one difference that one fix round does not close.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+## `indie run` with a company plugin (#302)
+
+**Hypothesis.** `indie run` reads no plugin file, so the plugin guard can go.
+
+- The plugin's terms redact its text and its run page summary.
+- A corporate machine still goes to Python, which refuses `indie`.
+
+**Measurement.** `cargo xtask python-need`, plugin column.
+**Success.** One fewer plugin row needs Python, and the served case equals Python.
+**Pivot.** Keep the refusal if one fix round does not close a difference.
+**Anchor.** Issue #1236 (2026) sets the cutover metric.
+
+
+## One answer for business text on a terminal (#1420)
+
+Python's `may_show_business()` is true on a terminal.
+`Ctx::shows_business()` gives the same answer for a home with no plugin.
+With a plugin, a terminal refuses, because the plugin policy decides.
+These nine commands print both forms: `data show`, `day history`,
+`day question list`, `day results`, `draft show`, `signals`,
+`work agent show`, `work claim list` and `work team list`.
+A form that is not ported still refuses, for example `day results --show`.
+`draft show`, `day question list`, `day history` and `day results` also refuse
+on a terminal that is not UTF-8, where Python stops with `UnicodeEncodeError`.
+`crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
+and the refusal cases.
+
+**Hypothesis.** One shared answer removes most of the 30 terminal refusals.
+
+**Measurement.** `cargo xtask python-need`, home `tty`.
+
+**Success.** 30 rows become 5 or fewer by 6 January 2027.
+
+**Pivot.** Fewer than 8 rows move in the first pull request: list the real
+reason for each row and split the work by reason.
+
+**Anchor.** Fowler (2024),
+[Strangler Fig](https://martinfowler.com/bliki/StranglerFigApplication.html).
