@@ -4492,7 +4492,7 @@ saved queue. The owner CLI still uses Python for goal writes and replanning.
 - **Measurement** — Run `cargo test --locked -p careerbrew-exercises --test references` in hosted `native`. Count runner calls and compare the saved file byte for byte.
 - **Success** — Both cache settings must show a pass then a failure, two validations, zero saved-file changes and the same four ordered errors for duplicate rows. Retire one Python test file.
 - **Pivot** — Keep the suite if either mode skips one validation, writes one byte or reorders an error.
-- **Anchor** — [Original exercise validation controls](https://github.com/fyodoriv/careerbrew/blob/49a1ad70bac653eda7f7740e274a4777a26aeb73/tests/unit/test_exercise_cache_runtime_probe.py) (2026).
+- **Anchor** — The [exercise validator](../src/careerbrew/tutor/exercises.py) at `49a1ad70b` (2026).
 
 The native reference test starts with the real Sudoku reference. It then
 changes a marker outside the temporary checkout. The second validation
