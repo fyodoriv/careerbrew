@@ -73,6 +73,7 @@ pub struct Home {
     /// `PATH` for every side: `/usr/bin:/bin`, or a fake tools folder first
     /// (`fake_tools`).
     pub path: String,
+    pub console_bin: PathBuf,
     /// Temporary values specific to this synthetic home, for portable records.
     pub aliases: Vec<(String, &'static str)>,
     /// Extra environment for every side (`with_env`).
@@ -278,6 +279,7 @@ fn prepare_with(
         key: format!("{}{sep}backup.key", live.join("home").display()),
         path: std::env::var("CAREERBREW_TEST_TOOL_PATH")
             .unwrap_or_else(|_| "/usr/bin:/bin".to_owned()),
+        console_bin: BIN.into(),
         aliases: Vec::new(),
         env: Vec::new(),
         _dir: dir,
@@ -325,7 +327,12 @@ pub fn portable(mut text: String, aliases: &[(String, &'static str)]) -> String 
     text
 }
 
-fn walk_with(root: &Path, dir: &Path, out: &mut Vec<String>, aliases: &[(String, &'static str)]) {
+pub fn walk_with(
+    root: &Path,
+    dir: &Path,
+    out: &mut Vec<String>,
+    aliases: &[(String, &'static str)],
+) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };
@@ -345,7 +352,7 @@ fn walk_with(root: &Path, dir: &Path, out: &mut Vec<String>, aliases: &[(String,
                         Err(binary) => binary.into_bytes(),
                     }
                 };
-                out.push(file_line(&rel, &bytes));
+                out.push(file_line(&portable(rel, aliases), &bytes));
             }
         }
     }
@@ -382,7 +389,7 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
             .output()
             .unwrap(),
         Side::Console => python(home, args)
-            .env("CAREERBREW_NATIVE_BIN", BIN)
+            .env("CAREERBREW_NATIVE_BIN", &home.console_bin)
             .output()
             .unwrap(),
         Side::Native => {
@@ -394,6 +401,36 @@ pub fn observe_current(home: &Home, args: &[&str], side: &Side) -> Observed {
     };
     let mut files = Vec::new();
     walk_with(&home.data, &home.data, &mut files, &home.aliases);
+    // A sealed day record embeds the checkout path. Compare its normalized
+    // contents and verify that it stayed sealed, even if the path grew.
+    if home.aliases.iter().any(|(_, label)| *label == "<repo>") {
+        for line in &mut files {
+            let rel = line.split_once(' ').unwrap().0;
+            if rel.starts_with("day/work-")
+                && rel.ends_with(".json")
+                && !home.data.join(".plaintext").exists()
+            {
+                let path = home.data.join(rel);
+                let raw = std::fs::read(&path).unwrap();
+                assert!(raw.starts_with(b"CBV1\n") || raw.starts_with(b"gAAAAA"));
+                let keys = |create| {
+                    careerbrew_vault::synthetic::key_for_data(
+                        &home.data,
+                        Path::new(&home.key),
+                        create,
+                    )
+                };
+                let text = careerbrew_vault::store::Store::new(&home.data, true, &keys)
+                    .read_text(&path, None, false)
+                    .unwrap()
+                    .unwrap();
+                *line = format!(
+                    "{} sealed",
+                    file_line(rel, portable(text, &home.aliases).as_bytes())
+                );
+            }
+        }
+    }
     files.sort();
     let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -415,6 +452,56 @@ pub fn argv(name: &str) -> Vec<&str> {
 /// Runs `argv` under a pseudo-terminal and prints what it wrote (with
 /// `\r\n` as `\n`); exits with its exit code.
 pub const PTY: &str = "import os, pty, sys\npid, fd = pty.fork()\nif pid == 0:\n    os.execv(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n    try:\n        chunk = os.read(fd, 65536)\n    except OSError:\n        break\n    if not chunk:\n        break\n    out += chunk\n_, status = os.waitpid(pid, 0)\nsys.stdout.write(out.decode().replace('\\r\\n', '\\n'))\nsys.exit(os.waitstatus_to_exitcode(status))\n";
+
+/// Capture the native binary through a real terminal in Python-free suites.
+pub fn native_terminal(home: &Home, args: &[&str]) -> Observed {
+    use std::{fs::File, io::Read, os::fd::FromRawFd, process::Command, ptr};
+    restore(home);
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable. Request default terminal settings.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
+    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let mut cmd = Command::new(BIN);
+    base(&mut cmd, home);
+    let mut child = cmd
+        .args(args)
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(cmd);
+    let mut output = String::new();
+    if let Err(err) = reader.read_to_string(&mut output) {
+        // Linux reports EIO after the last slave handle closes.
+        assert_eq!(err.raw_os_error(), Some(libc::EIO));
+    }
+    let code = child.wait().unwrap().code();
+    let mut files = Vec::new();
+    walk_with(&home.data, &home.data, &mut files, &home.aliases);
+    files.sort();
+    let events = std::fs::read_to_string(home.data.join("logs/events.jsonl"))
+        .unwrap_or_default()
+        .lines()
+        .map(normalize)
+        .collect();
+    Observed {
+        code,
+        stdout: portable(output.replace("\r\n", "\n"), &home.aliases),
+        files,
+        events,
+    }
+}
 
 /// `observe` with stdout on a terminal.
 pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
@@ -442,7 +529,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
     }
     let output = cmd.output().unwrap();
     let mut files = Vec::new();
-    walk(&h.data, &h.data, &mut files);
+    walk_with(&h.data, &h.data, &mut files, &h.aliases);
     files.sort();
     let events = std::fs::read_to_string(h.data.join("logs/events.jsonl"))
         .unwrap_or_default()
@@ -451,7 +538,7 @@ pub fn observe_tty(h: &Home, args: &[&str], side: &Side) -> Observed {
         .collect();
     Observed {
         code: output.status.code(),
-        stdout: String::from_utf8(output.stdout).unwrap(),
+        stdout: portable(String::from_utf8(output.stdout).unwrap(), &h.aliases),
         files,
         events,
     }
@@ -467,7 +554,14 @@ pub fn assert_same_tty(h: &Home, args: &[&str], label: &str) {
 }
 
 pub fn assert_refused_tty(h: &Home, args: &[&str], label: &str) {
-    let direct = observe_tty(h, args, &Side::Native);
+    check_tty_refusal(observe_tty(h, args, &Side::Native), label);
+}
+
+pub fn native_tty_refusal(h: &Home, args: &[&str], label: &str) {
+    check_tty_refusal(native_terminal(h, args), label);
+}
+
+fn check_tty_refusal(direct: Observed, label: &str) {
     assert_eq!(direct.code, Some(64), "{label}: served natively");
     // On a terminal, stderr shares the pty, so the hand-over notice is the
     // only line allowed.
@@ -518,4 +612,94 @@ pub fn synthetic_index(home: &mut Home) {
         .status()
         .unwrap()
         .success());
+}
+
+/// A fake git: careerbrew's own checkout (`FAKE_TOP`, origin `FAKE_URL`),
+/// and a second one at `FAKE_OTHER` (origin `FAKE_OTHER_URL`), told apart
+/// by the `-C` folder. Both are current; any other git call fails.
+const DAY_GIT: &str = r#"dir=""
+while [ "$1" = -C ]; do dir="$2"; shift 2; done
+top="$FAKE_TOP"; url="$FAKE_URL"
+if [ -n "$FAKE_OTHER" ]; then
+  case "$dir" in "$FAKE_OTHER"|"$FAKE_OTHER"/*) top="$FAKE_OTHER"; url="$FAKE_OTHER_URL" ;; esac
+fi
+case "$*" in
+"rev-parse --show-toplevel") echo "$top" ;;
+"config --get remote.origin.url") if [ -n "$url" ]; then echo "$url"; else exit 1; fi ;;
+"rev-parse --short=12 HEAD") echo 111111111111 ;;
+"symbolic-ref --quiet --short HEAD") echo main ;;
+"rev-parse --abbrev-ref --symbolic-full-name @{u}") echo origin/main ;;
+"status --porcelain --untracked-files=no") : ;;
+"fetch --quiet --no-tags") exit 0 ;;
+"rev-list --left-right --count HEAD...@{u}") printf '0\t0\n' ;;
+*) exit 1 ;;
+esac"#;
+
+/// Give both day-run suites the same synthetic checkout and shell tools.
+pub fn day_tools(mut h: Home) -> Home {
+    use std::os::unix::fs::PermissionsExt;
+    // Check preflight with the same synthetic PATH on both hosts.
+    h.path = "/nonexistent".into();
+    fake_tools(
+        &mut h,
+        &[
+            ("git", DAY_GIT),
+            ("uv", "exit 0"),
+            ("bash", "exit 0"),
+            ("true", "exit 0"),
+            ("sed", "echo GNU"),
+            ("sh", r#"exec /bin/sh "$@""#),
+        ],
+    );
+    let bin = h._dir.path().join("launcher-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let launcher = bin.join("careerbrew");
+    std::fs::write(
+        &launcher,
+        "#!/bin/sh\n# careerbrew launcher, written by scripts/install-launcher.sh\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let top = repo().display().to_string();
+    h.aliases.push((top.clone(), "<repo>"));
+    native_checkout(&mut h);
+    with_env(&mut h, "FAKE_TOP", &top);
+    with_env(
+        &mut h,
+        "FAKE_URL",
+        "git@github.com:synth-owner/careerbrew.git",
+    );
+    with_env(&mut h, "CAREERBREW_BIN_DIR", &bin.display().to_string());
+    with_env(&mut h, "CAREERBREW_NATIVE_PYTHON", "/nonexistent/python");
+    h
+}
+
+/// The reference and the binary can come from separate checkouts.
+/// Give native commands their own knowledge files and step paths,
+/// including when the pinned console starts the binary.
+pub fn native_checkout(h: &mut Home) {
+    use std::os::unix::fs::PermissionsExt;
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../..")
+        .canonicalize()
+        .unwrap();
+    h.aliases.push((built.display().to_string(), "<repo>"));
+    with_env(h, "CAREERBREW_NATIVE_REPO", built.to_str().unwrap());
+    if built != repo() {
+        // The pinned console supplies its own root. Restore the native
+        // build root so public_about can validate the compiled step paths.
+        let launcher = h._dir.path().join("step-bin");
+        std::fs::write(
+            &launcher,
+            r#"#!/bin/sh
+export CAREERBREW_NATIVE_REPO="$BUILD_ROOT"
+exec "$STEP_BIN" "$@"
+"#,
+        )
+        .unwrap();
+        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        with_env(h, "BUILD_ROOT", built.to_str().unwrap());
+        with_env(h, "STEP_BIN", BIN);
+        h.console_bin = launcher;
+    }
 }

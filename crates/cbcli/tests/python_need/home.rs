@@ -34,6 +34,7 @@ pub fn snapshot(plugin: bool) -> Home {
         path: bin.to_str().unwrap().to_owned(),
         env: Vec::new(),
         aliases: Vec::new(),
+        console_bin: common::BIN.into(),
         _dir: dir,
     };
     fs::create_dir_all(&home.home).unwrap();

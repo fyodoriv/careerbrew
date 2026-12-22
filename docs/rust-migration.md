@@ -5,7 +5,8 @@
 **Hypothesis.** Replaying Python observations lets the Rust 21 step tests
 check teaching, goals and drills in a checkout without Python. Preserve the
 served and refused cases, file checks, event rows and live console comparison
-during recording. The reference is `75c94762b77ba1e2d16a9cf10c5387bf71d2f06c`.
+during recording. The reference is `7a3aa98ffb12d28af038aab77113b62b2bfed486`.
+This train includes the registry flag check and the new teaching catalog.
 
 **Measurement.** Run `heavy-run scripts/step-oracle.sh record` twice and
 compare the JSON bytes. Run `heavy-run scripts/step-oracle.sh replay` before
@@ -7485,6 +7486,72 @@ step has a registered Rust candidate yet, so no real record exists.
   earlier work came in with the initial public release.
 - `docs/proof/` holds no Rust migration result. Its only Rust content is the
   crate licence list.
+
+## Replaying terminal and file controls (#1236 package 1)
+
+**Hypothesis.** A native pseudoterminal paired with saved Python
+observations lets six suites run without an interpreter. The terminal
+and pipe cases must keep their different disclosure checks.
+
+**Measurement.** Record twice, compare the JSON bytes and run the
+tests with no Python on PATH or local virtual environment.
+
+```sh
+heavy-run scripts/step-oracle.sh record step_rust13 step_rust17 step_rust28absorb step_rust28b2 step_rust28ework step_unowned
+heavy-run scripts/step-oracle.sh replay
+git grep -L 'mod oracle;' -- 'crates/cbcli/tests/step*.rs' | wc -l
+```
+
+**Success.** All 129 original tests pass. Six fewer step files start
+Python. Zero unstable records and zero runtime refusal changes.
+
+**Pivot.** Keep live comparison for any lost disclosure control, changed
+answer, unstable fixture, real service call or missing terminal check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+### Refresh the Python reference after #1218
+
+**Hypothesis.** Moving the pin to `f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0`
+restores the hidden-output check for `data show`. The previous Python
+revision predates the new path. **Measurement.** Regenerate every
+recorded suite twice and compare all JSON bytes. **Success.** One
+matching hidden-output case, zero regressions in the 21 earlier suites
+and zero unstable bytes. **Pivot.** Investigate any new mismatch before
+shipping the revised pin. **Anchor.** The Python store change in #1218
+(2026) defines this case.
+
+### Refuse public exports before writing (#303)
+
+**Hypothesis.** Passing the CLI's profile terms to the report validator
+will stop an export before it records success or writes a row. The
+validator currently reads only the separate terms file.
+
+**Measurement.** Run `heavy-run scripts/step-oracle.sh record step_unowned`
+then `heavy-run scripts/step-oracle.sh replay`. Compare status, events,
+stdout and output files in `report_public_matches_python`.
+
+**Success.** The profile case exits 1 with zero files and zero success
+events. All five ordinary export controls keep matching Python. **Pivot.**
+Stop the port for any accepted unsafe report or any changed clean result.
+
+**Anchor.** The [Python export validator](../src/careerbrew/repo_health.py#L230-L244) (2026).
+
+### Replaying a terminal
+
+The test process opens a pseudoterminal and attaches the native command
+to it. The pinned recorder captures the reference output, exit status,
+files and events for the same arguments. The reference and native
+commands each use their own checkout for workflow and knowledge files.
+Give the recorder its own Cargo target directory when you run it in a
+second worktree. The CLI compares its build path with the checkout
+reported by the launcher.
+
+Use `<root>` for paths under a synthetic home and `<repo>` for the
+checkout. Leave the rest of each path intact. A sheet to import can
+live beside the home snapshot, so restoring the snapshot never deletes
+the sheet.
+
 
 ## Release and leak-check replay (#1236 package 1)
 
