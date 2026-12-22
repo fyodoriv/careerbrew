@@ -711,12 +711,15 @@ pub fn job_case(home: &Home, args: &[&str], must_serve: bool, label: &str) {
 
 #[test]
 fn replay_signs_files_arguments_and_environment() {
+    // Other tests of this binary set the shared clock while this one runs.
     let scenario = |files| {
-        prepare_setup(&Setup {
+        let mut home = prepare_setup(&Setup {
             id: "signature",
             cli: &[],
             files,
-        })
+        });
+        common::with_env(&mut home, "CAREERBREW_NOW", "2026-11-20T10:00:00+00:00");
+        home
     };
     let mut home = scenario(&[("fixture.txt", "a")]);
     let args = &["checkup"];

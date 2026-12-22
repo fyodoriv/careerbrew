@@ -9879,7 +9879,7 @@ and compare the assertions with the original Python test on the same files.
 change. The flag order and confirmation checks pass and one Python file goes.
 **Pivot.** Keep the Python check if any assertion is missing or the native
 test accepts a changed confirmation or misplaced flag.
-**Anchor.** [The confirmation change in #641](https://github.com/fyodoriv/careerbrew/pull/641) (2026).
+**Anchor.** [The frozen confirmation catalog](../xtask/tests/fixtures/capture/actions-reference-indie-confirm-v24.json) (2026).
 
 ### Replay individual verification phases (#303)
 
