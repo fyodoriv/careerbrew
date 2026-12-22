@@ -16,7 +16,8 @@
         "files": [],
         "stdout": "error: 'unknown card nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "a53a0388ae0ef2e5a313e988638bac21251e28b3e6deea73e279209fa2a47e9b"
     },
     "an_unknown_card_and_a_public_one#1": {
       "args": [
@@ -33,7 +34,8 @@
         "files": [],
         "stdout": "error: 'unknown card nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "c466fe5bff599954b4e7928a2c4893404f49f8f87dccf9584453f2cd1173d7df"
     },
     "an_unknown_card_and_a_public_one#10": {
       "args": [
@@ -53,7 +55,8 @@
         ],
         "stdout": "kb-b34d21ae5816 is back in the queue\n"
       },
-      "served": true
+      "served": true,
+      "start": "93bdeafbf856bf605e9181b21696a2d7d0c0e9c06ce1ba64de547f9392252a6b"
     },
     "an_unknown_card_and_a_public_one#11": {
       "args": [
@@ -74,7 +77,8 @@
         ],
         "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "e7ad61945799409b91932126c35f02bcdc8f7ae535106706083708378fbbaaef"
     },
     "an_unknown_card_and_a_public_one#12": {
       "args": [
@@ -94,7 +98,8 @@
         ],
         "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "e91f708690e1df2c23e07f9a301bd8957055d38e96d029f2bc5068a9e5274845"
     },
     "an_unknown_card_and_a_public_one#13": {
       "args": [
@@ -115,7 +120,8 @@
         ],
         "stdout": "kb-b34d21ae5816 is back in the queue\n"
       },
-      "served": true
+      "served": true,
+      "start": "8716d34b0d92ccce6b0f54293c476a1f35c9f41506c62da44e07ea7aa236f541"
     },
     "an_unknown_card_and_a_public_one#2": {
       "args": [
@@ -138,7 +144,8 @@
         ],
         "stdout": "kb-b34d21ae5816: good; next review 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "1961ee2d7355972d53b1ee8a15ab53dc9ac4d419dbceb90fa953c3d01afde948"
     },
     "an_unknown_card_and_a_public_one#3": {
       "args": [
@@ -157,7 +164,8 @@
         ],
         "stdout": "kb-b34d21ae5816 is back in the queue\n"
       },
-      "served": true
+      "served": true,
+      "start": "295eb254a8340530eb02af530528b6c824a90d216af8b73493de86b42c9f95ff"
     },
     "an_unknown_card_and_a_public_one#4": {
       "args": [
@@ -177,7 +185,8 @@
         ],
         "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "73ec01d177869c61a97d05a1e5ae096e821fcd3097d620e98232885d4ab2083e"
     },
     "an_unknown_card_and_a_public_one#5": {
       "args": [
@@ -196,7 +205,8 @@
         ],
         "stdout": "error: '[REDACTED] [REDACTED] nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "204440461c708b87de08097844ee33d296e8df0f84f5fbc2517a0c474ddb4fba"
     },
     "an_unknown_card_and_a_public_one#6": {
       "args": [
@@ -220,7 +230,8 @@
         ],
         "stdout": "kb-b34d21ae5816: good; next review 2026-11-20\n"
       },
-      "served": true
+      "served": true,
+      "start": "ef7aa572a82a989c904aa2af11e3010cd373fa10ef8cd69fe46f1d29142a56b9"
     },
     "an_unknown_card_and_a_public_one#7": {
       "args": [
@@ -240,7 +251,8 @@
         ],
         "stdout": "kb-b34d21ae5816 is back in the queue\n"
       },
-      "served": true
+      "served": true,
+      "start": "e5e2dbbbadcd254c2993ae16db61e6ff5cf6defedf5bedefabb32072d107347d"
     },
     "an_unknown_card_and_a_public_one#8": {
       "args": [
@@ -260,7 +272,8 @@
         ],
         "stdout": "error: 'unknown card nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "2def2df237df0cc19252168de765a1e76cf846061bf87f60adbce2e2c54fa85b"
     },
     "an_unknown_card_and_a_public_one#9": {
       "args": [
@@ -279,7 +292,8 @@
         ],
         "stdout": "error: 'unknown card nope'\n"
       },
-      "served": true
+      "served": true,
+      "start": "44146f08a5020ef8a7c57d2f1cbbdcde23ca62cd7ed9530066cdc8b71f6d20c4"
     },
     "an_unknown_library_page_and_a_saved_one#0": {
       "args": [
@@ -299,7 +313,8 @@
         ],
         "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "b235dd9c0448a0c1550caa72c71fae0d54bf45445fa89f4d2478c768ff84c17c"
     },
     "an_unknown_library_page_and_a_saved_one#1": {
       "args": [
@@ -319,7 +334,8 @@
         ],
         "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
       },
-      "served": true
+      "served": true,
+      "start": "4bb750d2c00d4f64a48fc63a130d725208184d5c21522838ecbc737b51996e98"
     },
     "an_unknown_library_page_and_a_saved_one#2": {
       "args": [
@@ -340,7 +356,8 @@
         ],
         "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "86cbcdcbf2f2f526d64d0ab3a1460404ba3b222764f460166bb06140afad9b51"
     },
     "an_unknown_library_page_and_a_saved_one#3": {
       "args": [
@@ -361,7 +378,8 @@
         ],
         "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
       },
-      "served": true
+      "served": true,
+      "start": "ec9ad5e757c2bed7f6663e0d210397ee6f36467c20b2e05263d08c075c793181"
     },
     "an_unknown_library_page_and_a_saved_one#4": {
       "args": [
@@ -382,7 +400,8 @@
         ],
         "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "a5460bd0a9ff1004aaa788e40a928e4059afa338e9dc70b10c0083d0a8c300e6"
     },
     "an_unknown_library_page_and_a_saved_one#5": {
       "args": [
@@ -403,7 +422,8 @@
         ],
         "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
       },
-      "served": true
+      "served": true,
+      "start": "637b2a54063306bc02b84b43f5075d08ca08dd8990e5ef98975679841a0e19ce"
     },
     "an_unknown_library_page_and_a_saved_one#6": {
       "args": [
@@ -425,7 +445,8 @@
         ],
         "stdout": "error: 'no library page zz (see careerbrew library list)'\n"
       },
-      "served": true
+      "served": true,
+      "start": "3605fd3f19857672fcb37a811db6b3376b8ee9c777dc12e6395fcb863bbbb577"
     },
     "an_unknown_library_page_and_a_saved_one#7": {
       "args": [
@@ -447,7 +468,8 @@
         ],
         "stdout": "# Graph notes\n\nBFS uses a queue.\n\n"
       },
-      "served": true
+      "served": true,
+      "start": "1c5378b3ef52586100b77dac5a71d1d0b4b67fddbd73805bb0c643ac3c957e23"
     },
     "an_unknown_notification_and_a_stored_one#0": {
       "args": [
@@ -468,7 +490,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fa5e1ecf1de7896c319249568460a4704726280efdad59766d24ea1a74f6d80e"
     },
     "an_unknown_notification_and_a_stored_one#1": {
       "args": [
@@ -489,7 +512,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "044c85d773a8a9947a5257856bb7686824fa7dc86fd4c1b50dd29d18994d3cfe"
     },
     "an_unknown_notification_and_a_stored_one#10": {
       "args": [
@@ -512,7 +536,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "42ad570d77b6c8d8a39b837ec17b644e73390b97337d4b3d118e5b2d63a0eeaf"
     },
     "an_unknown_notification_and_a_stored_one#11": {
       "args": [
@@ -536,7 +561,8 @@
         ],
         "stdout": "n-0004: read\n"
       },
-      "served": true
+      "served": true,
+      "start": "f7486d9f87aa241290e11496dbca2e205f98943bdbd99b15c8b3a623e353c146"
     },
     "an_unknown_notification_and_a_stored_one#2": {
       "args": [
@@ -558,7 +584,8 @@
         ],
         "stdout": "n-0004: read\n"
       },
-      "served": true
+      "served": true,
+      "start": "c6bb963edfb1ae2a7eb93e97038135ad7145745b679312e580c7176a91696228"
     },
     "an_unknown_notification_and_a_stored_one#3": {
       "args": [
@@ -580,7 +607,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "635c3261aa11d871f38c80f544912110f73e70b5459ce43d8b3bedd0555865d1"
     },
     "an_unknown_notification_and_a_stored_one#4": {
       "args": [
@@ -602,7 +630,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "bba1aa2ed5967fe42f341e9fa113c798f86caf10d094e8cf056aa3454616446d"
     },
     "an_unknown_notification_and_a_stored_one#5": {
       "args": [
@@ -625,7 +654,8 @@
         ],
         "stdout": "n-0004: read\n"
       },
-      "served": true
+      "served": true,
+      "start": "2dbda0b1ec5119176d61f775fc2e40d64fb4ed2ebde10cf5719b55019ba86103"
     },
     "an_unknown_notification_and_a_stored_one#6": {
       "args": [
@@ -647,7 +677,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2e2137edd14c492ad8e0a61907b1165c657a32198cd83791b8cff18f8d65cd74"
     },
     "an_unknown_notification_and_a_stored_one#7": {
       "args": [
@@ -669,7 +700,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4a2d4001d8f0b0cfd753abecc055d1a9a0f098f600edb29764be9a1102413151"
     },
     "an_unknown_notification_and_a_stored_one#8": {
       "args": [
@@ -692,7 +724,8 @@
         ],
         "stdout": "n-0004: read\n"
       },
-      "served": true
+      "served": true,
+      "start": "41542b0c7def5cb813f0ae2f1afa21c7a8cdce25f510b890ee3580a37541c442"
     },
     "an_unknown_notification_and_a_stored_one#9": {
       "args": [
@@ -715,7 +748,8 @@
         ],
         "stdout": "error: no notification n-9999 (see: careerbrew notify list)\n"
       },
-      "served": true
+      "served": true,
+      "start": "70f91784f0b628be5cd3ce1ce8af212dfdb8ecc4fae45f2ae2901cfb010cf1e7"
     },
     "an_unknown_session_and_a_valid_one#0": {
       "args": [
@@ -738,7 +772,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "da4fb397742816efdf17a772ad694a3ce7bfcb558538b86a268ee3c2d1c0b956"
     },
     "an_unknown_session_and_a_valid_one#1": {
       "args": [
@@ -761,7 +796,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d76d251b27e1dca6b0a92fe4da22d51c8f58fba674f558396dfd891ec160a7c"
     },
     "an_unknown_session_and_a_valid_one#10": {
       "args": [
@@ -785,7 +821,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "efd9f12342b5e0e77028eb50f46af8c4252c79db7c49c0bd13bbf353360749d4"
     },
     "an_unknown_session_and_a_valid_one#11": {
       "args": [
@@ -809,7 +846,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fec2410eb235ba969e8ab1568861bae2cea1ab0fd44ab403d7946379b0513bac"
     },
     "an_unknown_session_and_a_valid_one#12": {
       "args": [
@@ -833,7 +871,8 @@
         ],
         "stdout": "session PR state recorded: ready\n"
       },
-      "served": true
+      "served": true,
+      "start": "53cca187e02982a73365eeb5407ee1c06c246f55cb74e6eaa227d4bf1bb47acf"
     },
     "an_unknown_session_and_a_valid_one#13": {
       "args": [
@@ -857,7 +896,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "72dd93f2b75565d5b8de0e4e081f6ed7c15e5fb93af6af94f6502ac11b46aae2"
     },
     "an_unknown_session_and_a_valid_one#14": {
       "args": [
@@ -883,7 +923,8 @@
         ],
         "stdout": "claimed browser:sso for session sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --session sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "2d78e05f41e51b41aa9e6b873ba9fb8bf500d7da5029d6f52ca77c216f878983"
     },
     "an_unknown_session_and_a_valid_one#15": {
       "args": [
@@ -908,7 +949,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2ffd08386d348b6a485916997225b1fccb106ece585593c9a49e6f0506030daa"
     },
     "an_unknown_session_and_a_valid_one#16": {
       "args": [
@@ -933,7 +975,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4fe7cef5157b5758835fc18db658c14822171015c1dd1f129c108908bdd26022"
     },
     "an_unknown_session_and_a_valid_one#17": {
       "args": [
@@ -958,7 +1001,8 @@
         ],
         "stdout": "[REDACTED] PR state recorded: ready\n"
       },
-      "served": true
+      "served": true,
+      "start": "d2a3295ced7220fe0cd4f7d0a46f3cd5af5ba515bbc698d4204d160c6103efbe"
     },
     "an_unknown_session_and_a_valid_one#18": {
       "args": [
@@ -983,7 +1027,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9afe99ef103e716223e5566efeecfacbb236fbe09fe1381c0d4d0235b10d42d7"
     },
     "an_unknown_session_and_a_valid_one#19": {
       "args": [
@@ -1010,7 +1055,8 @@
         ],
         "stdout": "claimed browser:sso for [REDACTED] sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --[REDACTED] sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "6bd68d20a08d0aaac23139396a7e38ba67536a720f29e57f6f4c356d89e124ad"
     },
     "an_unknown_session_and_a_valid_one#2": {
       "args": [
@@ -1033,7 +1079,8 @@
         ],
         "stdout": "session PR state recorded: ready\n"
       },
-      "served": true
+      "served": true,
+      "start": "c8a1ea4d860a55a3d0da2ae2a93cef7e8758d31ce76622e4116e2c9cac84e454"
     },
     "an_unknown_session_and_a_valid_one#3": {
       "args": [
@@ -1056,7 +1103,8 @@
         ],
         "stdout": "error: no open session 'nope': open one with `careerbrew work session open <project> --id <session id>` (careerbrew work session list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4cb73e3058ac288b372603be2f8598155e64d06e2cb9ac45a1d53efc452e50ad"
     },
     "an_unknown_session_and_a_valid_one#4": {
       "args": [
@@ -1081,7 +1129,8 @@
         ],
         "stdout": "claimed browser:sso for session sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --session sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "56d683aa16aee0921743a6d1ec24f42d94c692cb4782251f489cecc8fa5af53f"
     },
     "an_unknown_session_and_a_valid_one#5": {
       "args": [
@@ -1105,7 +1154,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a26bec52ad9ee9ea2e2491bbbaee5c138e486dcbc03a69f57481bdc29fd0e0ba"
     },
     "an_unknown_session_and_a_valid_one#6": {
       "args": [
@@ -1129,7 +1179,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "a317dbe60ab084ea98188ce431ac9ea20b3fc113b7cdab48824b623bb7d7689e"
     },
     "an_unknown_session_and_a_valid_one#7": {
       "args": [
@@ -1153,7 +1204,8 @@
         ],
         "stdout": "[REDACTED] PR state recorded: ready\n"
       },
-      "served": true
+      "served": true,
+      "start": "123ccce0130320f72dba393f0df40bf9d90ad7441e510e0687bbf2296e940ce0"
     },
     "an_unknown_session_and_a_valid_one#8": {
       "args": [
@@ -1177,7 +1229,8 @@
         ],
         "stdout": "error: no open [REDACTED] 'nope': open one with `careerbrew work [REDACTED] open <project> --id <[REDACTED] id>` (careerbrew work [REDACTED] list shows them) (breaks US-107)\n"
       },
-      "served": true
+      "served": true,
+      "start": "9a7734d020fc6fa8b8c13cd897010f0f46822e88cc06a705fa27c9127acd7481"
     },
     "an_unknown_session_and_a_valid_one#9": {
       "args": [
@@ -1203,7 +1256,8 @@
         ],
         "stdout": "claimed browser:sso for [REDACTED] sess-1 until 09:30; release it when done: careerbrew work claim release browser:sso --[REDACTED] sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "b83850cacd544a2f0f8c56d5ac7fbbfb3eadd11f6c9c03f14e2e8494f519765a"
     },
     "import_without_and_with_a_pairing_key#0": {
       "args": [
@@ -1222,7 +1276,8 @@
         ],
         "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "1a083a0bb9e929be07f067321132289839c778954d278f25887f33ec0fc99f23"
     },
     "import_without_and_with_a_pairing_key#1": {
       "args": [
@@ -1242,7 +1297,8 @@
         ],
         "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "23c361995842bd252cc413a13db55c970f46a253e3e72e4e954b5dd9f00c508a"
     },
     "import_without_and_with_a_pairing_key#2": {
       "args": [
@@ -1262,7 +1318,8 @@
         ],
         "stdout": "error: this machine is not paired (fix: `careerbrew pair init` on one machine, `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f7f5b8294f54262c4c011a1b50eac24342787eed1d32e0c3496306d07c31c9db"
     },
     "import_without_and_with_a_pairing_key#3": {
       "args": [
@@ -1283,7 +1340,8 @@
         ],
         "stdout": "error: this [REDACTED] is not paired (fix: `careerbrew pair init` on one [REDACTED], `pair join <key>` on the other)\n"
       },
-      "served": true
+      "served": true,
+      "start": "2ea83ccea2b7081b14f8dbc96848a85b3583ff1495278a563ca6ed51f4f68594"
     },
     "import_without_and_with_a_pairing_key#4": {
       "args": [
@@ -1305,7 +1363,8 @@
         ],
         "stdout": "imported bundle from personal machine: 2 new record(s)\n"
       },
-      "served": true
+      "served": true,
+      "start": "4b0403c00a89283796b654f30f57fe0857a13d72fa33333c974f9c2685b4bf3e"
     },
     "learn_reads_a_time_without_a_zone#0": {
       "args": [
@@ -1331,7 +1390,8 @@
         ],
         "stdout": "    0%  core  (1 left)\nalpha: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
       },
-      "served": true
+      "served": true,
+      "start": "59783cf651a129d06e65aceca0ff7a749971a6fb4cc2fa5e5444a59a9c89c797"
     },
     "learn_reads_a_time_without_a_zone#1": {
       "args": [
@@ -1357,7 +1417,8 @@
         ],
         "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
       },
-      "served": true
+      "served": true,
+      "start": "ce02657550554edd4a0854a50d55b3f948d09359db61d50b17702c93437656e1"
     },
     "learn_reads_a_time_without_a_zone#10": {
       "args": [
@@ -1384,7 +1445,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "5a0e520f29861ecdb548981d1b9e6582a0115e50dcfaee758faab732e3f0c329"
     },
     "learn_reads_a_time_without_a_zone#11": {
       "args": [
@@ -1411,7 +1473,8 @@
         ],
         "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
       },
-      "served": true
+      "served": true,
+      "start": "16c30f004708bdc3afdc5451e6994c7b9dd5cad589430b24f6147e2d85b314ab"
     },
     "learn_reads_a_time_without_a_zone#12": {
       "args": [
@@ -1438,7 +1501,8 @@
         ],
         "stdout": "    0%  core  (1 left)\n[REDACTED]: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
       },
-      "served": true
+      "served": true,
+      "start": "859c3770b2ea8d12a9a8fc8edf49cbad39a92b6c6f9282383b8e3f5c4de2717a"
     },
     "learn_reads_a_time_without_a_zone#13": {
       "args": [
@@ -1465,7 +1529,8 @@
         ],
         "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
       },
-      "served": true
+      "served": true,
+      "start": "c1c517531d0f23621a43e1c3aa50945bb725be7f36f19f43eb3a5d8e191ef648"
     },
     "learn_reads_a_time_without_a_zone#14": {
       "args": [
@@ -1492,7 +1557,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "295419bd8211b1e6882fdf1f82185493ec674896c11dc205524ff5fa54faffe8"
     },
     "learn_reads_a_time_without_a_zone#15": {
       "args": [
@@ -1519,7 +1585,8 @@
         ],
         "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
       },
-      "served": true
+      "served": true,
+      "start": "b55389555d38f7a89562e12d4b20e2ebad89c382783761ac39d6f34260517d85"
     },
     "learn_reads_a_time_without_a_zone#2": {
       "args": [
@@ -1545,7 +1612,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "8f17408e70c053e10f9dd62eb0f59b1b39c7b22cd34a75606914fdaaed1d57ba"
     },
     "learn_reads_a_time_without_a_zone#3": {
       "args": [
@@ -1571,7 +1639,8 @@
         ],
         "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
       },
-      "served": true
+      "served": true,
+      "start": "431bfe8b80daa2e5e8b3812b48b22f8674828e1105cea0b86ba6d8993308b96c"
     },
     "learn_reads_a_time_without_a_zone#4": {
       "args": [
@@ -1597,7 +1666,8 @@
         ],
         "stdout": "    0%  core  (1 left)\n[REDACTED]: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
       },
-      "served": true
+      "served": true,
+      "start": "812f2f87ac654dc422e63e2e838759a819ace852ca2e0a562531ceed5686d264"
     },
     "learn_reads_a_time_without_a_zone#5": {
       "args": [
@@ -1623,7 +1693,8 @@
         ],
         "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
       },
-      "served": true
+      "served": true,
+      "start": "1ddffa0ebd457a8bc72bf576c56c8c1e7eee8764d6ca489dd4e997fe01706202"
     },
     "learn_reads_a_time_without_a_zone#6": {
       "args": [
@@ -1649,7 +1720,8 @@
         ],
         "stdout": "error: \"no learn project 'nobody'; start with `careerbrew learn start nobody --repo PATH`\"\n"
       },
-      "served": true
+      "served": true,
+      "start": "a73b73e7b22b7562171b462e90ae6b31797143ed484706ed328e5a46da7c39c1"
     },
     "learn_reads_a_time_without_a_zone#7": {
       "args": [
@@ -1675,7 +1747,8 @@
         ],
         "stdout": "build: (no concepts yet: write notes, then `careerbrew learn concepts` (skills/careerbrew-learn-project))\n"
       },
-      "served": true
+      "served": true,
+      "start": "747c86c96694d4fe7b23a8d0ac32447354ee8fb2d89ec756dabc0598d5f50cc8"
     },
     "learn_reads_a_time_without_a_zone#8": {
       "args": [
@@ -1702,7 +1775,8 @@
         ],
         "stdout": "    0%  core  (1 left)\nalpha: 0/1 mastered · due: 0 review(s), 0 retest(s) · 7-day retest kept: n/a · calibration (Brier): n/a\n"
       },
-      "served": true
+      "served": true,
+      "start": "d5a95bb8320cf584c5fcd619e867f9a121e30425fc62fb7498dbe1070ebb0e7d"
     },
     "learn_reads_a_time_without_a_zone#9": {
       "args": [
@@ -1729,44 +1803,48 @@
         ],
         "stdout": "pretest: The queue (a new section starts with an unscored pretest: predict before you read)\nask at understand: Why a queue?\n"
       },
-      "served": true
+      "served": true,
+      "start": "b0d09106d48095cd84b858923ce264c50fd2656bac8e474faa7d9f5da26fd2e2"
     },
     "sealed-ask": {
-      "code": 0,
-      "records": {
-        "day/work-2026-11-20.json": {
-          "day": "2026-11-20",
-          "handled": {},
-          "questions": [
-            {
-              "closed": "",
-              "closedAt": "",
-              "createdAt": "2026-11-20T09:00:00+00:00",
-              "id": "q-562b333d",
-              "options": [],
-              "pick": "",
-              "recheck": "https://example.com/x",
-              "source": "agent",
-              "step": "session:sess-1",
-              "text": "Ship it now?"
-            }
-          ],
-          "rows": []
+      "answer": {
+        "code": 0,
+        "records": {
+          "day/work-2026-11-20.json": {
+            "day": "2026-11-20",
+            "handled": {},
+            "questions": [
+              {
+                "closed": "",
+                "closedAt": "",
+                "createdAt": "2026-11-20T09:00:00+00:00",
+                "id": "q-562b333d",
+                "options": [],
+                "pick": "",
+                "recheck": "https://example.com/x",
+                "source": "agent",
+                "step": "session:sess-1",
+                "text": "Ship it now?"
+              }
+            ],
+            "rows": []
+          },
+          "work/sessions.json": {
+            "claims": [],
+            "sessions": [
+              {
+                "day": "2026-11-20",
+                "ended": "",
+                "id": "sess-1",
+                "project": "alpha",
+                "started": "2026-11-20T08:00:00+00:00"
+              }
+            ]
+          }
         },
-        "work/sessions.json": {
-          "claims": [],
-          "sessions": [
-            {
-              "day": "2026-11-20",
-              "ended": "",
-              "id": "sess-1",
-              "project": "alpha",
-              "started": "2026-11-20T08:00:00+00:00"
-            }
-          ]
-        }
+        "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      "start": "0165d30fb5d9287be8cab9e8b8f74fa60846dcd3fc76292cea8a2244125a0bb7"
     },
     "session_writes_read_a_time_without_a_zone#0": {
       "args": [
@@ -1795,7 +1873,8 @@
         ],
         "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cd6a9ec375ec24ae5e31515137a33292841f578ca431bfb40232e9b22478610f"
     },
     "session_writes_read_a_time_without_a_zone#1": {
       "args": [
@@ -1821,7 +1900,8 @@
         ],
         "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "46088caa478f3e232bf619f9ed270aa0b73186d5bb88333783321f29ae143741"
     },
     "session_writes_read_a_time_without_a_zone#2": {
       "args": [
@@ -1851,7 +1931,8 @@
         ],
         "stdout": "question q-562b333d saved for [REDACTED]:sess-1 (url recheck); the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "484dfc3d1a913fa724e9831ba72430234ed054e47bea229bc15ec44b82eb5a85"
     },
     "session_writes_read_a_time_without_a_zone#3": {
       "args": [
@@ -1878,7 +1959,8 @@
         ],
         "stdout": "handoff written for [REDACTED] sess-1 (Project [REDACTED]s in careerbrew day handoff show); end it: careerbrew work [REDACTED] end sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "5d464bc1da6c2e73e00bbb7375337d3ae44d33305bd2909d5576baf65888d65d"
     },
     "session_writes_read_a_time_without_a_zone#4": {
       "args": [
@@ -1908,7 +1990,8 @@
         ],
         "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8da64cc2c48ffcd4bfc87f310e7f9ee9c28407604e13463b6ef9231794fa4116"
     },
     "session_writes_read_a_time_without_a_zone#5": {
       "args": [
@@ -1935,7 +2018,8 @@
         ],
         "stdout": "handoff written for session sess-1 (Project sessions in careerbrew day handoff show); end it: careerbrew work session end sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "62ec0b1fbe7a478487e7466474bbafa40a56f3ce712e6996cdbfd518f5a73189"
     },
     "session_writes_read_a_time_without_a_zone#6": {
       "args": [
@@ -1966,7 +2050,8 @@
         ],
         "stdout": "question q-562b333d saved for [REDACTED]:sess-1 (url recheck); the main [REDACTED] asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "served": true
+      "served": true,
+      "start": "fdbe1102eb6b04a6cced8faee8889ebcbfef6442f9ed2b31e8898a97dbfaf989"
     },
     "session_writes_read_a_time_without_a_zone#7": {
       "args": [
@@ -1994,81 +2079,88 @@
         ],
         "stdout": "handoff written for [REDACTED] sess-1 (Project [REDACTED]s in careerbrew day handoff show); end it: careerbrew work [REDACTED] end sess-1\n"
       },
-      "served": true
+      "served": true,
+      "start": "6ac84a8f29bc7b3dba1bdbf24cdcb8b89cb0ec8c32238d11720c3782c5df6997"
     },
     "tokyo-setting-ask": {
-      "code": 0,
-      "records": {
-        "day/work-2026-11-20.json": {
-          "day": "2026-11-20",
-          "handled": {},
-          "questions": [
-            {
-              "closed": "",
-              "closedAt": "",
-              "createdAt": "2026-11-20T09:00:00+09:00",
-              "id": "q-562b333d",
-              "options": [],
-              "pick": "",
-              "recheck": "https://example.com/x",
-              "source": "agent",
-              "step": "session:sess-1",
-              "text": "Ship it now?"
-            }
-          ],
-          "rows": []
+      "answer": {
+        "code": 0,
+        "records": {
+          "day/work-2026-11-20.json": {
+            "day": "2026-11-20",
+            "handled": {},
+            "questions": [
+              {
+                "closed": "",
+                "closedAt": "",
+                "createdAt": "2026-11-20T09:00:00+09:00",
+                "id": "q-562b333d",
+                "options": [],
+                "pick": "",
+                "recheck": "https://example.com/x",
+                "source": "agent",
+                "step": "session:sess-1",
+                "text": "Ship it now?"
+              }
+            ],
+            "rows": []
+          },
+          "work/sessions.json": {
+            "claims": [],
+            "sessions": [
+              {
+                "day": "2026-11-20",
+                "ended": "",
+                "id": "sess-1",
+                "project": "alpha",
+                "started": "2026-11-20T08:00:00+00:00"
+              }
+            ]
+          }
         },
-        "work/sessions.json": {
-          "claims": [],
-          "sessions": [
-            {
-              "day": "2026-11-20",
-              "ended": "",
-              "id": "sess-1",
-              "project": "alpha",
-              "started": "2026-11-20T08:00:00+00:00"
-            }
-          ]
-        }
+        "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      "start": "be8aad7f8d2c3ade042c9c5d2b784ebd5e45aae1b24074d983dd8df4f088ff82"
     },
     "toronto-ask": {
-      "code": 0,
-      "records": {
-        "day/work-2026-11-20.json": {
-          "day": "2026-11-20",
-          "handled": {},
-          "questions": [
-            {
-              "closed": "",
-              "closedAt": "",
-              "createdAt": "2026-11-20T09:00:00-05:00",
-              "id": "q-562b333d",
-              "options": [],
-              "pick": "",
-              "recheck": "https://example.com/x",
-              "source": "agent",
-              "step": "session:sess-1",
-              "text": "Ship it now?"
-            }
-          ],
-          "rows": []
+      "answer": {
+        "code": 0,
+        "records": {
+          "day/work-2026-11-20.json": {
+            "day": "2026-11-20",
+            "handled": {},
+            "questions": [
+              {
+                "closed": "",
+                "closedAt": "",
+                "createdAt": "2026-11-20T09:00:00-05:00",
+                "id": "q-562b333d",
+                "options": [],
+                "pick": "",
+                "recheck": "https://example.com/x",
+                "source": "agent",
+                "step": "session:sess-1",
+                "text": "Ship it now?"
+              }
+            ],
+            "rows": []
+          },
+          "work/sessions.json": {
+            "claims": [],
+            "sessions": [
+              {
+                "day": "2026-11-20",
+                "ended": "",
+                "id": "sess-1",
+                "project": "alpha",
+                "started": "2026-11-20T08:00:00+00:00"
+              }
+            ]
+          }
         },
-        "work/sessions.json": {
-          "claims": [],
-          "sessions": [
-            {
-              "day": "2026-11-20",
-              "ended": "",
-              "id": "sess-1",
-              "project": "alpha",
-              "started": "2026-11-20T08:00:00+00:00"
-            }
-          ]
-        }
+        "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
       },
-      "stdout": "question q-562b333d saved for session:sess-1 (url recheck); the main session asks it in the one batched ask (careerbrew day question recheck)\n"
+      "start": "7c0e848b229d53043b41f212b8018e19d726718edd628e525c57349d9321d363"
     },
     "verify_without_a_backup#0": {
       "args": [
@@ -2084,7 +2176,8 @@
         "files": [],
         "stdout": "no backup found (run `careerbrew backup create`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "51efe8d04a016964fdced778af46927cbba5731972bbf32d47b2b37eefc6246a"
     },
     "verify_without_a_backup#1": {
       "args": [
@@ -2102,7 +2195,8 @@
         ],
         "stdout": "no [REDACTED] found (run `careerbrew [REDACTED] create`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cdebc8a79a8958d450658eeaaff57db17283b31734c5d6cfbca1647d51ac287a"
     },
     "verify_without_a_backup#2": {
       "args": [
@@ -2120,7 +2214,8 @@
         ],
         "stdout": "no backup found (run `careerbrew backup create`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "bb391502f17e63a306bef3f1fcdd773f368f4dfe05034def526c2c1b188d931b"
     },
     "verify_without_a_backup#3": {
       "args": [
@@ -2139,7 +2234,8 @@
         ],
         "stdout": "no [REDACTED] found (run `careerbrew [REDACTED] create`)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b4bcf341777aa0521517d9ef89b16be9cd8b55253c27b232ace1aecb0372fba8"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

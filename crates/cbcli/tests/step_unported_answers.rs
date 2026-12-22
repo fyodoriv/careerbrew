@@ -256,7 +256,9 @@ fn same_records(home: &Home, key: &str, env: &[(&str, &str)]) {
         let got = run_with(home, ASK, side, env);
         json!({"code": got.code, "stdout": got.stdout, "records": opened(home)})
     };
-    let want = oracle::answer(key, || shown(&Side::Python));
+    common::restore(home);
+    let start = json!([oracle::start(home, ASK), env]);
+    let want = oracle::answer(key, start, || shown(&Side::Python));
     assert_eq!(shown(&Side::Native), want, "{key}");
 }
 
