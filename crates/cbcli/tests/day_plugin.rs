@@ -202,6 +202,102 @@ fn events(root: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// Every file of the data folder, with its bytes.
+fn tree(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                dirs.push(path.clone());
+                out.push((path, Vec::new()));
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                out.push((path, bytes));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Changes one JSON file of a case.
+fn patch(case: &mut Value, file: &str, change: impl FnOnce(&mut Value)) {
+    let mut data: Value = serde_json::from_str(str_of(&case["files"][file])).unwrap();
+    change(&mut data);
+    case["files"][file] = json!(data.to_string());
+}
+
+/// One change to the served home that Python must answer.
+fn hand_over(case: &mut Value, why: &str) {
+    const LOCK: &str = "plugins.lock.json";
+    const MANIFEST: &str = "plugins/demo/careerbrew-plugin.yaml";
+    match why {
+        "team settings" => {
+            patch(case, MANIFEST, |m| {
+                m["team_settings"] = json!("teams.yaml");
+                m["settings_defaults"] = json!({"feed_ask_overdue_hours": 5});
+            });
+            case["files"]["plugins/demo/teams.yaml"] = json!("example: {}\n");
+        }
+        "plugin ladders" => {
+            patch(case, MANIFEST, |m| {
+                m["provides"]["ladders"] = json!("ladders/*.yaml")
+            });
+            case["files"]["plugins/demo/ladders/demo-eng.yaml"] = json!(
+                "id: demo-eng\nlevels: [one]\ncompetencies:\n- {id: c1, name: Review, weight: 1, signals: {}, expect: {one: Review}}\n"
+            );
+        }
+        "relative checkout" => patch(case, LOCK, |l| {
+            l["plugins"]["demo"]["local_path"] = json!("src")
+        }),
+        "other origin" => patch(case, LOCK, |l| {
+            l["plugins"]["demo"]["origin"] = json!("plugin:other")
+        }),
+        "empty lock" => case["files"][LOCK] = json!("{}"),
+        "linked home" => {}
+        other => panic!("unknown case {other}"),
+    }
+}
+
+#[test]
+fn a_plugin_home_that_python_must_answer_exits_64_and_writes_nothing() {
+    const PLAN: &[&str] = &["start", "run", "check", "end"];
+    let table: &[(&str, &[&str])] = &[
+        ("team settings", PLAN),
+        ("plugin ladders", &["end"]),
+        ("relative checkout", &["start", "run"]),
+        ("other origin", PLAN),
+        ("empty lock", PLAN),
+        ("linked home", PLAN),
+    ];
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();
+    let mut failed = Vec::new();
+    for (why, commands) in table {
+        for name in *commands {
+            let cases = record["cases"].as_array().unwrap();
+            let found = cases.iter().find(|c| c["name"] == *name).unwrap();
+            let mut case = found.clone();
+            hand_over(&mut case, why);
+            let temp = tempfile::tempdir().unwrap();
+            let base = temp.path().canonicalize().unwrap();
+            let mut root = home_of(&case, &base);
+            let data = root.clone();
+            if *why == "linked home" {
+                root = base.join("linked");
+                std::os::unix::fs::symlink(&data, &root).unwrap();
+            }
+            let before = tree(&data);
+            let out = native(&root, &base, &case).output().unwrap();
+            if out.status.code() != Some(64) || !out.stdout.is_empty() || tree(&data) != before {
+                failed.push(format!("{why}: day {name}: {:?}", out.status.code()));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
 #[test]
 fn day_commands_in_a_plugin_home_are_native_and_match_python() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_plugin.json")).unwrap();

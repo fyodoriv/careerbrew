@@ -156,17 +156,25 @@ pub(super) fn local_path(plugin: &Installed) -> &str {
         .unwrap_or("")
 }
 
-/// The installed plugins, in lock order. None for a lock this reader refuses
-/// or a source folder that is not an absolute path.
+/// The installed plugins, in lock order. None for a lock this reader refuses,
+/// a source folder that is not an absolute path, a plugin folder reached
+/// through a symlink (Python calls its steps unresolved) or an `origin` other
+/// than `plugin:<name>` (Python matches steps by origin).
 fn plan_plugins(ctx: &Ctx) -> Option<Vec<Installed>> {
     if !ctx.plugins_present() {
         return Some(Vec::new());
     }
     let plugins = careerbrew_setup::redaction::installed()?;
-    let odd = plugins.iter().any(|p| match p.entry.get("local_path") {
-        None | Some(Value::Null) => false,
-        Some(Value::String(path)) => !path.is_empty() && !path.starts_with('/'),
-        Some(_) => true,
+    let odd = plugins.iter().any(|p| {
+        let relative = match p.entry.get("local_path") {
+            None | Some(Value::Null) => false,
+            Some(Value::String(path)) => !path.is_empty() && !path.starts_with('/'),
+            Some(_) => true,
+        };
+        let linked = careerbrew_setup::resolved(&p.root) != p.root;
+        let origin = p.entry.get("origin").and_then(Value::as_str);
+        let renamed = origin.and_then(|o| o.strip_prefix("plugin:")) != Some(p.name.as_str());
+        relative || linked || renamed
     });
     (!odd).then_some(plugins)
 }

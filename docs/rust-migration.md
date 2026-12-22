@@ -10561,6 +10561,9 @@ These still hand over to Python:
 - a plugin whose policy lets an agent read business data;
 - a team setting, for these commands, or a plugin's ladder, for `day end`;
 - a plugin source folder that is not an absolute path;
+- a plugin folder reached through a symlink, for the commands that build the plan;
+- a lock `origin` other than `plugin:<name>`, for those commands;
+- an empty `{}` plugin lock;
 - every other condition the same command already hands over in a home with no plugin.
 
 The census moves the five commands to native in the plugin home (5 rows).
