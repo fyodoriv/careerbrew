@@ -1561,3 +1561,53 @@ fn installed_plugin_policy_preserves_hidden_work_views() {
     assert!(got.stdout.contains("titles hidden"));
     assert!(!got.stdout.contains("Synthetic one"));
 }
+
+#[test]
+fn plugin_business_grant_defers_work_views_before_writing() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust17-plugin-grant",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-business"]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            ("day/2026-11-20.jsonl", RESULTS),
+            ("work/projects.yaml", PROJECTS),
+        ],
+    });
+    for args in [
+        &["day", "results", "--show"][..],
+        &["work", "promise", "list"],
+    ] {
+        refuses(&home, args, "plugin grants business reading");
+        restore(&home);
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(&home, args, &Side::Native);
+        assert_eq!(got.files, before);
+    }
+}
+
+#[test]
+fn promise_outcomes_and_stats_redact_installed_plugin_terms() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "rust17-plugin-promise-terms",
+        cli: &[&[
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric-override",
+        ]],
+        files: DECISION_HOME.files,
+    });
+    for (args, term) in [
+        (&["work", "promise", "outcomes"][..], "p-a"),
+        (&["work", "promise", "stats", "--days", "7"][..], "made:"),
+    ] {
+        assert_same(&home, args, true, "promise text uses plugin terms");
+        let got = observe(&home, args, &Side::Native);
+        assert!(got.stdout.contains("[REDACTED]"), "{got:?}");
+        assert!(!got.stdout.contains(term), "{got:?}");
+    }
+}

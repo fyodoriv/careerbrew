@@ -38,8 +38,8 @@
 //!
 //! Every handler checks the files it reads first, in the vault's typed form
 //! (`Canon`), and refuses on any shape Python would read differently or
-//! crash on, on a corporate role for `indie`, and on a plugin lock. A
-//! refusal always comes before a write.
+//! crash on, or on a corporate role for `indie`. The snapshot reader
+//! also refuses before it would have to hash an installed plugin.
 //!
 //! Every text line goes through Python's `say`, which redacts it. The
 //! module reads the terms first (`Ctx::say_terms`) and redacts each `say`
@@ -95,9 +95,6 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 }
 
 fn serve(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if name == "indie.scan" && ctx.team_defaults_present() {
-        return None;
-    }
     // Read before any write: this refusal must come first.
     let terms = ctx.say_terms()?;
     let out = handle(name, args, ctx, &terms)?;

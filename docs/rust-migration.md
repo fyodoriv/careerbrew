@@ -113,6 +113,14 @@ when it must preserve an installed plugin. Connector and telemetry policy
 denials use the native readers, including the allowed connector, host and
 secret backend checks.
 
+A cached checkout update can use installed plugin terms when the plugin
+adds no work step or local checkout. An update that must refresh installed
+plugins goes to Python before invalidating the cache. The planner uses
+plugin terms and keeps its hidden view when policy allows that view. Team
+defaults and a plugin that replaces the built-in ladder still hand over
+before the planner writes. The drill parity cases cover broken manifests,
+missing plugin folders, unreadable rubrics, and the order of overrides.
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)

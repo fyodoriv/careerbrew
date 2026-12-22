@@ -49,7 +49,7 @@
 //!   sync` when no project has sources or a memory file; `drill progress`
 //!   before any card, attempt or readiness row exists.
 //! - wave 8: `signals` (text and `--json`) when stdout is no terminal and
-//!   no plugin is installed, so sources and effects are hidden; `signals
+//!   plugin policy keeps sources and effects hidden; `signals
 //!   reset` of an inbox key or a PM label in a plaintext folder.
 //!
 //! - wave 9: `telemetry status` when `CAREERBREW_POSTHOG_KEY` is set (no
@@ -67,7 +67,7 @@
 //! profile and other terms before printing its verdict.
 //!
 //! Every other form refuses (exit 64, Python runs it) before any write:
-//! redaction terms that cannot be read, an installed plugin, a `say` text
+//! redaction terms that cannot be read, a plugin reader this port cannot use, a `say` text
 //! whose lines are not known and redact differently as one piece, any read
 //! error, a write of project data, any text that is not printable ASCII, a
 //! clock or zone Python could read differently, and anything a terminal

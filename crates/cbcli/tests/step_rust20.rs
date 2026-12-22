@@ -1795,3 +1795,79 @@ fn lines_are_redacted_as_say_does() {
         "plugin drill item",
     );
 }
+
+#[test]
+fn drill_reads_the_last_plugin_rubric_and_the_overridden_base_item() {
+    use common::{observe, Side};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-plugin-overrides",
+        cli: &[
+            &[
+                "plugin",
+                "add",
+                "tests/fixtures/plugin-1249-rubric-override",
+            ],
+            &["plugin", "add", "tests/fixtures/plugin-1249-rubric"],
+        ],
+        files: &[PLAIN],
+    });
+    let args = ["drill", "next", "--item", "beh-conflict-1"];
+    assert_same(
+        &home,
+        &args,
+        true,
+        "a base item and plugin rubric are overridden",
+    );
+    let got = observe(&home, &args, &Side::Native);
+    assert!(got.stdout.contains("Describe a synthetic review."));
+    assert!(got.stdout.contains("Compared two synthetic options."));
+    assert!(!got.stdout.contains("Named a measurable outcome."));
+}
+
+#[test]
+fn broken_plugin_inputs_refuse_before_writing() {
+    use common::{observe_current, restore, walk, Side};
+
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "drill-broken-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-1249-rubric"]],
+        files: &[PLAIN],
+    });
+    let plugin = home.data.join("plugins/demo-drill-rubric");
+    for (label, file, bytes) in [
+        (
+            "broken manifest",
+            "careerbrew-plugin.yaml",
+            b"name: []\n".as_slice(),
+        ),
+        ("unreadable rubric", "rubric.yaml", b"\xff".as_slice()),
+        ("missing plugin folder", "", b"".as_slice()),
+    ] {
+        restore(&home);
+        if file.is_empty() {
+            std::fs::remove_dir_all(&plugin).unwrap();
+        } else {
+            std::fs::write(plugin.join(file), bytes).unwrap();
+        }
+        let mut before = Vec::new();
+        walk(&home.data, &home.data, &mut before);
+        before.sort();
+        let got = observe_current(
+            &home,
+            &["drill", "next", "--item", "beh-conflict-1"],
+            &Side::Native,
+        );
+        assert_eq!(got.code, Some(64), "{label}: {got:?}");
+        assert!(
+            got.stdout.is_empty() && got.events.is_empty(),
+            "{label}: {got:?}"
+        );
+        assert_eq!(got.files, before, "{label}");
+        if file.is_empty() {
+            assert!(!plugin.exists());
+        }
+    }
+}

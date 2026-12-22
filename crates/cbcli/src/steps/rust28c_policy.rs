@@ -5,9 +5,9 @@
 //! no terminal:
 //! - `connect`: the plugin policy check (`plugins.effective_policy`, the
 //!   shared `careerbrew_setup::plugins::effective_policy`) runs first, as in
-//!   Python, before any argument error. A denied kind prints one line and
-//!   exits 3; today that case always goes to Python, since an installed
-//!   plugin leaves `plugins.lock.json`. With stdin not a terminal, a missing field prints the token
+//!   Python, before any argument error. A denied connector, host, or
+//!   secret backend stops before a token is resolved. With stdin not a
+//!   terminal, a missing field prints the token
 //!   guide and exits 2, and a run with no `--ref` prints the guide and the
 //!   pipe refusal and exits 3. `--ref env:NAME` with the variable set runs
 //!   the who-am-I check over the recorded fixtures that

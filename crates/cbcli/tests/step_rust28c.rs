@@ -103,6 +103,39 @@ fn an_empty_home_is_served_at_every_clock_and_other_homes_are_refused() {
     assert_refused(&home, &["work", "focus"], "rust28c-offset");
 
     a_home_with_tasks_is_served_for_work_focus();
+    strict("2026-11-30T10:00:00");
+    let plugin_plan = prepare_setup(&Setup {
+        id: "rust28c-installed-plugin",
+        cli: &[&[
+            "plugin",
+            "add",
+            "tests/fixtures/plugin-1249-rubric-override",
+        ]],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\nrun_pages: false\n"),
+            (
+                "work/tasks.yaml",
+                "tasks:\n- {id: p-a, title: Synthetic task, estimate_h: 1}\n",
+            ),
+        ],
+    });
+    for args in [
+        &["work", "focus"][..],
+        &["day", "pm-grade"],
+        &["day", "send"],
+    ] {
+        assert_same(&plugin_plan, args, true, "planner with installed plugin");
+    }
+    // The router in rust16 may still hand these two routes to Python.
+    for args in [&["day", "next"], &["day", "plan"]] {
+        assert_same(
+            &plugin_plan,
+            args,
+            false,
+            "task planning with an installed plugin",
+        );
+    }
 
     strict("2026-11-30T10:00:00");
     let home = prepare_setup(&Setup {
