@@ -199,7 +199,7 @@ work.claim.list,init,native,handled
 work.claim.release,init,native,handled
 work.claim.take,init,python,exit-64
 work.collect,init,native,handled
-work.done,init,python,exit-64
+work.done,init,native,handled
 work.feed.add,init,native,handled
 work.feed.analyze,init,python,exit-64
 work.feed.cycle,init,native,handled
@@ -251,14 +251,14 @@ work.project.sync,init,native,handled
 work.project.unarchive,init,native,handled
 work.project.update,init,native,handled
 work.promise.accept,init,native,handled
-work.promise.add,init,python,exit-64
-work.promise.done,init,python,exit-64
-work.promise.dropped,init,python,exit-64
+work.promise.add,init,native,handled
+work.promise.done,init,native,handled
+work.promise.dropped,init,native,handled
 work.promise.list,init,native,handled
 work.promise.outcomes,init,native,handled
 work.promise.scan,init,native,handled
 work.promise.stats,init,native,handled
-work.promise.step,init,python,exit-64
+work.promise.step,init,native,handled
 work.promo,init,python,exit-64
 work.proofs.correct,init,native,handled
 work.proofs.import,init,python,exit-64
@@ -274,9 +274,9 @@ work.session.list,init,native,handled
 work.session.open,init,native,handled
 work.session.pr-state,init,python,exit-64
 work.standup,init,native,handled
-work.task,init,python,exit-64
+work.task,init,native,handled
 work.task-set,init,native,handled
-work.team.add,init,python,exit-64
+work.team.add,init,native,handled
 work.team.feed,init,python,exit-64
 work.team.list,init,native,handled
 work.team.remove,init,native,handled
@@ -891,7 +891,7 @@ work.claim.list,tty,python,exit-64
 work.claim.release,tty,native,handled
 work.claim.take,tty,python,exit-64
 work.collect,tty,native,handled
-work.done,tty,python,exit-64
+work.done,tty,native,handled
 work.feed.add,tty,native,handled
 work.feed.analyze,tty,python,exit-64
 work.feed.cycle,tty,native,handled
@@ -943,7 +943,7 @@ work.project.sync,tty,python,exit-64
 work.project.unarchive,tty,native,handled
 work.project.update,tty,native,handled
 work.promise.accept,tty,native,handled
-work.promise.add,tty,python,exit-64
+work.promise.add,tty,native,handled
 work.promise.done,tty,python,exit-64
 work.promise.dropped,tty,python,exit-64
 work.promise.list,tty,python,exit-64
@@ -966,7 +966,7 @@ work.session.list,tty,python,exit-64
 work.session.open,tty,native,handled
 work.session.pr-state,tty,python,exit-64
 work.standup,tty,python,exit-64
-work.task,tty,python,exit-64
+work.task,tty,native,handled
 work.task-set,tty,native,handled
 work.team.add,tty,python,exit-64
 work.team.feed,tty,python,exit-64
