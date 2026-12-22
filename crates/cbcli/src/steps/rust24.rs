@@ -15,6 +15,7 @@
 //! - `work project rules`: no rules, hidden rules (exit 3), or an unknown
 //!   project;
 //! - the confirmation lines of `rules-set` and `remove` without `--yes`;
+//! - confirmed removal of a project, including the parent and link guard;
 //! - the `ProjectError` lines a writer raises before it changes anything
 //!   (an unknown project, a project that is not a prep project, a bad kind
 //!   or label), after taking the same `work/.projects.yaml.lock` Python's
@@ -707,7 +708,77 @@ fn project_remove(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             2,
         );
     }
-    writer_error(ctx, |every| unknown(every, name))
+    project_write(ctx, |store| {
+        let work = ctx.root.join("work");
+        if work.is_symlink()
+            || work.join("projects.yaml").is_symlink()
+            || work.join(".projects.yaml.lock").is_symlink()
+        {
+            return None;
+        }
+        let mut every = load_projects(store, &ctx.root)?;
+        if let Some(message) = unknown_text(&every, name)? {
+            return Some(Change::Error(message));
+        }
+        let index = every.iter().position(|(n, _)| n == name)?;
+        let (_, target) = every.remove(index);
+        let mut users = Vec::new();
+        for (other, record) in &every {
+            if parent_of(record)? == name || links_of(record)?.iter().any(|link| link == name) {
+                users.push(other.as_str());
+            }
+        }
+        if !users.is_empty() {
+            users.sort_unstable();
+            let names = users.join(", ");
+            return Some(Change::Error(format!(
+                "{names} name {name} as a parent or link (fix: `careerbrew work project set <name> --parent none --unlink {name}` first, or archive it)"
+            )));
+        }
+
+        let mut out = format!("{name} removed");
+        match get(plain_map(&target)?, "memory") {
+            None => {}
+            Some(value) if !truthy(value) => {}
+            Some(Canon::Str(path)) if printable(path) => {
+                out.push_str(&format!("; its memory file stays: {path}"))
+            }
+            _ => return None,
+        }
+        if project_ranked(ctx, store, name)? {
+            out.push_str(&format!(
+                " (it is still ranked: careerbrew work priority remove {name})"
+            ));
+        }
+        out.push('\n');
+        Some(Change::Save {
+            yaml: save_yaml(&every)?,
+            out,
+            event: Some(vec![("action", quoted("remove")), ("status", quoted("ok"))]),
+        })
+    })
+}
+
+/// Read the priority reminder before committing the deletion. A pattern
+/// after the first equals sign never forms part of the project name.
+fn project_ranked(ctx: &Ctx, store: &Store, name: &str) -> Option<bool> {
+    let settings = read_map(store, &ctx.root.join("settings.yaml"))?;
+    match get(&settings, "project_priority") {
+        None if ctx.team_defaults_present() => None,
+        None => Some(false),
+        Some(value) if !truthy(value) => Some(false),
+        Some(Canon::List(entries)) => {
+            let mut ranked = false;
+            for entry in entries {
+                let Canon::Str(text) = entry else {
+                    return None;
+                };
+                ranked |= text.split('=').next() == Some(name);
+            }
+            Some(ranked)
+        }
+        _ => None,
+    }
 }
 
 const UPDATE_KINDS: &[&str] = &["company", "project", "team", "other", "approval"];

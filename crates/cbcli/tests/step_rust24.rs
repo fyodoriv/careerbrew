@@ -338,6 +338,74 @@ fn work_project_rules_matches_python() {
 }
 
 #[test]
+fn removal_keeps_the_notes_tasks_and_priority_entry() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-ranked",
+        cli: &[],
+        files: &[
+            PLAIN,
+            ("settings.yaml", "project_priority: [alpha=aa*|bb*, beta]\n"),
+            (
+                "work/projects.yaml",
+                "projects:\n  alpha:\n    memory: work/notes.md\n  beta: {}\n",
+            ),
+            ("work/notes.md", "# Synthetic notes\n"),
+            ("work/tasks.yaml", "tasks: [{id: t001, project: alpha}]\n"),
+        ],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let (out, _) = compare_live(&h, &args, true, "confirmed removal");
+    assert_eq!(out.code, Some(0));
+    assert_eq!(out.stdout,"alpha removed; its memory file stays: work/notes.md (it is still ranked: careerbrew work priority remove alpha)\n");
+    assert!(out
+        .events
+        .iter()
+        .any(|row| row.contains("work.project") && row.contains("remove")));
+    let read = |file: &str| std::fs::read_to_string(h.data.join(file)).unwrap();
+    assert_eq!(read("work/projects.yaml"), "projects:\n  beta: {}\n");
+    assert_eq!(read("work/notes.md"), "# Synthetic notes\n");
+    assert_eq!(
+        read("work/tasks.yaml"),
+        "tasks: [{id: t001, project: alpha}]\n"
+    );
+    assert_eq!(
+        read("settings.yaml"),
+        "project_priority: [alpha=aa*|bb*, beta]\n"
+    );
+}
+
+#[test]
+fn removal_names_each_referrer_once_and_refuses_uncertain_records() {
+    strict(NOW);
+    let h = prepare_setup(&Setup {
+        id: "remove-used",
+        cli: &[],
+        files: &[PLAIN],
+    });
+    let args = ["work", "project", "remove", "alpha", "--yes"];
+    let path = "work/projects.yaml";
+    let linked = "projects:\n  alpha: {}\n  zeta: {parent: alpha, links: [alpha]}\n  gamma: {links: [alpha]}\n  beta: {parent: alpha}\n";
+    plant(&h, path, linked);
+    let (out, _) = compare_live(&h, &args, true, "referring projects");
+    assert_eq!(out.code, Some(2));
+    assert!(out
+        .stdout
+        .contains("beta, gamma, zeta name alpha as a parent or link"));
+    assert_eq!(std::fs::read_to_string(h.data.join(path)).unwrap(), linked);
+    for (file, contents) in [
+        (path, "projects: {alpha: {}, beta: {links: alpha}}\n"),
+        (path, "projects: {alpha: {memory: [bad]}}\n"),
+        ("settings.yaml", "project_priority: [42]\n"),
+    ] {
+        plant(&h, path, "projects: {alpha: {}}\n");
+        plant(&h, file, contents);
+        assert_refused_unwritten(&h, &args, file);
+        refused(&h, &args, file);
+    }
+}
+
+#[test]
 fn work_project_rules_set_matches_python() {
     strict(NOW);
     let home = projects_home("rules-set");
@@ -419,7 +487,7 @@ fn work_project_remove_and_archive_match_python() {
         &["work", "project", "remove", "nope", "--yes"],
         "work.project.remove unknown",
     );
-    refused(
+    same(
         &home,
         &["work", "project", "remove", "beta", "--yes"],
         "work.project.remove real delete",

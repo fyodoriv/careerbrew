@@ -5079,6 +5079,11 @@ with redaction inputs or unsupported YAML.
 - **Pivot** — Hand unsupported references or priority settings to Python before deleting anything. Keep any Python tests that still exercise a fallback.
 - **Anchor** — [Python project removal](../src/careerbrew/work/projects.py) at `011bda764` (2026).
 
+Rust checks the other records twice, including once under the project lock.
+The command lists each referring project once. An unsupported link, memory
+field or priority setting goes to Python before the record changes.
+Keep the wider #172 suite while it also checks the watcher and inbox.
+
 ### rust-25: Replace the HTTP server behind the unchanged UI
 
 - **Depends on:** `rust-03`, `rust-04`, `rust-14`, `rust-16`, `rust-17`,
