@@ -1839,7 +1839,7 @@ the crate until the rust-05 and rust-07 closure is native, so
     lock.
   - `events.emit` is `events.record` (the clean row) then `events.write_row`
     (the append). The `ts` stamp stays on the wall clock.
-  - Tests: `tests/unit/test_rust05a_provider_seams.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b` (Python hardening, done first):** the Python oracle
   now holds the contract the Rust port must match.
   - `vault._rewrite` uses a temp name unique to each writer and removes it
@@ -1850,12 +1850,12 @@ the crate until the rust-05 and rust-07 closure is native, so
     root) across read, change and write.
   - A plaintext `store.append_jsonl` takes the same `.<name>.lock` that
     `upsert_jsonl` takes.
-  - Tests: `tests/unit/test_rust05b_storage_hardening.py`.
+  - Tests: `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05b2` (Python hardening):** `approvals.request` and
   `approvals.decide` hold `.approvals.json.lock` (data root) across load,
   change and save, like `upsert_jsonl`. Readers take no lock. The event is
   emitted after the lock is released. Tests:
-  `tests/unit/test_rust05b2_approvals_lock.py`.
+  `crates/cbcli/tests/storage_contracts.rs`.
 - **Sub-step `rust-05c` (native key provider, component only):**
   `crates/vault/src/keyfile.rs` ports `keyfile.key_path` and
   `keyfile.load_key`. The caller supplies the facts Python reads from its
@@ -10034,6 +10034,19 @@ being treated as a missing directory. Preserve parent steps and links.
 and the full refusal for a reason outside the sign-in end list.
 **Pivot.** Defer to Python if any corporate marker still goes undetected.
 **Anchor.** [Python 3.12 path components](https://docs.python.org/3.12/library/pathlib.html#pure-paths) (2023).
+
+### Storage and approval locks (#303)
+
+**Hypothesis.** The native store and CLI can enforce the rust-05a, 05b and
+05b2 contracts in temporary homes without starting Python.
+**Measurement.** Run the three original suites, then
+`cargo test --locked -p careerbrew-cli --test storage_contracts` and
+`cargo test --locked -p careerbrew-vault --lib keyfile`.
+Check `cargo xtask migration inventory --check` and `git ls-files '*.py' | wc -l`.
+**Success.** Cover all 20 examples. Retain both decisions in 50 concurrent
+pairs. Leave no partial writes or unused files and remove three suites.
+**Pivot.** Keep any suite with a missing check, a missed lock or a lost update.
+**Anchor.** [Rust 1.89 file locks](https://doc.rust-lang.org/1.89.0/std/fs/struct.File.html#method.lock) (2025).
 
 ## Dashboard blocks with no planner (#1256)
 

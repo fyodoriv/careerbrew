@@ -216,6 +216,14 @@ fn strip(bytes: &[u8]) -> Vec<u8> {
     bytes[start..end].to_vec()
 }
 
+fn create_key_file(path: &Path) -> std::io::Result<std::fs::File> {
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+}
+
 /// `keyfile.load_key`: read the key at `path` (default `key_path`), or with
 /// `create` make a new one at mode 0600 with `O_CREAT | O_EXCL`. A run that
 /// loses the creation race reads the winner's key.
@@ -238,12 +246,7 @@ pub fn load_key(create: bool, path: Option<&Path>, facts: &KeyFacts) -> Result<V
         std::fs::create_dir_all(parent)?;
     }
     let key = fernet::Fernet::generate_key().into_bytes();
-    let opened = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&path);
-    let mut file = match opened {
+    let mut file = match create_key_file(&path) {
         Ok(f) => f,
         Err(e) if e.kind() == ErrorKind::AlreadyExists => return read_existing_key(&path),
         Err(e) => return Err(e.into()),
@@ -309,6 +312,27 @@ mod tests {
             key_path(Some("~careerbrew-no-such-user-7q9/k.key"), home),
             Err(KeyError::UnknownUser)
         ));
+    }
+
+    #[test]
+    fn key_is_private_at_creation_before_any_chmod() {
+        // Set a permissive umask in an isolated child, never in the test runner.
+        if std::env::var_os("CB_KEY_MODE_CHILD").is_none() {
+            let output = std::process::Command::new("/bin/sh")
+                .args(["-c", r#"umask 022 && exec "$1" --exact keyfile::tests::key_is_private_at_creation_before_any_chmod"#, "key-mode"])
+                .arg(std::env::current_exe().unwrap())
+                .env("CB_KEY_MODE_CHILD", "1")
+                .output().unwrap();
+            assert!(
+                output.status.success()
+                    && String::from_utf8_lossy(&output.stdout).contains("1 passed")
+            );
+            return;
+        }
+        let dir = scratch("creation-mode");
+        let file = create_key_file(&dir.join("key")).unwrap();
+        assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
