@@ -38,12 +38,7 @@ fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             return None;
         }
         let groups = query(args, load(&store, &path)?, &terms, show)?;
-        let result = render(args, ctx, groups, show)?;
-        return if args.flag("json") {
-            Some(result)
-        } else {
-            super::said(result, &terms, super::Said::Lines)
-        };
+        return render(args, ctx, groups, &terms, show);
     }
     pin_clock(&ctx.root)?;
     let reason = clean(args.text("reason")?)?;
@@ -429,7 +424,13 @@ fn scan(row: &Value, terms: &[String]) -> Option<usize> {
     )
 }
 
-fn render(args: &Parsed, ctx: &Ctx, groups: Groups, show: bool) -> Option<Outcome> {
+fn render(
+    args: &Parsed,
+    ctx: &Ctx,
+    groups: Groups,
+    terms: &[String],
+    show: bool,
+) -> Option<Outcome> {
     let month = args.text("month").unwrap_or("");
     let mut text = String::new();
     let mut data = Vec::new();
@@ -498,6 +499,10 @@ fn render(args: &Parsed, ctx: &Ctx, groups: Groups, show: bool) -> Option<Outcom
     };
     if args.flag("json") {
         text = json_line(&to_canon(&result)).ok()?;
+    } else {
+        // A proof is one `say` text over several lines, so this refuses when
+        // redacting line by line could differ. It runs before the event row.
+        text = crate::say(text, terms)?;
     }
     if view.is_some() {
         emit_json(

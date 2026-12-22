@@ -2660,7 +2660,89 @@ const TERMINAL_PROOFS: &[&[&str]] = &[
     &["work", "proofs", "view", "monthly", "--json"],
     &["work", "proofs", "view", "linkedin"],
     &["work", "proofs", "view", "linkedin", "--json"],
+    &["work", "proofs", "view", "promo", "--json"],
+    &["work", "proofs", "list", "--month", "2026-09"],
+    &["work", "proofs", "view", "monthly", "--month", "2026-09"],
 ];
+
+/// A home with these proof rows and terms for one terminal case.
+fn proof_home(id: &'static str, rows: &str, terms: &'static str) -> Home {
+    let files = Box::leak(Box::new([
+        ("settings.yaml", "timezone: Etc/UTC\n"),
+        ("sensitive-terms.txt", terms),
+        (
+            "work/proofs/records.jsonl",
+            &*Box::leak(rows.to_owned().into_boxed_str()),
+        ),
+    ]));
+    prepare_setup(&Setup {
+        id,
+        cli: &[&["machine", "set", "personal"], &["data", "encrypt"]],
+        files,
+    })
+}
+
+/// One well-formed proof with `field` replaced, or removed for null.
+fn proof_with(field: &str, value: serde_json::Value) -> String {
+    let mut row = serde_json::json!({"id": "p1", "claim": "Synthetic claim", "project": "Beta",
+        "status": "merged", "role": "led", "start": "2026-09-01", "end": "2026-09-02",
+        "verdict": "pass", "round": 1, "metric": "CPU fell 5%", "metric_scope": "one fixture",
+        "co_owners": [], "history": [],
+        "sources": [{"url": "https://example.com/a", "fetched_at": "2026-09-03T09:30:00+00:00"}]});
+    let map = row.as_object_mut().unwrap();
+    if value.is_null() {
+        map.remove(field);
+    } else {
+        map.insert(field.into(), value);
+    }
+    format!("{row}\n")
+}
+
+#[test]
+fn terminal_proofs_refuse_a_field_of_the_wrong_shape() {
+    strict(NOW);
+    use serde_json::json;
+    for (id, field, value) in [
+        ("tty-proof-no-claim", "claim", json!(null)),
+        ("tty-proof-no-scope", "metric_scope", json!(null)),
+        ("tty-proof-owner-text", "co_owners", json!("Sam")),
+        ("tty-proof-owner-number", "co_owners", json!([7])),
+        (
+            "tty-proof-url",
+            "sources",
+            json!([{"url": 7, "fetched_at": "2026-09-03T09:30:00+00:00"}]),
+        ),
+        (
+            "tty-proof-fetched",
+            "sources",
+            json!([{"url": "https://example.com/a"}]),
+        ),
+    ] {
+        let home = proof_home(id, &proof_with(field, value), "zeta\n");
+        assert_refused_tty(&home, &["work", "proofs", "list"], id);
+    }
+}
+
+#[test]
+fn terminal_proofs_cover_an_empty_store_and_a_term_across_lines() {
+    strict(NOW);
+    let empty = proof_home("tty-proof-none", "", "zeta\n");
+    for args in TERMINAL_PROOFS {
+        assert_same_tty(&empty, args, &format!("no proofs {args:?}"));
+    }
+    // Python redacts the whole row at once, and this term spans its lines.
+    let split = proof_home(
+        "tty-proof-split",
+        &proof_with("claim", serde_json::json!("Synthetic zeta\nomega")),
+        "zeta omega\n",
+    );
+    for args in [
+        &["work", "proofs", "list"][..],
+        &["work", "proofs", "view", "promo"],
+    ] {
+        assert_refused_tty(&split, args, &format!("split term {args:?}"));
+    }
+}
 
 #[test]
 fn terminal_proofs_print_pythons_full_form() {
