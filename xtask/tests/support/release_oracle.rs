@@ -26,8 +26,8 @@ pub fn pinned() -> PathBuf {
     root
 }
 
-pub fn answer(root: &Path, run: impl FnOnce() -> Output) -> Output {
-    with_files(root, &[], run)
+pub fn answer(root: &Path, args: &[&str], run: impl FnOnce() -> Output) -> Output {
+    with_files(root, args, &[], run)
 }
 
 // All roots belong to a single synthetic test. Only capture explicitly
@@ -80,7 +80,16 @@ fn restore(root: &Path, paths: &[&str], name: &str, value: &Value) {
     }
 }
 
-pub fn with_files(root: &Path, paths: &[&str], run: impl FnOnce() -> Output) -> Output {
+pub fn check_args(case: &Value, args: &[&str]) {
+    assert_eq!(case["args"], json!(args), "stale release arguments");
+}
+
+pub fn with_files(
+    root: &Path,
+    args: &[&str],
+    paths: &[&str],
+    run: impl FnOnce() -> Output,
+) -> Output {
     let key = oracle::key();
     if recording() {
         let out = run();
@@ -89,6 +98,7 @@ pub fn with_files(root: &Path, paths: &[&str], run: impl FnOnce() -> Output) -> 
         for path in paths {
             collect(root, &root.join(path), &mut files);
         }
+        case["args"] = json!(args);
         case["files"] = files;
         case["revision"] = json!(PIN);
         oracle::save(
@@ -100,6 +110,7 @@ pub fn with_files(root: &Path, paths: &[&str], run: impl FnOnce() -> Output) -> 
     } else {
         let case = oracle::case(SUITE, &key);
         assert_eq!(case["revision"], PIN);
+        check_args(&case, args);
         for (name, value) in case["files"].as_object().unwrap() {
             restore(root, paths, name, value);
         }

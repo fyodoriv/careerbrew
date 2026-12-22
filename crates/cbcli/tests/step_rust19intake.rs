@@ -17,6 +17,10 @@ fn route302_new_proofs() {
             ),
         ][..],
         &[],
+        &[
+            (".plaintext", ""),
+            ("profile.yaml", "sensitive: [added, imported, saved]\n"),
+        ],
     ] {
         let h = prepare_setup(&Setup {
             id: "intake",
@@ -32,7 +36,12 @@ fn route302_new_proofs() {
         let mut save = vec!["work", "proofs", "save", "--file", file.to_str().unwrap()];
         let mut import = vec!["work", "proofs", "import", dir.to_str().unwrap()];
         for args in [&mut save, &mut import] {
-            assert_same(&h, args, true, "proof summary");
+            let (summary, _) = compare_live(&h, args, true, "proof summary");
+            if files.iter().any(|(file, _)| *file == "profile.yaml") {
+                assert!(summary
+                    .stdout
+                    .starts_with("proofs [REDACTED]: 2 [REDACTED],"));
+            }
             args.push("--json");
             assert_same(
                 &h,

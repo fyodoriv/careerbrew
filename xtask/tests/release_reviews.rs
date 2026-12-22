@@ -77,7 +77,7 @@ fn complete(dir: &Path) -> String {
 fn compare(dir: &Path, revision: &str, code: i32) -> Value {
     let before = git(dir, &["status", "--porcelain"]);
     let record = fs::read(dir.join(RECORD)).ok();
-    let expected = reference::answer(dir, || {
+    let expected = reference::answer(dir, &["--tree", revision], || {
         Command::new(reference::pinned().join(".venv/bin/python"))
             .current_dir(dir)
             .args([

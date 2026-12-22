@@ -1,0 +1,53 @@
+id: judge-agreement
+order: 223
+pattern: evals
+difficulty: medium
+title: Check whether a model judge agrees with people
+lesson: |
+  A model can grade other answers, which is called a model judge, but first you must check it against human labels.
+  Raw agreement misleads when one label is common.
+  Cohen's kappa removes the agreement you would get by chance: 1 is perfect and 0 is no better than chance.
+  Use it before you trust a judge in your eval.
+  The trap: a judge that always says pass can agree 90% of the time and have kappa 0.
+statement: |
+  Write `cohen_kappa(a, b)`. `a` and `b` are two lists of labels for the same items, with equal length.
+
+  - `po` is the share of items with the same label.
+  - `pe` is the sum over labels of (share of `a` with the label) times (share of `b` with the label).
+  - Return `(po - pe) / (1 - pe)` rounded to 4 decimals.
+  - If there are no items, return `0.0`.
+  - If `pe` is 1 (both raters used one and the same label for everything), return `1.0`.
+function: cohen_kappa
+signature: 'def cohen_kappa(a: list[str], b: list[str]) -> float:'
+starter: |
+  def cohen_kappa(a: list[str], b: list[str]) -> float:
+      pass
+tests:
+- {args: [[y, y, n, n], [y, n, n, n]], expected: 0.5, note: 'po=0.75, pe=0.5'}
+- {args: [[], []], expected: 0.0, note: no items}
+- {args: [[y, y], [y, y]], expected: 1.0, note: one label only}
+- {args: [[y, y, y, y, n], [y, y, y, y, y]], expected: 0.0, note: a judge that always says yes}
+- {args: [[a, b, c], [a, b, c]], expected: 1.0}
+- {args: [[y, n], [n, y]], expected: -1.0, note: always disagrees}
+hints:
+- collections.Counter gives how often each rater used each label.
+- Sum count_a[label] * count_b[label] and divide by n squared.
+- Test pe == 1 before dividing. Compare with counts to avoid float surprises.
+solution: |
+  from collections import Counter
+
+
+  def cohen_kappa(a: list[str], b: list[str]) -> float:
+      n = len(a)
+      if not n:
+          return 0.0
+      ca, cb = Counter(a), Counter(b)
+      chance = sum(ca[label] * cb[label] for label in ca)
+      if chance == n * n:
+          return 1.0
+      po = sum(x == y for x, y in zip(a, b)) / n
+      pe = chance / (n * n)
+      return round((po - pe) / (1 - pe), 4)
+guides:
+- title: 'Hamel Husain: AI evals FAQ'
+  url: https://hamel.dev/blog/posts/evals-faq/

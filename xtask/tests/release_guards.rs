@@ -108,14 +108,26 @@ fn fixture() -> tempfile::TempDir {
 }
 
 fn compare(root: &Path, revision: &str, override_list: bool, code: i32) -> Value {
-    let expected = reference::answer(root, || {
-        let project = reference::pinned();
-        let mut oracle = command(root, &project.join(".venv/bin/python"));
-        oracle
-            .args([
-                "-IB",
-                "-c",
-                r#"
+    let expected = reference::answer(
+        root,
+        &[
+            "--owner-guards",
+            "--tree",
+            revision,
+            if override_list {
+                "alternate"
+            } else {
+                "default"
+            },
+        ],
+        || {
+            let project = reference::pinned();
+            let mut oracle = command(root, &project.join(".venv/bin/python"));
+            oracle
+                .args([
+                    "-IB",
+                    "-c",
+                    r#"
 import json, runpy, sys
 m = runpy.run_path(sys.argv[1])
 tree = m['Tree'](sys.argv[2])
@@ -124,14 +136,15 @@ out = {'S2': m['s2'](tree), 'S14': m['s14'](tree)}
 print(json.dumps(out, sort_keys=True, separators=(',',':')))
 sys.exit(int(any(row[0] != 'pass' for row in out.values())))
 "#,
-            ])
-            .arg(project.join("scripts/public-readiness.py"))
-            .arg(revision);
-        if override_list {
-            oracle.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
-        }
-        oracle.output().unwrap()
-    });
+                ])
+                .arg(project.join("scripts/public-readiness.py"))
+                .arg(revision);
+            if override_list {
+                oracle.env("DOTFILES_PUBLIC_PUSH_ALLOWLIST", root.join("alternate"));
+            }
+            oracle.output().unwrap()
+        },
+    );
     let mut rust = command(root, Path::new(TOOL));
     rust.args(["--owner-guards", "--tree", revision]);
     if override_list {

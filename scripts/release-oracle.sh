@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rust-tooling: builds the five xtask test binaries for recording and replay.
 # Record the five synthetic release and privacy suites, or replay with no Python.
 set -euo pipefail
 pin=f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0

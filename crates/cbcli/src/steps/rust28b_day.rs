@@ -24,7 +24,7 @@
 //! - a `~/.config/agentbrew/Agentfile.yaml` this reader cannot parse;
 //! - a `SHELL` or `CAREERBREW_GOAL_ACTIVE` that is not UTF-8, a `SHELL`
 //!   ending in `..`, a bash version that is not ASCII digits;
-//! - a redaction input (`say` runs `privacy.redact`).
+//! - a plugin lock or unreadable redaction terms.
 use super::start::{primary_agents, refresh_one, shown, toplevel, which, NOT_TOUCHED};
 #[path = "rust28b_day_rest.rs"]
 mod rest;
@@ -1390,7 +1390,7 @@ fn morning_plan(root: &Path, today: NaiveDate, probe: &str) -> Option<Morning> {
 
 /// The text lines `cmd_day_start` prints for the morning recheck: a count
 /// line, each item that did not close, and where to see the open items.
-fn handoff_lines(handoff: &J) -> String {
+fn say_handoff(handoff: &J, say: &mut impl FnMut(&str)) {
     fn field<'a>(m: &'a J, key: &str) -> Option<&'a J> {
         match m {
             J::M(pairs) => pairs.iter().find(|(k, _)| *k == key).map(|(_, v)| v),
@@ -1409,21 +1409,21 @@ fn handoff_lines(handoff: &J) -> String {
         _ => &[],
     };
     if from.is_empty() {
-        return String::new();
+        return;
     }
     let count = |st: &str| items.iter().filter(|i| text(i, "state") == st).count();
-    let mut out = format!(
-        "  handoff from {from}: {} item(s) rechecked: {} still open, {} closed (dropped), {} for an agent to check, {} unknown\n",
+    say(&format!(
+        "  handoff from {from}: {} item(s) rechecked: {} still open, {} closed (dropped), {} for an agent to check, {} unknown",
         items.len(),
         count("open"),
         count("closed"),
         count("agent"),
         count("unknown")
-    );
+    ));
     for i in items {
         if text(i, "state") != "closed" {
-            out.push_str(&format!(
-                "    [{}] {} {}: {}\n",
+            say(&format!(
+                "    [{}] {} {}: {}",
                 text(i, "id"),
                 text(i, "section"),
                 text(i, "state"),
@@ -1431,8 +1431,7 @@ fn handoff_lines(handoff: &J) -> String {
             ));
         }
     }
-    out.push_str("  the open items: careerbrew day handoff show\n");
-    out
+    say("  the open items: careerbrew day handoff show");
 }
 
 /// `end.morning(today)`: each item of the last handoff, rechecked; a closed
@@ -1621,6 +1620,7 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     if !inputs_ok(ctx) || !event_version_ok() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let json = args.flag("json");
     let root = ctx.root.as_path();
     // Python's `work.sessions.sweep` archives or lists an earlier-day session record (issue #47).
@@ -1918,6 +1918,8 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         dump(&got, &mut stdout);
         stdout.push('\n');
     } else {
+        // Match cmd_day_start's say calls. A value can itself contain a newline.
+        let mut say = |text: &str| stdout.push_str(&crate::steps::say_text(text, &terms));
         for r in jl(&got, "refresh") {
             let st = jt(r, "status");
             let note = if super::start::moved(st) {
@@ -1946,17 +1948,17 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             } else {
                 format!(" (same remote as {dup}: not watched)")
             };
-            stdout.push_str(&format!("  {}  {note}{dup}\n", jt(r, "path")));
+            say(&format!("  {}  {note}{dup}", jt(r, "path")));
         }
         for row in jl(&got, "preflight") {
             if let Some((label, text)) = attention(row) {
-                stdout.push_str(&format!("  {label}  {text}\n"));
+                say(&format!("  {label}  {text}"));
             }
         }
         let trap_file =
             careerbrew_setup::resolved(&repo).join("skills/careerbrew-work-day/shell-traps.md");
-        stdout.push_str(&format!(
-            "  every step reads the shell traps first: {}\n",
+        say(&format!(
+            "  every step reads the shell traps first: {}",
             shown(&trap_file.display().to_string())
         ));
         let sign = jf(&got, "signin")?;
@@ -1968,23 +1970,23 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             })
             .collect();
         if status == "failed" {
-            stdout.push_str(&format!(
-                "  sign-in probe failed ({}): {} need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work\n",
+            say(&format!(
+                "  sign-in probe failed ({}): {} need sign-in; operator-turn browser steps stay blocked until sign-in succeeds; other browser steps run after independent work",
                 jt(sign, "why"),
                 steps.join(", ")
             ));
             for q in jl(&got, "questions") {
-                stdout.push_str(&format!("  needs you: {}\n", jt(q, "text")));
+                say(&format!("  needs you: {}", jt(q, "text")));
             }
         } else if status == "no probe" {
-            stdout.push_str(&format!(
-                "  sign-in: no probe set for {} (careerbrew config set work_signin_probe '<command>')\n",
+            say(&format!(
+                "  sign-in: no probe set for {} (careerbrew config set work_signin_probe '<command>')",
                 steps.join(", ")
             ));
         }
-        stdout.push_str(&handoff_lines(jf(&got, "handoff")?));
-        stdout.push_str(&format!(
-            "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)\n",
+        say_handoff(jf(&got, "handoff")?, &mut say);
+        say(&format!(
+            "work day start: {} checkout(s), {moved} fast-forwarded, {left} not touched; {traps} shell trap(s); sign-in {status}; {} question(s)",
             refresh.len(),
             jl(&got, "questions").len()
         ));

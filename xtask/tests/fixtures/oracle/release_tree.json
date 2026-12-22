@@ -1,5 +1,8 @@
 {
   "binary_inventory_verifies_provenance_and_payloads#0": {
+    "args": [
+      "good"
+    ],
     "code": 0,
     "files": {
       "docs/proof/public-readiness-binaries.d/public/interlace.png.tsv": {
@@ -60,6 +63,11 @@
     "stdout": ""
   },
   "binary_inventory_verifies_provenance_and_payloads#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -67,6 +75,9 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "binary_inventory_verifies_provenance_and_payloads#2": {
+    "args": [
+      "bad"
+    ],
     "code": 0,
     "files": {
       "docs/proof/public-readiness-binaries.d/public/checksum.png.tsv": {
@@ -167,6 +178,11 @@
     "stdout": ""
   },
   "binary_inventory_verifies_provenance_and_payloads#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -174,6 +190,9 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",11,\"inventory: missing=0 pending=0 changed=0 metadata=11 unverified=0 stale=0 malformed=0\"]}\n"
   },
   "binary_inventory_verifies_provenance_and_payloads#4": {
+    "args": [
+      "inventory"
+    ],
     "code": 0,
     "files": {
       "docs/proof/public-readiness-binaries.d/bad.tsv": {
@@ -262,6 +281,11 @@
     "stdout": ""
   },
   "binary_inventory_verifies_provenance_and_payloads#5": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -269,6 +293,14 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"fail\",12,\"inventory: missing=3 pending=1 changed=1 metadata=0 unverified=3 stale=1 malformed=3\"]}\n"
   },
   "exclusions_and_exports#0": {
+    "args": [
+      "--tree",
+      "HEAD",
+      "--list-dangling",
+      "--list-binaries",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -276,6 +308,10 @@
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\npublic/one.gif\t982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1\npublic/three\te16fa5d9b51928755db85b917f0297babaf22c7a47e97d9212adab56e61ba04e\npublic/two\tabbcf79ff90cb9cacbd711362f928da8e71e36667c392ded90aac64449284141\n75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
   "exclusions_and_exports#1": {
+    "args": [
+      "--released",
+      "--tree-hash"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -283,6 +319,10 @@
     "stdout": ""
   },
   "exclusions_and_exports#2": {
+    "args": [
+      "--write-release-tree",
+      "reference"
+    ],
     "code": 0,
     "files": {
       "reference/config/public-release-exclude.txt": {
@@ -324,6 +364,10 @@
     "stdout": "public-readiness: wrote 9 file(s), left out 2\n"
   },
   "exclusions_and_exports#3": {
+    "args": [
+      "--write-release-tree",
+      "native"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -331,6 +375,11 @@
     "stdout": ""
   },
   "exclusions_and_exports#4": {
+    "args": [
+      "--released",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -338,6 +387,10 @@
     "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
   "exclusions_and_exports#5": {
+    "args": [
+      "--released",
+      "--list-dangling"
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -345,6 +398,11 @@
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
   },
   "exclusions_and_exports#6": {
+    "args": [
+      "--released",
+      "--tree-hash",
+      "--release-tree-id"
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -352,6 +410,10 @@
     "stdout": "75d7b628123126429fd11c097d74aeec98f8577a2d15f6181c122b3b76e16b5f\n30726ca58c113f61fca91d19495a0fb57823bb51\n"
   },
   "exclusions_and_exports#7": {
+    "args": [
+      "--released",
+      "--list-dangling"
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -359,6 +421,11 @@
     "stdout": "2\tpublic/guide.md\n1\tpublic/link\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -366,6 +433,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -373,6 +445,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#2": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -380,6 +457,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -387,6 +469,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#4": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -394,6 +481,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",1,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#5": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -401,6 +493,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an allow line is malformed or has no reason\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_checks_every_project_link_and_refuses_ambiguous_rules#6": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -408,6 +505,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_counts_committed_files_once_across_unicode_and_binary_boundaries#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -415,6 +517,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",7,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
   },
   "identity_counts_committed_files_once_across_unicode_and_binary_boundaries#1": {
+    "args": [
+      "--audit",
+      "clean",
+      "case-account"
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -422,6 +529,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",8,\"\"],\"S7\":[\"fail\",2,\"inventory: missing=2 pending=0 changed=0 metadata=0 unverified=0 stale=0 malformed=0\"]}\n"
   },
   "identity_requires_an_author_and_verifiable_markers#0": {
+    "args": [
+      "--audit",
+      "clean",
+      "xy"
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -429,6 +541,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_requires_an_author_and_verifiable_markers#1": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -436,6 +553,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"an owner marker is shorter than 3 characters\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_requires_an_author_and_verifiable_markers#2": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -443,6 +565,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"error\",0,\"no link names the owner's GitHub user\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "identity_requires_an_author_and_verifiable_markers#3": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -450,6 +577,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"fail\",0,\"no author in pyproject.toml\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "invalid_lists_and_unknown_commits#0": {
+    "args": [
+      "--tree",
+      "unknown-ref",
+      "--tree-hash"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -457,6 +589,11 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#1": {
+    "args": [
+      "--tree",
+      "--help",
+      "--tree-hash"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -464,6 +601,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#10": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -471,6 +611,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#11": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -478,6 +622,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#12": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -485,6 +632,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#13": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -492,6 +643,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#14": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -499,6 +653,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#15": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -506,6 +664,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#16": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -513,6 +674,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#17": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -520,6 +685,11 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#2": {
+    "args": [
+      "--write-release-tree",
+      "--help",
+      "--tree-hash"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -527,6 +697,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#3": {
+    "args": [
+      "--tree-hash"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -534,6 +707,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#4": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -541,6 +717,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#5": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -548,6 +728,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#6": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -555,6 +738,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#7": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -562,6 +749,9 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#8": {
+    "args": [
+      "--release-tree-id"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -569,6 +759,10 @@
     "stdout": ""
   },
   "invalid_lists_and_unknown_commits#9": {
+    "args": [
+      "--write-release-tree",
+      "absent"
+    ],
     "code": 2,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -576,6 +770,11 @@
     "stdout": ""
   },
   "machine_checks_only_report_counts_and_never_sign#0": {
+    "args": [
+      "--audit",
+      "clean",
+      ""
+    ],
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -583,6 +782,11 @@
     "stdout": "{\"S11\":[\"pass\",0,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#1": {
+    "args": [
+      "--audit",
+      "error",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -590,6 +794,11 @@
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#2": {
+    "args": [
+      "--audit",
+      "absent",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -597,6 +806,11 @@
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#3": {
+    "args": [
+      "--audit",
+      "broken",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -604,6 +818,11 @@
     "stdout": "{\"S11\":[\"error\",0,\"gitleaks did not finish\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#4": {
+    "args": [
+      "--audit",
+      "hits",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -611,6 +830,11 @@
     "stdout": "{\"S11\":[\"fail\",2,\"\"],\"S13\":[\"pass\",0,\"\"],\"S21\":[\"pass\",0,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#5": {
+    "args": [
+      "--audit",
+      "hits",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
@@ -618,6 +842,11 @@
     "stdout": "{\"S11\":[\"error\",1,\"the tree holds a gitleaks config or ignore file\"],\"S13\":[\"fail\",1,\"\"],\"S21\":[\"fail\",1,\"\"],\"S3\":[\"pass\",0,\"\"],\"S7\":[\"unsigned\",0,\"inventory complete, review not signed\"]}\n"
   },
   "machine_checks_only_report_counts_and_never_sign#6": {
+    "args": [
+      "--audit",
+      "",
+      ""
+    ],
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",

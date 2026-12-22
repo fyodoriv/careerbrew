@@ -1,0 +1,67 @@
+id: agent-loop
+order: 230
+pattern: agents and tools
+difficulty: medium
+title: Write the loop that drives an agent
+lesson: |
+  The agent loop is: ask the model, run the tool it chose, give back the result, repeat until it answers.
+  Here the model's replies are written in advance, so the loop is testable without a model.
+  Real loops always have a step limit.
+  Without it, a confused model can spend money for hours.
+  The trap: forgetting that the model may never give a final answer.
+statement: |
+  Write `run_agent(replies, notes, max_steps)`. `replies` is what the model says, in order.
+  A reply is `{"tool": "lookup", "key": k}` or `{"answer": text}`. `notes` is the data the lookup tool reads.
+
+  Each step uses the next reply:
+
+  - an answer ends the run with stop `"done"`;
+  - a lookup adds `notes[k]` to the observations, or `"not found"`.
+
+  Return `{"answer": str or None, "stop": s, "steps": n, "observations": [...]}`.
+
+  - `steps` is how many replies you used.
+  - `stop` is `"done"`, `"step limit"` (you used `max_steps` replies without an answer), or `"no reply"` (the replies ran out first).
+  - Check the step limit before you look for a next reply.
+function: run_agent
+signature: 'def run_agent(replies: list[dict], notes: dict, max_steps: int) -> dict:'
+starter: |
+  def run_agent(replies: list[dict], notes: dict, max_steps: int) -> dict:
+      pass
+tests:
+- {args: [[{tool: lookup, key: city}, {answer: Paris}], {city: Paris}, 5], expected: {answer: Paris, stop: done,
+    steps: 2, observations: [Paris]}}
+- {args: [[], {}, 3], expected: {answer: null, stop: no reply, steps: 0, observations: []}, note: the
+    model said nothing}
+- {args: [[{tool: lookup, key: x}, {tool: lookup, key: x}, {tool: lookup, key: x}], {}, 2], expected: {
+    answer: null, stop: step limit, steps: 2, observations: [not found, not found]}, note: a stuck model
+    is stopped}
+- {args: [[{answer: hi}], {}, 0], expected: {answer: null, stop: step limit, steps: 0, observations: []},
+  note: no steps allowed}
+- {args: [[{tool: lookup, key: a}], {a: '1'}, 3], expected: {answer: null, stop: no reply, steps: 1, observations: [
+      '1']}}
+- {args: [[{answer: ''}], {}, 1], expected: {answer: '', stop: done, steps: 1, observations: []}, note: an
+    empty answer is still an answer}
+hints:
+- Loop with a step counter and break on the first answer.
+- Test 'answer' in reply, not whether the answer is truthy.
+- Decide the stop reason where you leave the loop.
+solution: |
+  def run_agent(replies: list[dict], notes: dict, max_steps: int) -> dict:
+      observations: list = []
+      steps = 0
+      answer, stop = None, "step limit"
+      while steps < max_steps:
+          if steps == len(replies):
+              stop = "no reply"
+              break
+          reply = replies[steps]
+          steps += 1
+          if "answer" in reply:
+              answer, stop = reply["answer"], "done"
+              break
+          observations.append(notes.get(reply["key"], "not found"))
+      return {"answer": answer, "stop": stop, "steps": steps, "observations": observations}
+guides:
+- title: 'Hugging Face Agents Course: introduction'
+  url: https://huggingface.co/learn/agents-course/unit1/introduction

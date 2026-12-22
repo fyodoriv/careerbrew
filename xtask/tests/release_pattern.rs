@@ -94,7 +94,7 @@ fn native(root: &Path, rev: &str) -> Command {
 }
 
 fn compare(root: &Path, rev: &str, pattern: &str, code: i32) -> Value {
-    let python = reference::answer(root, || {
+    let python = reference::answer(root, &["--pattern-check", "--tree", rev, pattern], || {
         let base = reference::pinned();
         let mut cmd = command(root, &base.join(".venv/bin/python"));
         cmd.args(["-IB", "-c", ORACLE])
@@ -121,6 +121,13 @@ fn compare(root: &Path, rev: &str, pattern: &str, code: i32) -> Value {
         String::from_utf8_lossy(&python.stdout)
     );
     serde_json::from_slice(&rust.stdout).unwrap()
+}
+
+#[test]
+#[should_panic(expected = "stale release arguments")]
+fn a_changed_revision_invalidates_the_record() {
+    let saved = serde_json::json!({"args":["--tree", "HEAD"]});
+    reference::check_args(&saved, &["--tree", "HEAD~1"]);
 }
 
 #[test]

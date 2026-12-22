@@ -1,0 +1,46 @@
+id: top-p-filter
+order: 247
+pattern: how models work
+difficulty: medium
+title: Keep only the likely next words
+lesson: |
+  Picking the next token from all possibilities sometimes picks nonsense from the long tail.
+  Top-p sampling keeps the most likely tokens until their probabilities reach p, then rescales them.
+  It adapts to how sure the model is.
+  The trap: always keep at least one token, or a tiny p leaves nothing to choose.
+statement: |
+  Write `top_p(probs, p)`. `probs` maps a token to its probability. Return the kept tokens with new probabilities.
+
+  - Sort by probability, highest first; ties by token.
+  - Take tokens one by one and stop **after** the token at which the running sum reaches `p - 1e-9`.
+  - Always take at least one. If the sum never reaches `p`, take all.
+  - Divide each kept probability by the kept sum and round to 4 decimals.
+  - No tokens gives `{}`.
+function: top_p
+signature: 'def top_p(probs: dict[str, float], p: float) -> dict[str, float]:'
+starter: |
+  def top_p(probs: dict[str, float], p: float) -> dict[str, float]:
+      pass
+tests:
+- {args: [{a: 0.5, b: 0.3, c: 0.2}, 0.8], expected: {a: 0.625, b: 0.375}}
+- {args: [{}, 0.9], expected: {}, note: no tokens}
+- {args: [{a: 0.6, b: 0.4}, 0.0], expected: {a: 1.0}, note: at least one token}
+- {args: [{c: 0.25, b: 0.25, a: 0.25, d: 0.25}, 0.5], expected: {a: 0.5, b: 0.5}, note: ties by token}
+- {args: [{a: 0.1, b: 0.2, c: 0.7}, 1.0], expected: {c: 0.7, b: 0.2, a: 0.1}, note: p of 1 keeps all}
+- {args: [{x: 0.3, y: 0.3}, 0.9], expected: {x: 0.5, y: 0.5}, note: the probabilities do not add to 1}
+hints:
+- 'sorted(probs.items(), key=lambda kv: (-kv[1], kv[0])).'
+- Add the token first, then test the running sum.
+- Divide by the sum of what you kept, not by p.
+solution: |
+  def top_p(probs: dict[str, float], p: float) -> dict[str, float]:
+      kept, total = {}, 0.0
+      for token, prob in sorted(probs.items(), key=lambda kv: (-kv[1], kv[0])):
+          kept[token] = prob
+          total += prob
+          if total >= p - 1e-9:
+              break
+      return {token: round(prob / total, 4) for token, prob in kept.items()}
+guides:
+- title: 'Hugging Face LLM Course: chapter 1'
+  url: https://huggingface.co/learn/llm-course/chapter1/1

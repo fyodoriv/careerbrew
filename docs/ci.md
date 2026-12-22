@@ -272,7 +272,9 @@ The baseline is the shell gate and the runtime and type cache probes at d758b421
 Before environment setup, the xtask job runs five release and leak-check
 suites with no Python on PATH and no virtual environment. It runs under
 UTC and Asia/Tokyo. The test binaries receive a temporary home and only
-the tools their synthetic repositories need. See the
+the tools their synthetic repositories need. The development-only
+recorder checks the saved arguments before restoring any files.
+A changed argument must fail the planted stale-record test. See the
 [recording steps](rust-migration.md#release-and-leak-check-replay-1236-package-1).
 
 Both workflows call [`gate-part.yml`](../.github/workflows/gate-part.yml).
@@ -292,10 +294,22 @@ build the release CLI.
 | `xtask` (Linux only) | `rust-test` | All tests in `careerbrew-xtask` |
 | `e2e-1` and `e2e-2` | `e2e` with `E2E_SHARD=1/2` and `2/2` respectively | None |
 
-Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
-select one package and `workspace-libs` selects every other package. The CLI
-part runs its tests with pinned nextest and runs doctests with Cargo.
-macOS runs
+Before `scripts/setup.sh`, Linux `native-cli` runs `scripts/step-oracle.sh replay`.
+It requires a checkout without `.venv`. Cargo builds the selected tests, then
+each test executable and its CLI children run with only `cat` and `dirname`
+on PATH for the speech fixtures. The ordinary nextest run still follows.
+See [recorded comparisons](rust-migration.md#recorded-step-comparisons-1236-package-1-303)
+for the pinned recorder.
+
+Linux tests three disjoint package groups. `xtask-nextest` and `cli-nextest`
+each select one package and `workspace-libs` selects every other package. The
+`xtask` and CLI parts run their tests with pinned nextest, so test files run
+side by side, and run doctests with Cargo.
+The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+It checks for missing rows and new refusals against `config/python-need.csv`
+in this checkout. Against the merge base it rejects only new dependencies.
+Improvements pass with a refresh notice.
+macOS has no nextest and runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`
 skips those names. Each group builds the binaries its integration tests

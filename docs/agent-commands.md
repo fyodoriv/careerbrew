@@ -10,6 +10,7 @@ Native commands that use the generated argument parser accept both
 |---|---|
 | Start everything (watcher, web app, refresh) | `uv run careerbrew` (agents: `/careerbrew`) |
 | Check the native build version or its checkout | `target/release/careerbrew-native --version` or `target/release/careerbrew-native where` |
+| Check which commands, routes and watcher need Python (#1237) | `cargo xtask python-need` (add `--write` to record a reduction) |
 | Capture the bounded synthetic HTTP handler contract (local receipt) | `cargo xtask migration capture-http --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/http-contract.json"` |
 | Capture the bounded synthetic DATA API contract (developer receipt) | `cargo xtask migration capture-data --python "$PWD/.venv/bin/python" --out "$PWD/.metrics/data-contract.json"`; use a new local output, not a user data route |
 | List every action (web app, agents; CLI where it helps) | `uv run careerbrew actions [--json]` |

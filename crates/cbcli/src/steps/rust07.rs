@@ -28,7 +28,7 @@
 //! of plain files whose manifest holds just `name` and `version`, under a
 //! pinned UTC clock (`installed_at`); `remove` refuses `--purge-data`.
 //! Git URLs, sealed homes, richer manifests and other plugins go to Python.
-use super::Ctx;
+use super::{say_text, Ctx};
 use crate::args::Parsed;
 use crate::Outcome;
 use careerbrew_vault::canon::Canon;
@@ -254,12 +254,13 @@ fn parents_ok(root: &Path, target: &Path) -> bool {
 }
 
 fn init(ctx: &Ctx) -> Option<Outcome> {
-    // Python prints through `privacy.redact`, which reads these files. They
-    // are absent here, so the only terms it can read are the ones this run
-    // writes, which are checked below.
-    if ctx.redact_inputs_present() || !env_is_plain() {
+    // Python prints through `privacy.redact`. This run keeps every file that
+    // is already there and checks below that a file it writes adds no term,
+    // so the terms read now are the ones Python reads after the writes.
+    if ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let root_text = ctx.root.to_str()?;
     if !root_text.starts_with('/') || !plain_path(root_text) {
         return None;
@@ -332,10 +333,12 @@ fn init(ctx: &Ctx) -> Option<Outcome> {
         created.join(", ")
     };
     Some(Outcome {
-        stdout: format!(
-            "data root: {root_text}\ncreated {} file(s): {list}\n{next}\n",
-            created.len()
-        ),
+        stdout: say_text(&format!("data root: {root_text}"), &terms)
+            + &say_text(
+                &format!("created {} file(s): {list}", created.len()),
+                &terms,
+            )
+            + &say_text(next, &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -360,12 +363,13 @@ fn plain_word(text: &str) -> bool {
 
 /// `machine.set_role("personal", label)`: `{**info(), "role": "personal",
 /// "label": label or info().get("label") or "personal"}` written with
-/// `store.write_yaml`. The output line goes through `privacy.redact`, which
-/// reads nothing here (`redact_inputs_present` refuses otherwise).
+/// `store.write_yaml`. The output line goes through `privacy.redact`;
+/// `machine.yaml` is not one of the files that give it terms.
 fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if role != "personal" || ctx.redact_inputs_present() || !env_is_plain() {
+    if role != "personal" || ctx.plugins_present() || !env_is_plain() {
         return None;
     }
+    let terms = ctx.say_terms()?;
     let label = args.text("label").unwrap_or("");
     if !label.is_empty() && !plain_word(label) {
         return None;
@@ -427,7 +431,7 @@ fn machine_set(role: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     }
     store.write_text(&path, &text).ok()?;
     Some(Outcome {
-        stdout: format!("role set: {role}\n"),
+        stdout: say_text(&format!("role set: {role}"), &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -445,11 +449,8 @@ fn absent(path: &Path) -> Option<bool> {
 
 /// No plugin is installed and no agent command fragment exists, so
 /// Python's `plugins.installed()` is empty and `_sync_command_sources`
-/// writes nothing and runs no deployer. The lock is also a redaction input.
+/// writes nothing and runs no deployer. The caller redacts what it prints.
 fn no_plugins(ctx: &Ctx) -> Option<()> {
-    if ctx.redact_inputs_present() {
-        return None;
-    }
     if !absent(&ctx.root.join("plugins.lock.json"))? || !absent(&ctx.root.join("agentbrew"))? {
         return None;
     }
@@ -461,8 +462,9 @@ fn plugin_refresh(ctx: &Ctx) -> Option<Outcome> {
     if no_plugins(ctx).is_none() {
         return refresh_installed(ctx);
     }
+    let terms = ctx.say_terms()?;
     Some(Outcome {
-        stdout: "refreshed 0 plugin(s): none installed\n".to_owned(),
+        stdout: say_text("refreshed 0 plugin(s): none installed", &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -537,6 +539,7 @@ fn split_row(dry_run: bool) -> String {
 /// and nothing is written except the `work` folder `paths.sub` makes.
 fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
     no_plugins(ctx)?;
+    let terms = ctx.say_terms()?;
     // Base evidence files would add to the count and the per-person check.
     if !absent(&repo_root()?.join("knowledge/evidence_sources"))? {
         return None;
@@ -587,8 +590,9 @@ fn split_plugin_evidence(dry_run: bool, ctx: &Ctx) -> Option<Outcome> {
             }
         }
     }
+    // One `say` text per line.
     Some(Outcome {
-        stdout,
+        stdout: crate::say_lines(&stdout, &terms),
         stderr: String::new(),
         code: 0,
         emit_event: true,
@@ -1212,59 +1216,24 @@ fn check_release(ctx: &Ctx, name: &str) -> Option<Outcome> {
     ))
 }
 
-fn supported_defaults(values: &serde_json::Value) -> Option<()> {
-    for (key, raw) in values.as_object()? {
-        let text = match raw {
-            serde_json::Value::String(s) => s.clone(),
-            v if v.is_i64() => v.to_string(),
-            _ => return None,
-        };
-        if !matches!(
-            key.as_str(),
-            "work_start"
-                | "work_end"
-                | "work_wrap_minutes"
-                | "target_level"
-                | "ladder"
-                | "feed_ask_overdue_hours"
-        ) || !super::rust05::valid_default(key, &text)
-        {
-            return None;
-        }
-    }
-    Some(())
-}
-
 fn select_team(ctx: &Ctx, name: &str) -> Option<Outcome> {
     let started = std::time::Instant::now();
     let vault = careerbrew_vault::transfer::Context::from_env().ok()?;
     let settings = ctx.root.join("settings.yaml");
     careerbrew_vault::lock::with_lock(&settings, || {
-        let mut matches = 0;
-        for p in checked_plugins(ctx, &vault)? {
-            let Some(relative) = p.manifest.get("team_settings") else {
-                continue;
-            };
-            if let Some(defaults) = p.manifest.get("settings_defaults") {
-                supported_defaults(defaults)?;
+        use careerbrew_setup::team_settings::{layers, LayerError};
+        checked_plugins(ctx, &vault)?;
+        let team = Canon::Str(name.into());
+        match layers(&vault, Some(&team), true) {
+            Ok(_) => {}
+            Err(LayerError::NoUniqueTeam) => {
+                let message = concat!(
+                    "team name must match exactly one installed plugin ",
+                    "(fix: choose a unique team from the plugin's team settings file)"
+                );
+                return Some(plugin_error(ctx, "settings", "valueerror", message));
             }
-            let file = p.root.join(relative.as_str()?).canonicalize().ok()?;
-            if !file.starts_with(p.root.canonicalize().ok()?) {
-                return None;
-            }
-            let teams =
-                careerbrew_setup::value::yaml_read(&std::fs::read_to_string(file).ok()?).ok()?;
-            if let Some(values) = teams.as_object()?.get(name) {
-                supported_defaults(values)?;
-                matches += 1;
-            }
-        }
-        if matches != 1 {
-            let message = concat!(
-                "team name must match exactly one installed plugin ",
-                "(fix: choose a unique team from the plugin's team settings file)"
-            );
-            return Some(plugin_error(ctx, "settings", "valueerror", message));
+            Err(LayerError::Unsupported) => return None,
         }
         let store = vault.store();
         let mut fields = super::rust24::read_map(&store, &settings)?;

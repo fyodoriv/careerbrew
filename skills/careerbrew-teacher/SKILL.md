@@ -22,6 +22,10 @@ First, load `careerbrew-best-practices` (privacy, sources, machine role, never s
 For a handbook topic, find its entry in `knowledge/research/tech-interview-handbook-coverage.yaml`. Use its evidence path to choose a lesson, card or exercise. For a private entry, give the prompt and let the owner answer in `private/`.
 
 <!-- careerbrew:dual-host-shared-memory -->
+## AI engineering
+
+For AI engineering study, `docs/ai-engineering.md` names the ten areas in teaching order, their drills, cards and reading course.
+
 ## Agent host contract
 
 Use `careerbrew where` to locate this source checkout, then read

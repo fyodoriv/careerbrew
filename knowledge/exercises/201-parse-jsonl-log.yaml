@@ -1,0 +1,79 @@
+id: parse-jsonl-log
+order: 201
+pattern: python for ai work
+difficulty: easy
+title: Read a log of JSON lines and skip the broken ones
+lesson: |
+  Most AI apps log one JSON object per line, a format called JSON Lines.
+  Python gives you the two tools you need: str.splitlines to cut the text, and json.loads to read one line.
+  You need this whenever you replay model calls, build an eval set from real traffic, or count failures.
+  Wrap each line in its own try, so one broken line does not lose the whole file.
+  The trap: a line can be valid JSON and still not be a record, for example a bare number or a list.
+statement: |
+  Write `parse_log(text)`. `text` holds one JSON value per line.
+  Return `{"records": [...], "good": n, "bad": m}`.
+
+  - A line that is empty or holds only whitespace (spaces or tabs) is ignored: it is neither good nor bad.
+  - A line is good when it parses as a JSON object (a Python dict). Add the dict to `records`, in file order.
+  - Every other line is bad: broken JSON, or valid JSON that is not an object (a list, number, string, null).
+  - `good` is the number of records and `bad` is the number of bad lines.
+  - Lines may end with `\n` or `\r\n`.
+function: parse_log
+signature: 'def parse_log(text: str) -> dict:'
+starter: |
+  def parse_log(text: str) -> dict:
+      pass
+tests:
+- {args: ['{"id": 1}
+
+      {"id": 2}'], expected: {records: [{id: 1}, {id: 2}], good: 2, bad: 0}}
+- {args: [''], expected: {records: [], good: 0, bad: 0}, note: empty file}
+- {args: ["{\"id\": 1}\n\n   \n{\"id\": 2}\n"], expected: {records: [{id: 1}, {id: 2}], good: 2, bad: 0},
+  note: blank lines are not counted}
+- {args: ['{"id": 1}
+
+      {"id": 2,
+
+      plain words
+
+      {"id": 3}'], expected: {records: [{id: 1}, {id: 3}], good: 2, bad: 2}, note: broken lines}
+- {args: ['[1, 2]
+
+      5
+
+      "hi"
+
+      null
+
+      {"ok": true}'], expected: {records: [{ok: true}], good: 1, bad: 4}, note: valid JSON that is not
+    an object}
+- {args: ["{\"a\": 1}\r\n{\"b\": 2}\r\n"], expected: {records: [{a: 1}, {b: 2}], good: 2, bad: 0}, note: Windows
+    line endings}
+hints:
+- Handle one line at a time, so a bad line cannot stop the rest.
+- Skip lines where line.strip() is empty, then try json.loads and keep the value only if it is a dict.
+- Catch ValueError (json.JSONDecodeError is a subclass of it).
+solution: |
+  import json
+
+
+  def parse_log(text: str) -> dict:
+      records, bad = [], 0
+      for line in text.splitlines():
+          if not line.strip():
+              continue
+          try:
+              value = json.loads(line)
+          except ValueError:
+              bad += 1
+              continue
+          if isinstance(value, dict):
+              records.append(value)
+          else:
+              bad += 1
+      return {"records": records, "good": len(records), "bad": bad}
+guides:
+- title: 'Python docs: the json module'
+  url: https://docs.python.org/3/library/json.html
+- title: 'Microsoft: Generative AI for Beginners'
+  url: https://github.com/microsoft/generative-ai-for-beginners

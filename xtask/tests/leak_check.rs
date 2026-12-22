@@ -308,7 +308,7 @@ store.write_text(root/"sensitive-terms.txt","zqxcanaryterm\n")
             .unwrap()
     };
     let oracle = |case: &str| {
-        let expected = reference::with_files(r.path(), &[rel], || {
+        let expected = reference::with_files(r.path(), &["<repo>", rel, case], &[rel], || {
             let python = reference::pinned().join(".venv/bin/python");
             isolated(&python,home.path()).arg("-c").arg(r#"
 import struct,zlib,sys,subprocess

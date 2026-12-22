@@ -80,21 +80,30 @@ fn settings_op(op: &str, settings: &Canon, key: Option<(&str, &str)>) -> Option<
     Some(output)
 }
 
-/// `{"settings": config.effective()}` for a settings map.
-fn effective(settings: &Canon) -> Option<J> {
+/// The rows of `config.effective()`, with the installed plugins' team layers.
+fn effective_rows(ctx: &Context, settings: &Canon) -> Option<Vec<Canon>> {
     let Value::Array(rows) = settings_op("effective", settings, None)? else {
         return None;
     };
     let rows = rows
         .iter()
-        .map(|row| canon_to_j(&Canon::from_json(row).ok()?))
+        .map(|row| Canon::from_json(row).ok())
+        .collect::<Option<Vec<_>>>()?;
+    careerbrew_setup::team_settings::effective_rows(ctx, settings, rows)
+}
+
+/// `{"settings": config.effective()}` for a settings map.
+fn effective(ctx: &Context, settings: &Canon) -> Option<J> {
+    let rows = effective_rows(ctx, settings)?
+        .iter()
+        .map(canon_to_j)
         .collect::<Option<Vec<_>>>()?;
     Some(J::Obj(vec![("settings".into(), J::List(rows))]))
 }
 
 /// `GET /api/config`.
 pub fn config_get(ctx: &Context) -> Option<J> {
-    effective(&stored_settings(ctx)?)
+    effective(ctx, &stored_settings(ctx)?)
 }
 
 /// A string Python's `repr` quotes with `'` and no escapes, so
@@ -161,7 +170,7 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
         let Plan::Write(written) = set_plan(&stored_settings(ctx)?, key, raw)? else {
             return None;
         };
-        let answer = effective(&written)?;
+        let answer = effective(ctx, &written)?;
         Some((written, answer))
     };
     plan()?;
@@ -182,13 +191,10 @@ pub fn config_post(ctx: &Context, body: &Value) -> Option<Answer> {
 
 /// `{r["key"]: r["value"] for r in config.effective()}` for the stored settings.
 pub(crate) fn effective_values(ctx: &Context) -> Option<Vec<(String, Value)>> {
-    let Value::Array(rows) = settings_op("effective", &stored_settings(ctx)?, None)? else {
-        return None;
-    };
-    // The rows come in the stored-value encoding: decode each one first.
-    rows.iter()
+    effective_rows(ctx, &stored_settings(ctx)?)?
+        .iter()
         .map(|row| {
-            let J::Obj(fields) = canon_to_j(&Canon::from_json(row).ok()?)? else {
+            let J::Obj(fields) = canon_to_j(row)? else {
                 return None;
             };
             let field = |name: &str| fields.iter().find(|(k, _)| k == name).map(|(_, v)| v);
@@ -1116,7 +1122,11 @@ mod tests {
 
     #[test]
     fn effective_rows_follow_the_settings_vectors() {
-        let J::Obj(top) = effective(&Canon::Map(Vec::new())).unwrap() else {
+        // `from_env` needs a data root; this one holds no plugin lock.
+        std::env::set_var("CAREERBREW_HOME", "/nonexistent-root");
+        let mut ctx = Context::from_env().unwrap();
+        ctx.root = "/nonexistent-root".into();
+        let J::Obj(top) = effective(&ctx, &Canon::Map(Vec::new())).unwrap() else {
             panic!("not an object");
         };
         let J::List(rows) = &top[0].1 else {

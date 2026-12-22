@@ -1,5 +1,10 @@
 {
   "configured_terms_and_snapshot_diagnostics_match_python#0": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "valid"
+    ],
     "code": 0,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -12,6 +17,11 @@
     "stdout": "NOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 0 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#1": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "oversize"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -24,6 +34,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#10": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-8:0"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -36,6 +51,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:3: t-5872fb4b (staged snapshot bytes: whole word)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#11": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-8:9"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -48,6 +68,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#12": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-16-le:0"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -60,6 +85,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#13": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-16-le:9"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -72,6 +102,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#14": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-16-be:0"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -84,6 +119,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot bytes: UTF-16 literal)\nLEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#15": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "utf-16-be:9"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -96,6 +136,11 @@
     "stdout": "LEAK  web/visual/__screenshots__/fixture/example.png:1: t-5872fb4b (staged snapshot pixels: UTF-16 literal)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 1 file(s), 1 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#16": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "valid"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -108,6 +153,11 @@
     "stdout": "LEAK  notes.md:1: t-11b4c510 (staged: whole word)\nLEAK  notes.md:2: t-18b6b574 (staged: whole word)\nLEAK  notes.md:3: t-5872fb4b (staged: whole word)\nNOTE  web/visual/__screenshots__/fixture/example.png: validated visual snapshot; image pixels are not OCR-scanned\nprivacy scan: 2 file(s), 3 finding(s)\nsee each matched text yourself: add --show (prints the term; never paste it into chat or an issue)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#2": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "short"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -120,6 +170,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#3": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "long"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -132,6 +187,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#4": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "filter"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -144,6 +204,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#5": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "unused"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -156,6 +221,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#6": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "cut"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -168,6 +238,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#7": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "metadata"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -180,6 +255,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#8": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "crc"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
@@ -192,6 +272,11 @@
     "stdout": "LEAK  Git index or working tree: scan-incomplete\nprivacy scan: 0 file(s), 1 finding(s)\n"
   },
   "configured_terms_and_snapshot_diagnostics_match_python#9": {
+    "args": [
+      "<repo>",
+      "web/visual/__screenshots__/fixture/example.png",
+      "trailing"
+    ],
     "code": 1,
     "files": {
       "web/visual/__screenshots__/fixture/example.png": {
