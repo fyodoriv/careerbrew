@@ -126,12 +126,27 @@ fn day_run_prints_the_plan_natively() {
 #[test]
 fn day_run_reads_the_work_argument_natively() {
     strict(NOW);
-    let cases: [(&'static str, Files, &str); 5] = [
+    let cases: [(&'static str, Files, &str); 8] = [
         ("rust29o-arg-learn", &[PLAIN, NO_STEPS], " Learn: rust "),
         (
             "rust29o-arg-refused",
             &[PLAIN, NO_STEPS, CORPORATE],
             "indie",
+        ),
+        (
+            "rust29o-unicode",
+            &[PLAIN, NO_STEPS],
+            "\u{3000}Learn:\u{a0}café 🦀\u{1f}",
+        ),
+        (
+            "rust29o-multiline",
+            &[PLAIN, NO_STEPS],
+            "\nPLAN!\nétape 1\nétape 2\r\n",
+        ),
+        (
+            "rust29o-refused-unicode",
+            &[PLAIN, NO_STEPS, CORPORATE],
+            "\u{1c}Study\u{1d}日本語",
         ),
         ("rust29o-arg-review", &[PLAIN, NO_STEPS], "review"),
         ("rust29o-arg-plan", &[PLAIN, NO_STEPS], " Plan: roadmap "),
@@ -315,4 +330,88 @@ fn day_run_still_refuses_the_rest() {
         ],
     );
     assert_refused(&h, &args, "relative checkout");
+}
+
+/// #333, #395 and #437. Check what the agent receives, including the
+/// instructions shared with the command, the skill and the behavior evals.
+#[test]
+fn day_run_session_instructions() {
+    strict(NOW);
+    let h = run_home("rust29o-session", &[PLAIN, NO_STEPS]);
+    let result = observe(&h, FORMS[0], &Side::Native);
+    assert_eq!(result.code, Some(0));
+    let plan: serde_json::Value = serde_json::from_str(&result.stdout).unwrap();
+    let sessions = plan["sessions"].as_str().unwrap();
+    for phrase in [
+        "full scope",
+        "one at a time, in order",
+        "shipped and verified",
+        "foreseeable approvals",
+        "each scope item",
+    ] {
+        assert!(sessions.contains(phrase), "sessions missing {phrase}");
+    }
+    let skill =
+        std::fs::read_to_string(repo().join("skills/careerbrew-work-day/SKILL.md")).unwrap();
+    let command = std::fs::read_to_string(repo().join("commands/work.md")).unwrap();
+    let stop = "careerbrew day loop stop --id <id>";
+    assert_eq!(skill.matches(stop).count(), 1);
+    assert!(!skill.contains("careerbrew day loop stop <id>"));
+    assert!(plan["end_of_day"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|step| step.as_str().unwrap().contains(stop)));
+
+    for (source, text) in [
+        ("sessions", sessions),
+        ("skill", &skill),
+        ("command", &command),
+    ] {
+        let lower = text.to_lowercase();
+        for phrase in [
+            "ranked next steps",
+            "approve or pick",
+            "watch each external wait",
+            "unwatched",
+            "existing work-day loop",
+            "after each subtask",
+            "goal status",
+            "next goal step",
+        ] {
+            assert!(lower.contains(phrase), "{source} missing {phrase}");
+        }
+    }
+    for phrase in ["skip quiet projects", "batched ask", "handoff"] {
+        assert!(
+            sessions.to_lowercase().contains(phrase),
+            "sessions missing {phrase}"
+        );
+    }
+}
+
+#[test]
+fn project_session_evals_cover_each_instruction() {
+    let source =
+        std::fs::read_to_string(repo().join("evals/cases/026-project-sessions.yaml")).unwrap();
+    let cases: Vec<_> = source
+        .split("\n---\n")
+        .map(|doc| {
+            let value = careerbrew_vault::json_yaml::yaml_read(doc).unwrap();
+            careerbrew_setup::value::from_canon(&value)
+        })
+        .collect();
+    for id in [
+        "work-day-project-session-next-steps",
+        "work-day-project-session-keeps-watching",
+        "work-day-project-session-return-to-goal",
+    ] {
+        let case = cases
+            .iter()
+            .find(|case| case["id"] == id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert_eq!(case["skill"], "careerbrew-work-day", "{id}");
+        assert!(!case["input"].as_str().unwrap().is_empty(), "{id}");
+        assert!(!case["expect"].as_array().unwrap().is_empty(), "{id}");
+    }
 }
