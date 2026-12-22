@@ -10970,6 +10970,7 @@ alone. It cannot isolate a caller with write access to the parent folder.
 The Outlook component fixtures mark only the two cases that simulate an
 owner terminal. Both browser seed launchers reject an unmarked supplied
 home before the first write. The shell launcher creates a marker only
-when it creates a fresh scratch folder itself. Never restore real records
+when it creates a fresh scratch folder itself. US-37 marks its separate
+browser home before it starts Playwright. Never restore real records
 into a test folder. A marker stays beside the folder when its contents
 are replaced.
