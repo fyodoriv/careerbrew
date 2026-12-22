@@ -607,10 +607,34 @@ impl Adapter for MachineSecrets<'_> {
         ["LOGNAME", "USER", "LNAME", "USERNAME"]
             .iter()
             .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+            .or_else(account_name)
             .unwrap_or_default()
     }
     fn missing_event(&self, kind: &str) {
         (self.missing)(kind)
+    }
+}
+
+/// The name the password database gives this process's user.
+fn account_name() -> Option<String> {
+    let mut entry = std::mem::MaybeUninit::<libc::passwd>::uninit();
+    let mut buffer = vec![0 as libc::c_char; 16 * 1024];
+    let mut found = std::ptr::null_mut();
+    // SAFETY: every pointer is valid for the call, and `pw_name` points into
+    // `buffer`, which lives until the name is copied.
+    unsafe {
+        let status = libc::getpwuid_r(
+            libc::getuid(),
+            entry.as_mut_ptr(),
+            buffer.as_mut_ptr(),
+            buffer.len(),
+            &mut found,
+        );
+        if status != 0 || found.is_null() {
+            return None;
+        }
+        let name = std::ffi::CStr::from_ptr((*found).pw_name);
+        name.to_str().ok().map(str::to_owned)
     }
 }
 

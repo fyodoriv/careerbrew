@@ -6,7 +6,9 @@
 //! source cannot be read the answer is an error that names it: nothing is
 //! sent unredacted.
 //!
-//! None forwards to the Python handler: a shape this view does not serve.
+//! None forwards to the Python handler: a shape this view does not serve, or
+//! an input it cannot read (Python then gives its own status and body). A
+//! forwarded request writes no event here.
 
 use crate::json::{self, J};
 use crate::reads::Answer;
@@ -33,9 +35,20 @@ fn redacted(value: J, terms: &[String]) -> J {
 }
 
 pub fn setup(ctx: &Context) -> Option<Answer> {
+    // The view first: a damaged file it reads is Python's answer to give.
+    let (body, missing) = view(ctx)?;
     match careerbrew_setup::redaction::terms_or_reason(&ctx.root) {
         Err(reason) => Some(Err((500, format!("server error: {reason}")))),
-        Ok(terms) => view(ctx).map(|body| Ok(redacted(body, &terms))),
+        Ok(terms) => {
+            for kind in missing {
+                crate::server::emit(
+                    &ctx.root,
+                    "secret.missing",
+                    vec![("source_kind", Canon::Str(kind))],
+                );
+            }
+            Some(Ok(redacted(body, &terms)))
+        }
     }
 }
 
@@ -92,22 +105,25 @@ fn sources(ctx: &Context, repo: &Path) -> Option<Vec<Value>> {
     Some(out)
 }
 
-fn plugin_row(plugin: &plugins::Installed) -> Value {
+/// None for an entry without a key Python reads: it answers 500.
+fn plugin_row(plugin: &plugins::Installed) -> Option<Value> {
     let mut provides = plugin.manifest["provides"]
         .as_object()
         .map(|map| map.keys().cloned().collect::<Vec<_>>())
         .unwrap_or_default();
     provides.sort();
-    json!({
-        "name": plugin.entry["name"],
-        "version": plugin.entry["version"],
-        "extends": plugin.entry["extends"],
-        "exec": plugin.entry["exec_allowed"],
+    let entry = plugin.entry.as_object()?;
+    Some(json!({
+        "name": entry.get("name")?,
+        "version": entry.get("version")?,
+        "extends": entry.get("extends"),
+        "exec": entry.get("exec_allowed")?,
         "provides": provides,
-    })
+    }))
 }
 
-fn view(ctx: &Context) -> Option<J> {
+/// The answer, and the kind of each secret that did not resolve.
+fn view(ctx: &Context) -> Option<(J, Vec<String>)> {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let repo = std::env::var_os("CAREERBREW_NATIVE_REPO").map_or(repo, PathBuf::from);
     let installed = plugins::installed().ok()?;
@@ -130,13 +146,8 @@ fn view(ctx: &Context) -> Option<J> {
             )["reconnect"]
                 == json!(true)
     };
-    let missing = |kind: &str| {
-        crate::server::emit(
-            &ctx.root,
-            "secret.missing",
-            vec![("source_kind", Canon::Str(kind.into()))],
-        );
-    };
+    let unresolved = std::cell::RefCell::new(Vec::new());
+    let missing = |kind: &str| unresolved.borrow_mut().push(kind.to_owned());
     let secrets = connectors::MachineSecrets {
         allowed,
         missing: &missing,
@@ -149,7 +160,7 @@ fn view(ctx: &Context) -> Option<J> {
             )?);
         }
     }
-    Some(json::obj(vec![
+    let body = json::obj(vec![
         (
             "role",
             json::s(careerbrew_setup::machine::role().ok()?.as_str()),
@@ -159,11 +170,12 @@ fn view(ctx: &Context) -> Option<J> {
             J::List(
                 installed
                     .iter()
-                    .map(|plugin| to_j(&plugin_row(plugin)))
+                    .map(|plugin| to_j(&plugin_row(plugin)?))
                     .collect::<Option<Vec<_>>>()?,
             ),
         ),
         ("policy", to_j(&policy)?),
         ("connectors", J::List(states)),
-    ]))
+    ]);
+    Some((body, unresolved.take()))
 }
