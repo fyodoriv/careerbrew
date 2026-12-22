@@ -9476,6 +9476,14 @@ output plus the unknown-plugin error from `day suggest`. The other
 newly native command, `day active`, returns only an exit status.
 The test notifier gives the same backend name on both platforms.
 
+### Stable replay input checks (#1248)
+
+- **Hypothesis**: Another test can pin the process clock between two reads of the signature fixture. Giving this fixture its own clock and zone will keep identical inputs stable and still detect an explicit clock change.
+- **Measurement**: Record `step_rust28h` with a late clock pin between reads. Compare the signatures, then change the fixture clock. Check the hosted native CLI replay.
+- **Success**: 0 changes to the signature for an unchanged fixture, 1 detected clock change and 0 changes to the saved start answers.
+- **Pivot**: For 1 unstable signature after pinning the fixture, inspect the other environment inputs before changing any comparison.
+- **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## The focus build in the day library (#1256)
 
 `crates/day/src/focus.rs` holds `work/focus.py` `build` for the horizons that `work focus` and the day log print.
