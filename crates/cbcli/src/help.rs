@@ -60,10 +60,9 @@ mod tests {
 
     #[test]
     fn a_new_option_can_make_a_help_prefix_ambiguous() {
-        let reg = Registry {
-            rows: vec![parse(r#"{"name":"demo","args":[{"flag":"--height"}]}"#).unwrap()],
-            help: vec![("demo".into(), "page".into())],
-        };
+        let mut reg = Registry::load().unwrap();
+        reg.rows = vec![parse(r#"{"name":"demo","args":[{"flag":"--height"}]}"#).unwrap()];
+        reg.help = vec![("demo".into(), "page".into())];
         let page = |flag: &str| page_for(&["demo".into(), flag.into()], &reg);
         assert_eq!(page("--he"), None);
         assert_eq!(page("--hel"), Some("page"));
