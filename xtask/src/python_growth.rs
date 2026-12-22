@@ -79,6 +79,7 @@ struct Change {
     subject: String,
     body: String,
     net: i64,
+    files: BTreeMap<String, i64>,
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -108,6 +109,14 @@ fn net(numstat: &str) -> i64 {
             Some(added - removed)
         })
         .sum()
+}
+
+/// The net lines of each file in `--numstat` rows.
+fn by_file(numstat: &str) -> BTreeMap<String, i64> {
+    numstat
+        .lines()
+        .filter_map(|line| Some((line.rsplit_once('\t')?.1.to_owned(), net(line))))
+        .collect()
 }
 
 /// The number `wc -l` gives for every tracked product Python file.
@@ -240,6 +249,7 @@ fn change(root: &Path, commit: &str) -> Result<Change, String> {
         subject: subject.to_owned(),
         body: body.to_owned(),
         net: net(&numstat),
+        files: by_file(&numstat),
     })
 }
 
@@ -293,7 +303,8 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         .trim()
         .to_owned();
     let diff = ["diff", "--no-renames", "--numstat", &base, head, "--"];
-    let total = net(&git(root, &[&diff[..], &PRODUCT].concat())?);
+    let numstat = git(root, &[&diff[..], &PRODUCT].concat())?;
+    let total = net(&numstat);
     let allowed = allowed(root, &base)?;
     let on_main = format!("^{MAIN}");
     let all = commits(root, &[head, &on_main])?;
@@ -326,6 +337,7 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
 
     let mut problems = Vec::new();
     let mut counted = 0;
+    let mut merged = by_file(&numstat);
     for (tip, own) in &found {
         let changes = own
             .iter()
@@ -333,6 +345,9 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
             .collect::<Result<Vec<_>, _>>()?;
         let sum: i64 = changes.iter().map(|c| c.net).sum();
         counted += sum;
+        for (file, lines) in changes.iter().flat_map(|c| &c.files) {
+            *merged.entry(file.clone()).or_default() -= lines;
+        }
         // The pinned first commit proves which pull request this is; a title or a merge message cannot.
         if let Some(a) = allowed
             .iter()
@@ -359,9 +374,13 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
     }
     // The train's own commits: each one that adds Python is a fix, and together they keep the limit.
     let mut own = 0;
+    let mut own_files = BTreeMap::<String, i64>::new();
     for commit in all.difference(&taken) {
         let c = change(root, commit)?;
         own += c.net;
+        for (file, lines) in &c.files {
+            *own_files.entry(file.clone()).or_default() += lines;
+        }
         if c.net > 0 && !is_fix(&c.subject) {
             problems.extend(refusal(
                 &format!("train commit {} ({})", &commit[..12], c.subject),
@@ -371,9 +390,16 @@ fn judge(root: &Path, pull: &Pull) -> Result<Vec<String>, String> {
         }
     }
     problems.extend(refusal("the train's own commits together", true, own));
-    // Lines that no commit holds came from the resolution of a merge. A commit of the train
-    // that takes such a line away lowers the total, so its deletion must not count as an addition.
-    let resolved = total - counted - own.max(0);
+    // Lines that no commit holds came from the resolution of a merge. The train may take such
+    // lines away again, but only a deletion in the same file counts.
+    let removed: i64 = own_files
+        .iter()
+        .map(|(file, own)| {
+            let from_merges = merged.get(file).copied().unwrap_or_default() - own;
+            from_merges.min(-own).max(0)
+        })
+        .sum();
+    let resolved = total - counted - own - removed;
     if resolved > 0 {
         problems.extend(refusal("the train's merge resolutions", false, resolved));
     }
