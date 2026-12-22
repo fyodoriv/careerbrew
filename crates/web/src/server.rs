@@ -113,7 +113,7 @@ pub const ROUTES: &[Route] = &[
     get("/api/overview", Ported("rust-17")),
     get("/api/today", Python("rust-17")),
     get("/api/week", Python("rust-17")),
-    get("/api/daylog", Python("rust-17")),
+    get("/api/daylog", Ported("rust-17")),
     get_prefix("/api/daylog/", Ported("rust-17")),
     get("/api/inbox", Ported("rust-17")),
     get("/api/jobs", Ported("rust-19")),

@@ -15,6 +15,15 @@ fn main() {
             std::process::exit(careerbrew_cli::UNSUPPORTED);
         }
     };
+    // The native web front's own request: no command, so no parser and no
+    // `cli.command` row.
+    if args == ["__web-daylog"] {
+        let Some(body) = careerbrew_cli::steps::rust28c::web_daylog() else {
+            std::process::exit(careerbrew_cli::UNSUPPORTED);
+        };
+        let written = std::io::stdout().write_all(body.as_bytes());
+        std::process::exit(i32::from(written.is_err()));
+    }
     let get = |key: &str| std::env::var(key).ok();
     let env = Env {
         columns: get("COLUMNS"),

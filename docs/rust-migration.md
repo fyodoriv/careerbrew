@@ -9144,10 +9144,10 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 
 ## Day log (#1368)
 
-- **Hypothesis**: A native `build` of the day log lets `day log` run without Python in a home with tasks, results, the work feed, evidence and local calendars.
+- **Hypothesis**: A native `build` of the day log lets `day log` and `GET /api/daylog` run without Python in a home with tasks, results, the work feed, evidence and local calendars.
 - **Measurement**: `uv run python scripts/record-day-log.py`, then `crates/cbcli/tests/day_log.rs` on hosted Linux.
-- **Success**: 100% of the 11 recorded homes print, write and log what Python does.
-- **Pivot**: 1 mismatch after two fix rounds keeps the command in Python.
+- **Success**: 100% of the 14 recorded homes print, write and log what Python does, and answer `GET /api/daylog` with the same bytes, `updated_at` aside.
+- **Pivot**: 1 mismatch after two fix rounds keeps the route in Python and ships only the command.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
 `crates/day/src/log_build.rs` builds the day dict and the owner's launch posts and check-ins.
@@ -9155,5 +9155,10 @@ A day file with questions also sends `day pm-grade` and `day send` to Python.
 A home as `init` leaves it is served, on a terminal too: the `day.log` `init` and `tty` rows are native.
 `day log --show` on a terminal prints the log, so Python runs it.
 These homes stay with Python before any write: a ranked project priority, a project source to check, a remote calendar, a setting or a file the planner does not read.
-`day log --date` for a day with no kept log, `day end` and `GET /api/daylog` stay with Python.
+A clock pin whose offset is not the local one stays with Python, which keeps that offset.
+`day log --date` for a day with no kept log and `day end` stay with Python.
+
+On the opt-in native web front, `GET /api/daylog` is native.
+`web-component` cannot link the command crate, so it runs the `careerbrew-native` binary beside it (`__web-daylog`).
+Any refusal there forwards the request to Python.
 The narrow writer in `rust28c.rs` still serves `start`, `day pm-grade` and `day send`.

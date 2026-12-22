@@ -1,4 +1,4 @@
-//! `day log` without Python against what the pinned Python prints, writes and
+//! `day log` and `GET /api/daylog` without Python against what the pinned Python prints, writes and
 //! logs for the same synthetic home (#1368). Record `fixtures/day_log.json`
 //! again: `uv run python scripts/record-day-log.py`.
 use serde_json::{json, Value};
@@ -57,31 +57,40 @@ fn events(root: &Path) -> Vec<Value> {
         .collect()
 }
 
+/// The binary on one home, with a cleared environment and a pinned clock.
+fn native(root: &Path, base: &Path, now: &str, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"));
+    command
+        .args(args)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", base)
+        .env("CAREERBREW_HOME", root)
+        .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
+        .env("CAREERBREW_NOW", now)
+        .env("CAREERBREW_EVENTS", "on")
+        .env("DO_NOT_TRACK", "1");
+    command
+}
+
 #[test]
 fn day_log_is_native_and_matches_python() {
     let record: Value = serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
     let cases = record["cases"].as_array().unwrap();
     assert!(!cases.is_empty());
-    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut failed = Vec::new();
     for case in cases {
         let name = str_of(&case["name"]);
         let temp = tempfile::tempdir().unwrap();
         let base = temp.path().canonicalize().unwrap();
         let (root, key) = home_of(case, &base);
-        let out = Command::new(env!("CARGO_BIN_EXE_careerbrew-native"))
-            .args(["day", "log"])
-            .current_dir(&repo)
-            .env_clear()
-            .env("PATH", "/usr/bin:/bin")
-            .env("HOME", &base)
-            .env("CAREERBREW_HOME", &root)
-            .env("CAREERBREW_KEY_FILE", base.join("backup.key"))
-            .env("CAREERBREW_NOW", str_of(&case["now"]))
-            .env("CAREERBREW_EVENTS", "on")
-            .env("DO_NOT_TRACK", "1")
-            .output()
-            .unwrap();
+        let mut command = native(&root, &base, str_of(&case["now"]), &["day", "log"]);
+        // The recorded files are plain; only the sealed case keeps its key.
+        if key.is_none() {
+            command.env("CAREERBREW_ENCRYPT", "off");
+        }
+        let out = command.output().unwrap();
         let today = &str_of(&case["now"])[..10];
         let key = key.as_deref();
         let plan = stored(&root, key, &format!("day/plan-{today}.json"))
@@ -108,4 +117,150 @@ fn day_log_is_native_and_matches_python() {
         }
     }
     assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// `updated_at` is the real clock of the write on both sides.
+fn without_clock(body: &str) -> String {
+    let mark = "\"updated_at\": \"";
+    let mut parts = body.split(mark);
+    let mut out = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let rest = part.find('"').map_or("", |end| &part[end..]);
+        out = out + mark + rest;
+    }
+    out
+}
+
+#[test]
+fn api_daylog_is_native_and_matches_python() {
+    let record: Value = serde_json::from_str(include_str!("fixtures/day_log.json")).unwrap();
+    let mut failed = Vec::new();
+    for case in record["cases"].as_array().unwrap() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let (root, _key) = home_of(case, &base);
+        let out = native(&root, &base, str_of(&case["now"]), &["__web-daylog"])
+            .output()
+            .unwrap();
+        let got = without_clock(&String::from_utf8_lossy(&out.stdout));
+        let want = without_clock(str_of(&case["view"]));
+        if !out.status.success() || got != want {
+            failed.push(format!(
+                "{} ({:?})\n got: {got}\nwant: {want}",
+                str_of(&case["name"]),
+                out.status.code()
+            ));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+}
+
+/// Every file under `root` with its bytes.
+fn folder(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut dirs = vec![root.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                out.push((path.clone(), Vec::new()));
+                dirs.push(path);
+            } else {
+                let bytes = std::fs::read(&path).unwrap();
+                out.push((path, bytes));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// The exit code with stdin, stdout and stderr on a pseudo-terminal.
+fn on_terminal(mut command: Command) -> Option<i32> {
+    use std::{fs::File, io::Read, os::fd::FromRawFd, ptr};
+    let (mut master, mut slave) = (-1, -1);
+    // SAFETY: both descriptors are writable. Request default terminal settings.
+    let opened = unsafe {
+        libc::openpty(
+            &mut master,
+            &mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "{}", std::io::Error::last_os_error());
+    // SAFETY: openpty returned two fresh descriptors. Transfer each exactly once.
+    let (mut reader, terminal) = unsafe { (File::from_raw_fd(master), File::from_raw_fd(slave)) };
+    let mut child = command
+        .stdin(terminal.try_clone().unwrap())
+        .stdout(terminal.try_clone().unwrap())
+        .stderr(terminal)
+        .spawn()
+        .unwrap();
+    drop(command);
+    // Linux reports EIO after the last slave handle closes.
+    let _ = reader.read_to_string(&mut String::new());
+    child.wait().unwrap().code()
+}
+
+#[test]
+fn a_refused_day_log_changes_nothing() {
+    let settings = "timezone: America/New_York\n";
+    let pinned = "2026-11-05T09:30:00";
+    // (case, data file, text, clock, `--show` on a terminal)
+    let cases = [
+        (
+            "a ranked project",
+            "settings.yaml",
+            "timezone: America/New_York\nproject_priority: [alpha]\n",
+            pinned,
+            false,
+        ),
+        (
+            "a project with a source",
+            "work/projects.yaml",
+            "projects:\n  alpha:\n    sources:\n    - slack:C1\n",
+            pinned,
+            false,
+        ),
+        (
+            "a row only Python can read",
+            "work/feed/events.jsonl",
+            "{\"id\": 5, \"personal\": true}\n",
+            pinned,
+            false,
+        ),
+        (
+            "--show on a terminal",
+            "settings.yaml",
+            settings,
+            pinned,
+            true,
+        ),
+        (
+            "a pin with an offset",
+            "settings.yaml",
+            settings,
+            "2026-11-05T23:30:00-08:00",
+            false,
+        ),
+    ];
+    for (name, file, text, now, show) in cases {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().canonicalize().unwrap();
+        let mut files = serde_json::Map::new();
+        files.insert("settings.yaml".into(), json!(settings));
+        files.insert(file.into(), json!(text));
+        let (root, _) = home_of(&json!({ "files": files }), &base);
+        let before = folder(&root);
+        let code = if show {
+            on_terminal(native(&root, &base, now, &["day", "log", "--show"]))
+        } else {
+            let out = native(&root, &base, now, &["day", "log"]).output().unwrap();
+            out.status.code()
+        };
+        assert_eq!(code, Some(64), "{name}");
+        assert_eq!(folder(&root), before, "{name}");
+    }
 }

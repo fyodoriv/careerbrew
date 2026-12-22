@@ -7,21 +7,30 @@
 use careerbrew_career::py::Re;
 use super::{
     calendar_errors, focus_parts, focus_writes, hidden_view, home, output_terms_file, planner,
-    settings, wall_now, week_gates_read, Ctx, DayPlan, GOALS, PROJECTS,
+    settings, week_gates_read, week_reads, Ctx, DayPlan, GOALS, PROJECTS,
 };
 use careerbrew_day::{log_build, log_parts, log_view, meetings, results};
 use careerbrew_projects::{priorities, project_priority, projects};
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-/// What the one line of `day log` counts.
+/// The saved log: the day dict, its text, and the settings the PM update
+/// reads.
 pub(super) struct Saved {
-    pub done: usize,
-    pub planned: usize,
-    pub tomorrow: String,
-    pub blockers: usize,
-    pub questions: usize,
+    pub day: Value,
+    pub text: String,
+    pub work_days: [bool; 7],
+    pub title: String,
+    pub via: &'static str,
+    pub to: String,
+}
+
+/// `len()` of every done group.
+pub(super) fn done_count(day: &Value) -> usize {
+    day["done"].as_object().map_or(0, |groups| {
+        groups.values().filter_map(Value::as_array).map(Vec::len).sum()
+    })
 }
 
 /// The data files the log reads besides the ones the planner checks.
@@ -52,8 +61,10 @@ fn personal_ids(events: &[Value]) -> Option<BTreeSet<String>> {
 }
 
 /// `daylog.save()`: the outer None refuses before any write, the inner one
-/// is a failed save.
-pub(super) fn save_today(ctx: &Ctx, show: bool) -> Option<Option<Saved>> {
+/// is a failed save. `pm` also refuses a day the PM update cannot be built
+/// for, for the caller that builds it next.
+/// `wall` is the one clock read of the run (`wall_now`).
+pub(super) fn save_today(ctx: &Ctx, wall: i64, show: bool, pm: bool) -> Option<Option<Saved>> {
     // Only `--show` prints the log, and on a terminal Python prints all of it.
     let served = if ctx.terminal() {
         !show && std::env::var_os("CAREERBREW_EXTRA_KNOWLEDGE").is_none()
@@ -67,7 +78,8 @@ pub(super) fn save_today(ctx: &Ctx, show: bool) -> Option<Option<Saved>> {
     let store = context.store();
     let root = &ctx.root;
     let cfg = settings(&store, root, true)?;
-    let today = DayPlan::new(wall_now(ctx)?);
+    let cfg_days = cfg.inputs.days;
+    let today = DayPlan::new(wall);
     let day = today.day.0;
     let home = home(root, today.day, true, true, &|rel| {
         matches!(rel, ".plaintext" | PROJECTS | GOALS | meetings::FILE)
@@ -136,16 +148,11 @@ pub(super) fn save_today(ctx: &Ctx, show: bool) -> Option<Option<Saved>> {
     })
     .ok()?;
     let text = log_view::render(&log_build::log_day(&built));
-    let count = |value: &Value| value.as_array().map_or(0, Vec::len);
-    let saved = Saved {
-        done: built["done"]
-            .as_object()
-            .map_or(0, |groups| groups.values().map(count).sum()),
-        planned: count(&built["planned"]),
-        tomorrow: tomorrow.to_string(),
-        blockers: count(&built["blockers"]),
-        questions: home.questions.len(),
-    };
+    let work_days = cfg_days;
+    if pm {
+        let workday = |date: NaiveDate| is_workday(&work_days, date);
+        careerbrew_day::pm_report::lines(root, &built, &[], &workday, false).ok()?;
+    }
 
     // The writes and event rows, in Python's order: the week plan reads the
     // calendar each day, then the focus build, then the log.
@@ -159,13 +166,30 @@ pub(super) fn save_today(ctx: &Ctx, show: bool) -> Option<Option<Saved>> {
     if written.is_none() {
         return Some(None);
     }
+    calendar_errors(ctx, calendar.errors.len(), week_reads(&planner, &today)?);
     super::emit(
         ctx,
         "day.log",
         &[
-            ("items", super::F::I(i64::try_from(saved.done).ok()?)),
+            ("items", super::F::I(i64::try_from(done_count(&built)).ok()?)),
             ("status", super::F::S("ok")),
         ],
     );
-    Some(Some(saved))
+    Some(Some(Saved {
+        day: built,
+        text,
+        work_days,
+        title: cfg.title,
+        via: cfg.via,
+        to: if cfg.via == "slack" {
+            cfg.slack
+        } else {
+            cfg.email
+        },
+    }))
+}
+
+/// `calendar.is_workday` of the settings' days, Monday first.
+pub(super) fn is_workday(days: &[bool; 7], date: NaiveDate) -> bool {
+    days[date.weekday().num_days_from_monday() as usize]
 }

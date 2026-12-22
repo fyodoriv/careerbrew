@@ -578,11 +578,14 @@ def day_log_inputs():
         {"name": "clock-change", "now": "2026-11-01T09:30:00", "files": home(when="2026-11-01", **{"settings.yaml": change, "day/calendars.yaml": calendars}), "ics": ics("20261101T130000Z", "20261101T150000Z")},
         {"name": "midnight", "now": morning, "files": home(**{"day/calendars.yaml": calendars}), "ics": ics("20261106T040000Z", "20261106T150000Z")},
         {"name": "friday", "now": "2026-11-06T16:00:00", "files": home()},
+        {"name": "no-calendar-file", "now": morning, "files": home(**{"day/calendars.yaml": calendars})},
+        {"name": "no-calendar-file-friday", "now": "2026-11-06T16:00:00", "files": home(**{"day/calendars.yaml": calendars})},
+        {"name": "spring-forward", "now": "2027-03-14T09:30:00", "files": home(when="2027-03-14", **{"settings.yaml": change, "day/calendars.yaml": calendars}), "ics": ics("20270314T130000Z", "20270314T150000Z")},
     ]
 
 
-def day_log_answer(tree, scratch, case):
-    """What `careerbrew day log` of `tree` prints, writes and logs for one home."""
+def day_home(tree, scratch, case):
+    """A fresh home for `case`; returns it and the environment that serves it."""
     shutil.rmtree(scratch, ignore_errors=True)
     home = scratch / "data"
     home.mkdir(parents=True)
@@ -602,6 +605,23 @@ def day_log_answer(tree, scratch, case):
         "DO_NOT_TRACK": "1",
         "PYTHONPATH": str(tree / "src"),
     }
+    return home, env
+
+
+def day_log_view(tree, scratch, case):
+    """The bytes `GET /api/daylog` of `tree` answers for one home."""
+    _, env = day_home(tree, scratch, case)
+    code = "import sys; from careerbrew import server; sys.stdout.buffer.write(server._encode(server.daylog_view()))"
+    done = subprocess.run([sys.executable, "-c", code], cwd=tree, env=env, capture_output=True, text=True)
+    if done.returncode:
+        raise SystemExit(f"{case['name']}: {done.stderr[-3000:]}")
+    return done.stdout
+
+
+def day_log_answer(tree, scratch, case):
+    """What `careerbrew day log` of `tree` prints, writes and logs for one home."""
+    view = day_log_view(tree, scratch, case)
+    home, env = day_home(tree, scratch, case)
     done = subprocess.run([sys.executable, "-m", "careerbrew", "day", "log"], cwd=tree, env=env, capture_output=True, text=True)
     if done.returncode:
         raise SystemExit(f"{case['name']}: {done.stdout}{done.stderr[-3000:]}")
@@ -613,7 +633,7 @@ def day_log_answer(tree, scratch, case):
             row = json.loads(line)
             if row["event"] in ("day.log", "day.plan", "calendar.error"):
                 events.append({key: row[key] for key in ("event", "status", "items", "tasks", "meetings") if key in row})
-    return {**case, "stdout": done.stdout, "log": (home / f"day/log-{today}.md").read_text(), "plan": json.loads(plan.read_text()) if plan.exists() else None, "events": events}
+    return {**case, "stdout": done.stdout, "log": (home / f"day/log-{today}.md").read_text(), "plan": json.loads(plan.read_text()) if plan.exists() else None, "events": events, "view": view}
 
 
 def day_log():

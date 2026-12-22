@@ -154,7 +154,9 @@ fn review_cases() {
     apply(&h, &Change::Write(mark, "the sent update\n"));
     let sealed = fs::read(h._dir.path().join("snap/data").join(mark)).unwrap();
     oracle::compare_live(&h, &["day", "send"], false, "a sent mark");
-    for side in [Side::Python, Side::Native] {
+    // Python runs only while recording: a CI runner has none.
+    let python = oracle::recording().then_some(Side::Python);
+    for side in python.into_iter().chain([Side::Native]) {
         common::observe(&h, &["day", "send"], &side);
         assert_eq!(
             fs::read(h.data.join(mark)).unwrap(),

@@ -286,7 +286,7 @@ GET /api/ping,init,python,forwarded
 GET /api/overview,init,native,ported
 GET /api/today,init,python,forwarded
 GET /api/week,init,python,forwarded
-GET /api/daylog,init,python,forwarded
+GET /api/daylog,init,native,ported
 GET /api/daylog/*,init,native,ported
 GET /api/inbox,init,native,ported
 GET /api/jobs,init,native,ported
@@ -982,7 +982,7 @@ GET /api/ping,tty,python,forwarded
 GET /api/overview,tty,native,ported
 GET /api/today,tty,python,forwarded
 GET /api/week,tty,python,forwarded
-GET /api/daylog,tty,python,forwarded
+GET /api/daylog,tty,native,ported
 GET /api/daylog/*,tty,native,ported
 GET /api/inbox,tty,native,ported
 GET /api/jobs,tty,native,ported
