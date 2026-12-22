@@ -45,6 +45,8 @@ MENTIONS = {
 }
 # Walks over the whole repo in code that some excluding step runs, each checked by hand.
 WALKS = {
+    "scripts/web-oracle.sh": "archives only the pinned synthetic web reference without private/ or data/",
+    "scripts/component-oracle.sh": "archives a pinned revision for synthetic component runs, excluding private/ and data/",
     "scripts/release-oracle.sh": "archives a pinned commit excluding private/ and data/ to record synthetic release tests",
     "scripts/check-xtask-sources.sh": "lists only ignored Rust paths under xtask/src and xtask/tests",
     "tests/e2e/us-01-setup.sh": "copies the repo, then runs scripts/setup.sh and doctor.sh in the copy; those scripts are in this test's grep",

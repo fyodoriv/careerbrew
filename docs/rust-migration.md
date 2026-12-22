@@ -8792,6 +8792,204 @@ home. It checks the contents of the decrypted files after each run.
 The plugin checks replace only the generated plugin name in paths and
 keep the policy and tamper tests.
 
+## Recorded component answers (#303, #1236)
+
+**Hypothesis.** For components with exact output comparisons, a digest
+of each pinned response preserves byte equality without starting Python.
+The Rust binary must still pass all value checks and leak controls.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` in
+UTC and Tokyo and compare the results. Run
+`heavy-run scripts/component-oracle.sh replay` with no virtual environment.
+
+**Success.** Seven components pass twice without Python. Both recordings
+are identical. One changed input and one changed response both fail.
+
+**Pivot.** Keep a live oracle for any case that needs different file,
+event or numeric comparisons or cannot reproduce its normalized output.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The component test records the exit code and SHA-256 of the complete
+normalized Python report after checking the live Rust answer. It signs
+the command arguments and the component specification, including the
+synthetic environment. The test still checks the native case IDs,
+individual values and file markers at replay. The MCP case supplies a
+fixed server map on Linux and macOS. Both expect the same rows.
+
+Run `heavy-run scripts/component-oracle.sh record` to refresh rust-05
+through rust-18 and rust-20 to rust-24. Review every
+change to `components.json`. Replay in a
+checkout without `.venv`. The live baseline and timing commands still
+use the Python scripts.
+
+### More exact component reports (#303, #1236)
+
+**Hypothesis.** The feed, live, workday, day and voice drivers can replay
+all 52 listed cases without starting Python or changing their checks.
+
+**Measurement.** Compare two runs of `heavy-run scripts/component-oracle.sh record`
+in UTC and Asia/Tokyo. Repeat `heavy-run scripts/component-oracle.sh replay`
+with no virtual environment.
+
+**Success.** Five more reports match exactly, all seven existing records
+stay unchanged and both runs use all 12 answers.
+
+**Pivot.** Leave a component live on the first host-specific mismatch or
+if replay would need to omit a value check.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The replay path supplies Git, `shasum` and the programs for the
+workday checks. It uses `true`, `false` and `sh` for the
+workday rechecks. The signal case expects exit -15. The notification
+fixture supplies a fake notifier and selects the Darwin adapter on both
+platforms. Linux must produce the same synthetic notification log.
+The voice driver uses local test programs and a temporary certificate.
+
+### Replay with file, numeric and fault checks (#303, #1236)
+
+**Hypothesis.** Five more comparisons can replay without weakening the
+checks for generated files, ordered writes, float values and planted defects.
+
+**Measurement.** Run `heavy-run scripts/component-oracle.sh record` and
+`heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare the two files and all prior entries.
+
+**Success.** The 40 listed cases agree in both zones. All five existing
+faults remain observable. One changed file, reordered write, missing float
+or out-of-range number fails. The first 12 records stay unchanged.
+
+**Pivot.** Keep a live comparison if any fault goes undetected or an
+unchanged report cannot replay on both runs.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+For rust-18 the record signs the sorted file tree and ordered write log.
+For rust-20 it signs the report with the float positions intact and keeps
+the typed values in order. Compare those with the original absolute and
+relative tolerances. Rust-16, rust-21 and rust-22 still run the faulty
+drivers. The standalone Python exercise result must match its full
+report during recording. Replay checks that full report before it
+compares the faulty result.
+
+### Learning and report replay (#303, #1236)
+
+**Hypothesis.** Capturing the nested pytest commands of rust-12 and
+checking the platform fields of rust-24 independently will let all 19
+component comparisons run without Python.
+
+**Measurement.** Repeat `heavy-run scripts/component-oracle.sh record`
+and `heavy-run scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+Compare all records and count Python starts on the replay path.
+
+**Success.** All 19 reports agree, zero comparisons launch Python,
+and one changed nested input or incorrect platform field fails.
+
+**Pivot.** Leave a comparison live if a changed input passes or a
+platform difference cannot be checked before normalization.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The pinned environment includes pytest for the learning exercise. The
+two engines must run the same five nested checks on the toy repository.
+Each call records its exit code and signs the arguments, test and source.
+Replay checks those inputs and the search path before returning the code.
+It still checks the clone and the edits to the exercise.
+
+The reports test checks each telemetry event against the machine's
+expected OS and architecture before replacing those two labels. Linux
+x86-64 expects `linux` and `x64`. An Apple silicon Mac expects `darwin`
+and `arm64`. Other fields, including the version, stay in the digest.
+
+#### Check the host before comparing feed and exercise reports
+
+**Hypothesis.** Checking the system offset and the two sandbox fields
+before signing the report will let Linux and macOS share both records.
+The feed case clears `TZ`. The exercise case reports the address-space
+limit and the signal that ended the CPU probe.
+
+Recording first compares the full Python and Rust output byte for byte.
+For the digest, check the feed time against the system zone on the fixture
+date, then use UTC. Check all four copies of the memory result and the CPU
+signal. Linux expects a limited address space and SIGKILL. macOS expects
+the inherited address space limit and SIGXCPU. After those checks, use the Linux
+values in the digest. A single wrong copy fails replay.
+
+**Measurement.** Run `scripts/component-oracle.sh record` and
+`scripts/component-oracle.sh replay` in UTC and Asia/Tokyo.
+**Success.** Both records match in both zones, the other 17 stay unchanged
+and each of three wrong host values fails.
+**Pivot.** Keep a live comparison if even one wrong value passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The audit also found that rust-11 includes today's date in the unpinned
+memory header. Expect replay to survive a date change by checking the
+header against the run date in the system zone. A planted stale day must
+fail. Check the same comparisons with TZ unset and with a finite inherited
+address space limit. Expect 16 unchanged records after this extra check.
+
+### Native web case replay (#303, #1236)
+
+**Hypothesis.** Signing each normalized HTTP answer lets native cases
+check status, headers, body, browser calls, files and event order without
+starting the Python server. Forwarded cases still need their handler.
+
+**Measurement.** Run `heavy-run scripts/web-oracle.sh record` against
+the pinned Python checkout. Compare two recordings and replay with
+`heavy-run scripts/web-oracle.sh replay` in UTC and Asia/Tokyo with no
+virtual environment.
+
+**Success.** All 258 native cases match on the event and silent runs.
+The clock without an offset retains its inbox comparison. No missing,
+extra or duplicate cases. A one-byte change to a response or request fails.
+
+**Pivot.** Keep a case live if an input cannot be fixed across machines,
+an existing assertion would be lost or a planted fault passes.
+
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+After adding a native case to `tests/fixtures/web/rust25-cases.json`,
+run `heavy-run scripts/web-oracle.sh record` in a checkout with the
+pinned commit. Review the changes to `xtask/tests/fixtures/oracle/web.json`.
+The recorder supplies the current cases to the pinned handler. If the
+reference itself changes, move the pin in the script and
+`xtask/tests/support/web_answers.rs` together. Replay needs no Python.
+
+The recorder compares the full normalized lines in one synthetic home.
+The record stores digests of requests, the seed and case order, and
+responses including files and events. A new home has different inodes
+and modification times. Replay checks that the three successful
+`/api/changes` versions agree and contain 16 lowercase hex digits before
+replacing that field. The shared-home comparison still compares those
+values exactly. Both Linux and macOS use a browser stub and a path with
+no desktop applications. The no-offset clock applies to the four inbox
+cases from #1255. Forwarding and live baseline measurements still run
+the Python handler.
+
+Only recording compares native web responses with Python in this suite.
+The recorder saves SHA-256 digests of the pinned `src/careerbrew/server.py`
+and `tests/oracles/rust25.py`. The `pinned_web_sources_still_match` test in
+`repository_checks`, run by `scripts/replay-source-guard.sh`, fails on a
+one-byte change to either file. Review the change, update both pins and
+record again. The check covers those two sources, not every imported module.
+
+A second test starts the native server on an OS-assigned port. Two reads
+of `/api/changes` must agree. A write under the synthetic work directory
+must change the version. A final read must keep that new version.
+
+#### Check the replay environment and source files
+
+**Hypothesis.** Passing TZ to the web child, probing changes around a write
+and checking the two pinned Python sources will expose stale web answers.
+**Measurement.** Run `scripts/web-oracle.sh replay` in UTC and Asia/Tokyo,
+then run `scripts/replay-source-guard.sh`.
+**Success.** Both runs agree on all native cases. A constant version, a
+version that moves without a write and one changed byte in either Python
+source must all fail.
+**Pivot.** Keep the affected comparison live if one fault passes.
+**Anchor.** McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
 ## Keep this page true
 
 - This page is the plan. A Rust task issue (label `tasks.md`) holds

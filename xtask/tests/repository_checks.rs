@@ -255,3 +255,26 @@ fn the_gate_runs_the_native_policy_step() {
             .unwrap();
     assert!(check.contains("step rust-policy-io cargo xtask policy-no-io\n"));
 }
+
+// The web recorder runs the pinned handler. A change on the working branch
+// needs a new pin even when the native responses have not changed.
+#[test]
+fn pinned_web_sources_still_match() {
+    use sha2::{Digest, Sha256};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let record: serde_json::Value = serde_json::from_slice(
+        &fs::read(root.join("xtask/tests/fixtures/oracle/web.json")).unwrap(),
+    )
+    .unwrap();
+    for name in ["src/careerbrew/server.py", "tests/oracles/rust25.py"] {
+        let matches =
+            |text: &[u8]| record["sources"][name] == format!("{:x}", Sha256::digest(text));
+        let mut source = fs::read(root.join(name)).unwrap();
+        assert!(
+            matches(&source),
+            "{name} changed since the web pin, record again"
+        );
+        source[0] ^= 1;
+        assert!(!matches(&source), "accepted a changed {name}");
+    }
+}
