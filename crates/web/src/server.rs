@@ -783,8 +783,10 @@ impl State {
             "/api/actions" => crate::reads::actions_get().map(Ok),
             "/api/reports" => crate::reads::reports_get(&self.ctx).map(Ok),
             "/api/standup" => crate::standup_view::read(&self.ctx),
+            // This GET writes, so it gets the panic guard of a POST.
             "/api/review" => {
-                crate::review_view::read(&self.ctx, &crate::tutor_views::repo(&self.dist)?)
+                let repo = crate::tutor_views::repo(&self.dist)?;
+                once(|| crate::review_view::read(&self.ctx, &repo))
             }
             _ => self.native_get(path).map(Ok),
         }

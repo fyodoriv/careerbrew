@@ -6,6 +6,7 @@ use crate::review::{get, round, str_of, Num, Pairs, Reader};
 use careerbrew_vault::canon::Canon;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -349,8 +350,10 @@ const LEGAL: &[&str] = &[
 /// `strategy.company_key` for an ASCII name: lowercased, spaces folded, a
 /// trailing legal form dropped ("Acme Inc." is "acme").
 pub fn company_key(name: &str) -> String {
+    // Python's `str.split` also splits on U+001C to U+001F.
     let mut key = name
-        .split_whitespace()
+        .split(|c: char| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .to_ascii_lowercase()
@@ -479,40 +482,54 @@ pub fn application_rows(r: &Reader) -> Option<Vec<Pairs>> {
     Some(rows)
 }
 
-/// `career_ops.home()`: where the pinned release's code lives.
-fn career_ops_home(repo: &Path) -> Option<PathBuf> {
-    let user = std::env::var_os("HOME").map(PathBuf::from)?;
-    if let Some(named) = std::env::var("CAREERBREW_CAREER_OPS_DIR")
-        .ok()
+/// Reads one environment variable.
+type Env<'a> = &'a dyn Fn(&str) -> Option<OsString>;
+
+/// `career_ops.home()`: where the pinned release's code lives. Some(None) is
+/// Python's `CareerOpsError`: the manifest has no `features:` map.
+fn career_ops_home(repo: &Path, var: Env) -> Option<Option<PathBuf>> {
+    let user = var("HOME").map(PathBuf::from)?;
+    if let Some(named) = var("CAREERBREW_CAREER_OPS_DIR")
+        .and_then(|named| named.into_string().ok())
         .filter(|named| !named.is_empty())
     {
         if named.starts_with('~') && named != "~" && !named.starts_with("~/") {
             return None;
         }
-        return Some(match named.strip_prefix('~') {
+        return Some(Some(match named.strip_prefix('~') {
             Some(rest) => user.join(rest.trim_start_matches('/')),
             None => PathBuf::from(named),
-        });
+        }));
     }
     let text = std::fs::read_to_string(repo.join("config/career-ops.yaml")).ok()?;
     let manifest = careerbrew_vault::json_yaml::yaml_read(&text).ok()?;
+    if !matches!(manifest, Canon::Map(_)) {
+        return Some(None);
+    }
     let manifest = crate::review::plain_map(&manifest)?;
+    if !matches!(get(manifest, "features"), Some(Canon::Map(_))) {
+        return Some(None);
+    }
     let tag = str_of(manifest, "tag")?;
     let commit: String = str_of(manifest, "commit")?.chars().take(12).collect();
-    let base = std::env::var_os("XDG_DATA_HOME")
+    let base = var("XDG_DATA_HOME")
         .filter(|base| !base.is_empty())
         .map_or_else(|| user.join(".local/share"), PathBuf::from);
-    Some(base.join(format!("careerbrew/career-ops/{tag}-{commit}")))
+    Some(Some(
+        base.join(format!("careerbrew/career-ops/{tag}-{commit}")),
+    ))
 }
 
 /// `calibrate.mjs --json` on the data root. Ok(None) is Python's None: no
 /// data, no install, no Node, a failed run or one over 30 seconds.
-fn calibrate(root: &Path, repo: &Path) -> Option<Option<Value>> {
+fn calibrate(root: &Path, repo: &Path, var: Env) -> Option<Option<Value>> {
     let data = root.join("career-ops");
     if !data.is_dir() {
         return Some(None);
     }
-    let home = career_ops_home(repo)?;
+    let Some(home) = career_ops_home(repo, var)? else {
+        return Some(None);
+    };
     if !home.join("calibrate.mjs").is_file() {
         return Some(None);
     }
@@ -549,9 +566,17 @@ fn calibrate(root: &Path, repo: &Path) -> Option<Option<Value>> {
     if !status.success() {
         return Some(None);
     }
-    // Python reads `NaN` and reads other bytes another way: refuse both.
-    let value: Value = serde_json::from_str(std::str::from_utf8(&out).ok()?).ok()?;
-    Some(value.is_object().then_some(value))
+    // Python crashes on other bytes than UTF-8: refuse them.
+    let text = std::str::from_utf8(&out).ok()?;
+    // Only an object counts, so any other first character is Python's None.
+    if !text
+        .trim_start_matches([' ', '\t', '\n', '\r'])
+        .starts_with('{')
+    {
+        return Some(None);
+    }
+    // Python reads `NaN` and lone surrogates, serde does not: refuse those.
+    Some(Some(serde_json::from_str(text).ok()?))
 }
 
 /// Python truthiness of a JSON value.
@@ -595,7 +620,7 @@ fn separation(result: &Value) -> Option<Option<Num>> {
 
 /// `career_ops.score_separation(career_ops.calibrate())`.
 pub fn score_separation(root: &Path, repo: &Path) -> Option<Option<Num>> {
-    match calibrate(root, repo)? {
+    match calibrate(root, repo, &|name| std::env::var_os(name))? {
         Some(result) => separation(&result),
         None => Some(None),
     }
@@ -617,5 +642,170 @@ mod tests {
         let one = json!({"verdict": {"kind": "flat"}, "bands": [{"interviewRate": 1}]});
         assert_eq!(separation(&one), Some(None));
         assert_eq!(separation(&json!({})), Some(None));
+    }
+
+    // The values below were recorded from `career_ops` and `strategy`.
+    #[test]
+    fn headings_read_as_python_reads_them() {
+        let read = |line: &str| heading(&line.chars().collect::<Vec<_>>());
+        for (line, company, role) in [
+            (
+                "# Evaluation: Example Widgets \u{2014} Engineer",
+                "Example Widgets",
+                "Engineer",
+            ),
+            ("# Acme -- Staff Engineer", "Acme", "Staff Engineer"),
+            ("# Acme - Backend - Remote", "Acme", "Backend - Remote"),
+            ("# Report: A: B \u{2013} C  ", "A: B", "C"),
+        ] {
+            assert_eq!(read(line), Some((company.into(), role.into())), "{line}");
+        }
+        for line in ["#Acme \u{2014} x", "## Acme \u{2014} x", "# Acme Engineer"] {
+            assert_eq!(read(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn report_links_give_the_python_id() {
+        for (link, id) in [
+            ("[12](reports/12-acme.md)", "12"),
+            ("[#007](x)", "7"),
+            ("see reports/045-x.md", "45"),
+            ("[abc] [3]", "3"),
+            ("none", ""),
+            ("", ""),
+        ] {
+            assert_eq!(link_id(link).as_deref(), Some(id), "{link}");
+        }
+    }
+
+    #[test]
+    fn company_keys_match_python() {
+        for (name, key) in [
+            ("Acme Inc.", "acme"),
+            ("acme, LLC", "acme"),
+            ("Acme\u{1c}Inc", "acme"),
+            ("Acme\u{1f}Co.", "acme"),
+            ("Big  Co Co.", "big"),
+            ("Inc", "inc"),
+            (" AG ", "ag"),
+            ("Acme\tGmbH", "acme"),
+        ] {
+            assert_eq!(company_key(name), key, "{name:?}");
+        }
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    // The ledger and the tracker only order their dates as text.
+    #[test]
+    fn the_tracker_and_its_ledger_give_the_python_rows() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("career-ops/data");
+        write(
+            &data.join("applications.md"),
+            "| # | Date | Company | Role | Score | Status | Report |\n\
+             |---|---|---|---|---|---|---|\n\
+             | 1 | day-02 | Acme | Engineer | 4/5 | Interview | [1](reports/1-acme.md) |\n\
+             | 002 | day-03 | ? | Engineer | 3/5 | **Applied** | |\n\
+             | 3 | day-04 | Example Shop | Engineer | 3/5 | Discarded | |\n\
+             | 4 | day-04 | Example Widgets | Engineer | 3/5 | Evaluated | |\n\
+             | 5 | day-06 | Globex | Engineer | 3/5 | Rejected | [#5] |\n",
+        );
+        write(
+            &data.join("status-log.tsv"),
+            "1\tday-05\tApplied\tInterview\tmanual\t\n\
+             3\tday-05\tEvaluated\tDiscarded\tmanual\t\n\
+             5\tday-09\tResponded\tRejected\tmanual\t\n",
+        );
+        let rows: Vec<_> = tracker_rows(root.path(), &[])
+            .unwrap()
+            .into_iter()
+            .map(|row| [row.company, row.report, row.stage, row.at])
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ["Acme", "1", "onsite", "day-05"],
+                ["? #2", "", "applied", "day-03"],
+                ["Globex", "5", "rejected", "day-09"],
+            ]
+        );
+    }
+
+    fn application(company: &str, tier: Option<&str>, stage: &str, day: u8, origin: &str) -> Pairs {
+        let text = |value: &str| Canon::Str(value.into());
+        vec![
+            (text("company"), text(company)),
+            (text("tier"), tier.map_or(Canon::Null, text)),
+            (text("stage"), text(stage)),
+            (text("at"), text(&format!("day-{day:02}"))),
+            (text("origin"), text(origin)),
+        ]
+    }
+
+    #[test]
+    fn the_practice_pass_rate_matches_python() {
+        let row = application;
+        let practice = Some("practice");
+        let rate = |rows: &[Pairs]| practice_pass_rate(rows).unwrap();
+        let joined = [
+            row("Acme", practice, "screen", 1, ""),
+            row("acme\u{1c}Inc", None, "onsite", 2, ""),
+            row("Globex", practice, "screen", 1, ""),
+        ];
+        assert_eq!(rate(&joined), Some(Num::Float(0.5)));
+        let unsorted = [
+            row("Acme", Some("dream"), "onsite", 5, ""),
+            row("Acme", practice, "screen", 1, ""),
+        ];
+        assert_eq!(rate(&unsorted), None);
+        let history = [
+            row("Acme", practice, "screen", 1, ""),
+            row("Acme", Some("history"), "offer", 2, "notion"),
+        ];
+        assert_eq!(rate(&history), Some(Num::Float(1.0)));
+        let rejected = [
+            row("Acme", practice, "rejected", 1, "notion"),
+            row("Globex", practice, "rejected", 1, ""),
+        ];
+        assert_eq!(rate(&rejected), Some(Num::Float(0.0)));
+        assert_eq!(rate(&[row("Acme", practice, "applied", 1, "")]), None);
+    }
+
+    /// A data root, a repo with a manifest and `calibrate.mjs` in the release
+    /// folder that the manifest names.
+    #[test]
+    fn calibrate_answers_as_python_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let (root, repo) = (dir.path().join("home"), dir.path().join("repo"));
+        std::fs::create_dir_all(root.join("career-ops")).unwrap();
+        let manifest = repo.join("config/career-ops.yaml");
+        let good = "tag: v1\ncommit: abc\nfeatures:\n  scan: kept\n";
+        write(&manifest, good);
+        let release = dir.path().join("careerbrew/career-ops/v1-abc");
+        std::fs::create_dir_all(&release).unwrap();
+        let var = |name: &str| {
+            ["HOME", "XDG_DATA_HOME"]
+                .contains(&name)
+                .then(|| dir.path().as_os_str().to_owned())
+        };
+        let run = || calibrate(&root, &repo, &var);
+        assert_eq!(run(), Some(None), "no calibrate.mjs");
+        let script = release.join("calibrate.mjs");
+        write(&script, "console.log(JSON.stringify({a: 1}));\n");
+        assert_eq!(run(), Some(Some(json!({"a": 1}))), "env unset");
+        for bad in ["tag: v1\ncommit: abc\n", "features: [scan]\n", "- a\n", ""] {
+            write(&manifest, bad);
+            assert_eq!(run(), Some(None), "{bad:?}");
+        }
+        write(&manifest, good);
+        write(&script, "console.log('{}');\nprocess.exitCode = 1;\n");
+        assert_eq!(run(), Some(None), "node exit 1");
+        write(&script, "console.log('no data yet');\n");
+        assert_eq!(run(), Some(None), "not JSON");
     }
 }

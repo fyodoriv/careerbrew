@@ -29,7 +29,6 @@ impl Review {
 /// `review.measure(at)`: every metric in measure order, None for no data.
 pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Option<Metrics> {
     let mut out = Metrics::new();
-    out.push(("score_separation", score_separation(&r.root, repo)?));
     out.extend(learning(r, clock, repo)?);
     out.push((
         "practice_pass_rate",
@@ -37,6 +36,8 @@ pub fn measure(r: &Reader, vault: &Context, clock: &Clock, repo: &Path) -> Optio
     ));
     out.extend(upkeep(r, clock)?);
     out.extend(story_metrics(r, vault, clock, repo)?);
+    // Node runs last: an input Rust cannot read forwards before it starts.
+    out.insert(0, ("score_separation", score_separation(&r.root, repo)?));
     Some(out)
 }
 
