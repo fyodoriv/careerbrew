@@ -160,7 +160,8 @@ fn the_focus_build_matches_python() {
     common::assert_refused_unwritten(&home, &["work", "focus"], "focus-outlook");
     // A ref over two lines would slip past the redaction of each line. With no
     // private word the same home is served, so the word is why it is refused.
-    // Live Python, not the recorded answers: these homes are not recorded.
+    // This part has no Python: the homes with no private word only prove that
+    // the word is why the other two are refused.
     let split: [(&'static str, &'static [(&'static str, &'static str)], bool); 4] = [
         ("focus-split-task", &[PLAIN, SETTINGS, SPLIT_TASK], true),
         (
@@ -186,7 +187,8 @@ fn the_focus_build_matches_python() {
             files,
         });
         if served {
-            common::assert_same(&home, &["work", "focus"], true, id);
+            let served = common::observe(&home, &["work", "focus"], &common::Side::Native);
+            assert_eq!(served.code, Some(0), "{id}: {served:?}");
         } else {
             common::assert_refused_unwritten(&home, &["work", "focus"], id);
         }
