@@ -925,6 +925,13 @@ mod tests {
     }
 
     #[test]
+    fn a_secret_tool_has_a_minute_to_answer() {
+        assert_eq!(SECRET_TOOL_LIMIT, Duration::from_secs(60));
+        let late = tool_within("sh", &["-c", "sleep 1; echo x"], Duration::from_secs(3));
+        assert_eq!(late.unwrap(), "x");
+    }
+
+    #[test]
     fn a_slow_secret_tool_is_not_a_tool_that_cannot_start() {
         let slow = tool_within("sleep", &["5"], Duration::from_millis(50)).unwrap_err();
         assert_eq!(slow.class, "TimeoutError", "{slow:?}");

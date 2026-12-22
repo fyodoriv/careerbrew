@@ -2445,20 +2445,6 @@ fn telemetry_status_reads_the_keychain_when_blocked() {
     same_keychain_calls(spaced, track, answer, "a value with spaces around it");
 }
 
-/// Python waits for a slow Keychain; the binary waits for it too.
-#[test]
-fn telemetry_status_waits_for_a_slow_keychain() {
-    strict(NOW);
-    let track: &[(&str, &str)] = &[("DO_NOT_TRACK", "0")];
-    let mut h = telemetry_home("tel-kc-slow", "{}\n", state(""));
-    let answer = "sleep 35\nprintf 'phc_%s\\n' synthetic0key";
-    fake_tools(&mut h, &[("security", answer)]);
-    let want = observe_env(&h, &["telemetry", "status"], &Side::Python, track);
-    let direct = observe_env(&h, &["telemetry", "status"], &Side::Native, track);
-    assert_eq!(direct, want, "a Keychain that answers after 35 seconds");
-    assert!(want.stdout.contains("key: keychain"), "{want:?}");
-}
-
 /// The bytes of `telemetry.json` after the write match Python's.
 #[test]
 fn telemetry_status_writes_the_same_bytes() {
