@@ -1867,7 +1867,7 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
 
     let started = std::time::Instant::now();
     if !ctx.root.is_absolute()
-        || !super::rust18::same_repo()
+        || !same_knowledge()
         || ctx.team_defaults_present()
         || !super::machine_facts::plugins()?.is_empty()
     {
@@ -1936,10 +1936,19 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let words = goal_words(&files)?;
     let terms = super::machine_facts::terms_for(ctx, &[])?;
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
-    let (summary, route) = promo_summary(&assessment)?;
+    // Every refusal comes before this line: once the model is asked, a
+    // refusal would make Python ask it again.
+    let Some((summary, route)) = promo_summary(&assessment)? else {
+        promo_run_event(ctx, started, 1);
+        return Some(Outcome {
+            stdout: String::new(),
+            stderr: "error: the model gave no usable summary\n".into(),
+            code: 1,
+            emit_event: false,
+        });
+    };
 
     let text = promo::render_doc_with(&assessment, &summary, &route);
-    std::fs::create_dir_all(ctx.root.join("out")).ok()?;
     let mut rep = Report::new(
         &format!("Promotion case: {level}"),
         &format!("Ladder {ladder} · coverage of the bar per competency"),
@@ -1992,6 +2001,7 @@ chart: {}",
     }
 
     let write = || -> Option<()> {
+        std::fs::create_dir_all(ctx.root.join("out")).ok()?;
         std::fs::write(&document, &text).ok()?;
         promo::record_coverage(&assessment).ok()?;
         super::rust28c::emit(
@@ -2009,7 +2019,17 @@ chart: {}",
         stdout = "error: could not write the promotion case\n".into();
         code = 2;
     }
-    // `cli.main` adds `saves` for this command (time_saved.COMMAND_ACTION).
+    promo_run_event(ctx, started, code);
+    Some(Outcome {
+        stdout,
+        stderr: String::new(),
+        code,
+        emit_event: false,
+    })
+}
+
+/// `cli.main`'s run row, with `saves` (time_saved.COMMAND_ACTION).
+fn promo_run_event(ctx: &Ctx, started: std::time::Instant, code: i32) {
     use super::rust28c::F;
     super::rust28c::emit(
         ctx,
@@ -2025,25 +2045,34 @@ chart: {}",
             ("via", F::S(ctx.env.caps.via)),
         ],
     );
-    Some(Outcome {
-        stdout,
-        stderr: String::new(),
-        code,
-        emit_event: false,
-    })
+}
+
+/// The base ladders are read from the checkout this binary was built from.
+/// A checkout named in `CAREERBREW_NATIVE_REPO` is served when its
+/// `knowledge` folder is that same folder.
+fn same_knowledge() -> bool {
+    let Some(repo) = std::env::var_os("CAREERBREW_NATIVE_REPO") else {
+        return true;
+    };
+    let named = Path::new(&repo).join("knowledge").canonicalize();
+    matches!((named, knowledge().canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
 /// The `write_doc` summary: the business model route, else the fixed text.
-fn promo_summary(a: &careerbrew_career::promo::Assessment) -> Option<(String, String)> {
+/// The outer None refuses before the model is asked. The inner None is a
+/// failure after it was asked (a reply Python crashes on).
+fn promo_summary(a: &careerbrew_career::promo::Assessment) -> Option<Option<(String, String)>> {
     let fixed = careerbrew_career::promo::fallback_summary(a);
     let prompt = careerbrew_career::promo::summary_prompt(a)?;
     careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
+    careerbrew_voice::models::allowed_routes("business").ok()?;
     let mut transport = careerbrew_voice::models::HttpTransport;
-    match careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport)
-    {
+    let reply =
+        careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport);
+    Some(match reply {
         Ok((serde_json::Value::String(text), route)) => Some((text, route)),
         _ => None,
-    }
+    })
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.

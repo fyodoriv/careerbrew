@@ -1,8 +1,11 @@
 //! `work promo` for a known ladder and level against the Python CLI, in a
-//! home `init` made (issue #1279). The model is off: Python and Rust then
-//! write the fixed summary.
+//! home `init` made (issue #1279). With the model off, Python and Rust write
+//! the fixed summary. With it on, a fake local model answers.
 mod common;
+#[path = "common/model.rs"]
+mod model;
 use common::{assert_same, observe, strict, Home, Scenario, Side};
+use std::sync::atomic::Ordering;
 
 const NOW: &str = "2026-12-03T10:00:00+00:00";
 
@@ -80,6 +83,46 @@ fn odd_inputs_are_left_to_python() {
         let h = home(id, files);
         let got = observe(&h, &["work", "promo"], &Side::Native);
         assert_eq!(got.code, Some(64), "{id}: {}", got.stdout);
+        assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
+    }
+}
+
+/// A home whose one model route is a fake server on `port`.
+fn model_home(id: &'static str, port: u16) -> Home {
+    let mut h = home(id, &[EVIDENCE, GOALS]);
+    h.env.retain(|(key, _)| key != "CAREERBREW_LLM");
+    model::model_repo(&mut h, port, true);
+    h
+}
+
+#[test]
+fn promotion_case_with_a_model_that_answers_matches_python() {
+    let port = model::fake_model("Mentored juniors and led a synthetic migration.");
+    let h = model_home("promo-model", port);
+    assert_same(&h, &["work", "promo"], true, "work.promo");
+    let made = observe(&h, &["work", "promo"], &Side::Native);
+    assert_eq!(made.code, Some(0), "{}", made.stdout);
+    let called = made.events.iter().any(|row| row.contains("llm.call"));
+    assert!(called, "{:?}", made.events);
+}
+
+/// Python crashes on these replies. Rust fails too, and never hands the run
+/// back: Python would ask the model a second time.
+#[test]
+fn an_unusable_reply_asks_the_model_once() {
+    let cases = [
+        ("promo-no-choice", serde_json::json!({"choices": []})),
+        (
+            "promo-no-text",
+            serde_json::json!({"choices": [{"message": {"content": null}}]}),
+        ),
+    ];
+    for (id, reply) in cases {
+        let (port, asked) = model::fake_reply(reply);
+        let h = model_home(id, port);
+        let got = observe(&h, &["work", "promo"], &Side::Native);
+        assert_eq!(got.code, Some(1), "{id}: {}", got.stdout);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
 }

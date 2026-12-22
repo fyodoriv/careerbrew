@@ -1,0 +1,92 @@
+//! A fake OpenAI-compatible model and a checkout that routes to it.
+use super::common::{copy_tree, repo, with_env, Home};
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+
+/// Answers every `POST /v1/chat/completions` with `answer`.
+#[allow(dead_code)]
+pub fn fake_model(answer: &str) -> u16 {
+    fake_reply(serde_json::json!({
+        "choices": [{"message": {"role": "assistant", "content": answer}}]
+    }))
+    .0
+}
+
+/// Answers every request with `body`, and counts the requests.
+pub fn fake_reply(body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let body = body.to_string();
+    let count = Arc::new(AtomicUsize::new(0));
+    let asked = count.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { continue };
+            let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut seen = Vec::new();
+            let mut chunk = [0u8; 4096];
+            let mut need = None;
+            loop {
+                if let Some(need) = need {
+                    if seen.len() >= need {
+                        break;
+                    }
+                } else if let Some(end) = seen.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let head = String::from_utf8_lossy(&seen[..end]).to_ascii_lowercase();
+                    let length = head
+                        .lines()
+                        .find_map(|line| line.strip_prefix("content-length:"))
+                        .and_then(|value| value.trim().parse::<usize>().ok())
+                        .unwrap_or(0);
+                    need = Some(end + 4 + length);
+                    continue;
+                }
+                match stream.read(&mut chunk) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => seen.extend_from_slice(&chunk[..n]),
+                }
+            }
+            asked.fetch_add(1, Ordering::SeqCst);
+            let reply = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes());
+            let _ = stream.flush();
+        }
+    });
+    (port, count)
+}
+
+/// Points both sides at a synthetic checkout whose `config/models.yaml`
+/// has one private local route on `port`: a copy of `config` (and of
+/// `src/careerbrew` for a Python side), and links to the rest.
+pub fn model_repo(h: &mut Home, port: u16, python: bool) {
+    let dir = h._dir.path().join("repo");
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    for entry in std::fs::read_dir(repo()).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        if name == "src" || name == "config" {
+            continue;
+        }
+        std::os::unix::fs::symlink(entry.path(), dir.join(&name)).unwrap();
+    }
+    if python {
+        copy_tree(&repo().join("src/careerbrew"), &dir.join("src/careerbrew"));
+    }
+    copy_tree(&repo().join("config"), &dir.join("config"));
+    std::fs::write(
+        dir.join("config/models.yaml"),
+        format!(
+            "routes:\n  - name: local\n    provider: ollama\n    base_url: http://127.0.0.1:{port}/v1\n    model: synthetic:1b\n    private_data: true\n"
+        ),
+    )
+    .unwrap();
+    let dir = dir.display().to_string();
+    with_env(h, "PYTHONPATH", &format!("{dir}/src"));
+    with_env(h, "CAREERBREW_NATIVE_REPO", &dir);
+    with_env(h, "NO_PROXY", "*");
+    with_env(h, "no_proxy", "*");
+}
