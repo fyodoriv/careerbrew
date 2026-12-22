@@ -6100,6 +6100,14 @@ two newly native web routes in all three homes, so the table changes
 22 rows in total. Of the original 28, nine day commands belong to #1256
 and two imports without a source belong to #1278.
 
+Review checks for #1303
+
+- **Hypothesis**: A stricter YAML boundary will preserve ambiguous settings and prevent a native opt-in on corporate or unreadable machines.
+- **Measurement**: Check `step_settings_edits` with the four extra Unicode characters, a corporate role and an unreadable machine file.
+- **Success**: All 6 return 64 before a lock, settings edit or consent event.
+- **Pivot**: Stop if even 1 case writes before refusing.
+- **Anchor**: PyYAML 6.0.3 (2025), [scanner source](https://github.com/yaml/pyyaml/blob/6.0.3/lib/yaml/scanner.py).
+
 #### Machine and review redaction checks (#1282)
 
 - **Hypothesis**: A shared term reader will exclude YAML dates consistently. A direct call will catch a missing plugin guard that the outer dispatcher hides.
