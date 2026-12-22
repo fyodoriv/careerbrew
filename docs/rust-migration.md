@@ -10674,6 +10674,7 @@ claims, projects and links. Their live comparisons are in the same file.
 title, with live comparisons in `crates/cbcli/tests/step_rust24.rs`.
 `work project sync` answers there too when there is nothing to sync and no
 evidence file.
+`work plan` shows each task title there (`step_rust18.rs`).
 `crates/cbcli/tests/step_terminal_reads.rs` holds the terminal recordings
 and the refusal cases.
 

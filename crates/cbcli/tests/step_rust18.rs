@@ -877,6 +877,24 @@ fn day_log_comparison_detects_a_planted_difference() {
     assert!(b.stdout.starts_with("2 kept log(s)"));
 }
 
+#[test]
+fn work_plan_shows_titles_on_a_terminal() {
+    strict(NOW);
+    let tasks = prepare_setup(&Setup {
+        id: "plan-tty",
+        cli: &[&["work", "note", "feat: synthetic launch"]],
+        files: &[ZONE, TASKS],
+    });
+    assert_same_tty(&tasks, &["work", "plan"], "work.plan tty");
+    assert_same_tty(&tasks, &["work", "plan", "--hours", "0"], "no hours");
+    let plugin = prepare_setup(&Setup {
+        id: "plan-tty-plugin",
+        cli: &[&["plugin", "add", "tests/fixtures/plugin-acme"]],
+        files: &[ZONE, TASKS],
+    });
+    assert_refused_tty(&plugin, &["work", "plan"], "work.plan plugin");
+}
+
 /// `team_settings.layers` raises on a saved team that is not text.
 #[test]
 fn a_saved_team_that_is_not_text_refuses() {
