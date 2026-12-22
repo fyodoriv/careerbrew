@@ -3321,6 +3321,9 @@ No route calls these parts yet.
 - **Hypothesis**: these parts can live in the library and give Python's output.
 - **Measurement**: `cargo test --locked -p careerbrew-day --test log_detail` on hosted Linux.
 - **Success**: 5 of 5 tests pass, with 0 differences from Python's recorded values.
+  `uv run python scripts/record-day-log.py` records the values from the pinned Python.
+  Rust hands a task id that is not text back to Python.
+  A route must pass the promise view through `public` for a reader who may not see business text.
 - **Pivot**: 1 or more differences keeps the part in Python only.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 

@@ -191,11 +191,15 @@ pub fn view(
         let recorded = stored.is_some();
         let row = stored.unwrap_or(candidate);
         let promise = required(row, "promise")?;
-        let project = field(row, "parent")
-            .filter(|parent| truthy(Some(parent)))
-            .map(|parent| py_str(Some(parent)))
-            .unwrap_or_default();
-        let session = if project.is_empty() { &name } else { &project };
+        // Python keeps the stored parent: a number stays a number, and no
+        // live session name equals it.
+        let parent = field(row, "parent").filter(|parent| truthy(Some(parent)));
+        if parent.is_some_and(|parent| parent.is_array() || parent.is_object()) {
+            return Err(unsupported().into());
+        }
+        let project = parent.cloned().unwrap_or_else(|| json!(""));
+        let session = parent.cloned().unwrap_or_else(|| json!(name));
+        let covered = recorded && session.as_str().is_some_and(|name| live.contains(name));
         let state = if !recorded {
             "not recorded".to_owned()
         } else if truthy(promise.get("closed")) {
@@ -205,7 +209,7 @@ pub fn view(
         };
         items.push(
             json!({"promise": name, "title": required(row, "title")?, "project": project,
-            "session_project": session, "covered": recorded && live.contains(session),
+            "session_project": session, "covered": covered,
             "due": required(promise, "due")?, "weight": required(promise, "weight")?,
             "status": state, "recorded": recorded}),
         );
@@ -217,6 +221,18 @@ pub fn view(
         json!({"missing": sent.is_none(), "needs_recording": needs_recording,
         "from": prior, "items": items, "rule": RULE}),
     )
+}
+
+/// `public(value)`: the view for a reader who may not see business text.
+/// A route must pass `view` through this for such a reader.
+pub fn public(mut seen: Value) -> Value {
+    let rows = seen.get_mut("items").and_then(Value::as_array_mut);
+    for row in rows.into_iter().flatten().filter_map(Value::as_object_mut) {
+        for key in ["title", "project", "session_project"] {
+            row.remove(key);
+        }
+    }
+    seen
 }
 
 /// `report_lines(day)`: one PM line per promise.
