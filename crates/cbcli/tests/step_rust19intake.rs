@@ -2,7 +2,7 @@ mod common;
 #[path = "common/oracle.rs"]
 mod oracle;
 use common::*;
-use oracle::{assert_same, prepare_setup};
+use oracle::{assert_same, compare_live, prepare_setup};
 use std::fs;
 
 const CLAIM: &str = r#"{"claim":"Built a test suite!", "project":"Sample","date":"2026-11-19","status":"merged","role":"led","verdict":"pass","round":2}"#;
@@ -39,7 +39,12 @@ fn route302_new_proofs() {
         let mut save = vec!["work", "proofs", "save", "--file", file.to_str().unwrap()];
         let mut import = vec!["work", "proofs", "import", dir.to_str().unwrap()];
         for args in [&mut save, &mut import] {
-            assert_same(&h, args, true, "proof summary");
+            let (summary, _) = compare_live(&h, args, true, "proof summary");
+            if files.iter().any(|(file, _)| *file == "profile.yaml") {
+                assert!(summary
+                    .stdout
+                    .starts_with("proofs [REDACTED]: 2 [REDACTED],"));
+            }
             args.push("--json");
             assert_same(
                 &h,

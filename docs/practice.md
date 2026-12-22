@@ -138,6 +138,29 @@ The Rust checks in `crates/tutor/tests/card_refresh.rs` run the refresh script a
 
 Cards are personal-only: a corporate-role machine refuses them, like the rest of interview prep.
 
+## The AI engineering track
+
+Add the topic `ai engineering` to a goal and careerbrew teaches AI engineering first:
+
+```
+careerbrew goals set "AI Engineer" --kind job-search --topics "ai engineering" --date <YYYY-MM-DD>
+```
+
+Only you can set goals.
+The topic works with the job-search, interview, learn and custom kinds.
+A goal without it keeps the usual order, and never offers these exercises.
+
+With the topic set:
+
+- Teach me and `careerbrew teach next` give these patterns first, in this order: `python for ai work`, `calling a model`, `prompts and context`, `search and retrieval`, `evals`, `agents and tools`, `safety`, `cost speed and logs`, `how models work`. The classic patterns follow.
+- `careerbrew drill next` picks new items from `llm system design`, `ai debugging` and `ai project deep-dive` first, after due reviews.
+- The default card topics include `ai engineering`.
+
+The track has 51 exercises (ids 201 to 251) in `knowledge/exercises/`.
+They use only the Python standard library, with no network or model call.
+A lesson can carry up to two `guides` (`title` and an `https://` `url`), shown as "Read more" links under the lesson.
+The native exercise reference runner covers only the classic curriculum, so `careerbrew exercises check` checks these solutions in Python.
+
 ## Coding exercise checks
 
 `careerbrew exercises check` validates reference solutions and their scaling.

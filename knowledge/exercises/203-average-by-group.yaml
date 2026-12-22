@@ -1,0 +1,55 @@
+id: average-by-group
+order: 203
+pattern: python for ai work
+difficulty: easy
+title: Average the scores of each group when some are missing
+lesson: |
+  Eval results are rows with a group, such as a task type, and a score.
+  Group them with a dict, then divide the sum by the number of rows that have a score.
+  Report how many are missing, because a mean over 3 of 100 rows means little.
+  The trap: a score of 0 is a real score, so test for None, not for a falsy value.
+statement: |
+  Write `average_by_group(rows)`. Each row is a dict with a `"group"` string and maybe a `"score"` number.
+
+  Return `{group: {"mean": m, "count": c, "missing": x}}`.
+
+  - `count` is the number of rows in the group that have a score.
+  - `missing` is the number of rows whose `"score"` is `None` or not there.
+  - `mean` is the average of the scored rows, rounded to 4 decimals. It is `None` when `count` is 0.
+  - A score of 0 is a real score.
+function: average_by_group
+signature: 'def average_by_group(rows: list[dict]) -> dict:'
+starter: |
+  def average_by_group(rows: list[dict]) -> dict:
+      pass
+tests:
+- {args: [[{group: qa, score: 1}, {group: qa, score: 0}, {group: sum, score: 0.5}]], expected: {qa: {
+      mean: 0.5, count: 2, missing: 0}, sum: {mean: 0.5, count: 1, missing: 0}}}
+- {args: [[]], expected: {}, note: no rows}
+- {args: [[{group: qa, score: null}, {group: qa}]], expected: {qa: {mean: null, count: 0, missing: 2}},
+  note: nothing scored}
+- {args: [[{group: qa, score: 0}, {group: qa, score: null}]], expected: {qa: {mean: 0.0, count: 1, missing: 1}},
+  note: zero is a score}
+- {args: [[{group: a, score: 1}, {group: a, score: 1}, {group: a, score: 0}]], expected: {a: {mean: 0.6667,
+      count: 3, missing: 0}}, note: rounded}
+hints:
+- Collect, per group, a list of scores and a count of missing ones.
+- row.get('score') is None covers both a missing key and an explicit None.
+- Compute the mean only when the list is not empty.
+solution: |
+  def average_by_group(rows: list[dict]) -> dict:
+      groups: dict = {}
+      for row in rows:
+          scores, missing = groups.setdefault(row["group"], ([], []))
+          if row.get("score") is None:
+              missing.append(1)
+          else:
+              scores.append(row["score"])
+      return {
+          name: {
+              "mean": round(sum(scores) / len(scores), 4) if scores else None,
+              "count": len(scores),
+              "missing": len(missing),
+          }
+          for name, (scores, missing) in groups.items()
+      }

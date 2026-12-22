@@ -257,7 +257,7 @@ def test_the_plain_view_prints_sources_and_notes():
 
 
 MONEY_WORDS = {"tax", "taxes", "rent", "rents", "price", "prices", "saving", "savings"}
-READERS = {".yaml": lambda text: list(yaml.safe_load_all(text)), ".yml": lambda text: list(yaml.safe_load_all(text)), ".json": json.loads, ".toml": tomllib.loads}
+READERS = {".yaml": lambda text: list(yaml.safe_load_all(text)), ".yml": lambda text: list(yaml.safe_load_all(text)), ".json": json.loads, ".toml": tomllib.loads, ".sh": lambda text: []}  # a script holds no data keys
 
 
 def _keys(value):

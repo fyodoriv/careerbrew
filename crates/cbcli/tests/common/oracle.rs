@@ -129,6 +129,12 @@ fn portable_args(home: &Home, args: &[&str]) -> Vec<String> {
 }
 
 pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) -> bool {
+    compare_live(home, args, must_serve, label).1
+}
+
+/// During recording, return the observation from the live comparison.
+/// Replay checks and returns the native result without running Python.
+pub fn compare_live(home: &Home, args: &[&str], must_serve: bool, label: &str) -> (Observed, bool) {
     let thread = std::thread::current();
     let name = thread.name().expect("named test");
     let n = CALL.with(|count| count.replace(count.get() + 1));
@@ -139,7 +145,7 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
             &key,
             json!({"args": portable_args(home, args), "label": label, "served": served, "python": result(&want)}),
         );
-        return served;
+        return (want, served);
     }
     let suite = read();
     let case = &suite["cases"][&key];
@@ -149,12 +155,9 @@ pub fn assert_same(home: &Home, args: &[&str], must_serve: bool, label: &str) ->
         "{key}: missing or stale arguments"
     );
     assert_eq!(case["label"], label, "{key}: stale case");
-    compare(
-        case,
-        &common::observe(home, args, &Side::Native),
-        must_serve,
-        label,
-    )
+    let direct = common::observe(home, args, &Side::Native);
+    let served = compare(case, &direct, must_serve, label);
+    (direct, served)
 }
 
 #[test]

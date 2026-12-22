@@ -1,0 +1,53 @@
+id: slowest-path-in-trace
+order: 244
+pattern: cost speed and logs
+difficulty: medium
+title: Find where the time went in one request
+lesson: |
+  A trace records one request as a tree of spans: the search, each model call, each tool.
+  A span's self time is its own time without its children.
+  Follow the slowest child from the top to find the path that made the request slow.
+  The trap: children that run in parallel can add up to more than their parent.
+statement: |
+  Write `slowest_path(spans)`. Each span is `{"id", "parent", "ms"}`. `ms` is its total time including children, and `parent` is an id or `None`.
+
+  - A span whose parent is `None` or not in the list is a root.
+  - Start at the root with the largest `ms` (ties: smallest id). At each step go to the child with the largest `ms` (ties: smallest id), until there is no child.
+
+  Return `{"path": [ids], "self_ms": [...]}`, where `self_ms[i]` is the span's `ms` minus the sum of the `ms` of **all** its direct children, never below 0.
+  With no spans both lists are empty. The spans contain no cycles.
+function: slowest_path
+signature: 'def slowest_path(spans: list[dict]) -> dict:'
+starter: |
+  def slowest_path(spans: list[dict]) -> dict:
+      pass
+tests:
+- {args: [[{id: req, parent: null, ms: 900}, {id: search, parent: req, ms: 200}, {id: model, parent: req,
+        ms: 600}, {id: tool, parent: model, ms: 100}]], expected: {path: [req, model, tool], self_ms: [
+      100, 500, 100]}}
+- {args: [[]], expected: {path: [], self_ms: []}, note: no spans}
+- {args: [[{id: r, parent: null, ms: 100}, {id: a, parent: r, ms: 80}, {id: b, parent: r, ms: 90}]], expected: {
+    path: [r, b], self_ms: [0, 90]}, note: parallel children add up to more}
+- {args: [[{id: y, parent: lost, ms: 50}, {id: x, parent: null, ms: 10}]], expected: {path: [y], self_ms: [
+      50]}, note: a span whose parent was dropped}
+- {args: [[{id: r, parent: null, ms: 100}, {id: b, parent: r, ms: 40}, {id: a, parent: r, ms: 40}]], expected: {
+    path: [r, a], self_ms: [20, 40]}, note: a tie picks the smaller id}
+- {args: [[{id: solo, parent: null, ms: 0}]], expected: {path: [solo], self_ms: [0]}}
+hints:
+- Build a dict from parent id to its children first.
+- 'min(spans, key=lambda s: (-s[''ms''], s[''id''])) picks the largest with the smallest id.'
+- Loop while the current span exists.
+solution: |
+  def slowest_path(spans: list[dict]) -> dict:
+      ids = {s["id"] for s in spans}
+      children: dict = {}
+      for span in spans:
+          children.setdefault(span["parent"] if span["parent"] in ids else None, []).append(span)
+      path, self_ms = [], []
+      level = children.get(None, [])
+      while level:
+          span = min(level, key=lambda s: (-s["ms"], s["id"]))
+          level = children.get(span["id"], [])
+          path.append(span["id"])
+          self_ms.append(max(0, span["ms"] - sum(c["ms"] for c in level)))
+      return {"path": path, "self_ms": self_ms}

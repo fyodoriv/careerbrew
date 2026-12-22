@@ -1,0 +1,1217 @@
+# Concepts of the AI engineering reading course, for `careerbrew learn` (docs/ai-engineering.md).
+# Each cites one line of a guide pinned in guides.yaml; the text is our own words.
+concepts:
+- id: py-env-secrets
+  section: python
+  title: Keep the API key out of the code
+  prereqs: []
+  cites:
+  - repo:generative-ai-for-beginners/06-text-generation-apps/README.md:113
+  questions:
+  - bloom: remember
+    prompt: Where should an API key live instead of the source code?
+    answer: In an environment variable, or in a secret store that fills it at run time.
+  - bloom: understand
+    prompt: Why is a key in source code a risk even in a private repository?
+    answer: Git history keeps it, and everyone with a copy of the repository can use it.
+  - bloom: apply
+    prompt: Your script must run on a laptop and on a server with different keys. How do you write it?
+    answer: Read the key from an environment variable and fail with a clear message when it is missing.
+  - bloom: analyze
+    prompt: A key was committed and then deleted in the next commit. Is it safe now? Why?
+    answer: No. It is still in the history, so revoke it and issue a new one.
+- id: py-type-hints-tools
+  section: python
+  title: Type hints and docstrings describe a function to a model
+  prereqs: []
+  cites:
+  - repo:agents-course/units/en/unit1/tools.mdx:114
+  questions:
+  - bloom: remember
+    prompt: Which three parts of a Python function can become a tool description?
+    answer: Its name, its type hints and its docstring.
+  - bloom: understand
+    prompt: Why can a program build a tool description from a function without extra text?
+    answer: Python can inspect the signature and docstring at run time.
+  - bloom: apply
+    prompt: A tool named f(x) is never called by the model. What do you change first?
+    answer: Give it a clear name, typed parameters and a docstring that says when to use it.
+  - bloom: analyze
+    prompt: A docstring says a tool deletes drafts, but the code deletes all files. Where is the bug and
+      who is misled?
+    answer: The model is misled, because it only sees the description. Fix the code or the description
+      and limit the tool.
+- id: py-decorator-registry
+  section: python
+  title: Mark a function as a tool with a decorator
+  prereqs:
+  - py-type-hints-tools
+  cites:
+  - repo:agents-course/units/en/unit1/tools.mdx:116
+  questions:
+  - bloom: remember
+    prompt: What does a decorator do to a function?
+    answer: It takes the function and returns a new object or a wrapped function.
+  - bloom: understand
+    prompt: What does the @tool decorator save you from writing?
+    answer: The tool description; it is built from the name, type hints and docstring.
+  - bloom: apply
+    prompt: You have a calculator function. How do you mark it as a tool?
+    answer: Put the @tool decorator above it and keep its type hints and docstring.
+  - bloom: analyze
+    prompt: A decorated tool has no docstring. What does the model miss?
+    answer: A description of what the tool does and when to use it.
+- id: py-validate-output
+  section: python
+  title: Validate model output with a typed model
+  prereqs:
+  - py-type-hints-tools
+  cites:
+  - repo:claude-cookbooks/tool_use/tool_use_with_pydantic.ipynb:48
+  questions:
+  - bloom: remember
+    prompt: Which Python library is often used to check data against a typed class?
+    answer: Pydantic.
+  - bloom: understand
+    prompt: Why is json.loads alone not enough for model output?
+    answer: It checks the syntax only, not the field names, types or ranges.
+  - bloom: apply
+    prompt: A model returns an age as the string "ten". What does your validation step do?
+    answer: It rejects the value, and you send the error back to the model or fail the request.
+  - bloom: analyze
+    prompt: Validation passes but the answer is wrong. What did the schema check and what did it not check?
+    answer: It checked shape and types. It cannot check that the values are true.
+- id: py-concurrency
+  section: python
+  title: Run independent model calls in parallel
+  prereqs: []
+  cites:
+  - repo:claude-cookbooks/patterns/agents/basic_workflows.ipynb:47
+  questions:
+  - bloom: remember
+    prompt: Which standard class runs blocking calls on several threads?
+    answer: ThreadPoolExecutor in concurrent.futures.
+  - bloom: understand
+    prompt: Why do threads help with model calls although Python runs one thread of bytecode at a time?
+    answer: The calls wait on the network, and waiting releases the lock.
+  - bloom: apply
+    prompt: You summarise 40 separate files. How do you make it faster without flooding the service?
+    answer: Use a pool with a small worker limit and collect results in input order.
+  - bloom: analyze
+    prompt: Step two needs the answer of step one. Can you run them in parallel? Why?
+    answer: No. There is a data dependency, so only independent steps can run together.
+- id: py-stream-timing
+  section: python
+  title: Time a streamed response
+  prereqs:
+  - py-concurrency
+  cites:
+  - repo:claude-cookbooks/latency_optimization/latency_optimization.ipynb:240
+  questions:
+  - bloom: remember
+    prompt: What is time to first token?
+    answer: The time from sending the request until the first piece of the answer arrives.
+  - bloom: understand
+    prompt: Why does streaming make a slow answer feel faster?
+    answer: The reader sees text while the rest is still being written.
+  - bloom: apply
+    prompt: How do you measure both first-token and total time for one request?
+    answer: Start a clock before the call, note the first chunk, then note the end of the stream.
+  - bloom: analyze
+    prompt: Total time is fine but users complain. Which number do you look at next and why?
+    answer: Time to first token, because the wait before any text is what people feel.
+- id: mc-temperature
+  section: model-calls
+  title: Temperature controls randomness
+  prereqs: []
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/introduction/settings.en.mdx:14
+  questions:
+  - bloom: remember
+    prompt: What does a low temperature do?
+    answer: It makes the model pick the most likely next token more often.
+  - bloom: understand
+    prompt: Why can the same prompt give different answers?
+    answer: The model samples the next token from a probability distribution.
+  - bloom: apply
+    prompt: You extract invoice fields. Which temperature do you choose?
+    answer: A low one if the model accepts the setting. Many reasoning models do not, so rely on a schema,
+      validation and repeated test runs.
+  - bloom: analyze
+    prompt: A writing assistant repeats the same three ideas. What setting do you try and what is the
+      cost?
+    answer: Raise temperature. Answers vary more but can drift from the facts.
+- id: mc-max-tokens
+  section: model-calls
+  title: Limit the length of an answer
+  prereqs: []
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/introduction/settings.en.mdx:20
+  questions:
+  - bloom: remember
+    prompt: What does a maximum output length protect?
+    answer: Cost, time and runaway answers.
+  - bloom: understand
+    prompt: Why can a low limit break a JSON answer?
+    answer: The model is cut off, so the closing braces never arrive.
+  - bloom: apply
+    prompt: An answer stops in mid sentence. What do you check in the response?
+    answer: The stop reason, to see whether the token limit was reached.
+  - bloom: analyze
+    prompt: You raise the limit and cost jumps. How do you keep both quality and cost?
+    answer: Ask for a shorter format and set the limit a little above the real need.
+- id: mc-stop-reason
+  section: model-calls
+  title: Read why the model stopped
+  prereqs:
+  - mc-max-tokens
+  cites:
+  - repo:claude-cookbooks/misc/sampling_past_max_tokens.ipynb:110
+  questions:
+  - bloom: remember
+    prompt: Which response field says why generation ended?
+    answer: The stop reason.
+  - bloom: understand
+    prompt: Why should code check the stop reason before using the answer?
+    answer: A cut-off answer looks like a normal string.
+  - bloom: apply
+    prompt: The reason says the token limit was hit. What are two safe actions?
+    answer: Ask again with a higher limit, or ask the model to continue and join the parts.
+  - bloom: analyze
+    prompt: A tool call is missing although the model meant to call one. How does the stop reason help?
+    answer: It shows whether the model finished, asked for a tool, or was cut off.
+- id: mc-structured
+  section: model-calls
+  title: Get structured output
+  prereqs: []
+  cites:
+  - repo:claude-cookbooks/misc/how_to_enable_json_mode.ipynb:24
+  questions:
+  - bloom: remember
+    prompt: What are two ways to get JSON from a model?
+    answer: Ask for it in the prompt, or use a schema-constrained output feature where the service has
+      one.
+  - bloom: understand
+    prompt: Why is a constrained output safer than a prompt request?
+    answer: The service constrains the shape, so extra prose is prevented in a complete reply. A cut or
+      refused reply can still fail, so check the stop reason.
+  - bloom: apply
+    prompt: A reply wraps JSON in prose. How do you handle it?
+    answer: Ask for JSON only, extract the object, validate it and retry with the error.
+  - bloom: analyze
+    prompt: When is free text better than JSON?
+    answer: When a person reads it and no code depends on its shape.
+- id: mc-function-call
+  section: model-calls
+  title: Function calling returns a structured request
+  prereqs:
+  - mc-structured
+  cites:
+  - repo:generative-ai-for-beginners/11-integrating-with-function-calling/README.md:41
+  questions:
+  - bloom: remember
+    prompt: What does a model return when it wants to use a function?
+    answer: The function name and arguments, not the result.
+  - bloom: understand
+    prompt: Who runs the function?
+    answer: Your code runs it, then sends the result back to the model.
+  - bloom: apply
+    prompt: Sketch the two calls needed for a weather question.
+    answer: First call returns the function request; your code fetches the data; the second call writes
+      the answer.
+  - bloom: analyze
+    prompt: The model calls a function that does not exist. What does your code do?
+    answer: Return an error result that lists the real functions, and cap the retries.
+- id: mc-prompt-cache
+  section: model-calls
+  title: Reuse a long prompt prefix
+  prereqs:
+  - mc-max-tokens
+  cites:
+  - repo:claude-cookbooks/misc/prompt_caching.ipynb:13
+  questions:
+  - bloom: remember
+    prompt: What does prompt caching reuse?
+    answer: The processed beginning of a prompt that stays the same.
+  - bloom: understand
+    prompt: Why does one changed character early in the prompt lose the cache?
+    answer: The cache matches an exact prefix, so everything after the change is new.
+  - bloom: apply
+    prompt: Where do you put the user's question in a cached prompt?
+    answer: At the end, after the fixed instructions and documents.
+  - bloom: analyze
+    prompt: Cache hits are near zero. What do you look for?
+    answer: A value that changes on each call near the start, such as a time stamp or a shuffled tool
+      list.
+- id: cx-specific
+  section: context
+  title: Be specific about the task
+  prereqs: []
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/introduction/tips.en.mdx:44
+  questions:
+  - bloom: remember
+    prompt: What should a prompt state about the wanted output?
+    answer: The task, the format, the audience and the limits.
+  - bloom: understand
+    prompt: Why does a vague prompt give an average answer?
+    answer: The model fills the gaps with the most common choice.
+  - bloom: apply
+    prompt: Rewrite "summarise this" for a manager who has one minute.
+    answer: Ask for three bullets with the decision, the risk and the next step, under 60 words.
+  - bloom: analyze
+    prompt: Adding more rules made answers worse. Why might that be?
+    answer: Rules can conflict or bury the main task, so test each change on fixed cases.
+- id: cx-fewshot
+  section: context
+  title: Show examples in the prompt
+  prereqs:
+  - cx-specific
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/techniques/fewshot.en.mdx:11
+  questions:
+  - bloom: remember
+    prompt: What is few-shot prompting?
+    answer: Putting a few example inputs and answers in the prompt.
+  - bloom: understand
+    prompt: Why do examples teach format better than a description?
+    answer: The model copies the pattern it sees.
+  - bloom: apply
+    prompt: A classifier confuses two labels. What examples do you add?
+    answer: Short contrasting cases near the border between the two labels.
+  - bloom: analyze
+    prompt: All your examples are positive and the model now says yes too often. Why?
+    answer: The examples carried a label bias, so balance them.
+- id: cx-reasoning
+  section: context
+  title: Ask for steps before the answer
+  prereqs:
+  - cx-specific
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/techniques/cot.en.mdx:16
+  questions:
+  - bloom: remember
+    prompt: What does chain-of-thought prompting ask for?
+    answer: Intermediate reasoning steps before the final answer.
+  - bloom: understand
+    prompt: Why can writing steps help?
+    answer: Each step becomes text that the next step can build on.
+  - bloom: apply
+    prompt: How do you use steps when only the final answer goes to the user?
+    answer: Ask for the reasoning first and the answer in a marked final field, then show only that field.
+  - bloom: analyze
+    prompt: The steps look right but the answer is wrong. What do you check?
+    answer: Whether the answer follows from the steps, and score the answer, not the story.
+- id: cx-chain
+  section: context
+  title: Split a big task into a chain
+  prereqs:
+  - cx-specific
+  cites:
+  - repo:Prompt-Engineering-Guide/pages/techniques/prompt_chaining.en.mdx:15
+  questions:
+  - bloom: remember
+    prompt: What is prompt chaining?
+    answer: Using the output of one prompt as the input of the next.
+  - bloom: understand
+    prompt: Why is a chain easier to debug than one long prompt?
+    answer: You can see which step produced the wrong text.
+  - bloom: apply
+    prompt: Split "read a contract and list risks" into steps.
+    answer: Extract the clauses, judge each clause, then write the summary.
+  - bloom: analyze
+    prompt: When does a chain cost more than it helps?
+    answer: When the steps add latency and the single prompt already passes the tests.
+- id: cx-failures
+  section: context
+  title: Name the ways context goes wrong
+  prereqs:
+  - cx-specific
+  cites:
+  - repo:ai-agents-for-beginners/12-context-engineering/README.md:131
+  questions:
+  - bloom: remember
+    prompt: What is context poisoning?
+    answer: A wrong fact enters the context and later steps build on it.
+  - bloom: understand
+    prompt: Why can more context lower quality?
+    answer: Irrelevant or old text competes with what matters.
+  - bloom: apply
+    prompt: A long chat keeps reviving a cancelled plan. What do you do?
+    answer: Summarise the current decisions and start a fresh context from that summary.
+  - bloom: analyze
+    prompt: How do you tell poisoning from distraction?
+    answer: Poisoning repeats one false fact. Distraction loses the goal among many true ones.
+- id: cx-compact
+  section: context
+  title: Shrink a growing context
+  prereqs:
+  - cx-failures
+  cites:
+  - repo:ai-agents-for-beginners/12-context-engineering/README.md:86
+  questions:
+  - bloom: remember
+    prompt: What are two ways to shrink a context?
+    answer: Summarise old turns, or drop them.
+  - bloom: understand
+    prompt: What can a summary lose?
+    answer: Exact values, such as ids, numbers and decisions.
+  - bloom: apply
+    prompt: What do you always keep outside the summary?
+    answer: The goal, open decisions and ids the next step needs.
+  - bloom: analyze
+    prompt: After compaction the agent repeats work. What was lost?
+    answer: The record of what was already done, so keep a short done list.
+- id: rt-chunk
+  section: retrieval
+  title: Split documents into chunks
+  prereqs: []
+  cites:
+  - repo:generative-ai-for-beginners/15-rag-and-vector-databases/README.md:85
+  questions:
+  - bloom: remember
+    prompt: Why are documents split into chunks?
+    answer: Models and embedding models take a limited input size.
+  - bloom: understand
+    prompt: What goes wrong with very small chunks?
+    answer: A chunk loses the context that gives it meaning.
+  - bloom: apply
+    prompt: A table is cut in half by your splitter. What do you change?
+    answer: Split on the document structure and keep a table in one chunk.
+  - bloom: analyze
+    prompt: How do you choose chunk size?
+    answer: Try several sizes and compare recall on a set of real questions.
+- id: rt-embed-search
+  section: retrieval
+  title: Search by meaning with embeddings
+  prereqs:
+  - rt-chunk
+  cites:
+  - repo:generative-ai-for-beginners/15-rag-and-vector-databases/README.md:136
+  questions:
+  - bloom: remember
+    prompt: What is an embedding?
+    answer: A list of numbers that places similar meanings close together.
+  - bloom: understand
+    prompt: Why does vector search miss an exact error code?
+    answer: It matches meaning, and a code has little meaning to compare.
+  - bloom: apply
+    prompt: A user asks with different words than the document. Which search helps?
+    answer: Vector search, because it compares meaning.
+  - bloom: analyze
+    prompt: Two chunks are similar but only one answers. What stage fixes the order?
+    answer: A reranker that reads the query and each chunk together.
+- id: rt-hybrid
+  section: retrieval
+  title: Combine keyword and vector search
+  prereqs:
+  - rt-embed-search
+  cites:
+  - repo:generative-ai-for-beginners/15-rag-and-vector-databases/README.md:138
+  questions:
+  - bloom: remember
+    prompt: What is hybrid search?
+    answer: Keyword search and vector search used together.
+  - bloom: understand
+    prompt: Why combine them?
+    answer: Keywords catch exact names, vectors catch other wording.
+  - bloom: apply
+    prompt: Support users search by product code and by symptom. What do you build?
+    answer: Hybrid search, then one merged and reranked list.
+  - bloom: analyze
+    prompt: Hybrid search did not improve recall. What do you check?
+    answer: Whether the misses are in chunking or parsing, which no ranking change can fix.
+- id: rt-contextual
+  section: retrieval
+  title: Give each chunk its context
+  prereqs:
+  - rt-chunk
+  cites:
+  - repo:claude-cookbooks/capabilities/contextual-embeddings/guide.ipynb:17
+  questions:
+  - bloom: remember
+    prompt: What does contextual retrieval add to a chunk?
+    answer: A short note that says where it comes from and what it is about.
+  - bloom: understand
+    prompt: Why does this improve search?
+    answer: A chunk like "it grew 3 percent" becomes findable by its subject.
+  - bloom: apply
+    prompt: What is the cost of adding context at index time?
+    answer: One model call per chunk when indexing, and again when a document changes.
+  - bloom: analyze
+    prompt: When is it not worth it?
+    answer: When chunks already stand alone or documents change every minute.
+- id: rt-eval-split
+  section: retrieval
+  title: Score retrieval and the answer separately
+  prereqs:
+  - rt-embed-search
+  cites:
+  - repo:claude-cookbooks/capabilities/retrieval_augmented_generation/guide.ipynb:375
+  questions:
+  - bloom: remember
+    prompt: Which two parts of a search-based answer do you score?
+    answer: Retrieval, and the generated answer.
+  - bloom: understand
+    prompt: Why score them separately?
+    answer: A wrong answer can come from missing text or from bad use of good text.
+  - bloom: apply
+    prompt: The right passage is found but the answer is wrong. Which part do you fix?
+    answer: 'Generation: the prompt, the model or how passages are shown.'
+  - bloom: analyze
+    prompt: The answer is right although retrieval failed. Is that good?
+    answer: No. The model answered from memory, so it will not stay grounded.
+- id: rt-recall
+  section: retrieval
+  title: Recall at k
+  prereqs:
+  - rt-eval-split
+  cites:
+  - repo:evals-skills/skills/evaluate-rag/SKILL.md:72
+  questions:
+  - bloom: remember
+    prompt: What does recall at 5 measure?
+    answer: The share of the relevant passages that appear in the top five.
+  - bloom: understand
+    prompt: Why does first-pass retrieval care most about recall?
+    answer: A model can skip extra text but cannot use text it never got.
+  - bloom: apply
+    prompt: 4 passages are relevant and 3 are in the top 10. What is recall at 10?
+    answer: 0.75.
+  - bloom: analyze
+    prompt: Recall is high and answers are poor. What is the next measure?
+    answer: Ranking and faithfulness, because the right text may be buried or ignored.
+- id: ev-traces
+  section: evals
+  title: Read full traces first
+  prereqs: []
+  cites:
+  - repo:evals-skills/skills/error-analysis/SKILL.md:26
+  questions:
+  - bloom: remember
+    prompt: What is a trace?
+    answer: 'The full record of one request: input, steps, tool calls and output.'
+  - bloom: understand
+    prompt: Why read traces before picking metrics?
+    answer: Metrics chosen in advance miss the failures your product really has.
+  - bloom: apply
+    prompt: You have 1000 logs. How do you pick what to read?
+    answer: A random sample of about 100 across the kinds of request.
+  - bloom: analyze
+    prompt: A dashboard is green but users complain. What do you do?
+    answer: Read the complaining users' traces and name the failure.
+- id: ev-first-failure
+  section: evals
+  title: Find the first thing that went wrong
+  prereqs:
+  - ev-traces
+  cites:
+  - repo:evals-skills/skills/error-analysis/SKILL.md:43
+  questions:
+  - bloom: remember
+    prompt: Which failure do you note in a broken trace?
+    answer: The first one, because later errors follow from it.
+  - bloom: understand
+    prompt: Why group similar notes into a few named categories?
+    answer: Counts per category show what to fix first.
+  - bloom: apply
+    prompt: An agent searched the wrong thing, then wrote nonsense. Which category?
+    answer: The wrong search, not the nonsense.
+  - bloom: analyze
+    prompt: Two failures look alike. When do you split them?
+    answer: When their causes differ, because the fixes differ.
+- id: ev-code-checks
+  section: evals
+  title: Use code checks where you can
+  prereqs:
+  - ev-first-failure
+  cites:
+  - repo:evals-skills/skills/eval-audit/SKILL.md:74
+  questions:
+  - bloom: remember
+    prompt: What should code check instead of a model judge?
+    answer: Format, required fields, limits and exact facts.
+  - bloom: understand
+    prompt: Why prefer code checks?
+    answer: They are cheap, fast and give the same result every time.
+  - bloom: apply
+    prompt: A reply must be valid JSON with a price field. How do you score it?
+    answer: Parse it and check the field and its type in code.
+  - bloom: analyze
+    prompt: A judge is used to check a date format. What is wrong?
+    answer: It costs more and can be wrong where a regular expression cannot.
+- id: ev-binary-judge
+  section: evals
+  title: Write a pass or fail judge for one failure
+  prereqs:
+  - ev-code-checks
+  cites:
+  - repo:evals-skills/skills/write-judge-prompt/SKILL.md:38
+  questions:
+  - bloom: remember
+    prompt: How many failure types should one judge check?
+    answer: One.
+  - bloom: understand
+    prompt: Why pass or fail instead of a 1 to 5 score?
+    answer: People and judges often disagree on the difference between 3 and 4.
+  - bloom: apply
+    prompt: Write the two definitions for a judge of "answer invents a policy".
+    answer: 'Pass: every claim is in the given documents. Fail: any claim is not.'
+  - bloom: analyze
+    prompt: A judge asks "is it helpful". Why is its score hard to act on?
+    answer: It mixes many failures, so you do not know what to fix.
+- id: ev-validate-judge
+  section: evals
+  title: Check a judge against human labels
+  prereqs:
+  - ev-binary-judge
+  cites:
+  - repo:evals-skills/skills/validate-evaluator/SKILL.md:64
+  questions:
+  - bloom: remember
+    prompt: Which two rates compare a judge with human labels?
+    answer: True positive rate and true negative rate.
+  - bloom: understand
+    prompt: Why is plain accuracy misleading?
+    answer: If most cases pass, a judge that always passes scores high.
+  - bloom: apply
+    prompt: 90 of 100 cases pass. A judge says pass for all. What are its rates?
+    answer: True positive rate 100 percent, true negative rate 0 percent.
+  - bloom: analyze
+    prompt: The judge scores well on the examples in its prompt. Why is that not proof?
+    answer: It saw them, so measure on held-out labels.
+- id: ev-synthetic
+  section: evals
+  title: Make test inputs on purpose
+  prereqs:
+  - ev-traces
+  cites:
+  - repo:evals-skills/skills/generate-synthetic-data/SKILL.md:24
+  questions:
+  - bloom: remember
+    prompt: What is a dimension in synthetic test data?
+    answer: One way inputs differ, such as user type or task.
+  - bloom: understand
+    prompt: Why not just ask a model for 100 questions?
+    answer: They look alike and miss the hard cases.
+  - bloom: apply
+    prompt: Name three dimensions for a booking assistant.
+    answer: Task, user type and how clear the request is.
+  - bloom: analyze
+    prompt: Real traces later look unlike your synthetic set. What do you do?
+    answer: Add real cases to the set and retire unrealistic ones.
+- id: ag-loop
+  section: agents
+  title: The think, act, observe loop
+  prereqs: []
+  cites:
+  - repo:agents-course/units/en/unit1/agent-steps-and-structure.mdx:17
+  questions:
+  - bloom: remember
+    prompt: What are the three steps of an agent loop?
+    answer: Think, act and observe.
+  - bloom: understand
+    prompt: What does the observation change?
+    answer: The model's next decision, because the result joins the context.
+  - bloom: apply
+    prompt: Trace a loop that answers "is my order late".
+    answer: Think it needs the order, call the order tool, read the date, then answer.
+  - bloom: analyze
+    prompt: What must exist besides the loop itself?
+    answer: 'A stop rule: a finished answer, a step limit or a person.'
+- id: ag-tool-schema
+  section: agents
+  title: Describe tools clearly
+  prereqs:
+  - ag-loop
+  cites:
+  - repo:ai-agents-for-beginners/04-tool-use/README.md:45
+  questions:
+  - bloom: remember
+    prompt: What does a tool schema contain?
+    answer: Name, purpose, parameters with types and the expected result.
+  - bloom: understand
+    prompt: Why do tool descriptions change which tool is chosen?
+    answer: The model picks from the text alone.
+  - bloom: apply
+    prompt: Two tools search "orders" and "order history". How do you stop confusion?
+    answer: Say in each description when to use it and when not.
+  - bloom: analyze
+    prompt: The model passes a name where an id is needed. What do you change?
+    answer: The parameter description, and return an error that says how to get the id.
+- id: ag-control-flow
+  section: agents
+  title: Keep control of the loop in your code
+  prereqs:
+  - ag-loop
+  cites:
+  - repo:12-factor-agents/content/factor-08-own-your-control-flow.md:10
+  questions:
+  - bloom: remember
+    prompt: Who should decide when the loop pauses?
+    answer: Your code.
+  - bloom: understand
+    prompt: Why not let a framework hide the loop?
+    answer: You cannot add approval, limits or resume at the step you need.
+  - bloom: apply
+    prompt: Which call should pause for a person?
+    answer: One that sends money, deletes data or messages people.
+  - bloom: analyze
+    prompt: An agent loops on the same call. What does your code add?
+    answer: Count repeated calls and stop or ask a person after a small limit.
+- id: ag-errors
+  section: agents
+  title: Feed tool errors back, with a limit
+  prereqs:
+  - ag-control-flow
+  cites:
+  - repo:12-factor-agents/content/factor-09-compact-errors.md:5
+  questions:
+  - bloom: remember
+    prompt: What can a model do with an error message?
+    answer: Read it and try a corrected call.
+  - bloom: understand
+    prompt: Why cap the retries?
+    answer: The same error can repeat and spend money.
+  - bloom: apply
+    prompt: What goes into the context after a failed call?
+    answer: A short error that says what to change.
+  - bloom: analyze
+    prompt: Errors fill the context. What do you do?
+    answer: Keep the last error, drop resolved ones and stop after the limit.
+- id: ag-small
+  section: agents
+  title: Keep agents small
+  prereqs:
+  - ag-tool-schema
+  cites:
+  - repo:12-factor-agents/content/factor-10-small-focused-agents.md:5
+  questions:
+  - bloom: remember
+    prompt: What does a small agent do?
+    answer: One job with a short list of tools.
+  - bloom: understand
+    prompt: Why do long tasks fail more often?
+    answer: The context grows and the model loses focus.
+  - bloom: apply
+    prompt: How do you add a model step to a billing flow?
+    answer: Keep the flow in code and let the model decide only the unclear step.
+  - bloom: analyze
+    prompt: When is more than one agent worth it?
+    answer: When the parts are independent and each needs its own context.
+- id: ag-human
+  section: agents
+  title: Ask a person as a normal action
+  prereqs:
+  - ag-control-flow
+  cites:
+  - repo:12-factor-agents/content/factor-07-contact-humans-with-tools.md:17
+  questions:
+  - bloom: remember
+    prompt: How can an agent ask a person for input?
+    answer: With a structured request, like any other tool call.
+  - bloom: understand
+    prompt: Why must the agent be able to pause and resume?
+    answer: People answer minutes or hours later.
+  - bloom: apply
+    prompt: What state do you save before asking?
+    answer: The goal, the steps done and the exact action that waits.
+  - bloom: analyze
+    prompt: The person approves a plan, then the data changes. What happens?
+    answer: Check the data again before acting, and ask again if it changed.
+- id: sf-injection
+  section: safety
+  title: Prompt injection through outside text
+  prereqs: []
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM01_PromptInjection.md:19
+  questions:
+  - bloom: remember
+    prompt: What is indirect prompt injection?
+    answer: Instructions hidden in text the model reads, such as a web page or file.
+  - bloom: understand
+    prompt: Why can a prompt not fully stop it?
+    answer: The model reads instructions and data in the same stream.
+  - bloom: apply
+    prompt: An agent reads emails and can send them. What limits the damage?
+    answer: Require approval to send and give it no access it does not need.
+  - bloom: analyze
+    prompt: A filter blocks "ignore previous instructions". Is the system safe?
+    answer: No. The attack can be worded in countless ways, so limit what actions are possible.
+- id: sf-least-privilege
+  section: safety
+  title: Give a model only what it needs
+  prereqs:
+  - sf-injection
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM06_ExcessiveAgency.md:12
+  questions:
+  - bloom: remember
+    prompt: What are the three root causes of excessive agency?
+    answer: Too much functionality, permission or autonomy.
+  - bloom: understand
+    prompt: Why limit permissions in the downstream system, not in the prompt?
+    answer: The system enforces them even when the model is fooled.
+  - bloom: apply
+    prompt: A bot only reads orders. How do you connect it?
+    answer: With a read-only account limited to the current user's rows.
+  - bloom: analyze
+    prompt: A shared admin token makes the demo easy. What is the risk?
+    answer: Any user can reach all data through the model.
+- id: sf-approval
+  section: safety
+  title: Require approval for high-impact actions
+  prereqs:
+  - sf-least-privilege
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM06_ExcessiveAgency.md:74
+  questions:
+  - bloom: remember
+    prompt: Which actions need a person's approval?
+    answer: Ones that are costly, public or hard to undo.
+  - bloom: understand
+    prompt: Why must the approval show the exact action?
+    answer: A vague summary can hide what will really run.
+  - bloom: apply
+    prompt: Design the approval for a refund.
+    answer: Show the amount, account and reason, and run exactly that payload after yes.
+  - bloom: analyze
+    prompt: People approve everything without reading. What do you change?
+    answer: Ask less often, for the risky cases only, and show what is unusual.
+- id: sf-output
+  section: safety
+  title: Treat model output as untrusted
+  prereqs:
+  - sf-injection
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM05_ImproperOutputHandling.md:27
+  questions:
+  - bloom: remember
+    prompt: How should code treat model output?
+    answer: As input from an unknown user.
+  - bloom: understand
+    prompt: What can happen if output goes into a shell or SQL text?
+    answer: An attacker can run commands or read data.
+  - bloom: apply
+    prompt: The model writes a database filter. How do you run it safely?
+    answer: Use parameters and an allow-list of fields, not string building.
+  - bloom: analyze
+    prompt: Model text is shown as HTML. What is the risk and fix?
+    answer: Script injection; encode the output for HTML.
+- id: sf-access
+  section: safety
+  title: Apply permissions at search time
+  prereqs:
+  - sf-least-privilege
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM08_VectorAndEmbeddingWeaknesses.md:35
+  questions:
+  - bloom: remember
+    prompt: What must a search over company documents check?
+    answer: That the user may see each result.
+  - bloom: understand
+    prompt: Why not let the model hide secret passages?
+    answer: Once text is in the context it can leak.
+  - bloom: apply
+    prompt: Where do you filter by permission?
+    answer: In the query, before passages reach the model.
+  - bloom: analyze
+    prompt: A user lost access yesterday and still gets answers. Why?
+    answer: The index or cache holds old permissions, so sync and expire them.
+- id: sf-leak
+  section: safety
+  title: A system prompt is not a secret
+  prereqs:
+  - sf-injection
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM07_SystemPromptLeakage.md:7
+  questions:
+  - bloom: remember
+    prompt: Should a system prompt hold a password?
+    answer: No.
+  - bloom: understand
+    prompt: Why assume users can read it?
+    answer: Models can be led to repeat their instructions.
+  - bloom: apply
+    prompt: Where do you put the rule "only managers can refund"?
+    answer: In the code that performs the refund.
+  - bloom: analyze
+    prompt: A prompt leaked and nothing bad happened. What made that true?
+    answer: It held no secret and no security rule depended on it.
+- id: pr-trace
+  section: production
+  title: Record traces and spans
+  prereqs: []
+  cites:
+  - repo:ai-agents-for-beginners/10-ai-agents-production/README.md:24
+  questions:
+  - bloom: remember
+    prompt: What is a span?
+    answer: One step inside a trace, such as a model call or a search.
+  - bloom: understand
+    prompt: Why log each step, not only the answer?
+    answer: You can then see which step was slow or wrong.
+  - bloom: apply
+    prompt: What fields do you log per model call?
+    answer: Model, prompt version, tokens, time, cost and outcome.
+  - bloom: analyze
+    prompt: Logs hold customer text. What do you do?
+    answer: Redact or restrict it and set a retention time.
+- id: pr-cost
+  section: production
+  title: Know the cost per request
+  prereqs:
+  - pr-trace
+  cites:
+  - repo:ai-agents-for-beginners/10-ai-agents-production/README.md:49
+  questions:
+  - bloom: remember
+    prompt: What makes up the cost of a request?
+    answer: Input and output tokens of every call, plus other paid services.
+  - bloom: understand
+    prompt: Why does an agent cost more than one call?
+    answer: Each step sends the context again.
+  - bloom: apply
+    prompt: A request uses 5 calls of 4,000 input tokens each. How many input tokens?
+    answer: 20,000.
+  - bloom: analyze
+    prompt: The bill doubled with flat traffic. What do you compare first?
+    answer: Tokens per request and calls per request before and after.
+- id: pr-latency
+  section: production
+  title: Measure latency in parts
+  prereqs:
+  - pr-trace
+  cites:
+  - repo:claude-cookbooks/latency_optimization/latency_optimization.ipynb:20
+  questions:
+  - bloom: remember
+    prompt: Name three latency numbers for a model answer.
+    answer: First-token time, total time and output tokens per second.
+  - bloom: understand
+    prompt: Why report percentiles, not only the average?
+    answer: Slow requests hide behind a good average.
+  - bloom: apply
+    prompt: Total time is 8 seconds with 3 sequential calls. What do you try?
+    answer: Run independent calls together, cut calls and stream.
+  - bloom: analyze
+    prompt: p50 is fine and p99 is bad. Where do you look?
+    answer: 'At the slow traces: retries, long inputs or a slow tool.'
+- id: pr-batch
+  section: production
+  title: Use batch jobs for offline work
+  prereqs:
+  - pr-cost
+  cites:
+  - repo:claude-cookbooks/misc/batch_processing.ipynb:9
+  questions:
+  - bloom: remember
+    prompt: What is a batch request good for?
+    answer: Large work that does not need an answer now.
+  - bloom: understand
+    prompt: What do you give up in a batch?
+    answer: Speed, because results come later.
+  - bloom: apply
+    prompt: Which jobs move to batch first?
+    answer: Nightly scoring, back-fills and evals.
+  - bloom: analyze
+    prompt: A user is waiting for the answer. Is batch right?
+    answer: No. Use a normal call, perhaps with streaming.
+- id: pr-fallback
+  section: production
+  title: Retries and fallbacks
+  prereqs:
+  - pr-trace
+  cites:
+  - repo:agents-course/units/en/bonus-unit2/what-is-agent-observability-and-evaluation.mdx:45
+  questions:
+  - bloom: remember
+    prompt: What is a fallback?
+    answer: A second path used when the first fails.
+  - bloom: understand
+    prompt: Why add a delay and a limit to retries?
+    answer: Fast repeated retries make an overload worse.
+  - bloom: apply
+    prompt: The main model service is down. What can the product still do?
+    answer: Use another model, a cached answer or an honest message.
+  - bloom: analyze
+    prompt: A retry can send an email twice. How do you prevent it?
+    answer: Give the action a unique key and check it before sending.
+- id: pr-limits
+  section: production
+  title: Set budgets and rate limits
+  prereqs:
+  - pr-cost
+  cites:
+  - repo:owasp-llm-top10/2_0_vulns/LLM10_UnboundedConsumption.md:51
+  questions:
+  - bloom: remember
+    prompt: What is denial of wallet?
+    answer: Attacks or bugs that run up a pay-per-use bill.
+  - bloom: understand
+    prompt: Why limit per user and not only in total?
+    answer: One user could use the whole budget.
+  - bloom: apply
+    prompt: Name three limits for a chat product.
+    answer: Input size, requests per minute per user and a daily spend cap.
+  - bloom: analyze
+    prompt: A limit hits real users. How do you choose the number?
+    answer: From real usage percentiles, then add room and watch refusals.
+- id: md-next-token
+  section: models
+  title: A model predicts the next token
+  prereqs: []
+  cites:
+  - repo:agents-course/units/en/unit1/what-are-llms.mdx:57
+  questions:
+  - bloom: remember
+    prompt: What is a language model's basic job?
+    answer: To predict the next token from the earlier ones.
+  - bloom: understand
+    prompt: How does it write a paragraph then?
+    answer: It adds one token and predicts again until it stops.
+  - bloom: apply
+    prompt: Why can it state a false date with confidence?
+    answer: It writes likely text, not checked facts.
+  - bloom: analyze
+    prompt: A model answers well on old topics and badly on last week's. Why?
+    answer: Its training data ends at some date, so give it the new text.
+- id: md-tokens
+  section: models
+  title: Tokens are pieces of words
+  prereqs:
+  - md-next-token
+  cites:
+  - repo:minbpe/lecture.md:82
+  questions:
+  - bloom: remember
+    prompt: What is a token?
+    answer: A chunk of text, often part of a word.
+  - bloom: understand
+    prompt: Why is counting letters hard for a model?
+    answer: It sees tokens, not letters.
+  - bloom: apply
+    prompt: A price is per million tokens and an input is 3,000. What share of a million?
+    answer: 0.3 percent.
+  - bloom: analyze
+    prompt: The same meaning costs more in one language. Why?
+    answer: The tokenizer splits that language into more pieces.
+- id: md-window
+  section: models
+  title: The context window
+  prereqs:
+  - md-tokens
+  cites:
+  - repo:minbpe/lecture.md:76
+  questions:
+  - bloom: remember
+    prompt: What is a context window?
+    answer: The most tokens a model can read in one request, including its answer.
+  - bloom: understand
+    prompt: What happens to text beyond the window?
+    answer: It must be cut or summarised, so the model cannot see it.
+  - bloom: apply
+    prompt: A 300 page manual does not fit. What are two options?
+    answer: Retrieve the relevant parts, or summarise in stages.
+  - bloom: analyze
+    prompt: A long window fits the manual. Is retrieval still useful?
+    answer: Often yes, for cost, speed and focus.
+- id: md-attention
+  section: models
+  title: Decoder models look backwards
+  prereqs:
+  - md-next-token
+  cites:
+  - repo:course/chapters/en/chapter1/6.mdx:39
+  questions:
+  - bloom: remember
+    prompt: What can a decoder model's attention look at?
+    answer: Only the words before the current position.
+  - bloom: understand
+    prompt: Why is attention useful?
+    answer: Each word can use the earlier words that matter to it.
+  - bloom: apply
+    prompt: Why does a longer prompt cost more time?
+    answer: Every new token compares with all earlier ones, so work grows with length.
+  - bloom: analyze
+    prompt: An encoder model reads both directions. When is it the better choice?
+    answer: For reading tasks such as classification, not for writing text.
+- id: md-sampling
+  section: models
+  title: Top-p sampling
+  prereqs:
+  - md-next-token
+  cites:
+  - repo:AIMLInterviews/src/genai/topics/decoding-strategies.md:29
+  questions:
+  - bloom: remember
+    prompt: What does top-p keep?
+    answer: The smallest set of likely tokens whose probabilities add to at least p.
+  - bloom: understand
+    prompt: How does it differ from temperature?
+    answer: Temperature reshapes the odds; top-p cuts off the tail.
+  - bloom: apply
+    prompt: p is 0.9 and one token has probability 0.95. What is left?
+    answer: Only that token.
+  - bloom: analyze
+    prompt: Answers are odd in rare places. Which setting do you lower?
+    answer: Top-p or temperature, one at a time.
+- id: md-kv-cache
+  section: models
+  title: The key-value cache
+  prereqs:
+  - md-attention
+  cites:
+  - repo:AIMLInterviews/src/genai/topics/kv-cache.md:5
+  questions:
+  - bloom: remember
+    prompt: What does a KV cache store?
+    answer: Attention keys and values of earlier tokens.
+  - bloom: understand
+    prompt: Why does it speed up generation?
+    answer: Earlier tokens are not recomputed for each new one.
+  - bloom: apply
+    prompt: What runs out first when many long requests are served?
+    answer: GPU memory, often the cache rather than the weights.
+  - bloom: analyze
+    prompt: Reading the prompt is slow but writing is fast. Which phase do you improve?
+    answer: The prefill phase, for example by caching shared prefixes.
+- id: md-adapt
+  section: models
+  title: Choose RAG, long context or fine-tuning
+  prereqs:
+  - md-window
+  cites:
+  - repo:AIMLInterviews/src/genai/llm-fundamentals.md:82
+  questions:
+  - bloom: remember
+    prompt: Which option changes behaviour and style rather than adding facts?
+    answer: Fine-tuning.
+  - bloom: understand
+    prompt: Why is retrieval preferred for changing facts?
+    answer: You update the documents, not the model.
+  - bloom: apply
+    prompt: Legal text changes weekly and answers must cite it. What do you use?
+    answer: Retrieval with citations.
+  - bloom: analyze
+    prompt: The model must always answer in a house style and prompts fail. What next?
+    answer: Fine-tune on examples, after an eval shows the prompt cannot do it.
+- id: sd-scope
+  section: system-design
+  title: Scope before design
+  prereqs: []
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:57
+  questions:
+  - bloom: remember
+    prompt: What do you settle in the first minutes?
+    answer: The user, the task and what is out of scope.
+  - bloom: understand
+    prompt: Why name non-goals?
+    answer: They stop the design growing past the time you have.
+  - bloom: apply
+    prompt: Ask three questions for "design a support bot".
+    answer: Who asks, may it act or only answer, and what error is worst.
+  - bloom: analyze
+    prompt: The interviewer gives no numbers. What do you do?
+    answer: State an assumption, say it out loud and continue.
+- id: sd-mode
+  section: system-design
+  title: Pick the simplest system that works
+  prereqs:
+  - sd-scope
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:91
+  questions:
+  - bloom: remember
+    prompt: What do you try before an agent?
+    answer: A rule or a fixed workflow.
+  - bloom: understand
+    prompt: Why avoid an agent for a known sequence?
+    answer: Code is cheaper, faster and testable.
+  - bloom: apply
+    prompt: Route tickets into 5 fixed queues. What do you pick?
+    answer: A classifier, or one model call with a fixed label set.
+  - bloom: analyze
+    prompt: When is an agent right?
+    answer: When the next step depends on what is found, and the value beats the risk.
+- id: sd-success
+  section: system-design
+  title: Name a metric and a counter-metric
+  prereqs:
+  - sd-scope
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:129
+  questions:
+  - bloom: remember
+    prompt: What is a counter-metric?
+    answer: A number that must not get worse while you improve the main one.
+  - bloom: understand
+    prompt: Why add one?
+    answer: One number can be improved by harming users.
+  - bloom: apply
+    prompt: The goal is fewer human handoffs. What guards it?
+    answer: Repeat contacts and user complaints.
+  - bloom: analyze
+    prompt: Accuracy rose and cost doubled. Ship it?
+    answer: Only if the value of the gain beats the extra cost, so state the limit first.
+- id: sd-capacity
+  section: system-design
+  title: Estimate from the peak
+  prereqs:
+  - sd-success
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:306
+  questions:
+  - bloom: remember
+    prompt: What do you size a system for?
+    answer: Peak demand, not the daily average.
+  - bloom: understand
+    prompt: Which numbers go in an LLM estimate?
+    answer: Requests per second, tokens in and out, and concurrency.
+  - bloom: apply
+    prompt: '86,400 requests a day with a peak five times average: peak per second?'
+    answer: '5.'
+  - bloom: analyze
+    prompt: The estimate needs more capacity than the budget. What changes?
+    answer: Shorter context, smaller model for easy cases, caching or queues.
+- id: sd-rollout
+  section: system-design
+  title: Roll out in stages
+  prereqs:
+  - sd-success
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:281
+  questions:
+  - bloom: remember
+    prompt: Name the stages of a safe rollout.
+    answer: Replay, shadow, internal users, small canary, then wider.
+  - bloom: understand
+    prompt: What does shadow mode prove?
+    answer: How the new path behaves on real input without affecting users.
+  - bloom: apply
+    prompt: How do you launch a new prompt version?
+    answer: Run the regression set, then a small share of traffic with a rollback switch.
+  - bloom: analyze
+    prompt: The canary looks fine but one language got worse. What was missing?
+    answer: Metrics split by group.
+- id: sd-degrade
+  section: system-design
+  title: Plan what still works when parts fail
+  prereqs:
+  - sd-capacity
+  cites:
+  - repo:AIMLInterviews/src/MLSD/ml-system-design.md:308
+  questions:
+  - bloom: remember
+    prompt: Give two degraded modes.
+    answer: A smaller model and a cached answer.
+  - bloom: understand
+    prompt: Why never report a write as done early?
+    answer: The system of record may reject it.
+  - bloom: apply
+    prompt: The model service times out. What does the user see?
+    answer: A clear message and a queued or human path.
+  - bloom: analyze
+    prompt: Which failures do you name in a design round?
+    answer: The top three, with how each is detected, contained and recovered.

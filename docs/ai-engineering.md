@@ -1,0 +1,83 @@
+# AI engineering track
+
+This track takes a learner from calling a model to designing a system built on one.
+It has cards, drills and a reading course that cites open-source guides.
+The text is our own. No guide is copied.
+
+## What it teaches, in order
+
+| Order | Area id | Area |
+|---|---|---|
+| 1 | `python` | Python for AI work |
+| 2 | `model-calls` | Calling a model |
+| 3 | `context` | Prompts and context |
+| 4 | `retrieval` | Search and RAG: the model looks things up first |
+| 5 | `evals` | Evals: tests that score a model's answers |
+| 6 | `agents` | Agents and tools |
+| 7 | `safety` | Safety |
+| 8 | `production` | Cost, speed and logs |
+| 9 | `models` | How models work |
+| 10 | `system-design` | LLM system design (drills only) |
+
+[`areas.yaml`](../knowledge/curricula/ai-engineering/areas.yaml) holds, for each area, the exercise pattern, card tag, drill ids, guides and course section.
+
+## What is in it
+
+- **Cards**: [`ai-engineering.yaml`](../knowledge/cards/ai-engineering.yaml), 6 per area, tagged `ai-<area id>`.
+- **Drills**: topics `llm system design`, `ai debugging` and `ai project deep-dive` in [`topics.yaml`](../knowledge/topics.yaml).
+  The design drills use the rubric [`llm-system-design`](../knowledge/rubrics/llm-system-design.yaml).
+- **Reading course**: [`concepts.yaml`](../knowledge/curricula/ai-engineering/concepts.yaml), cited concepts for `careerbrew learn` ([learn.md](learn.md)).
+
+## How to start
+
+From the careerbrew repo, pick a folder outside it for the guides:
+
+```
+knowledge/curricula/ai-engineering/start.sh ~/ai-guides
+```
+
+The script clones each guide at its pinned commit, without history, translations or pictures.
+It needs git and a network, and no secret.
+You can run it again.
+It then prints two commands: `careerbrew learn start ...` and `careerbrew learn concepts ...`.
+Run them, then ask your agent to teach you `ai-engineering`, or run `careerbrew learn next ai-engineering`.
+Do not add `--consume` to `learn concepts`: it deletes the course file.
+
+## Guides and licences
+
+[`guides.yaml`](../knowledge/curricula/ai-engineering/guides.yaml) names each repository, licence, pinned commit, the date it was checked and the areas it serves.
+
+| Licence | Guides |
+|---|---|
+| MIT | microsoft/ai-agents-for-beginners, microsoft/generative-ai-for-beginners, anthropics/claude-cookbooks, dair-ai/Prompt-Engineering-Guide, hamelsmu/evals-skills, alirezadir/AIMLInterviews, karpathy/minbpe |
+| Apache-2.0 | huggingface/agents-course, huggingface/course, amitshekhariitbhu/ai-engineering-interview-questions |
+| CC BY-SA 4.0 | humanlayer/12-factor-agents (code is Apache-2.0), OWASP Top 10 for LLM applications |
+| Link only: no open licence | [chiphuyen/aie-book](https://github.com/chiphuyen/aie-book), [hamel.dev](https://hamel.dev) |
+
+We cite a line and explain it in our own words.
+If you copy text from a CC BY-SA guide, you must keep its licence and name its authors.
+
+## Check that the track is complete
+
+```
+cargo xtask ai-coverage
+```
+
+It prints one line per area, then `ready: N of 10 areas`, and exits 1 below 10.
+An area is ready with all of these:
+
+- a lesson (the first exercise's lesson, or a worked drill),
+- at least 4 exercises or 4 drills,
+- at least 5 cards,
+- at least 1 guide with an open licence.
+
+The hosted gate runs it as the step `ai-coverage`.
+
+## Refresh the pinned commits
+
+1. Open the guide's repository and read its `LICENSE` file again.
+2. Put the new commit hash and today's date in `guides.yaml`.
+3. Run `start.sh` on a new folder.
+4. Read each cited line of that guide in `concepts.yaml`. Line numbers move, so correct them.
+5. Stage the folder with `learn start`, then run `careerbrew learn concepts ai-engineering --check knowledge/curricula/ai-engineering/concepts.yaml`.
+   The check proves that each cited file exists. It does not prove that the line still says it, so step 4 is needed.

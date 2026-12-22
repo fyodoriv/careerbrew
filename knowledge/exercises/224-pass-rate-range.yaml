@@ -1,0 +1,52 @@
+id: pass-rate-range
+order: 224
+pattern: evals
+difficulty: medium
+title: Say how sure you are about a pass rate
+lesson: |
+  A pass rate from a small test set is a rough estimate: 9 of 10 could easily be 6 of 10 next time.
+  The Wilson interval gives a likely range for the true rate, and it behaves well near 0 and 1.
+  Report the range next to the number whenever you compare prompts.
+  The trap: the simple formula gives a range of zero width for 10 of 10, as if you were certain.
+statement: |
+  Write `wilson(passed, total, z=1.96)`. Return `[low, high]`, each rounded to 4 decimals.
+
+  With `p = passed / total` and `n = total`:
+
+  - `d = 1 + z*z/n`
+  - `center = (p + z*z/(2*n)) / d`
+  - `half = z * sqrt(p*(1-p)/n + z*z/(4*n*n)) / d`
+  - `low = center - half` and `high = center + half`, both limited to the range 0 to 1.
+
+  With `total` 0, return `[0.0, 1.0]`.
+function: wilson
+signature: 'def wilson(passed: int, total: int, z: float = 1.96) -> list[float]:'
+starter: |
+  def wilson(passed: int, total: int, z: float = 1.96) -> list[float]:
+      pass
+tests:
+- {args: [5, 10], expected: [0.2366, 0.7634], note: 'center 0.5, half 0.2634'}
+- {args: [0, 0], expected: [0.0, 1.0], note: 'no tests yet: anything is possible'}
+- {args: [0, 10], expected: [0.0, 0.2775]}
+- {args: [10, 10], expected: [0.7225, 1.0], note: 10 of 10 is not certain}
+- {args: [500, 1000], expected: [0.4691, 0.5309], note: 'more tests, narrower range'}
+- {args: [1, 1], expected: [0.2065, 1.0]}
+hints:
+- math.sqrt does the square root.
+- Handle total == 0 first.
+- max(0.0, low) and min(1.0, high) keep the range valid.
+solution: |
+  import math
+
+
+  def wilson(passed: int, total: int, z: float = 1.96) -> list[float]:
+      if not total:
+          return [0.0, 1.0]
+      p = passed / total
+      d = 1 + z * z / total
+      center = (p + z * z / (2 * total)) / d
+      half = z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / d
+      return [round(max(0.0, center - half), 4) + 0.0, round(min(1.0, center + half), 4)]
+guides:
+- title: 'Hamel Husain: AI evals FAQ'
+  url: https://hamel.dev/blog/posts/evals-faq/

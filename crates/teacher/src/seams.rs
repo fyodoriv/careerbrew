@@ -131,6 +131,37 @@ pub const PATTERNS: &[&str] = &[
     "bit manipulation",
 ];
 
+/// `exercises.AI_TOPIC`.
+pub const AI_TOPIC: &str = "ai engineering";
+
+/// `exercises.AI_PATTERNS`, in teaching order.
+pub const AI_PATTERNS: &[&str] = &[
+    "python for ai work",
+    "calling a model",
+    "prompts and context",
+    "search and retrieval",
+    "evals",
+    "agents and tools",
+    "safety",
+    "cost speed and logs",
+    "how models work",
+];
+
+fn is_ai(exercise: &Value) -> bool {
+    AI_PATTERNS.contains(&text(field(exercise, "pattern")).as_str())
+}
+
+/// `exercises.track_order`: AI engineering rows first when the focus asks
+/// for them, left out when it does not.
+pub fn track_order(mut rows: Vec<Value>, focus: &[String]) -> Vec<Value> {
+    if focus.iter().any(|p| AI_PATTERNS.contains(&p.as_str())) {
+        rows.sort_by_key(|ex| !is_ai(ex));
+    } else {
+        rows.retain(|ex| !is_ai(ex));
+    }
+    rows
+}
+
 fn exercises_dir(ctx: &Ctx) -> PathBuf {
     std::env::var_os("CAREERBREW_EXERCISES")
         .map(PathBuf::from)
@@ -244,6 +275,7 @@ pub fn next_exercise(ctx: &Ctx, focus: &[String], skip: &[String]) -> Result<Opt
                     .is_some_and(|row| truthy(field(row, "solved")) || truthy(field(row, "synced")))
         })
         .collect::<Vec<_>>();
+    let todo = track_order(todo, focus);
     Ok(preferred(&todo, focus).cloned())
 }
 

@@ -1,0 +1,65 @@
+id: ask-before-risky-tools
+order: 232
+pattern: agents and tools
+difficulty: medium
+title: Ask a person before a risky action
+lesson: |
+  Reading a file is harmless, but sending mail or deleting data is not.
+  Give every tool a rule: allow it, ask a person first, or deny it.
+  A tool you did not list should ask, not run.
+  An approval is for one call only.
+  The trap: reusing one approval lets a repeated call run without anyone looking.
+statement: |
+  Write `gate_calls(calls, policy, approvals)`. Each call is `{"id", "tool"}`.
+  `policy` maps a tool name to `"allow"`, `"ask"` or `"deny"`. `approvals` is a list of approved call ids.
+
+  Return one decision per call, in order:
+
+  - `"allow"` tool: `"run"`;
+  - `"deny"` tool: `"block"`, even when approved;
+  - `"ask"` tool, and any tool not in `policy`: `"run"` if the call id is in `approvals` and that approval is not used yet, else `"wait"`.
+
+  Each id in `approvals` can be used once. An id listed twice can be used twice.
+function: gate_calls
+signature: 'def gate_calls(calls: list[dict], policy: dict, approvals: list[str]) -> list[str]:'
+starter: |
+  def gate_calls(calls: list[dict], policy: dict, approvals: list[str]) -> list[str]:
+      pass
+tests:
+- {args: [[{id: '1', tool: read}, {id: '2', tool: send}], {read: allow, send: ask}, []], expected: [run,
+    wait]}
+- {args: [[], {}, []], expected: [], note: no calls}
+- {args: [[{id: '1', tool: rm}], {rm: deny}, ['1']], expected: [block], note: approval does not beat deny}
+- {args: [[{id: '1', tool: new_tool}], {}, []], expected: [wait], note: an unknown tool asks}
+- {args: [[{id: '1', tool: send}, {id: '1', tool: send}], {send: ask}, ['1']], expected: [run, wait],
+  note: a replayed call needs a new approval}
+- {args: [[{id: '7', tool: send}, {id: '7', tool: send}], {send: ask}, ['7', '7']], expected: [run, run]}
+- {args: [[{id: '2', tool: send}], {send: ask}, ['1']], expected: [wait], note: approval for another call}
+hints:
+- Count the approvals per id with collections.Counter.
+- Default the rule to 'ask' with policy.get(tool, 'ask').
+- Subtract one from the count when an approval is used.
+solution: |
+  from collections import Counter
+
+
+  def gate_calls(calls: list[dict], policy: dict, approvals: list[str]) -> list[str]:
+      left = Counter(approvals)
+      decisions = []
+      for call in calls:
+          rule = policy.get(call["tool"], "ask")
+          if rule == "allow":
+              decisions.append("run")
+          elif rule == "deny":
+              decisions.append("block")
+          elif left[call["id"]]:
+              left[call["id"]] -= 1
+              decisions.append("run")
+          else:
+              decisions.append("wait")
+      return decisions
+guides:
+- title: 'Microsoft AI Agents: trustworthy agents'
+  url: https://github.com/microsoft/ai-agents-for-beginners/tree/main/06-building-trustworthy-agents
+- title: OWASP top 10 risks for LLM apps
+  url: https://genai.owasp.org/llm-top-10/
