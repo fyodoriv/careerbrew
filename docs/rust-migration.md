@@ -3975,10 +3975,10 @@ Python.
 #### Sourced interview rounds and study focus (#303)
 
 - **Hypothesis** — Native guide and focus tests can distinguish a partial loop from an explicitly complete one without adding unverified steps to the loop.
-- **Measurement** — Compare the five #780 Python tests with `cargo test --locked -p careerbrew-cli --test interview_focus` and the rust-19 guide unit tests.
+- **Measurement** — Compare the five #780 Python tests with `cargo test --locked -p careerbrew-cli --test interview_focus` and the native rust-19 guide replay.
 - **Success** — Keep exactly two sourced steps for the partial loop, retain coding and behavioral practice, honor the complete flag, and require design only at the higher level. Retire one Python suite.
 - **Pivot** — Retain the suite on any missed assertion or change to a study list, step list or warning.
-- **Anchor** — [Interview loop selection at the train revision](https://github.com/fyodoriv/careerbrew/blob/3efe58ea1/src/careerbrew/interview.py) (2026).
+- **Anchor** — [Interview loop selection at the train revision](../src/careerbrew/interview.py) (2026).
 
 ### rust-20: Port flashcards, FSRS and Notion import
 
