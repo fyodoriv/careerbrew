@@ -358,6 +358,18 @@ mean no plugins are installed. If the lock lacks a plugin map or has an
 entry with the wrong type, commands that read plugin terms or policy
 hand off before they print or write.
 
+### `work feed pull` and `work linkedin` (#1515)
+
+A feed pull with no sources can print its redacted hint and log zero
+sources. Any plugin evidence file or configured local source still goes
+to Python before the pull event. The LinkedIn draft uses shared terms
+and the local business route policy. A ban on public metrics, permission
+to show business text to agents or a remote model route still needs Python.
+The live tests compare output, events and saved files with synthetic terms.
+With a lock but no installation folder, the final handoff keeps the folder
+absent and prints only the command name. When an installed manifest names
+a missing terms file, the CLI still stops before handing off (#1290).
+
 ## Contents
 
 1. [Goal and vision](#goal-and-vision)
@@ -7853,8 +7865,10 @@ answers; a fake local model in the tests pins both the `llm.call` and the
 `llm.unavailable` paths, #505), `out/linkedin.md`, the metric row, the `work.linkedin` event,
 `--role`, `--max`, `--since` and `--show`, a sealed home, and the leak check
 error (exit 2). Every printed line is redacted with the same terms, so a
-terms list or a profile is served too. Python still runs: `--pack`, a
-plugin, a `--max` below 0, and an error before the model step.
+terms list or a profile is served too. Python handles `--pack`, a negative
+`--max` and errors before the model step. A plugin needs Python when it
+hides metrics, grants agent access to business data or permits a remote
+business route with the model on.
 
 **Redaction in `rust04`, `06`, `07`, `09`, `14`, `15`, `16` (#1238).** A
 `profile.yaml` or a `sensitive-terms.txt` no longer makes these commands
@@ -7905,9 +7919,10 @@ plugin keep that refusal until their own change.
 `init`, `machine set personal` and the `work` task-set, done, impact and
 priority commands now run natively: they use nothing from a plugin but its
 terms. The priority commands still refuse when a plugin or team defaults
-`project_priority`. `work feed pull` and `work review-ask` keep the refusal
-(feed sources and connector policy), as do `backup create` and `sync export`
-and `import` (policy and ladders). `work gaps`, `work plan`, `work standup`,
+`project_priority`. `work feed pull` serves the no-source case with plugin
+terms. Python handles configured sources, connector policy for `work
+review-ask`, and policy and ladders for `backup create`, `sync export`
+and `import`. `work gaps`, `work plan`, `work standup`,
 `ladder levels` and `day sessions-page` now refuse a saved team that Python
 cannot layer.
 

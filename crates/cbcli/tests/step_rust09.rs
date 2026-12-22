@@ -945,13 +945,170 @@ fn work_commands_match_python_in_a_plugin_home() {
         &Side::Native,
     );
     assert!(native.stdout.contains("[REDACTED]"), "{}", native.stdout);
-    // Feed sources and connector policy are the plugin's: Python reads them.
-    for words in [
-        &["work", "feed", "pull"][..],
+    assert_same(&home, &["work", "feed", "pull"], true, "terms only");
+    assert_refused(
+        &home,
         &["work", "review-ask", "https://example.com/acme/shop/pull/7"],
+        "plugin home",
+    );
+}
+
+#[test]
+fn plugin_terms_hide_words_in_the_feed_hint_and_draft_summary() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-outputs",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false\n  allowed_routes: []\n  allowed_connectors: []\n",
+            ),
+            ("plugins/example-plugin/terms.txt", "connectors\npublic metrics\n"),
+        ],
+    );
+    for (args, term) in [
+        (&["work", "feed", "pull"][..], "connectors"),
+        (&["work", "linkedin", "--show"], "public metrics"),
     ] {
-        assert_refused(&home, words, "plugin home");
+        let (out, _) = compare_live(&h, args, true, term);
+        assert_eq!(out.code, Some(0));
+        assert!(out.stdout.contains("[REDACTED]"), "{}", out.stdout);
+        assert!(!out.stdout.contains(term));
     }
+}
+
+#[test]
+fn plugin_sources_and_a_metrics_ban_hand_off_before_writing() {
+    strict(NOW);
+    let h = empty_home(
+        "plugin-policy",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nprovides:\n  evidence_sources: sources.yaml\npolicy:\n  public_metrics: false\n",
+            ),
+            ("plugins/example-plugin/sources.yaml", "sources: []\n"),
+        ],
+    );
+    assert_refused_unwritten(&h, &["work", "feed", "pull"], "plugin sources");
+    assert_refused_unwritten(&h, &["work", "linkedin"], "metrics hidden");
+}
+
+#[test]
+fn missing_plugin_folder_stays_missing_for_feed_and_draft() {
+    strict(NOW);
+    let h = empty_home("feed-no-folder", &[(".plaintext", ""), PLUGIN_LOCK]);
+    for args in [&["work", "feed", "pull"][..], &["work", "linkedin"]] {
+        assert_refused_unwritten(&h, args, "missing plugin folder");
+    }
+}
+
+#[test]
+fn removed_plugin_terms_do_not_appear_in_a_refusal() {
+    strict(NOW);
+    let h = empty_home(
+        "removed-plugin",
+        &[
+            (".plaintext", ""),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\nsensitive_terms: terms.txt\n",
+            ),
+            PLUGIN_TERMS,
+        ],
+    );
+    // Keep the lock but take away the entire installation, including the
+    // term "parser". A refusal must never copy the role into its message.
+    std::fs::rename(h.data.join("plugins"), h._dir.path().join("removed")).unwrap();
+    let mut cmd = std::process::Command::new(BIN);
+    base(&mut cmd, &h);
+    let out = cmd
+        .args(["work", "linkedin", "--role", "parser"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(64));
+    assert!(out.stdout.is_empty());
+    assert_eq!(out.stderr, b"native: unsupported work.linkedin\n");
+    assert!(!h.data.join("plugins").exists());
+}
+
+#[test]
+fn draft_with_agent_access_hands_off_before_writing() {
+    strict(NOW);
+    let mut h = empty_home(
+        "draft-agent-grant",
+        &[
+            (".plaintext", ""),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  agent_may_read_business: true\n",
+            ),
+        ],
+    );
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_refused_unwritten(&h, &["work", "linkedin", "--show"], "agent access");
+}
+
+/// Use an IPv4-mapped loopback address outside the local route allowlist.
+/// Even a broken guard can only reach the test listener.
+fn assert_remote_business_refused(args: &[&str]) {
+    let mut h = empty_home(
+        "plugin-business-route",
+        &[
+            (".plaintext", ""),
+            ("machine.yaml", "role: personal\n"),
+            ("settings.yaml", "timezone: Etc/UTC\n"),
+            PLUGIN_LOCK,
+            (
+                "plugins/example-plugin/careerbrew-plugin.yaml",
+                "name: example-plugin\nversion: '1'\npolicy:\n  allowed_routes: [local]\n  agent_may_read_business: false\n",
+            ),
+        ],
+    );
+    let checkout = h._dir.path().join("checkout");
+    std::fs::create_dir_all(checkout.join("config")).unwrap();
+    let built = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::os::unix::fs::symlink(built.join("knowledge"), checkout.join("knowledge")).unwrap();
+    std::fs::copy(
+        built.join("pyproject.toml"),
+        checkout.join("pyproject.toml"),
+    )
+    .unwrap();
+    with_env(&mut h, "CAREERBREW_NATIVE_REPO", checkout.to_str().unwrap());
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let configure = |host: &str| {
+        std::fs::write(
+            checkout.join("config/models.yaml"),
+            format!("routes:\n  - name: local\n    private_data: true\n    base_url: http://{host}:{port}/v1\n"),
+        ).unwrap();
+    };
+    // Rule out an earlier refusal caused by the synthetic checkout.
+    configure("127.0.0.1");
+    with_env(&mut h, "CAREERBREW_LLM", "off");
+    assert_eq!(observe(&h, args, &Side::Native).code, Some(0));
+    configure("[::ffff:127.0.0.1]");
+    with_env(&mut h, "CAREERBREW_LLM", "on");
+    assert_refused_unwritten(&h, args, "non-local business route");
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+}
+
+#[test]
+fn draft_refuses_a_remote_business_route_before_connecting() {
+    strict(NOW);
+    assert_remote_business_refused(&["work", "linkedin"]);
 }
 
 /// A team-aware plugin that defaults `project_priority` gives the priority

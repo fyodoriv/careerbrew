@@ -254,7 +254,15 @@ fn keep_gone_terms(args: &[String], outcome: Outcome) -> Outcome {
     if outcome.code != UNSUPPORTED || args.first().is_some_and(|a| a == "plugin") {
         return outcome;
     }
-    let Some(plugins) = careerbrew_setup::redaction::installed() else {
+    // The installer creates the folder as it reads the first manifest.
+    // With no folder there is no manifest to name a missing terms file.
+    let Ok(ctx) = careerbrew_setup::context() else {
+        return outcome;
+    };
+    if matches!(ctx.root.join("plugins").try_exists(), Ok(false)) {
+        return outcome;
+    }
+    let Ok(plugins) = careerbrew_setup::plugins::installed_in(&ctx, true) else {
         return outcome;
     };
     let Some(reason) = careerbrew_setup::redaction::gone_message(&plugins) else {
