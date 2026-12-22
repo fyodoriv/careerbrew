@@ -106,12 +106,28 @@ fn promotion_case_with_a_model_that_answers_matches_python() {
     assert!(called, "{:?}", made.events);
 }
 
-/// Python crashes on these replies. Rust fails too, and never hands the run
-/// back: Python would ask the model a second time.
+/// Python and Rust both take an HTTP error as "no model" and write the fixed
+/// summary.
 #[test]
-fn an_unusable_reply_asks_the_model_once() {
+fn an_http_error_reply_falls_back_as_python_does() {
+    for (id, status) in [
+        ("promo-http-400", "400 Bad Request"),
+        ("promo-http-500", "500 Internal Server Error"),
+    ] {
+        let (port, _) = model::fake_status(status, serde_json::json!({}));
+        let h = model_home(id, port);
+        assert_same(&h, &["work", "promo"], true, "work.promo");
+    }
+}
+
+/// Python crashes on these replies: exit 1 and a `cli.error` row, no run row.
+/// Rust leaves the same, and never hands the run back, so the model is asked
+/// once. Only the traceback differs.
+#[test]
+fn an_unusable_reply_fails_as_python_does_and_asks_once() {
     let cases = [
         ("promo-no-choice", serde_json::json!({"choices": []})),
+        ("promo-choices-number", serde_json::json!({"choices": 5})),
         (
             "promo-no-text",
             serde_json::json!({"choices": [{"message": {"content": null}}]}),
@@ -120,9 +136,14 @@ fn an_unusable_reply_asks_the_model_once() {
     for (id, reply) in cases {
         let (port, asked) = model::fake_reply(reply);
         let h = model_home(id, port);
-        let got = observe(&h, &["work", "promo"], &Side::Native);
-        assert_eq!(got.code, Some(1), "{id}: {}", got.stdout);
+        let python = observe(&h, &["work", "promo"], &Side::Python);
+        assert_eq!(asked.swap(0, Ordering::SeqCst), 1, "{id}");
+        let native = observe(&h, &["work", "promo"], &Side::Native);
         assert_eq!(asked.load(Ordering::SeqCst), 1, "{id}");
+        assert_eq!(native.code, Some(1), "{id}: {}", native.stdout);
+        assert_eq!(python.code, native.code, "{id}");
+        assert_eq!(python.stdout, native.stdout, "{id}");
+        assert_eq!(python.events, native.events, "{id}");
         assert!(!h.data.join("out/promo-generic-swe-senior.md").exists());
     }
 }

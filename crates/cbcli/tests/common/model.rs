@@ -15,6 +15,11 @@ pub fn fake_model(answer: &str) -> u16 {
 
 /// Answers every request with `body`, and counts the requests.
 pub fn fake_reply(body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
+    fake_status("200 OK", body)
+}
+
+/// `fake_reply` with another status line.
+pub fn fake_status(status: &'static str, body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let body = body.to_string();
@@ -49,7 +54,7 @@ pub fn fake_reply(body: serde_json::Value) -> (u16, Arc<AtomicUsize>) {
             }
             asked.fetch_add(1, Ordering::SeqCst);
             let reply = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             let _ = stream.write_all(reply.as_bytes());

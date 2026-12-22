@@ -1938,14 +1938,18 @@ pub(super) fn serve_promo(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     let assessment = assessed(ctx, &files, &ladder, &level, record, &words)?;
     // Every refusal comes before this line: once the model is asked, a
     // refusal would make Python ask it again.
-    let Some((summary, route)) = promo_summary(&assessment)? else {
-        promo_run_event(ctx, started, 1);
-        return Some(Outcome {
-            stdout: String::new(),
-            stderr: "error: the model gave no usable summary\n".into(),
-            code: 1,
-            emit_event: false,
-        });
+    let (summary, route) = match promo_summary(&assessment)? {
+        Ok(summary) => summary,
+        // Python crashes here: a traceback, exit 1 and a `cli.error` row.
+        Err(class) => {
+            promo_error_event(ctx, &class);
+            return Some(Outcome {
+                stdout: String::new(),
+                stderr: format!("error: the model gave no usable summary ({class})\n"),
+                code: 1,
+                emit_event: false,
+            });
+        }
     };
 
     let text = promo::render_doc_with(&assessment, &summary, &route);
@@ -2015,11 +2019,17 @@ chart: {}",
         std::fs::write(&chart, rep.html()).ok()
     };
     // The model was asked: a failure here must not send the run to Python.
-    if write().is_none() {
+    let written = write().is_some();
+    if !written {
         stdout = "error: could not write the promotion case\n".into();
         code = 2;
     }
-    promo_run_event(ctx, started, code);
+    // `cli.main` logs a failed run as `cli.error`, with no `cli.run` row.
+    if written {
+        promo_run_event(ctx, started, code);
+    } else {
+        promo_error_event(ctx, "oserror");
+    }
     Some(Outcome {
         stdout,
         stderr: String::new(),
@@ -2058,21 +2068,63 @@ fn same_knowledge() -> bool {
     matches!((named, knowledge().canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
+/// `cli.main`'s row for a run that ended in an exception.
+fn promo_error_event(ctx: &Ctx, class: &str) {
+    use super::rust28c::F;
+    super::rust28c::emit(
+        ctx,
+        "cli.error",
+        &[
+            ("command", F::S("work.promo")),
+            ("error", F::S(class)),
+            ("via", F::S(ctx.env.caps.via)),
+        ],
+    );
+}
+
+/// The HTTP transport, noting whether a model was asked and how it failed.
+#[derive(Default)]
+struct Asked {
+    asked: bool,
+    failed: Option<&'static str>,
+}
+
+impl careerbrew_voice::models::Transport for Asked {
+    fn call(
+        &mut self,
+        payload: &serde_json::Value,
+        url: &str,
+    ) -> std::result::Result<serde_json::Value, careerbrew_voice::models::TransportError> {
+        self.asked = true;
+        let reply = careerbrew_voice::models::HttpTransport.call(payload, url);
+        self.failed = reply.as_ref().err().map(|error| error.class());
+        reply
+    }
+}
+
 /// The `write_doc` summary: the business model route, else the fixed text.
-/// The outer None refuses before the model is asked. The inner None is a
-/// failure after it was asked (a reply Python crashes on).
-fn promo_summary(a: &careerbrew_career::promo::Assessment) -> Option<Option<(String, String)>> {
+/// None refuses, and only before a model is asked. Err holds the class of
+/// the exception Python raises on the reply.
+fn promo_summary(
+    a: &careerbrew_career::promo::Assessment,
+) -> Option<std::result::Result<(String, String), String>> {
     let fixed = careerbrew_career::promo::fallback_summary(a);
     let prompt = careerbrew_career::promo::summary_prompt(a)?;
     careerbrew_voice::models::set_config_dir(Some(super::unowned::repo_root()?.join("config")));
     careerbrew_voice::models::allowed_routes("business").ok()?;
-    let mut transport = careerbrew_voice::models::HttpTransport;
+    let mut transport = Asked::default();
     let reply =
         careerbrew_voice::models::complete(&prompt, "business", &|| fixed.clone(), &mut transport);
-    Some(match reply {
-        Ok((serde_json::Value::String(text), route)) => Some((text, route)),
-        _ => None,
-    })
+    match reply {
+        Ok((serde_json::Value::String(text), route)) => Some(Ok((text, route))),
+        // `summary.strip()` on a reply that is not text.
+        Ok(_) => Some(Err("attributeerror".into())),
+        Err(_) if !transport.asked => None,
+        Err(_) => Some(Err(transport
+            .failed
+            .unwrap_or("OSError")
+            .to_ascii_lowercase())),
+    }
 }
 
 /// `{cid: _h(...)}` over `interview.companies()` with no plugin.
