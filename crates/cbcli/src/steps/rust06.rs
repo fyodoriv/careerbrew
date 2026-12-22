@@ -1,7 +1,7 @@
 //! Native CLI handlers owned by `rust-06` (see `steps/mod.rs`).
 //!
 //! Each line is redacted as Python's `say` does it (`Ctx::say_terms`, read
-//! before any write). A plugin lock refuses.
+//! before any write).
 //!
 //! `sync export <file>` writes the encrypted personal → corporate settings
 //! bundle, as Python's `sync.export` does. Only the success path is served:
@@ -14,7 +14,7 @@
 //! Python's `sync.import_bundle` does. It is served only when every value
 //! `settings.yaml` holds, before and after, is a plain YAML word (see
 //! `plain_word`), so the text equals PyYAML's `safe_dump`; the ladders are
-//! the repo's own (no plugin, no `ladders/` folder in the data root). Every
+//! the repo's own (no plugin ladders, no `ladders/` folder in the data root). Every
 //! error case, and any input Python could read otherwise, refuses before
 //! the write.
 //!
@@ -33,8 +33,8 @@
 //! target, as Python's `backup.create` does (rust-28d). Python's bundle is
 //! random on every run (Fernet's IV, a wall-clock name), so its parity test
 //! decrypts both sides' bundles and compares the archived files, and checks
-//! the name pattern. It is served only on a personal machine with no plugin
-//! (so no policy limits the targets), no iCloud target, targets that are
+//! the name pattern. It is served only on a personal machine with policy-approved
+//! targets, no iCloud target, targets that are
 //! plain absolute paths outside the data root, and a data root that holds
 //! only regular files and folders (Python's `rglob` and the native walk
 //! then pick the same files). The member order and gzip header may differ
@@ -236,7 +236,7 @@ fn export_row() -> String {
 
 fn export(file: &str, ctx: &Ctx) -> Option<Outcome> {
     // The output line goes through `privacy.redact`.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -492,7 +492,7 @@ fn import_row(items: usize) -> String {
 fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     // The output lines go through `privacy.redact`. A plugin can add a
     // ladder: Python reads it.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
@@ -553,7 +553,9 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
         Some(Canon::Str(value)) if value.chars().count() <= 64 => Some(value.as_str()),
         _ => None,
     };
-    if ctx.root.join("ladders").exists() {
+    use careerbrew_setup::redaction::{installed, plugin_resources};
+    if ctx.root.join("ladders").exists() || !plugin_resources(&installed()?, "ladders")?.is_empty()
+    {
         return None;
     }
     let ladders = base_ladders(&store)?;
@@ -587,10 +589,14 @@ fn import(file: &str, ctx: &Ctx) -> Option<Outcome> {
     }
     let ladder_id = match applied.first() {
         Some((_, id)) => id.clone(),
-        None => pairs
-            .iter()
-            .find(|(key, _)| key == "ladder")
-            .map_or_else(|| "generic-swe".to_owned(), |(_, value)| value.clone()),
+        None => match pairs.iter().find(|(key, _)| key == "ladder") {
+            Some((_, value)) => value.clone(),
+            None => match ctx.team_layers()?.get("ladder") {
+                Some((Canon::Str(id), _)) => id.clone(),
+                Some(_) => return None,
+                None => "generic-swe".to_owned(),
+            },
+        },
     };
     if let (Some(levels), Some(level)) = (levels_of(&ladder_id), text_of("target_level")) {
         if levels.iter().any(|known| known == level) {
@@ -997,27 +1003,13 @@ fn wall_stamp() -> String {
     )
 }
 
-/// True when nothing is at `path` (not even a link); None on a read error.
-fn absent_path(path: &Path) -> Option<bool> {
-    match std::fs::symlink_metadata(path) {
-        Ok(_) => Some(false),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Some(true),
-        Err(_) => None,
-    }
-}
-
 fn create(ctx: &Ctx) -> Option<Outcome> {
     // The output lines go through `privacy.redact`; a plugin's policy may
     // limit the targets.
-    if ctx.plugins_present() || !env_is_plain() {
+    if !env_is_plain() {
         return None;
     }
     let terms = ctx.say_terms()?;
-    if !absent_path(&ctx.root.join("plugins.lock.json"))?
-        || !absent_path(&ctx.root.join("plugins"))?
-    {
-        return None;
-    }
     if !plain_absolute(ctx.root.to_str()?) {
         return None;
     }
@@ -1030,7 +1022,18 @@ fn create(ctx: &Ctx) -> Option<Outcome> {
     if !personal(&store, &ctx.root)? {
         return None;
     }
-    let targets = backup_targets(&store, &ctx.root)?;
+    let mut targets = backup_targets(&store, &ctx.root)?;
+    let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+    let allowed = policy.get("backup_targets")?;
+    if !allowed.is_null() {
+        let allowed = allowed.as_array()?;
+        targets.retain(|path| allowed.iter().any(|target| target == path));
+        if targets.is_empty() {
+            return super::said(super::rust14::cli_error(ctx, "backup.create", "runtimeerror",
+                "no backup target allowed by plugin policy (fix: add a target the policy lists with `careerbrew data edit settings.yaml`)"),
+                &terms, super::Said::One);
+        }
+    }
     let root = std::fs::canonicalize(&ctx.root).ok()?;
     let mut paths = Vec::new();
     for target in &targets {

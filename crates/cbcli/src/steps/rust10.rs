@@ -19,8 +19,8 @@
 //! its event row itself, so it redacts each text inside the handler. A
 //! `--json` text is a plain `print` and stays as it is, except the one of
 //! `work agent show`, which Python prints with `say`. A plugin that grants
-//! business reading refuses; `research page` and `mail scan` refuse any
-//! plugin lock.
+//! business reading changes the display of work records. Research only
+//! handles invalid URLs here. Mail checks connector policy before sources.
 //! The work itself is the rust-10 component (`careerbrew_sessions`).
 use super::{say_text, Ctx, Said};
 use crate::args::Parsed;
@@ -55,13 +55,7 @@ pub const STEP: super::Step = super::Step {
 
 /// Runs one of `COMMANDS`; None refuses (exit 64) and Python runs it.
 pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    let blocked = if matches!(name, "research.page" | "mail.scan") {
-        // The plugin policy names the hosts and connectors these may use.
-        ctx.plugins_present()
-    } else {
-        ctx.plugins_grant_business()
-    };
-    if blocked {
+    if !matches!(name, "research.page" | "mail.scan") && ctx.plugins_grant_business() {
         return None;
     }
     // Read before any write: a refusal here leaves the home as it was.
@@ -1850,8 +1844,20 @@ mod hunt {
         let root = &ctx.root;
         // No account: none in mail.yaml, and no outlook connector.
         no_rows(&store, root, "mail.yaml", "accounts")?;
-        no_rows(&store, root, "work/sources.yaml", "sources")?;
-        no_rows(&store, root, "work/connectors.yaml", "connectors")?;
+        // graph_sources skips all evidence sources when Outlook is forbidden.
+        let policy = careerbrew_setup::plugins::effective_policy().ok()?;
+        let outlook = match policy.get("allowed_connectors")? {
+            serde_json::Value::Null => true,
+            list => list.as_array()?.iter().any(|kind| kind == "outlook"),
+        };
+        if outlook {
+            use careerbrew_setup::redaction::{installed, plugin_resources};
+            if !plugin_resources(&installed()?, "evidence_sources")?.is_empty() {
+                return None;
+            }
+            no_rows(&store, root, "work/sources.yaml", "sources")?;
+            no_rows(&store, root, "work/connectors.yaml", "connectors")?;
+        }
         let mut out = format!(
             "mail: 0 message(s) from 0 account(s) in {days} day(s): linkedin_alert=0, linkedin_application=0, interview=0, other=0\n"
         );

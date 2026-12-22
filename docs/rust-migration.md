@@ -8969,8 +8969,8 @@ sends these to Python: the `rust04` commands, `draft` and `work claim` /
 session` commands, `day question list` and `close`, `day handoff`, and closing
 or stepping a promise. They refuse when a plugin grants business reading.
 `rust04` uses only the plugin terms, so a grant does not matter there.
-`research page`, `mail scan`, the live feed, `notify check` and `act`, the day
-plan and the inbox still refuse any plugin lock. `backup restore` refuses a
+The live feed, `notify check` and `act`, the day plan and the inbox still
+refuse a plugin lock. `backup restore` refuses a
 destination inside the data folder.
 
 ### Seven plugin guard modules (#1248)
@@ -8980,6 +8980,24 @@ destination inside the data folder.
 - **Success**: At least 25 plugin rows improve with 0 parity differences, 0 forbidden actions and 0 writes before handoff.
 - **Pivot**: If fewer than 10 rows improve, stop and report the next reason for refusal. Keep any case with 1 mismatch on Python.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+The seven modules read installed terms before writing. A broken lock,
+manifest, policy or terms file hands the command to Python. The following
+checks cover the other inputs.
+
+| Commands | Plugin inputs and limits |
+|---|---|
+| `ops`, `jobs levels`, peer transfer, proof intake and edits, sync export | Only terms affect the supported paths. Proof writes report counts or ids. |
+| `work proofs list` and `view`, `data show` | Python renders a grant to show business text. Rust handles the restricted view. |
+| Reports and bulk data commands | Terms cover printed text and the public export scan. The fresh-home review still needs Python for plugin setup history. |
+| `mail scan` | Skip Outlook sources when the connector is forbidden. Python reads plugin evidence sources when Outlook is allowed. |
+| `research page` | Reject invalid URLs before network access. Python handles HTTPS and host policy. |
+| `sync import` | Read the team ladder when no incoming or saved ladder wins. Python validates plugin ladder files. |
+| `backup create` | Filter expanded destinations by policy before creating an archive. Python checks cloud paths on corporate machines. |
+
+The recorded tests use the signed census plugin and synthetic restrictions.
+Keep the redaction term inside the temporary report. If it appears in
+recorded arguments, the repository scan finds it in the fixture itself.
 
 ## The focus build in the day library (#1256)
 
