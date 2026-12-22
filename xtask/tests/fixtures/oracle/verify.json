@@ -1,5 +1,5 @@
 {
-  "revision": "7363a3d4d85b62670c01dbb6e08377a82ee50a29",
+  "revision": "81435c762183c5191edb9cfb61f31c5e31fc46a1",
   "steps": {
     "rust-07": {
       "start": "8c7b5d97964139b0fd0948765b3134ca7817be1ca2a9fcc2519041af4a68c0f7",
@@ -3344,7 +3344,7 @@
       ]
     },
     "rust-16": {
-      "start": "2c7f9a492d4077fea49e62aa30490e1fa7e0046c67015ab6ddd8ef69da9915be",
+      "start": "f95133cd999f67c0a3d86f568c99ccba7ee2522975503f7926e91a5230713a5d",
       "cases": [
         {
           "id": "gate-check",
