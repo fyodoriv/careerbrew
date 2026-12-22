@@ -326,6 +326,15 @@ pub fn write_text_abs(path: &Path, value: &str) -> Result<()> {
     Ok(())
 }
 
+/// Process scope: set once by the web front, never cleared.
+static EVENT_VERSION: std::sync::OnceLock<&str> = std::sync::OnceLock::new();
+
+/// Stamp this process's event rows with `version` and ignore
+/// `CAREERBREW_VERSION`, as the Python server does.
+pub fn pin_event_version(version: &'static str) {
+    let _ = EVENT_VERSION.set(version);
+}
+
 struct EventClock;
 
 impl careerbrew_vault::events::Clock for EventClock {
@@ -334,6 +343,9 @@ impl careerbrew_vault::events::Clock for EventClock {
     }
 
     fn version(&self) -> String {
+        if let Some(version) = EVENT_VERSION.get() {
+            return (*version).into();
+        }
         std::env::var("CAREERBREW_VERSION").unwrap_or_else(|_| "0.1.0".into())
     }
 }

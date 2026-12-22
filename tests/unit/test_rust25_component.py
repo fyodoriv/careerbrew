@@ -702,6 +702,7 @@ def test_every_native_case_writes_the_events_python_writes(candidate: Path, tmp_
             ("feed-asks-empty", "feed.asks"),
             ("indie-empty", "indie"),
             ("inbox-empty", "inbox"),
+            ("drill-new", "drill"),
         )
     }
     assert json.loads(actual["actions-catalog"])["events"][0] == {"cached": False, "event": "web.api", "route": "actions", "status": "ok"}
@@ -1044,6 +1045,57 @@ def test_a_step_rust_is_not_sure_of_goes_to_python_unwritten(candidate: Path, tm
     before = _done_files(env)
     assert _teach_native(candidate, env, status=True, sent=json.dumps(body)) != "200"
     assert _done_files(env) == before
+
+
+# The voice drill routes the native front answers itself (crates/web/src/drill_views.rs, #1280).
+DRILL_CASES = {
+    "drill-new": 200,
+    "drill-review": 200,
+    "drill-staff": 200,
+    "drill-voice-typed": 200,
+    "drill-voice-no-answer": 400,
+    "drill-voice-unknown-item": 404,
+    "drill-voice-bad-audio-no-engine": 400,
+    "drill-voice-met-not-a-list": 400,
+    "drill-voice-bad-seconds": 400,
+    "drill-voice-bad-source": 400,
+    "drill-voice-unknown-criterion": 400,
+    "drill-voice-confirm": 200,
+    "drill-voice-bad-transcript": 400,
+    "drill-voice-confirm-unknown-item": 404,
+    "drill-corporate": 403,
+    "drill-staff-tab": 200,
+}
+
+
+def test_drill_routes_answer_and_record_like_python_with_no_python_at_all(candidate: Path, tmp_path: Path) -> None:
+    """#1280: the drill view and the voice grade answer, write and log like Python, with no Python on hand."""
+    assert set(DRILL_CASES) <= NATIVE
+    env = {**synthetic_env(tmp_path), "CAREERBREW_EVENTS": "on"}
+    expected = by_case(run([sys.executable, "-I", "-B", str(ORACLE), "--all"], env))
+    (tmp_path / "data" / "logs" / "events.jsonl").unlink()
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    for case, status in DRILL_CASES.items():
+        assert expected[case] == actual[case], case
+        assert json.loads(actual[case])["status"] == status, case
+    body = {case: json.loads(actual[case])["body"] for case in DRILL_CASES}
+    assert (body["drill-new"]["item"]["mode"], body["drill-review"]["item"]["mode"], body["drill-new"]["stt"]) == ("learn", "review", False)
+    assert body["drill-voice-typed"]["recorded"] is False and body["drill-voice-typed"]["met"]
+    assert body["drill-voice-confirm"]["row"]["graded_by"] == "voice-typed"
+    assert body["drill-voice-bad-transcript"]["error"].startswith("bad request: 'utf-8' codec can't decode byte 0xff")
+    assert body["drill-staff-tab"] == body["drill-staff"]
+
+
+def test_drill_answers_redact_a_planted_term(candidate: Path, tmp_path: Path) -> None:
+    """#1280: a private term never leaves in a native drill answer, and the ids the page sends back stay."""
+    env = synthetic_env(tmp_path)
+    (tmp_path / "data" / "sensitive-terms.txt").write_text("sorted\npointers\n")
+    actual = by_case(run([str(candidate), "--all"], {**env, "CAREERBREW_NATIVE_PYTHON": "/nonexistent"}))
+    drill = json.loads(actual["drill-new"])["body"]
+    assert drill["item"]["id"] == "arrays-two-pointers-1"
+    assert "[REDACTED]" in drill["item"]["prompt"] and "sorted" not in drill["item"]["prompt"]
+    voice = json.loads(actual["drill-voice-typed"])["body"]
+    assert "sorted" not in voice["transcript"] and "[REDACTED]" in voice["transcript"]
 
 
 def test_the_native_view_routes_are_the_python_view_routes() -> None:

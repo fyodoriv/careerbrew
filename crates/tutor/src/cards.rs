@@ -617,6 +617,7 @@ pub fn review(
     let card = cards
         .get(id)
         .ok_or_else(|| TutorError::new("KeyError", format!("unknown card {id}")))?;
+    let _review = careerbrew_vault::lock::acquire_parent(&root.join(state_path()))?;
     if suspended(root)?.contains(id) {
         return Err(TutorError::value(format!(
             "card {id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {id}`"

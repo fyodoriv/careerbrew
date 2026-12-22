@@ -20,7 +20,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-12:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:05-13:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "38e672460e987ee1176db9fa08447ecf2a116b1060fc9c3946cac45d0ef94521"
     },
     "study_blocks_follow_the_gates#1": {
       "args": [
@@ -44,7 +45,8 @@
         ],
         "stdout": "next: Work on t001 now (450 min free).\nwhy: closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "e490f07a09a151be9847cf651cf709724f1a7eb6c434853346106d9680da3373"
     },
     "study_blocks_follow_the_gates#10": {
       "args": [
@@ -70,7 +72,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha)\n"
       },
-      "served": true
+      "served": true,
+      "start": "b37ff06b366485b1adcd563072205f754216af540e62df5194bbcfbfb90acb3d"
     },
     "study_blocks_follow_the_gates#11": {
       "args": [
@@ -94,7 +97,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-alpha:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  10:20-10:35  gate:synthetic-alpha:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  10:40-10:55  gate:synthetic-alpha:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  11:00-11:15  gate:synthetic-alpha:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  11:20-11:35  gate:synthetic-bare:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  11:40-11:55  gate:synthetic-bare:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:00-12:15  gate:synthetic-bare:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:20-12:35  gate:synthetic-bare:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:40-12:55  gate:synthetic-zulu:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:00-13:15  gate:synthetic-zulu:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:20-13:35  gate:synthetic-zulu:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:40-13:55  gate:synthetic-zulu:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  14:00-14:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  14:40-15:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  15:05-15:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  15:30-15:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  15:45-16:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n  not today (no room): t001\n"
       },
-      "served": true
+      "served": true,
+      "start": "88f9ec2a52faa44df7e7e17864a224a29d38cbe8b5d7c990c92e2e13e9ac8702"
     },
     "study_blocks_follow_the_gates#12": {
       "args": [
@@ -120,7 +124,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha)\n"
       },
-      "served": true
+      "served": true,
+      "start": "909120552f410dc1617a0d7480e9e9c117f3f18a94f9775bc39d458685542420"
     },
     "study_blocks_follow_the_gates#13": {
       "args": [
@@ -143,7 +148,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (the interview loop)\n  10:40-11:00  goal:behavioural  (title hidden; run in your terminal)  (the interview loop)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (the interview loop)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ec24b46ff4d038ca5334df459d57f2370cf5a3645be5dfb5289e6fee69c9170e"
     },
     "study_blocks_follow_the_gates#14": {
       "args": [
@@ -166,7 +172,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: the interview loop\n"
       },
-      "served": true
+      "served": true,
+      "start": "f5f0e1230a9b7a15a2b66e59f8b350c1a5ffc8be9485cfc3a9007009666fbd06"
     },
     "study_blocks_follow_the_gates#15": {
       "args": [
@@ -191,7 +198,8 @@
         ],
         "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "69e9cf5963798096dd2dc8aa8bd4d269ae8e6442a5e5117b843967a5cfa62482"
     },
     "study_blocks_follow_the_gates#16": {
       "args": [
@@ -214,7 +222,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:30  goal:review  (title hidden; run in your terminal)  (the goal is today)\n  10:35-12:35  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:40-13:40  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "7b3a388d697679f52650e21550c739bd67e5000aebf592383fcbadb109bfc02b"
     },
     "study_blocks_follow_the_gates#17": {
       "args": [
@@ -237,7 +246,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: the goal is today\n"
       },
-      "served": true
+      "served": true,
+      "start": "2ed36bb4961f50d895405958ecc16ee083bfe8583ce32fb5720d80e7888f8d0a"
     },
     "study_blocks_follow_the_gates#18": {
       "args": [
@@ -262,7 +272,8 @@
         ],
         "stdout": "Right now: goal:review\n  why: run in your terminal or open the Dashboard view\nToday: goal:review\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "de03b5699904cdd664ea969aab9859d80fd7fe4c2d98d8d9536d511dfefbb208"
     },
     "study_blocks_follow_the_gates#19": {
       "args": [
@@ -285,7 +296,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  10:40-11:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "67eae6aca9a66d447a585d405d680ab2d2ff2814934e0c9d71702586bda49b9c"
     },
     "study_blocks_follow_the_gates#2": {
       "args": [
@@ -309,7 +321,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "1dfecd1f09c2aa031432f57283aec68561327ec346c8718b6e76abd6bafb8c4c"
     },
     "study_blocks_follow_the_gates#20": {
       "args": [
@@ -333,7 +346,8 @@
         ],
         "stdout": "next: Work on t002 now (450 min free).\nwhy: impact 3\n"
       },
-      "served": true
+      "served": true,
+      "start": "461d44ae961dba48c0d48b18ae7749e3fb607d201df13aebe63b9483f3fae2b5"
     },
     "study_blocks_follow_the_gates#21": {
       "args": [
@@ -357,7 +371,8 @@
         ],
         "stdout": "Right now: t002\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "b03bbc933a7bd1043e9bd25ffb95ce8bff2fc11f6208d15e0b5c9e9da567b9cd"
     },
     "study_blocks_follow_the_gates#22": {
       "args": [
@@ -379,7 +394,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "ad06b0ada58ed49c5a817be5b22459cefa1f578a3f1792067b45d912932fd063"
     },
     "study_blocks_follow_the_gates#23": {
       "args": [
@@ -402,7 +418,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:20  goal:applications  (title hidden; run in your terminal)  (the jobs you chose)\n  10:25-11:10  goal:exercise  (title hidden; run in your terminal)  (the jobs you chose)\n  11:15-11:35  goal:cards  (title hidden; run in your terminal)  (the jobs you chose)\n  11:40-13:40  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:45-14:45  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cda8776f29702f9e2ebf4e2cded3aaece2ac6017bbb8380902baeaf079512a4f"
     },
     "study_blocks_follow_the_gates#24": {
       "args": [
@@ -425,7 +442,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: the jobs you chose\n"
       },
-      "served": true
+      "served": true,
+      "start": "249b67998e8b9bbdf9cd9d8bda817e306e77ce931207cb17699d20e3eb751c5f"
     },
     "study_blocks_follow_the_gates#25": {
       "args": [
@@ -450,7 +468,8 @@
         ],
         "stdout": "Right now: goal:applications\n  why: run in your terminal or open the Dashboard view\nToday: goal:applications\n  why: run in your terminal or open the Dashboard view\nThis week: t001\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "df9127d4ec2fca45c5aadb93da0a98475bef8e8318001bd1edbc70afa45c4c9b"
     },
     "study_blocks_follow_the_gates#26": {
       "args": [
@@ -473,7 +492,8 @@
         ],
         "stdout": "plan for 2027-03-13: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  10:40-11:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "8f0198d7c3b601bd76408bc1275f052ff594d736b8875c64b991ab6910487ad2"
     },
     "study_blocks_follow_the_gates#27": {
       "args": [
@@ -496,7 +516,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "a1a1314e5da9a9357ebaf8aff91b5134f7174e9401832dcbb5f5bd9381152851"
     },
     "study_blocks_follow_the_gates#28": {
       "args": [
@@ -521,7 +542,8 @@
         ],
         "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "24dc11525a36bc5698c2023efd30ee6ac8672ea68ebcdf18da9cc2f19120ff18"
     },
     "study_blocks_follow_the_gates#29": {
       "args": [
@@ -544,7 +566,8 @@
         ],
         "stdout": "plan for 2027-03-14: 0 meeting(s), 510 free min, 408 focus min, estimates x1.0\n  09:00-09:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  09:40-10:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  10:05-10:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  10:30-10:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  10:45-12:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  12:50-13:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3771de5a4bfb33da43f7455345cdabf94e19ba349a2e61c3a2893ce9a9f3a704"
     },
     "study_blocks_follow_the_gates#3": {
       "args": [
@@ -567,7 +590,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:35  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  10:40-11:00  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  11:05-11:25  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  11:30-11:40  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  11:45-13:45  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  13:50-14:50  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "cf468a79796f6ac2252e48f3d1f07d5f54f027e20d1c02208ec6193168d5a88d"
     },
     "study_blocks_follow_the_gates#30": {
       "args": [
@@ -590,7 +614,8 @@
         ],
         "stdout": "next: Study now (510 min free): run `careerbrew teach next` for the step.\nwhy: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "93e0a40447dff154de426143fc49247b7e4f4c1ed6d8e88385e766bfff11db6f"
     },
     "study_blocks_follow_the_gates#31": {
       "args": [
@@ -615,7 +640,8 @@
         ],
         "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "22422e21abe5881516d1663aa0ae350961f466c007c4c82cf887f3c2c8e94497"
     },
     "study_blocks_follow_the_gates#32": {
       "args": [
@@ -637,7 +663,8 @@
         ],
         "stdout": "plan for 2027-03-14: 0 meeting(s), 990 free min, 792 focus min, estimates x1.0\n  01:00-03:00  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  03:05-04:05  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "bda29155349192e62cdbc7c871f09290be83451a2a967b7193e1cb0dbafb5fea"
     },
     "study_blocks_follow_the_gates#33": {
       "args": [
@@ -661,7 +688,8 @@
         ],
         "stdout": "next: Work on t001 now (1020 min free).\nwhy: closes promotion gap ; impact 5\n"
       },
-      "served": true
+      "served": true,
+      "start": "75f71c224415db098b51f8f3926d3d25738f4eda4ce9b4f715ec13f7dd161714"
     },
     "study_blocks_follow_the_gates#34": {
       "args": [
@@ -685,7 +713,8 @@
         ],
         "stdout": "Right now: t001\n  why: run in your terminal or open the Dashboard view\nToday: t001\n  why: run in your terminal or open the Dashboard view\nThis week: nothing yet. Nothing beyond today fits this week: add tasks with due dates.\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "df4ccb631705ddeb91b615c7b931653f208050b5fa9d893b9c8b0e7d95003c82"
     },
     "study_blocks_follow_the_gates#4": {
       "args": [
@@ -708,7 +737,8 @@
         ],
         "stdout": "next: Study now (450 min free): run `careerbrew teach next` for the step.\nwhy: your learning topics\n"
       },
-      "served": true
+      "served": true,
+      "start": "02c363441dba40502f33e8138220391e657c00e44833e1c06bd23c36872d04d6"
     },
     "study_blocks_follow_the_gates#5": {
       "args": [
@@ -733,7 +763,8 @@
         ],
         "stdout": "Right now: goal:exercise\n  why: run in your terminal or open the Dashboard view\nToday: goal:exercise\n  why: run in your terminal or open the Dashboard view\nThis week: goal:mistakes\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "9dec1cecff9f121fcd316f1b32cfcf069880f7c67a93c1c5b8aca541063d9a40"
     },
     "study_blocks_follow_the_gates#6": {
       "args": [
@@ -757,7 +788,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x1.0\n  10:00-10:15  gate:synthetic-loop:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:20-10:35  gate:synthetic-loop:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  10:40-10:55  gate:synthetic-loop:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:00-11:15  gate:synthetic-loop:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop))\n  11:20-11:55  goal:exercise  (title hidden; run in your terminal)  (your learning topics)\n  12:00-12:20  goal:lesson  (title hidden; run in your terminal)  (your learning topics)\n  12:25-12:45  goal:cards  (title hidden; run in your terminal)  (your learning topics)\n  12:50-13:00  goal:mistakes  (title hidden; run in your terminal)  (so mistakes do not repeat)\n  13:05-15:05  t001  (title hidden; run in your terminal)  (closes promotion gap ; impact 5)\n  15:10-16:10  t002  (title hidden; run in your terminal)  (closes promotion gap ; impact 3)\n"
       },
-      "served": true
+      "served": true,
+      "start": "f974f2e89c9cb07da43b6d2878b075a3ff73f64add1110420d7f516ae2048e3c"
     },
     "study_blocks_follow_the_gates#7": {
       "args": [
@@ -783,7 +815,8 @@
         ],
         "stdout": "next: Close this prep gate now (450 min free).\nwhy: the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-loop)\n"
       },
-      "served": true
+      "served": true,
+      "start": "98a8813a5c314215750b3fb188b3fd4e8dc3e8ce23737e2fdd58f0883b94ac38"
     },
     "study_blocks_follow_the_gates#8": {
       "args": [
@@ -809,7 +842,8 @@
         ],
         "stdout": "Right now: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nToday: gate:synthetic-loop:tool\n  why: run in your terminal or open the Dashboard view\nThis week: gate:synthetic-loop:quiz\n  why: run in your terminal or open the Dashboard view\nThis month: nothing yet. No task is due within 31 days or bigger than a day.\nThis quarter: delivery\n  why: run in your terminal or open the Dashboard view\nThis year: impact\n  why: run in your terminal or open the Dashboard view\nThis company: delivery\n  why: run in your terminal or open the Dashboard view\n"
       },
-      "served": true
+      "served": true,
+      "start": "2c48a306206e08c8b3409511d9aede36c5dcad4439510b192cc19383f8075d7b"
     },
     "study_blocks_follow_the_gates#9": {
       "args": [
@@ -833,7 +867,8 @@
         ],
         "stdout": "plan for 2026-11-30: 0 meeting(s), 450 free min, 360 focus min, estimates x3.0\n  10:00-10:15  gate:synthetic-alpha:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  10:20-10:35  gate:synthetic-alpha:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  10:40-10:55  gate:synthetic-alpha:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  11:00-11:15  gate:synthetic-alpha:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-alpha))\n  11:20-11:35  gate:synthetic-bare:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  11:40-11:55  gate:synthetic-bare:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:00-12:15  gate:synthetic-bare:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:20-12:35  gate:synthetic-bare:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-bare))\n  12:40-12:55  gate:synthetic-zulu:tool  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:00-13:15  gate:synthetic-zulu:links  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:20-13:35  gate:synthetic-zulu:questions  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  13:40-13:55  gate:synthetic-zulu:quiz  (title hidden; run in your terminal)  (the event is tomorrow and this gate is open (see: careerbrew work project show synthetic-zulu))\n  not today (no room): t001, t002\n"
       },
-      "served": true
+      "served": true,
+      "start": "e07fcf42a9d21012e72fce7644cb8a9259f8888b1f269c94b8b472f3a235492b"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

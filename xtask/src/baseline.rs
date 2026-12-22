@@ -1674,6 +1674,7 @@ pub const STEPS: &[Step] = &[
             "crates/web/src/response_cache.rs",
             "crates/web/src/work_rest.rs",
             "crates/web/src/work_views.rs",
+            "crates/web/src/drill_views.rs",
             "crates/web/src/bin/web-component.rs",
             "crates/vault/src/lib.rs",
             "crates/vault/src/write_mark.rs",

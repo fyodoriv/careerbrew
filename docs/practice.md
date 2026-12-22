@@ -17,6 +17,8 @@ Both use spaced repetition. Cards come from your own decks (`careerbrew cards ad
 4. Grade yourself with keys 1–4: again, hard, good, easy.
 5. The next card appears. Due reviews come first, then new cards.
 
+When two reviews overlap, the second waits for the first to save its schedule and log entry. The web app, CLI and Python share a lock on the folder that holds `card-state.json`. Each project deck has its own folder.
+
 ## The practices behind it
 
 | Practice | What careerbrew does | Source |
@@ -155,6 +157,14 @@ The Rust checks in `crates/tutor/tests/card_refresh.rs` run the refresh script a
 
 - `careerbrew cards stats`: due now, new, reviewed today, 30-day retention, streak, leeches, per-topic counts.
 - `retention` in `careerbrew review` counts card reviews and drill attempts. Target 0.8; below 0.6 the review says to shorten sessions.
+
+### Concurrent card reviews (#1294)
+
+- **Hypothesis**: Two reviews can read the same old state and replace each other's changes. Holding the same lock across the read, update and review log append will preserve both changes.
+- **Measurement**: On hosted Linux, run `cargo test --locked -p careerbrew-tutor --test component concurrent_card_reviews`. Start 20 reviews together on a fresh deck in each of 50 rounds. Check each saved card and review row.
+- **Success**: All 20 states and 20 matching reviews survive in 50 of 50 rounds.
+- **Pivot**: If even 1 state is lost, stop and assess one state file per card.
+- **Anchor**: Bernstein, Hadzilacos and Goodman (1987), [Concurrency Control and Recovery in Database Systems](https://www.microsoft.com/en-us/research/people/philbe/book/), chapter 2 on locking.
 
 ## Commands
 

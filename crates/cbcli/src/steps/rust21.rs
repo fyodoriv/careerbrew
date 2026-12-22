@@ -688,6 +688,12 @@ fn goals_show(vault: &careerbrew_vault::transfer::Context) -> Option<Outcome> {
 
 // ---------- teach next ----------
 
+/// None when Python could not load the goals file, or could read it another
+/// way.
+pub(super) fn goals_readable(vault: &careerbrew_vault::transfer::Context) -> Option<()> {
+    upcoming_goal(vault).map(|_| ())
+}
+
 /// `goals.load()["upcoming"]`: the queue (or a legacy `upcoming` goal) and
 /// `_current`'s pick, or None for any file Python could read differently.
 fn upcoming_goal(vault: &careerbrew_vault::transfer::Context) -> Option<Option<Goal>> {
@@ -1760,13 +1766,20 @@ fn drill_session(
             return None;
         }
     }
+    // `next_item` loads the goals: the AI engineering topic picks its drill
+    // topics in Python, and Python stops on a damaged file.
+    if upcoming_goal(vault)?
+        .is_some_and(|goal| format!("{:?}", goal.raw).contains("\"ai engineering\""))
+    {
+        return None;
+    }
     let repo = repo()?;
     let items = drill_items(&repo, vault)?;
     let settings = vault
         .store()
         .read_yaml(&vault.root.join("settings.yaml"), Canon::Null, false)
         .ok()?;
-    if get(&settings, "target_level").is_some() || get(&settings, "selected_team").is_some() {
+    if !super::rust20::core_target(&settings) {
         return None;
     }
     // No card: every mastery is 0, so the next item is the new focus item

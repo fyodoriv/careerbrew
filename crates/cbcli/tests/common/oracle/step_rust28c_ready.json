@@ -18,7 +18,8 @@
         ],
         "stdout": "FAIL  machine role is corporate  -> careerbrew machine set corporate --label <name>\nFAIL  profile.yaml exists and has no job-hunt fields  -> careerbrew init, then delete job-hunt fields from profile.yaml\nFAIL  profile.yaml has your real name and company (both become leak terms)  -> set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`\nFAIL  no job-hunt folders on this machine  -> careerbrew machine set corporate (it removes untouched examples and refuses real job-hunt data)\nFAIL  a company plugin is installed  -> careerbrew plugin new <company> --connect jira,github,slack (see docs/corporate-machine.md)\nFAIL  installed plugins match their lock hashes  -> careerbrew plugin refresh\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  the active ladder comes from a plugin  -> set `ladder: <org>-eng` with `careerbrew data edit settings.yaml` (plugin new does this)\nFAIL  target_level 'principal' is a level of the active ladder  -> set target_level with `careerbrew data edit settings.yaml` to one of ['mid', 'senior', 'staff']\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 4/14\n"
       },
-      "served": true
+      "served": true,
+      "start": "4276925ff4a985e1382bc65dd820553954b019f130d2ba6d40fc728043bbb22e"
     },
     "machine_ready_reads_a_profile_like_python#0": {
       "args": [
@@ -43,7 +44,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 7/14; 7 done, 7 blocker(s), 8 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "341a2257b8f84dd2ef6d83b60a4cfff37cc2db156f986aff1824f3e0804e94a5"
     },
     "machine_ready_reads_an_edited_plugin_like_python#0": {
       "args": [
@@ -76,7 +78,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "d4297f2df8abc5d33d40ca8792743c0f94a03497978f73b3e783dbfd6b3c3802"
     },
     "machine_ready_reads_an_installed_plugin_like_python#0": {
       "args": [
@@ -109,7 +112,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "96316771354b76922eb6690f11e6a8aebdc704f23036a9cd6f005a85e35ead5d"
     },
     "machine_ready_reads_an_installed_plugin_like_python#1": {
       "args": [
@@ -138,7 +142,8 @@
         ],
         "stdout": "ok    machine role is corporate\nok    profile.yaml exists and has no job-hunt fields\nok    profile.yaml has your real name and company (both become leak terms)\nok    no job-hunt folders on this machine\nok    a company plugin is installed\nok    installed plugins match their lock hashes\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nok    the active ladder comes from a plugin\nok    target_level 'senior' is a level of the active ladder\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 12/14\n"
       },
-      "served": true
+      "served": true,
+      "start": "9c5d495e7b465c05f0e7f48c01ffc7bbfe8ae95938e268e4463824b0fedb53fd"
     },
     "machine_ready_reads_the_role_and_ladder_like_python#0": {
       "args": [
@@ -163,7 +168,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew init, then delete job-hunt fields from profile.yaml (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "ec7fab57c573189b35aba6fbde75a2e1164ea77edfea5d6ccc17822b9b8b23b2"
     },
     "machine_ready_reads_the_role_and_ladder_like_python#1": {
       "args": [
@@ -183,7 +189,8 @@
         ],
         "stdout": "ok    machine role is corporate\nFAIL  profile.yaml exists and has no job-hunt fields  -> careerbrew init, then delete job-hunt fields from profile.yaml\nFAIL  profile.yaml has your real name and company (both become leak terms)  -> set name and employer with `careerbrew data set profile.yaml --name '<name>' --employer '<employer>'`\nok    no job-hunt folders on this machine\nFAIL  a company plugin is installed  -> careerbrew plugin new <company> --connect jira,github,slack (see docs/corporate-machine.md)\nFAIL  installed plugins match their lock hashes  -> careerbrew plugin refresh\nFAIL  a plugin ladder holds real criteria (not the generic copy)  -> edit ladders/*.yaml in the plugin with the company's promotion criteria (promo-research skill), then careerbrew plugin refresh\nFAIL  the active ladder comes from a plugin  -> set `ladder: <org>-eng` with `careerbrew data edit settings.yaml` (plugin new does this)\nok    target_level 'staff' is a level of the active ladder\nok    the data folder is not uploaded by a cloud service\nok    no backup target is in a cloud-synced folder\nok    the company plugin evidence file holds no per-person values (emails, logins, home paths)\nFAIL  sensitive terms list the company plus its codenames  -> add project codenames, customers, and internal hosts to the plugin's sensitive-terms.txt, then careerbrew plugin refresh\nok    the careerbrew repo has no company terms (1 files scanned)\ncorporate readiness: 7/14\n"
       },
-      "served": true
+      "served": true,
+      "start": "fd3df91c5a4a7b6f4121a543b667c1b6fcc9da264ca7f3d8fa790d553875b05c"
     },
     "machine_ready_redacts_overlapping_terms_longest_first#0": {
       "args": [
@@ -217,7 +224,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 9/14; 9 done, 5 blocker(s), 6 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "58b82ffc4741b4534688275439c9ab7f557524736353e89decde4f330c7e27bb"
     },
     "machine_ready_refuses_what_it_cannot_match#0": {
       "args": [
@@ -251,7 +259,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 8/14; 8 done, 6 blocker(s), 7 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": false
+      "served": false,
+      "start": "3d5fef46629bc6c5c380b4e268555e950797216a02a77fc59e1307af75902586"
     },
     "machine_ready_writes_after_earlier_pages_like_python#0": {
       "args": [
@@ -278,7 +287,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000-8.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "3bb6a6c6b83be50079af9be189071de3607bb3af306380b7a725ecb5646d8bd9"
     },
     "machine_ready_writes_the_same_page_as_python#0": {
       "args": [
@@ -302,7 +312,8 @@
         ],
         "stdout": "page: <root>/live/data/out/reports/machine-ready-20261130-090000.html\nmachine-ready: blocked: corporate readiness: 6/14; 6 done, 8 blocker(s), 9 next action(s); next: careerbrew machine set corporate --label <name> (agents: careerbrew report latest --json)\n"
       },
-      "served": true
+      "served": true,
+      "start": "93237243405576d4ce049c4362941684d30516b702f86d4df86c4092d36ea85e"
     }
   },
   "revision": "7a3aa98ffb12d28af038aab77113b62b2bfed486"

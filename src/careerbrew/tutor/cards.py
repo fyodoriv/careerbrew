@@ -30,6 +30,8 @@ manager only; a deck root never shows the public interview deck.
 
 from __future__ import annotations
 
+import fcntl
+import os
 import re
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -294,6 +296,16 @@ def review(card_id: str, rating: str, at: datetime | None = None, seconds: int |
     cs = all_cards()
     if card_id not in cs:
         raise KeyError(f"unknown card {card_id}")
+    # Rust locks this same directory. Atomic writes replace the state file.
+    directory = os.open(_state_path().parent, os.O_RDONLY)
+    try:
+        fcntl.flock(directory, fcntl.LOCK_EX)
+        return _review_locked(card_id, cs[card_id], rating, at, seconds)
+    finally:
+        os.close(directory)
+
+
+def _review_locked(card_id: str, item: dict[str, Any], rating: str, at: datetime, seconds: int | None) -> dict[str, Any]:
     if card_id in _suspended():
         raise ValueError(f"card {card_id} is suspended as a leech; rewrite it, then `careerbrew cards unsuspend {card_id}`")
     st = _states()
@@ -312,7 +324,7 @@ def review(card_id: str, rating: str, at: datetime | None = None, seconds: int |
         store.write_json(_meta_path(), meta)
     row = {
         "card": card_id,
-        "topic": cs[card_id]["topic"],
+        "topic": item["topic"],
         "rating": rating,
         "first": first,
         "at": at.isoformat(timespec="seconds"),

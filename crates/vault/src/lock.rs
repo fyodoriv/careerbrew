@@ -19,6 +19,16 @@ pub fn lock_path(path: &Path) -> PathBuf {
     path.with_file_name(format!(".{name}.lock"))
 }
 
+/// Lock the parent directory across an atomic file replacement. The
+/// directory keeps the same inode even when the file does not exist yet.
+pub fn acquire_parent(path: &Path) -> std::io::Result<File> {
+    let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
+    std::fs::create_dir_all(parent)?;
+    let directory = File::open(parent)?;
+    directory.lock()?;
+    Ok(directory)
+}
+
 /// Hold an exclusive lock until the returned file drops.
 pub fn acquire_exact(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {

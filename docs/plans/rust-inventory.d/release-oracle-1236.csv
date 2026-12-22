@@ -1,2 +1,2 @@
-scripts/release-oracle.sh,keep-native,rust-00,Record pinned release observations and replay five suites without Python
-xtask/tests/support/release_oracle.rs,keep-native,rust-00,Store synthetic test outputs and file changes for release and leak checks
+scripts/release-oracle.sh,keep-native,rust-00,Record pinned release observations and replay seven suites without Python
+xtask/tests/support/release_oracle.rs,keep-native,rust-00,Store synthetic test outputs and file changes for release and leak checks and browser receipts

@@ -320,22 +320,21 @@ fn setup_run(home: &Home, now: &str, owner: bool, args: &[&str]) -> String {
     String::from_utf8(done.stdout).unwrap()
 }
 
-/// An agent proposes a task; the owner then runs `decide` (`accept` or
-/// `dismiss`) on its inbox item, when given. Only an accepted agent task
-/// is open.
-fn agent_task(home: &Home, args: &[&str], decide: Option<&str>) {
+// Build the complete command list before asking for a saved home. The
+// inbox id comes from the previous command and varies between recordings.
+type Step = (&'static str, bool, Vec<&'static str>);
+
+fn run(steps: &mut Vec<Step>, owner: bool, args: &[&'static str]) {
+    steps.push((BEFORE, owner, args.to_vec()));
+}
+
+fn agent_task(steps: &mut Vec<Step>, args: &[&'static str], decide: Option<&'static str>) {
     let mut argv = vec!["work", "task"];
     argv.extend_from_slice(args);
     argv.extend_from_slice(&["--source", "agent"]);
-    let out = setup_run(home, BEFORE, false, &argv);
-    let id = out
-        .split("(inbox ")
-        .nth(1)
-        .and_then(|rest| rest.split(';').next())
-        .unwrap_or_else(|| panic!("no inbox id in {out:?}"))
-        .to_owned();
+    run(steps, false, &argv);
     if let Some(verb) = decide {
-        setup_run(home, BEFORE, false, &["day", verb, &id]);
+        run(steps, false, &["day", verb, "<inbox>"]);
     }
 }
 
@@ -361,111 +360,128 @@ fn cli_home(id: &'static str, today: bool, dismiss: bool) -> Home {
         cli: &[],
         files: &[],
     });
-    seed::seed(&home, serde_json::json!([id, today, dismiss]), || {
-        let run = |owner: bool, args: &[&str]| setup_run(&home, BEFORE, owner, args);
-        run(false, &["config", "set", "work_end", "17:00"]);
-        run(
-            true,
-            &[
-                "work",
-                "task",
-                "Ship the synthetic billing export",
-                "--impact",
-                "5",
-                "--hours",
-                "2",
-                "--competencies",
-                "delivery",
-                "--due",
-                "2026-12-08",
-            ],
-        );
-        run(
-            true,
-            &[
-                "work",
-                "task",
-                "Migrate the synthetic queue",
-                "--impact",
-                "4",
-                "--urgency",
-                "4",
-                "--hours",
-                "3",
-            ],
-        );
+    let mut steps = Vec::new();
+    run(&mut steps, false, &["config", "set", "work_end", "17:00"]);
+    run(
+        &mut steps,
+        true,
+        &[
+            "work",
+            "task",
+            "Ship the synthetic billing export",
+            "--impact",
+            "5",
+            "--hours",
+            "2",
+            "--competencies",
+            "delivery",
+            "--due",
+            "2026-12-08",
+        ],
+    );
+    run(
+        &mut steps,
+        true,
+        &[
+            "work",
+            "task",
+            "Migrate the synthetic queue",
+            "--impact",
+            "4",
+            "--urgency",
+            "4",
+            "--hours",
+            "3",
+        ],
+    );
+    agent_task(
+        &mut steps,
+        &[
+            "Write a design doc for the synthetic cache",
+            "--impact",
+            "4",
+            "--urgency",
+            "2",
+            "--hours",
+            "1.5",
+            "--why",
+            "the synthetic cache misses",
+        ],
+        Some("accept"),
+    );
+    agent_task(
+        &mut steps,
+        &[
+            "Review the synthetic teammate's change",
+            "--hours",
+            "0.5",
+            "--why",
+            "a synthetic review request",
+        ],
+        Some("accept"),
+    );
+    agent_task(
+        &mut steps,
+        &["Small synthetic fix", "--why", "a synthetic lint warning"],
+        None,
+    );
+    agent_task(
+        &mut steps,
+        &[
+            "Tidy the synthetic notes",
+            "--hours",
+            "1",
+            "--why",
+            "a synthetic mess",
+        ],
+        Some("accept"),
+    );
+    run(
+        &mut steps,
+        true,
+        &["work", "task", "Finished synthetic chore", "--hours", "1"],
+    );
+    // t006 is the agent's tidy task and t007 the chore: one ratio each.
+    run(&mut steps, false, &["work", "done", "t006", "1.5"]);
+    run(&mut steps, false, &["work", "done", "t007", "2"]);
+    if dismiss {
         agent_task(
-            &home,
-            &[
-                "Write a design doc for the synthetic cache",
-                "--impact",
-                "4",
-                "--urgency",
-                "2",
-                "--hours",
-                "1.5",
-                "--why",
-                "the synthetic cache misses",
-            ],
-            Some("accept"),
+            &mut steps,
+            &["Odd synthetic idea", "--why", "a synthetic hunch"],
+            Some("dismiss"),
         );
-        agent_task(
-            &home,
-            &[
-                "Review the synthetic teammate's change",
-                "--hours",
-                "0.5",
-                "--why",
-                "a synthetic review request",
-            ],
-            Some("accept"),
-        );
-        agent_task(
-            &home,
-            &["Small synthetic fix", "--why", "a synthetic lint warning"],
-            None,
-        );
-        agent_task(
-            &home,
-            &[
-                "Tidy the synthetic notes",
-                "--hours",
-                "1",
-                "--why",
-                "a synthetic mess",
-            ],
-            Some("accept"),
-        );
-        run(
-            true,
-            &["work", "task", "Finished synthetic chore", "--hours", "1"],
-        );
-        // t006 is the agent's tidy task and t007 the chore: one ratio each.
-        run(false, &["work", "done", "t006", "1.5"]);
-        run(false, &["work", "done", "t007", "2"]);
-        if dismiss {
-            agent_task(
-                &home,
-                &["Odd synthetic idea", "--why", "a synthetic hunch"],
-                Some("dismiss"),
-            );
+    }
+    run(&mut steps, false, &["work", "focus"]);
+    run(&mut steps, false, &["day", "next"]);
+    // The watcher first: with no day log yet it rebuilds the inbox (a goal
+    // proposal, competency questions) and writes the log.
+    run(&mut steps, false, &["day", "watch", "once"]);
+    run(&mut steps, false, &["day", "pm-grade"]);
+    if today {
+        steps.push(("2026-12-03T09:00:00", false, vec!["day", "next"]));
+        steps.push(("2026-12-03T09:00:00", false, vec!["work", "focus"]));
+    }
+    // The web app's and the notifier's state, which these commands never
+    // read.
+    let extras = [
+        ("day/web.json", "{\"pid\": 1, \"port\": 8799}"),
+        ("day/notifications.json", "{\"items\": []}"),
+    ];
+    seed::seed(&home, serde_json::json!([id, steps, extras]), || {
+        let mut last = String::new();
+        for (at, owner, args) in &steps {
+            let mut argv: Vec<&str> = args.to_vec();
+            if argv.last() == Some(&"<inbox>") {
+                let inbox = last
+                    .split_once("(inbox ")
+                    .and_then(|(_, rest)| rest.split_once(';'))
+                    .expect("previous task did not return an inbox id")
+                    .0;
+                *argv.last_mut().unwrap() = inbox;
+            }
+            last = setup_run(&home, at, *owner, &argv);
         }
-        run(false, &["work", "focus"]);
-        run(false, &["day", "next"]);
-        // The watcher first: with no day log yet it rebuilds the inbox (a goal
-        // proposal, competency questions) and writes the log.
-        run(false, &["day", "watch", "once"]);
-        run(false, &["day", "pm-grade"]);
-        if today {
-            setup_run(&home, "2026-12-03T09:00:00", false, &["day", "next"]);
-            setup_run(&home, "2026-12-03T09:00:00", false, &["work", "focus"]);
-        }
-        // The web app's and the notifier's state, which these commands never
-        // read.
-        for (rel, text) in [
-            ("day/web.json", "{\"pid\": 1, \"port\": 8799}"),
-            ("day/notifications.json", "{\"items\": []}"),
-        ] {
+        for (rel, text) in extras {
             std::fs::write(home.data.join(rel), text).unwrap();
         }
     });
@@ -531,7 +547,7 @@ fn compare_opened(home: &Home, id: &str, args: &[&str]) {
             .collect();
         serde_json::json!(lines)
     };
-    let expected = oracle::answer(&key, || contents(false));
+    let expected = oracle::answer(&key, oracle::start(home, args), || contents(false));
     assert_eq!(contents(true), expected, "{id}: {args:?} decrypted files");
 }
 

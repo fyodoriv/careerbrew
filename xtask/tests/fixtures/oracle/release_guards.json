@@ -9,6 +9,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9fdc8e710aa125631b5eaf883ddb431f1e643738364828addd2bed7e3edfde4a",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",2,\"gh-guard=1 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -22,6 +23,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "a816f7b8dda8dafeecedd3fd836777077e9e91339ccf87e5c0c07d357fda2411",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -35,6 +37,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "b12585025685ad6e37bca6f6278a6f077f2b09b20dda8cd7f39f8e361ffd457d",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -48,6 +51,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "266a5fb48eba2bffa245aa566833115c9b0986ef4421ec709332f24a73169147",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",1,\"gh-guard=1 push-list=0 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -61,6 +65,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "e6353984d0c61249d524053b1cb18eaef14bfb7769ac645502953cbb9d4e6075",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",2,\"gh-guard=0 push-list=0 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -74,6 +79,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "49b9df860c0f8902265fc72b75c92b148fbae8da9011844b1c4691b2e801a87f",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -87,6 +93,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "6663b8ca48e89ad98f46c6e3503445def27df9a11599f8612b0d521f67f75cee",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -100,6 +107,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d6141b2f5c148070297a24be67c0345bbe8037dfcc8bf56fbb3cc59cc5b572e7",
     "stderr": "",
     "stdout": "{\"S14\":[\"fail\",3,\"gh-guard=0 push-list=0 pre-push-hook=0\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -113,6 +121,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "15bc3ea0a867bfd62280b8602eeb12dd29827a539ec7f699465874b4e0f7f18c",
     "stderr": "",
     "stdout": "{\"S14\":[\"error\",0,\"gh is not installed\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -126,6 +135,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "de8d1ea9c5ba4810eea9b52f9aab8d88607dacb33ffaebb5aca8599f4b37cb1a",
     "stderr": "",
     "stdout": "{\"S14\":[\"error\",0,\"no link names the project's GitHub repository\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -139,6 +149,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "71864f324ef97e2c084e2e7b5c8908d86344d12cfab95a9204ae79de433a5f4d",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
   },
@@ -152,6 +163,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "f629d7591cba383410e0c69c9be9779c25f38b27522aea7b7df512b80cefca40",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
   },
@@ -165,6 +177,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ecd1f289b2ceccd08b9b536cfea52676b8ce52c3bd150d9e10b86833e1873e78",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"unmeasured\",0,\"the checkout or the index differs from the ref\"]}\n"
   },
@@ -178,6 +191,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "fb9bca59dd1620087c57eb99fbf45c462cbab1932ec0132164b84999e7f26da0",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -191,6 +205,7 @@
     "code": 0,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "dd695c8165d4d91ce7dd5dd4e012fca49ad3f691bbf72d9697f832c8d818e4a6",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"pass\",0,\"\"]}\n"
   },
@@ -204,6 +219,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "cef042751ad8b40669bd286468e96fa973a38de422290afa80d024566c1377e8",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",2,\"\"]}\n"
   },
@@ -217,6 +233,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "ec6444b8170b6c7519166384cd5470d580fbd8d9a85b2c487efb539d39254bf4",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",1,\"\"]}\n"
   },
@@ -230,6 +247,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "a6753766381d6bb9610dda463e6d1af240f1ee7ccec29ab0fb337b5e730bba5d",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",0,\"\"]}\n"
   },
@@ -243,6 +261,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "2600355460861c3025a3998c4adf35e6f1ba1f98976c5f9688b31624e004497c",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"fail\",0,\"the privacy scan read no file\"]}\n"
   },
@@ -256,6 +275,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "d6a087be6ac26b9e32c3e54a5f5f726c4090fc85a880b8926a314dce7b86900a",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"error\",0,\"the privacy scan printed no summary\"]}\n"
   },
@@ -269,6 +289,7 @@
     "code": 1,
     "files": {},
     "revision": "f089346d4c2b3e044e4d1a4137a6fef2e1fa46d0",
+    "start": "9af3fccafa1a652b6084b6f5464517167a4949df7f7c1369b0d9678b2c981d1e",
     "stderr": "",
     "stdout": "{\"S14\":[\"pass\",0,\"gh-guard=1 push-list=1 pre-push-hook=1\"],\"S2\":[\"error\",0,\"scripts/leak-check.sh is missing\"]}\n"
   }

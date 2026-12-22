@@ -726,8 +726,7 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     }
     let id = args.text("id")?;
     let action = args.text("action")?;
-    // Accept, and Dismiss of a suggestion, decide an inbox item: Python.
-    if !printable(id) || !["read", "snooze", "dismiss"].contains(&action) {
+    if !printable(id) || !["read", "snooze", "dismiss", "accept"].contains(&action) {
         return None;
     }
     let root = &ctx.root;
@@ -745,8 +744,20 @@ fn notify_act(args: &Parsed, ctx: &Ctx, started: Instant) -> Option<Outcome> {
     {
         return None;
     }
-    // Every refusal Python raises (`NotifyError`) stays with Python.
-    let row = items.iter().find(|row| string(row, "id") == Some(id))?;
+    let Some(row) = items.iter().find(|row| string(row, "id") == Some(id)) else {
+        // Python reads the clock, then looks the row up under the notify lock.
+        super::rust16::pin_naive_clock(root)?;
+        std::fs::create_dir_all(root.join("day")).ok()?;
+        careerbrew_vault::lock::with_exact_lock(&root.join("day/notifications.lock"), || ())
+            .ok()?;
+        let message = format!("no notification {id} (see: careerbrew notify list)");
+        return ctx.python_error("notify.act", "notifyerror", &message);
+    };
+    // Accept, and Dismiss of a suggestion, decide an inbox item, and the
+    // other refusals Python raises (`NotifyError`) stay with Python.
+    if action == "accept" {
+        return None;
+    }
     let status = string(row, "status")?;
     let kind = string(row, "kind")?;
     if action != "read" && !OPEN.contains(&status) {

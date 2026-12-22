@@ -1069,12 +1069,23 @@ mod no_sources {
             ctx.root.join("plugins.lock.json"),
             ctx.root.join("plugins"),
             ctx.root.join("agentbrew"),
-            ctx.root.join("work/sources.yaml"),
-            ctx.root.join("work/connectors.yaml"),
             repo_root()?.join("knowledge/evidence_sources"),
         ];
         for path in &empty {
             if !absent(path)? {
+                return None;
+            }
+        }
+        // A source in one of these needs its reader, so Python runs it.
+        for (file, key) in [
+            ("work/sources.yaml", "sources"),
+            ("work/connectors.yaml", "connectors"),
+        ] {
+            let map = super::super::rust18::peek_map_yaml(&ctx.root.join(file))?;
+            if !map
+                .get(key)
+                .is_none_or(|rows| rows.as_array().is_some_and(Vec::is_empty))
+            {
                 return None;
             }
         }
