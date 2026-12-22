@@ -56,6 +56,8 @@ Each entry has one primary home. Other workflows can reuse the same action or vi
 
 `day next` can suggest a higher-ranked task due today or overdue if it fits the free slot. It keeps the saved plan.
 
+With a study goal and no tasks yet, `day plan` and `day next` can schedule study without creating a task file.
+
 Today's plan uses the time left in the workday, including when you approve a goal. The `day plan` report lists tasks that need to be split or moved.
 
 **Setup (2/5)** — Projects and calendar improve the plan.

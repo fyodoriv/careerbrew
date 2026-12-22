@@ -2078,6 +2078,55 @@ const PLAN_SEALED: Setup = Setup {
 };
 
 #[test]
+fn a_study_goal_does_not_need_a_task_file() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "study-before-tasks",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            ("goals.yaml", "queue:\n- {id: graphs, kind: learn, title: Study graphs, topics: [graphs], minutes_per_day: 90}\n"),
+        ],
+    });
+    for command in ["plan", "next"] {
+        let (answer, _) = compare_live(&home, &["day", command], true, "study before tasks");
+        assert_eq!(answer.code, Some(0));
+        if command == "next" {
+            assert!(answer.stdout.contains("careerbrew teach next"));
+        }
+        let saved = std::fs::read(home.data.join("day/plan-2026-11-20.json")).unwrap();
+        let plan: serde_json::Value = serde_json::from_slice(&saved).unwrap();
+        assert!(plan["schedule"][0]["task"]
+            .as_str()
+            .unwrap()
+            .starts_with("goal:"));
+        assert!(!home.data.join("day/suggestions.jsonl").exists());
+        assert!(!home.data.join("work/tasks.yaml").exists());
+    }
+}
+
+#[test]
+fn an_unsupported_goal_hands_over_before_saving_a_plan() {
+    strict(NOW);
+    let home = prepare_setup(&Setup {
+        id: "study-missing-id",
+        cli: &[],
+        files: &[
+            (".plaintext", ""),
+            ("settings.yaml", "run_pages: false\n"),
+            (
+                "goals.yaml",
+                "queue: [{kind: learn, title: Study graphs}]\n",
+            ),
+        ],
+    });
+    for command in ["plan", "next"] {
+        native_refuses(&home, &["day", command], "goal without an id");
+    }
+}
+
+#[test]
 fn day_next_matches_python() {
     strict(NOW);
     assert_same(
