@@ -919,9 +919,16 @@ fn event_start(value: &str) -> Result<(NaiveDate, Option<&str>)> {
 }
 
 pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
+    gate_blocks_until(root, day, day.succ_opt().unwrap_or(day))
+}
+
+/// `projects.gate_blocks(day, until)`: open gates from `day` through `last`.
+pub fn gate_blocks_until(root: &Path, day: NaiveDate, last: NaiveDate) -> Result<Vec<Value>> {
     let every = load(root)?;
     let mut out = Vec::new();
-    for (name, project) in every.as_object().into_iter().flat_map(|rows| rows.iter()) {
+    let mut rows: Vec<_> = every.as_object().into_iter().flatten().collect();
+    rows.sort_by_key(|(name, _)| name.as_str());
+    for (name, project) in rows {
         let event = text(field(project, "event_on"));
         let Ok((on, start)) = event_start(&event) else {
             continue;
@@ -929,9 +936,7 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
         if on == day && start.is_none() {
             continue;
         }
-        if !text(field(project, "archived_at")).is_empty()
-            || !(day <= on && on <= day.succ_opt().unwrap_or(day))
-        {
+        if !text(field(project, "archived_at")).is_empty() || !(day <= on && on <= last) {
             continue;
         }
         let ready = readiness(name, project);
@@ -944,7 +949,13 @@ pub fn gate_blocks(root: &Path, day: NaiveDate) -> Result<Vec<Value>> {
             .flatten()
             .filter(|gate| !truthy(field(gate, "done")))
         {
-            let when = if on == day { "today" } else { "tomorrow" };
+            let when = if on == day {
+                "today".to_owned()
+            } else if Some(on) == day.succ_opt() {
+                "tomorrow".to_owned()
+            } else {
+                on.format("on %a %b %-d").to_string()
+            };
             let mut block = json!({
                 "id": format!("gate:{name}:{}", text(field(gate, "gate"))),
                 "title": format!("Prep gate: {}", text(field(gate, "text"))),
