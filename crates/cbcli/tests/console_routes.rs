@@ -130,7 +130,8 @@ fn failed_open(args: &[&str], port: u16, native: bool, hang: bool) -> (Vec<u8>, 
     for (path, script) in [
         (
             h.home.join("native"),
-            r#"export CAREERBREW_NATIVE_REPO="$HOME"
+            r#"echo routed >> "$HOME/routed"
+export CAREERBREW_NATIVE_REPO="$HOME"
 exec "$REAL_NATIVE" "$@""#,
         ),
         (
@@ -157,6 +158,7 @@ exit 1"#,
     let start = std::time::Instant::now();
     let out = run(&mut cmd, 2);
     let elapsed = start.elapsed();
+    assert_eq!(h.home.join("routed").exists(), native);
     assert_eq!(
         fs::read_to_string(h.home.join("starts")).unwrap(),
         "start\n"
@@ -197,6 +199,25 @@ fn a_failed_web_start_is_never_repeated_by_the_console() {
             assert!(!String::from_utf8_lossy(&expected.0).contains("another program"));
         }
         assert_eq!(failed_open(args, port, true, args[0] == "open"), expected);
+    }
+}
+
+#[test]
+fn open_checks_error_redaction_before_starting_a_server() {
+    for args in [&["open"][..], &["notify", "open"]] {
+        let case = Case::new("");
+        let h = &case.0;
+        fs::create_dir_all(&h.data).unwrap();
+        fs::write(h.data.join("sensitive-terms.txt"), [0xff]).unwrap();
+        let mut cmd = Command::new(common::BIN);
+        base(&mut cmd, h);
+        run(
+            cmd.args(args)
+                .env("CAREERBREW_NATIVE_PYTHON", h.home.join("missing")),
+            64,
+        );
+        assert!(!h.data.join("day/web.lock").exists());
+        assert!(case.events().is_empty());
     }
 }
 

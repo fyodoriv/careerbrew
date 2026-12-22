@@ -523,12 +523,7 @@ pub(super) fn start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         match super::start_url(ctx) {
             Ok(_) => {}
             // Python's RuntimeError: the server it started did not answer.
-            Err(true) => {
-                return cli_error(
-                    ctx,
-                    &format!("the web app did not start on port {port}: another program may use it (fix: careerbrew config set serve_port <free port>, or stop the other one)"),
-                );
-            }
+            Err(true) => return cli_error(ctx, &super::startup_message(port)),
             Err(false) => return crash(ctx, "web"),
         }
     }

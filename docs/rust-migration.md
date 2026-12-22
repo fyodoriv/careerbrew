@@ -7361,9 +7361,11 @@ pings it for up to 20 s, then opens the link. The server stays Python
 (`web_server` python); only the command is native. They still refuse
 (exit 64) in rare cases, and Python runs them: an expired, unreadable or
 per-run token, any program already listening on the port, a tracked pid
-that listens but answers slowly, `web_server` native, no checkout Python,
-a server that does not answer in 20 s (the child is stopped and
-`day/web.json` cleared first), `open --report`, and `notify open <id>`.
+that listens but answers slowly, an unavailable launcher, `open --report`
+and `notify open <id>`. If a newly launched child exits or fails to answer
+in 20 seconds, Rust stops it and clears `day/web.json`. It prints the
+redacted error, records one `cli.error` and exits 2 without starting a
+second server (#743).
 Tests: `open_and_notify_open_start_the_web_app_when_it_is_not_running` in
 `step_rust28a.rs` stops the server between runs and compares stdout, exit
 code and the browser link with Python; with `CAREERBREW_NATIVE_PYTHON` set
