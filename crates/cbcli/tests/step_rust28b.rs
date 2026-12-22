@@ -542,13 +542,18 @@ fn day_start_plain_runs_natively() {
             PLAIN,
             (
                 "profile.yaml",
-                "sensitive: [checkout, questions, work day]\n",
+                // "mdwork" spans the traps path and the next say call.
+                "sensitive: [mdwork, checkout, questions]\n",
             ),
         ],
         "current",
     );
     for args in PLAIN_FORMS {
-        assert_same(&h, args, true, "day start with terms");
+        let (start, _) = compare_live(&h, args, true, "day start with terms");
+        if !args.contains(&"--json") {
+            assert!(start.stdout.contains("shell-traps.md\nwork day start:"));
+            assert!(start.stdout.contains("[REDACTED](s)"));
+        }
     }
     // A settings step that needs a signed-in browser, with no probe set.
     let h = plain_home(
