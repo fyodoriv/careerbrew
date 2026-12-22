@@ -289,6 +289,9 @@ build the release CLI.
 Linux tests three disjoint package groups. `xtask` and `cli-nextest` each
 select one package and `workspace-libs` selects every other package. The CLI
 part runs its tests with pinned nextest and runs doctests with Cargo.
+The CLI part includes the [Python dependency census](rust-migration.md#python-dependency-census-1236-1237).
+It compares the measured rows to `config/python-need.csv` and checks for
+new refusals against the merge base with main.
 macOS runs
 `careerbrew-xtask`, including Darwin resource tests. For the other packages,
 `new-user` selects tests whose names contain `new_user` and `workspace-rest`

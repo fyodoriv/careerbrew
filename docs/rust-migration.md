@@ -12,6 +12,30 @@ five minutes on hosted Linux. One planted regression must fail the check.
 and reasons and count them until an offline test proves otherwise.
 **Anchor.** Issue #1236 (2026) sets the cutover metric and deadlines.
 
+Run `cargo xtask python-need` to compare with `config/python-need.csv`.
+Use the `init` total for S15. The other two totals show the cost of a
+signed plugin and terminal output separately. Each home starts with native
+`init`. Each command gets a fresh copy so a write cannot affect the next
+measurement. The plugin fixture uses a temporary SSH key, a verified local
+Git tag and an encrypted release lock. The terminal case uses a PTY for
+standard output. No home output goes into the table.
+
+The CLI integration test reads argument arrays from tracked `step_*.rs`
+tests. It prefers literal, short, parser-accepted cases and substitutes a
+synthetic value for test variables. The bare routes use the parity harness.
+The census measures one invocation per command. A native domain error still
+counts as handled. Exit 64 and an attempted Python launch both count as
+refusals, even when the parent exits successfully. The web count includes
+each method and path marked `Owner::Python` in the server table. A ported
+route may still forward some requests. The watcher row measures
+`day watch on` separately from the CLI status request.
+
+After a port, run `cargo xtask python-need --write` and commit the updated
+table with the code. State the number of refusals removed in the PR.
+The hosted CLI tests reject a stale table or a new dependency in any home,
+including one offset by an improvement elsewhere. See #1236 for the cutover
+targets. Paired timing is no longer a condition for merging a port.
+
 ## Ports resumed (2026-12-14)
 
 The owner ended the port freeze from #547 on 2026-12-14 (issue #887). Route
