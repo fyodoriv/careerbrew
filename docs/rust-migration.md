@@ -9035,11 +9035,11 @@ Python handles unreadable inputs and grants to read business text.
 
 | Commands | When Python still handles a plugin input |
 |---|---|
-| Feed and team edits | A plugin contributes a roster to a team edit, mark or retriage. Feed cycles and live start or status defer for plugin sources. |
+| Feed and team edits | A plugin contributes a roster to a team edit, mark or retriage. Feed cycles and live start or status defer for plugin sources. Team feed defers for team project priority. |
 | Notifications | The team supplies a minimum priority for checks or status. |
-| Day checks, updates and questions | Plugin steps, skills, commands or team work days can change the plan. The active-day check does not build a plan. |
+| Day checks, updates and questions | Day check needs Python to inspect the Agentfiles of installed plugins. Local checkout paths, plugin steps, skills, commands or team work days can change plan inputs. The active-day check does not build a plan. |
 | Day wrap and loop | Team settings supply work hours, days or wrap time. |
-| Inbox and suggestions | The inbox needs plugin evidence, proof resources or ranking defaults. A group decision needs team project priority. Python stores suggestions for an installed plugin. |
+| Inbox and suggestions | The inbox needs plugin evidence, proof resources or ranking defaults. A group decision needs team project priority. Single decisions load saved items directly. Python stores suggestions for an installed plugin. |
 
 The export cases put a plugin term in a public report and a peer lesson.
 The display cases check the replacement text in `data show` and
@@ -9053,6 +9053,18 @@ the archive and compares the restored files.
 - **Success**: All 5 output probes hide the term, the control exposes it, all 31 newly native commands match with business reading denied, and 4 connector cases match. No new Python dependencies and 0 S3 findings.
 - **Pivot**: For 1 mismatch, hand the unsupported input to Python before writing and record the limit.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+A plugin can have a legacy step in its installed Agentfile even without
+a local checkout. With one missing step Python returned 1 and listed it.
+Rust had reported ready and returned 0. The handler now hands this check
+to Python before taking a plan lock.
+
+The plugin cases use a synthetic term in an inbox id, plugin name, roster
+and proposed task. For commands that hide names or only print a fixed
+message, the term list also covers the visible text. Changing only the
+terms file makes the same output visible again. A damaged lock stops
+before writes. A stale hash does not remove the policy. As in Python,
+plugin verification checks the hash separately.
 
 ## The focus build in the day library (#1256)
 

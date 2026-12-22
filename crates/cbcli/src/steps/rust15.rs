@@ -96,8 +96,16 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     // Session operations and the active-day check do not build the plan.
     if !name.starts_with("work.session.") && name != "day.active" && ctx.plugins_present() {
         let plugins = careerbrew_setup::redaction::installed()?;
+        // plugin_preflight checks installed Agentfiles even without work_steps.
+        if name == "day.check" && !plugins.is_empty() {
+            return None;
+        }
         if plugins.iter().any(|p| {
-            p.manifest.get("work_steps").is_some()
+            // plan.build also inspects local checkouts through start.view.
+            p.entry
+                .get("local_path")
+                .is_some_and(|v| !v.is_null() && v.as_str() != Some(""))
+                || p.manifest.get("work_steps").is_some()
                 || ["skills", "commands"]
                     .iter()
                     .any(|key| p.manifest["provides"].get(*key).is_some())

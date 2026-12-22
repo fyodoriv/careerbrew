@@ -148,13 +148,20 @@ fn signed_plugin_commands_match_python() {
 }
 
 fn policy(text: &str) -> Home {
+    let h = policy_only(text);
+    let work = h._dir.path().join("snap/data/work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(work.join("note.txt"), "synthetic business note\n").unwrap();
+    h
+}
+
+fn policy_only(text: &str) -> Home {
     let h = fixture(&[
         (".plaintext", ""),
         (
             "plugins.lock.json",
             r#"{"plugins":{"demo":{"name":"demo","version":"1","origin":"plugin:demo"}}}"#,
         ),
-        ("work/note.txt", "synthetic business note\n"),
     ]);
     let plugin = h._dir.path().join("snap/data/plugins/demo");
     fs::create_dir_all(&plugin).unwrap();
@@ -268,14 +275,29 @@ fn plugin_evidence_with_outlook_allowed_defers() {
 fn signed_feed_and_day_commands_match_python() {
     common::strict(NOW);
     let h = signed_home(&[(".plaintext", ""), ("settings.yaml", "timezone: Etc/UTC\n")]);
+    check_feed_and_day(&h);
+}
+
+fn check_feed_and_day(h: &Home) {
     let input = h.home.join("invalid.jsonl");
-    fs::write(h._dir.path().join("snap/home/invalid.jsonl"), "!invalid\n").unwrap();
+    fs::write(
+        h._dir.path().join("snap/home").join("invalid.jsonl"),
+        "!invalid\n",
+    )
+    .unwrap();
     refuses(
-        &h,
+        h,
         &[
             "day", "suggest", "--plugin", "demo", "--what", "w", "--why", "y", "--accept", "a",
         ],
     );
+    refuses(h, &["day", "check"]);
+    assert!(!oracle::assert_same(
+        h,
+        &["day", "check"],
+        false,
+        "Python checks installed workflows"
+    ));
     for args in [
         &["work", "feed", "show"][..],
         &["work", "feed", "links"],
@@ -296,8 +318,9 @@ fn signed_feed_and_day_commands_match_python() {
         &["work", "live", "status"],
         &["notify", "check"],
         &["notify", "act", "n-9999", "read"],
+        &["work", "session", "handoff", "sess-1", "Next is review."],
         &["day", "active"],
-        &["day", "check"],
+        &["day", "question", "recheck"],
         &["day", "update", "/careerbrew", "--status", "running"],
         &["day", "question", "add", "/synth-missing", "q"],
         &["day", "wrap"],
@@ -316,7 +339,7 @@ fn signed_feed_and_day_commands_match_python() {
         &["work", "promise", "scan"],
     ] {
         let label = args[..args.len().min(3)].join(" ");
-        oracle::assert_same(&h, args, true, &label);
+        oracle::assert_same(h, args, true, &label);
     }
 }
 
@@ -402,7 +425,7 @@ fn plugin_files_and_team_defaults_defer_before_writes() {
         "activity reads the day record only",
     );
 
-    let h = policy("work_steps: [/synthetic]");
+    let h = plugin_policy_home("work_steps: [/synthetic]");
     refuses(&h, &["day", "update", "/careerbrew", "--status", "running"]);
     oracle::assert_same(
         &h,
@@ -427,4 +450,228 @@ fn missing_session_needs_no_utc_timestamp() {
         "missing session before the UTC write check",
     );
     assert_eq!(out.code, Some(2));
+}
+
+fn plugin_policy_home(manifest: &str) -> Home {
+    let h = policy_only(manifest);
+    let snap = h._dir.path().join("snap");
+    let root = snap.join("data");
+    fs::write(root.join("settings.yaml"), "timezone: Etc/UTC\n").unwrap();
+    careerbrew_vault::synthetic::key_for_data(&root, &snap.join("home/backup.key"), true).unwrap();
+    h
+}
+
+#[test]
+fn business_reading_denied_matches_for_every_feed_and_day_command() {
+    common::strict(NOW);
+    let h = plugin_policy_home("policy:\n  agent_may_read_business: false");
+    check_feed_and_day(&h);
+}
+
+#[test]
+fn connector_denial_matches_before_and_after_a_lock_change() {
+    common::strict(NOW);
+    let h =
+        plugin_policy_home("policy:\n  allowed_connectors: []\n  agent_may_read_business: false");
+    let lock = h._dir.path().join("snap/data/plugins.lock.json");
+    let work = h._dir.path().join("snap/data/work");
+    fs::create_dir_all(&work).unwrap();
+    fs::write(
+        work.join("connectors.yaml"),
+        "connectors:\n- kind: outlook\n  token: env:MISSING_SYNTHETIC\n",
+    )
+    .unwrap();
+    let args = [
+        &["work", "live", "start"][..],
+        &["work", "feed", "cycle"],
+        &["notify", "check"],
+        &["work", "live", "status"],
+    ];
+    for cmd in args {
+        oracle::assert_same(&h, cmd, true, "no connectors allowed");
+    }
+    // installed() reads the current manifest. Only verify() checks the hash.
+    let mut changed: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    changed["plugins"]["demo"]["tree_sha256"] = "0".repeat(64).into();
+    fs::write(&lock, changed.to_string()).unwrap();
+    for cmd in args {
+        oracle::assert_same(&h, cmd, true, "wrong hash cannot override the denial");
+    }
+    let (out, _) = oracle::compare_live(
+        &h,
+        &["mail", "scan"],
+        true,
+        "wrong hash still denies connector",
+    );
+    assert!(out.stdout.contains("0 account(s)"));
+    // Starting a roster records the sources, it does not fetch from them.
+    fs::write(
+        work.join("live-sources.yaml"),
+        "sources:\n- name: messages\n  kind: chat\n  adapter: connector\n  connector: outlook\n",
+    )
+    .unwrap();
+    for cmd in [args[0], args[2], args[3]] {
+        oracle::assert_same(&h, cmd, true, "denied connector in the live roster");
+    }
+    // Coverage with a populated source list still belongs to Python.
+    refuses(&h, args[1]);
+    fs::write(&lock, "{").unwrap();
+    for cmd in args {
+        refuses(&h, cmd);
+    }
+}
+
+#[test]
+fn local_plugin_checkout_stays_with_python_before_plan_writes() {
+    common::strict(NOW);
+    let h = plugin_policy_home("policy: {}");
+    let checks = [
+        &["day", "update", "/careerbrew", "--status", "running"][..],
+        &["day", "question", "add", "/careerbrew", "Ask?"],
+    ];
+    for args in checks {
+        oracle::assert_same(&h, args, true, "plan without a local checkout");
+    }
+    let lock = h._dir.path().join("snap/data/plugins.lock.json");
+    let mut change: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    change["plugins"]["demo"]["local_path"] = "/synthetic/checkout".into();
+    fs::write(lock, change.to_string()).unwrap();
+    for args in checks {
+        refuses(&h, args);
+    }
+    refuses(&h, &["day", "check"]);
+    oracle::assert_same(&h, &["day", "active"], true, "no checkout lookup");
+}
+
+fn inbox_with_terms(h: &Home) {
+    let day = h._dir.path().join("snap/data/day");
+    fs::create_dir_all(&day).unwrap();
+    let rows = serde_json::json!({"items":[
+        {"data":{"plugin":"demo","ref":"r1","task":""},"id":"plugin-mintglow","kind":"plugin","origin":"plugin:demo","status":"open","type":"proposal"},
+        {"data":{},"id":"note-mintglow","kind":"note","status":"open","type":"question"},
+        {"data":{"project":"alpha"},"id":"source-mintglow","kind":"source","status":"expired","type":"proposal","expired":{"at":"2026-11-19T12:00:00+00:00"}}
+    ]});
+    fs::write(day.join("inbox.json"), rows.to_string()).unwrap();
+}
+
+#[test]
+fn direct_decisions_use_saved_items_even_with_team_priority() {
+    common::strict(NOW);
+    let h = plugin_policy_home(
+        "team_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]",
+    );
+    fs::write(
+        h._dir.path().join("snap/data/plugins/demo/teams.yaml"),
+        "example: {}\n",
+    )
+    .unwrap();
+    inbox_with_terms(&h);
+    for args in [
+        &["day", "accept", "plugin-mintglow"][..],
+        &["day", "dismiss", "plugin-mintglow"],
+        &["day", "answer", "note-mintglow", "An answer"],
+        &["day", "reopen", "source-mintglow"],
+    ] {
+        let (out, _) =
+            oracle::compare_live(&h, args, true, "single decision with project priority");
+        assert_eq!(out.code, Some(0), "{args:?}: {}", out.stdout);
+    }
+    refuses(&h, &["day", "accept-all", "grp-0000000000"]);
+    refuses(&h, &["day", "dismiss-all", "grp-0000000000"]);
+}
+
+#[test]
+fn terms_in_arguments_rows_and_messages_are_redacted() {
+    common::strict(NOW);
+    let h =
+        plugin_policy_home("sensitive_terms: terms.txt\npolicy:\n  agent_may_read_business: false");
+    inbox_with_terms(&h);
+    let root = h._dir.path().join("snap/data");
+    let terms = root.join("plugins/demo/terms.txt");
+    fs::create_dir_all(root.join("work")).unwrap();
+    fs::write(
+        root.join("work/team.yaml"),
+        "team:\n- name: mintglow\n  chat: U0TEST\n",
+    )
+    .unwrap();
+    // The restricted roster hides names. Feed show and work task use fixed
+    // messages here, so place terms inside those messages as well.
+    let probes = [
+        (
+            &[
+                "day", "suggest", "--plugin", "mintglow", "--what", "w", "--why", "y", "--accept",
+                "a",
+            ][..],
+            "mintglow",
+        ),
+        (&["day", "accept", "plugin-mintglow"][..], "mintglow"),
+        (&["work", "team", "list"][..], "teammate"),
+        (&["work", "feed", "show"][..], "no events yet"),
+        (
+            &["work", "task", "Review mintglow", "--why", "mintglow"][..],
+            "proposed",
+        ),
+    ];
+    fs::write(&terms, "mintglow\nteammate\nno events yet\nproposed\n").unwrap();
+    for (args, term) in probes {
+        let (out, _) = oracle::compare_live(&h, args, true, "plugin term in output");
+        assert!(
+            out.stdout.contains("[REDACTED]"),
+            "{args:?}: {}",
+            out.stdout
+        );
+        assert!(!out.stdout.contains(term) && !out.stdout.contains("mintglow"));
+    }
+    // A stored feed needs Python. Never print the event during handoff.
+    let feed = root.join("work/feed");
+    fs::create_dir_all(&feed).unwrap();
+    let event = feed.join("events.jsonl");
+    fs::write(
+        &event,
+        r#"{"id":"ev-1","title":"mintglow","source":"demo"}"#,
+    )
+    .unwrap();
+    refuses(&h, &["work", "feed", "show"]);
+    fs::remove_file(event).unwrap();
+    // Remove just the matching terms. An empty or unrelated answer cannot
+    // satisfy the positive assertions above and this control together.
+    fs::write(terms, "unrelatedterm\n").unwrap();
+    for (args, term) in probes {
+        let (out, _) = oracle::compare_live(&h, args, true, "control without the matching term");
+        assert!(out.stdout.contains(term), "{args:?}: {}", out.stdout);
+    }
+}
+
+#[test]
+fn plugin_preflight_detects_a_missing_legacy_step() {
+    common::strict(NOW);
+    let h = plugin_policy_home("policy: {}");
+    fs::write(
+        h._dir.path().join("snap/data/plugins/demo/Agentfile.yaml"),
+        "workSteps: [/synthetic-lost]\n",
+    )
+    .unwrap();
+    let args = &["day", "check"];
+    let (out, served) =
+        oracle::compare_live(&h, args, false, "plugin preflight with a missing step");
+    assert!(!served);
+    if out.code != Some(64) {
+        assert_eq!(out.code, Some(1));
+        assert!(out.stdout.contains("1 missing legacy step"));
+    }
+    refuses(&h, args);
+}
+
+#[test]
+fn team_feed_reads_project_priority_even_with_no_events() {
+    common::strict(NOW);
+    let h = policy_only("policy:\n  agent_may_read_business: false");
+    let args = &["work", "team", "feed"];
+    oracle::assert_same(&h, args, true, "no team priority");
+    let plugin = h._dir.path().join("snap/data/plugins/demo");
+    fs::write(plugin.join("teams.yaml"), "example: {}\n").unwrap();
+    fs::write(plugin.join("careerbrew-plugin.yaml"),
+        "name: demo\nversion: '1'\npolicy:\n  agent_may_read_business: false\nteam_settings: teams.yaml\nsettings_defaults:\n  project_priority: [alpha]\n",
+    ).unwrap();
+    refuses(&h, args);
 }

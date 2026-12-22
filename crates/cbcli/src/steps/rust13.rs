@@ -102,6 +102,10 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         {
             return None;
         }
+        // team.feed reads the ranking before looking for the first event.
+        if name == "work.team.feed" && ctx.team_layers()?.contains_key("project_priority") {
+            return None;
+        }
         if name == "work.feed.cycle"
             && !careerbrew_live::live::plugin_files("sources")
                 .ok()?

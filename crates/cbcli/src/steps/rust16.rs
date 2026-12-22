@@ -2164,9 +2164,8 @@ fn promise_add_record(
 // ---------- the day inbox (wave 7, #1255) ----------
 //
 // The inbox itself is `careerbrew_day::inbox`, shared with the web app.
-// `day suggest` is served only for its "not installed" error (no plugin
-// lock file exists here), and `day suggestions` only when no decision could
-// lower a weight.
+// `day suggest` serves the error for an unknown plugin. `day suggestions`
+// serves only when no decision could lower a weight.
 
 fn cstr<'a>(value: &'a Canon, key: &str) -> Option<&'a str> {
     match get(value, key) {
