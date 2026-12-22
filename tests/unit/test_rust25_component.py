@@ -24,8 +24,9 @@ from careerbrew import __version__
 ROOT = Path(__file__).resolve().parents[2]
 ORACLE = ROOT / "tests" / "oracles" / "rust25.py"
 FIXTURE = json.loads((ROOT / "tests" / "fixtures" / "web" / "rust25-cases.json").read_text())
-# native-live: answered natively, but not a record case (its body depends on the warmer).
-NATIVE = {c["id"] for c in FIXTURE["cases"] if c["owner"] in {"native", "native-live"}}
+NATIVE = {c["id"] for c in FIXTURE["cases"] if c["owner"] == "native"}
+# Answered natively, but never recorded: the body depends on the warmer.
+LIVE = {c["id"] for c in FIXTURE["cases"] if c["owner"] == "native-live"}
 FORWARDED = {c["id"] for c in FIXTURE["cases"] if c["owner"] == "python"}
 
 
@@ -122,7 +123,7 @@ def test_every_native_case_answers_byte_for_byte_like_the_python_server(candidat
 def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tmp_path: Path) -> None:
     env = synthetic_env(tmp_path)
     rows = [json.loads(line) for line in run([sys.executable, "-I", "-B", str(ORACLE), "--forward", str(candidate)], env).splitlines()]
-    assert {r["case"] for r in rows} == NATIVE | FORWARDED
+    assert {r["case"] for r in rows} == NATIVE | LIVE | FORWARDED
     for row in rows:
         if row["case"] == "live-ping":  # the warmer's progress is a race between two servers, not the front
             for side in ("python", "native"):
@@ -131,7 +132,7 @@ def test_forwarded_routes_reach_the_python_handler_unchanged(candidate: Path, tm
         if row["case"] in {"feed-asks-empty", "feed-asks-limit"}:
             # The two processes warm independently. The cache has its own lifecycle test below.
             for side in ("python", "native"):
-                assert dict(row[side]["headers"])["x-careerbrew-cache"] in {"hit", "miss"}
+                assert dict(row[side]["headers"]).get("x-careerbrew-cache") in {"hit", "miss"}, (side, row[side])
                 row[side]["headers"] = [h for h in row[side]["headers"] if h[0] != "x-careerbrew-cache"]
         assert row["python"] == row["native"], row["case"]
     prep = next(row for row in rows if row["case"] == "work-projects-prep")
