@@ -209,6 +209,7 @@ uv run careerbrew jobs metric funnel --json  # current and baseline counts and p
 uv run careerbrew jobs plan
 uv run careerbrew jobs log Acme target screen --date 2026-12-03   # an application stage; --date keeps a stage logged late in its own week
 uv run careerbrew jobs week            # compare nine metrics with their baselines, targets and pivot lines
+# With a saved switch plan, the target is the plan's weeks and hours, and the pivot is at least that target.
 uv run careerbrew jobs week --json     # comparisons by metric, plus the lines that crossed
 uv run careerbrew jobs metric hours-per-offer   # one number; the last line is the number (for indie measure)
 uv run careerbrew career gain add --stage screen --tool careerbrew --how "..." --evidence <pointer> --spend-usd 80   # a career gain one of your tools led to

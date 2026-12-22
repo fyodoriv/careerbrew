@@ -53,9 +53,22 @@ def stories() -> list[dict[str, Any]]:
     return (store.read_yaml(stories_path(), {}) or {}).get("stories", [])
 
 
+def normalize_competencies(competencies: list[str]) -> list[str]:
+    labels = (label.strip().casefold() for label in competencies)
+    return list(dict.fromkeys(label for label in labels if label))
+
+
 def add_story(title: str, competencies: list[str], situation: str = "", action: str = "", result: str = "") -> dict[str, Any]:
     data = {"stories": stories()}
-    s = {"id": f"s{len(data['stories']) + 1:02d}", "title": title, "competencies": competencies, "situation": situation, "action": action, "result": result, "added": calendar.now_utc().date().isoformat()}
+    s = {
+        "id": f"s{len(data['stories']) + 1:02d}",
+        "title": title,
+        "competencies": normalize_competencies(competencies),
+        "situation": situation,
+        "action": action,
+        "result": result,
+        "added": calendar.now_utc().date().isoformat(),
+    }
     data["stories"].append(s)
     store.write_yaml(stories_path(), data)
     return s
@@ -77,8 +90,8 @@ def _auto_items(step: dict[str, Any]) -> list[dict[str, Any]]:
             }
         )
     if step["id"] in ("behavioral", "bar-raiser", "hiring-manager"):
-        st = stories()
-        comps = {c for s in st for c in s.get("competencies", [])}
+        st = [s for s in stories() if all(isinstance(s.get(field), str) and s[field].strip() for field in ("situation", "action", "result"))]
+        comps = {c for s in st for c in normalize_competencies(s.get("competencies") or [])}
         ok = len(st) >= MIN_STORIES and len(comps) >= MIN_COMPETENCIES
         items.append(
             {

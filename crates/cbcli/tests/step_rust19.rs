@@ -152,7 +152,7 @@ fn prep_story_matches_python() {
             "story",
             "Shipped synthetic thing",
             "--competencies",
-            "design,,delivery",
+            " Design,,DESIGN , delivery, ",
         ],
         "prep.story first",
     );
@@ -416,7 +416,7 @@ const PLAINTEXT: (&str, &str) = (".plaintext", "");
 
 const STORIES: (&str, &str) = (
     "prep/stories.yaml",
-    "stories:\n- id: s01\n  title: Synthetic launch\n  competencies: [impact, ownership]\n- id: s02\n  title: Synthetic conflict\n  competencies: [conflict]\n",
+    "stories:\n- id: s01\n  title: Synthetic launch\n  competencies: [impact, ' Impact ', ownership, ' ']\n  situation: A synthetic launch\n  action: Led the launch\n  result: It shipped\n- id: s02\n  title: Synthetic conflict\n  competencies: [conflict]\n",
 );
 
 const STALE: (&str, &str) = (
