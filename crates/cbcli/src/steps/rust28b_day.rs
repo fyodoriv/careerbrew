@@ -505,8 +505,11 @@ fn ownership(home: &Path, name: &str) -> Option<Option<String>> {
 
 /// `mcp_check._github_cli_token()`.
 fn github_cli_token() -> Option<String> {
-    let gh = which("gh")?;
-    let mut child = Command::new(gh)
+    probe_token(Command::new(which("gh")?), Duration::from_secs(8))
+}
+
+fn probe_token(mut command: Command, timeout: Duration) -> Option<String> {
+    let mut child = command
         .args(["auth", "token", "--hostname", "github.com"])
         .env_remove("GH_TOKEN")
         .env_remove("GITHUB_TOKEN")
@@ -545,8 +548,8 @@ fn github_cli_token() -> Option<String> {
         }
         let _ = send.send(Some(data));
     });
-    let deadline = Instant::now() + Duration::from_secs(8);
-    let data = match receive.recv_timeout(Duration::from_secs(8)) {
+    let deadline = Instant::now() + timeout;
+    let data = match receive.recv_timeout(timeout) {
         Ok(Some(data)) => data,
         _ => {
             finish(&mut child);
@@ -635,6 +638,16 @@ fn port_open(host: &str, port: u32) -> bool {
 /// is a `ValueError` (launchd output that does not decode, a URL or port
 /// `urlsplit` refuses), which makes the host one unreadable row.
 fn host_rows(host: &str, servers: &Map<String, Value>, home: &Path) -> Option<Result<Vec<J>, ()>> {
+    check_servers(host, servers, home, launchctl, github_cli_token)
+}
+
+fn check_servers(
+    host: &str,
+    servers: &Map<String, Value>,
+    home: &Path,
+    launchctl: impl Fn(&str) -> Result<Option<String>, ()>,
+    github_cli_token: impl Fn() -> Option<String>,
+) -> Option<Result<Vec<J>, ()>> {
     let Ok(launchd_path) = launchctl("PATH") else {
         return Some(Err(()));
     };
@@ -1997,4 +2010,128 @@ pub fn day_start(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         code: 0,
         emit_event: true,
     })
+}
+
+#[cfg(test)]
+mod connector_tests {
+    use super::*;
+
+    // Linux omits desktop rows in mcp_rows. Test the same decision on both
+    // platforms without consulting the desktop or a real credential store.
+    #[test]
+    fn mismatch_requires_two_known_values_and_never_prints_either() {
+        let tmp = tempfile::tempdir().unwrap();
+        let supported = "https://api.githubcopilot.com/mcp";
+        for (url, desktop, cli, mismatch, lookup) in [
+            (
+                supported,
+                Some("synthetic-old"),
+                Some("synthetic-new"),
+                true,
+                true,
+            ),
+            (
+                supported,
+                Some("synthetic-same"),
+                Some("synthetic-same"),
+                false,
+                true,
+            ),
+            (supported, Some("synthetic-old"), None, false, true),
+            (
+                "https://example.com/mcp",
+                Some("synthetic-other"),
+                None,
+                false,
+                false,
+            ),
+            (supported, None, None, false, false),
+        ] {
+            let server =
+                serde_json::json!({"url":url,"headers":{"Authorization":"Bearer ${GITHUB_TOKEN}"}});
+            let servers = Map::from_iter([("fixture".into(), server)]);
+            let called = std::cell::Cell::new(false);
+            let rows = check_servers(
+                "claude",
+                &servers,
+                tmp.path(),
+                |key| {
+                    Ok(if key == "GITHUB_TOKEN" {
+                        desktop.map(str::to_owned)
+                    } else {
+                        None
+                    })
+                },
+                || {
+                    called.set(true);
+                    cli.map(str::to_owned)
+                },
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(called.get(), lookup);
+            assert_eq!(
+                rows.iter().any(|row| jt(row, "value").contains("mismatch")),
+                mismatch
+            );
+            if url != supported {
+                assert!(rows
+                    .iter()
+                    .all(|row| matches!(jf(row, "ok"), Some(J::B(true)))));
+            }
+            let mut text = String::new();
+            for row in &rows {
+                dump(row, &mut text);
+            }
+            assert!(!text.contains("synthetic-"));
+        }
+    }
+
+    // Run the fixture through the shell without creating an executable file.
+    fn fake(script: &str) -> Command {
+        let mut cmd = Command::new("/bin/sh");
+        cmd.env_clear()
+            .env("GH_TOKEN", "synthetic")
+            .env("GITHUB_TOKEN", "synthetic")
+            .args(["-c", script, "gh"]);
+        cmd
+    }
+
+    #[test]
+    fn probe_scrubs_environment_and_input_and_accepts_only_one_clean_value() {
+        let probe = |script| probe_token(fake(script), Duration::from_secs(3));
+        let good = r#"
+            [ "$#" = 4 ] && [ "$*" = "auth token --hostname github.com" ] || exit 1
+            [ -z "${GH_TOKEN+x}${GITHUB_TOKEN+x}" ] || exit 2
+            if read -r line; then exit 3; fi
+            echo synthetic-current"#;
+        assert_eq!(probe(good).as_deref(), Some("synthetic-current"));
+        for script in [
+            "exit 0",
+            "printf 'synthetic one\nsynthetic two'",
+            "echo synthetic-current; exit 1",
+        ] {
+            assert!(probe(script).is_none());
+        }
+        assert_eq!(probe("printf '%04096d' 0"), Some("0".repeat(4096)));
+    }
+
+    #[test]
+    fn probe_reaps_a_silent_or_oversized_child() {
+        for output in ["", "printf '%04097d' 0"] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut cmd = fake(&format!("echo $$ > pid\n{output}\nexec /bin/sleep 30"));
+            cmd.current_dir(dir.path());
+            let started = Instant::now();
+            assert!(probe_token(cmd, Duration::from_secs(3)).is_none());
+            let elapsed = started.elapsed();
+            let pid = std::fs::read_to_string(dir.path().join("pid")).unwrap();
+            let alive = Command::new("/bin/kill")
+                .args(["-0", pid.trim()])
+                .output()
+                .unwrap();
+            assert!(!alive.status.success());
+            assert!(elapsed < Duration::from_secs(15));
+        }
+    }
 }

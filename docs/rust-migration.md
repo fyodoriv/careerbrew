@@ -9590,15 +9590,20 @@ An unassessable ladder also refuses.
 - **Pivot**: more than 3 input groups that need a refusal after one fix round. Then stop and report the list.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
 
-## Recorded startup and pairing suites (#1236 package 1)
-
-### Day-start repair and connector checks (#303)
+## Day-start repair and connector checks (#303)
 
 - **Hypothesis** — Native checks can reproduce failed repairs and stale connector warnings without looking up real credentials or running an update.
 - **Measurement** — Compare #422 and #1137 with `cargo test --locked -p careerbrew-cli --test startup_checks` and the native connector unit tests.
 - **Success** — Preserve the three-line tail, 200-character limit, repair order, exit codes and text and JSON details. Reject malformed responses and 4,097 bytes. Accept 4,096 bytes. Leave no live child after timeout or overflow. Retire two Python suites.
 - **Pivot** — Keep the affected suite for any lost assertion, surviving child, exposed value or unexpected lookup.
 - **Anchor** — [Original repair behavior](../src/careerbrew/workday/self_update.py) and [connector checks](../src/careerbrew/workday/mcp_check.py) at `3efe58ea1` (2026).
+
+The desktop connector rows run on macOS. Linux skips them in normal day start.
+The native unit tests supply the desktop values and fake command on both platforms.
+They check that an unknown value or unrelated server never starts a credential lookup.
+The repair tests run the native update command with a temporary launcher and fake tools.
+
+## Recorded startup and pairing suites (#1236 package 1)
 
 **Hypothesis.** Recording the startup flag matrix and the masked refresh
 observations lets the startup, day and pairing tests run without the
