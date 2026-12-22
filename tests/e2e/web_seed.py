@@ -11,8 +11,12 @@ import contextlib
 import io
 import json
 import os
+import selectors
+import signal
+import subprocess
 import sys
 import tempfile
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -148,6 +152,50 @@ def main(fix: Path) -> None:
     cb("connect", "slack", "--ref", "env:CB_SLACK", "--no-verify")
 
 
+def serve_seeded_native(port: int) -> int:
+    """Announce readiness only after this front binds and its handler answers."""
+    from careerbrew import server
+
+    token = os.environ.get("CAREERBREW_SERVE_TOKEN")
+    if not token:
+        raise SystemExit("the native browser fixture requires its synthetic token")
+    cb("config", "set", "web_server", "native")
+    command, extra = server.serve_command(port)
+    env = {**os.environ, **extra, "CAREERBREW_NATIVE": "off"}
+    address = f"http://127.0.0.1:{port}/"
+
+    def stop(signum: int, _frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    handlers = {sig: signal.signal(sig, stop) for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+    try:
+        with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, text=True) as front:
+            try:
+                assert front.stdout is not None
+                with selectors.DefaultSelector() as selector:
+                    selector.register(front.stdout, selectors.EVENT_READ)
+                    if not selector.select(timeout=45) or not front.stdout.readline().startswith(f"careerbrew web app (native): {address}"):
+                        raise SystemExit("the native browser fixture did not announce its own port")
+                deadline = time.monotonic() + 60
+                while time.monotonic() < deadline and front.poll() is None:
+                    if server._ping(port, token):
+                        print(f"careerbrew web app: {address}", flush=True)
+                        return front.wait()
+                    time.sleep(0.1)
+                raise SystemExit("the native browser fixture's Python handler did not answer")
+            finally:
+                if front.poll() is None:
+                    front.terminate()
+                    try:
+                        front.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        front.kill()
+                        front.wait()
+    finally:
+        for sig, handler in handlers.items():
+            signal.signal(sig, handler)
+
+
 def serve_next_step(fix: Path, day: date) -> None:
     """Own one minimal synthetic world for the Next step case."""
     with tempfile.TemporaryDirectory(prefix="careerbrew-next-step-") as folder:
@@ -199,6 +247,8 @@ def serve_next_step(fix: Path, day: date) -> None:
 if __name__ == "__main__":
     if sys.argv[1:] == ["--next-step"]:
         serve_next_step(Path(__file__).resolve().parents[1] / "fixtures", date.fromisoformat(os.environ["CAREERBREW_NEXT_STEP_DAY"]))
+    elif len(sys.argv) == 3 and sys.argv[1] == "--serve-native":
+        raise SystemExit(serve_seeded_native(int(sys.argv[2])))
     elif len(sys.argv) == 2:
         main(Path(sys.argv[1]))
     else:

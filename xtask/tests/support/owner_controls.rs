@@ -8,12 +8,25 @@ mod capture_actions {
         execute_bounded(c, d)
     }
 }
+// The time scale widens the owner cap only for a whole number from 1 to 8 (#794).
+#[allow(dead_code)]
+pub fn time_scale_widens_only_the_owner_cap() {
+    let secs = |value| capture_actions::cap_for_scale(value).as_secs();
+    assert_eq!(secs(None), 30);
+    assert_eq!(secs(Some("1")), 30);
+    assert_eq!(secs(Some("4")), 120);
+    assert_eq!(secs(Some("8")), 240);
+    for refused in ["0", "9", "-1", "", "four", "2.5", "99999999999999999999"] {
+        assert_eq!(secs(Some(refused)), 30, "{refused:?}");
+    }
+}
 pub fn invalid_budget_never_spawns() {
     let dir = tempfile::tempdir().unwrap();
     let marker = dir.path().join("spawned");
     for duration in [
         std::time::Duration::ZERO,
-        std::time::Duration::from_secs(31),
+        // One second over the cap, whatever CAREERBREW_TIME_SCALE sets.
+        capture_actions::owner_cap() + std::time::Duration::from_secs(1),
     ] {
         let mut c = std::process::Command::new("/usr/bin/touch");
         c.arg(&marker);

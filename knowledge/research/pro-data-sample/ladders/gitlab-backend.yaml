@@ -1,0 +1,92 @@
+# A public company ladder mapped to careerbrew levels: GitLab's Dev career framework for backend engineers.
+# Source (public, read 2026-12-21), one page per level:
+#   https://handbook.gitlab.com/handbook/engineering/careers/matrix/development/dev/backend/intermediate/
+#   https://handbook.gitlab.com/handbook/engineering/careers/matrix/development/dev/backend/senior/
+#   https://handbook.gitlab.com/handbook/engineering/careers/matrix/development/dev/backend/staff/
+# The descriptions are our own words. The evidence counts (`expect`) and the signals are careerbrew's estimates, not GitLab's.
+# Levels map one to one: intermediate, senior, staff. The company's page titles use the same three names.
+# Schema: knowledge/ladders/generic-swe.yaml.
+id: gitlab-backend
+name: GitLab backend engineer (public Dev framework sample)
+window_months: 12
+levels: [intermediate, senior, staff]
+changelog:
+  - {date: "2026-12-21", text: "First sample: three level pages read from the public handbook; competencies grouped into seven careerbrew signals."}
+competencies:
+  - id: delivery
+    name: Delivery from the stated scope
+    weight: 3
+    effort: 1
+    signals: {tags: [delivery], keywords: [ship*, launch*, release*, feat]}
+    expect: {intermediate: 12, senior: 20, staff: 24}
+    how_to_close: Ship scoped work every sprint. At senior, take an issue with vague requirements and design it. At staff, split a complex ask into small deliverables.
+    descriptions:
+      intermediate: Plans, estimates and delivers small and moderate solutions from clear requirements, and asks for help when blocked.
+      senior: Takes large issues with vague requirements, designs the implementation and breaks growing issues into smaller ones.
+      staff: Turns complex requirements into a proposal of small deliverables and changes course quickly on feedback.
+  - id: quality
+    name: Quality and tests
+    weight: 2
+    effort: 1
+    signals: {tags: [quality], keywords: [fix*, test*, refactor*, flaky]}
+    expect: {intermediate: 8, senior: 12, staff: 14}
+    how_to_close: Add tests to every merge request. At senior, improve the shared test setup and coach others on tests. At staff, hold merge requests to the team's definition of done.
+    descriptions:
+      intermediate: Writes tests with every merge request and proposes an improvement when working in existing code.
+      senior: Improves the test framework, coaches others on tests and raises coverage with every change coded or reviewed.
+      staff: Advocates for quality as everyone's job and holds merge requests to the definition of done.
+  - id: security-performance
+    name: Security and performance
+    weight: 2
+    effort: 2
+    signals: {tags: [impact], keywords: [security, secur*, perf*, latency, slow, vulnerab*]}
+    expect: {intermediate: 1, senior: 3, staff: 5}
+    how_to_close: Fix one slow query or security finding with a before and after number. At staff, own a performance or security initiative.
+    descriptions:
+      intermediate: Considers security and performance of assigned tasks and knows the company's secure-development steps.
+      senior: Resolves complex performance issues, debugs production problems across services and escalates security risks.
+      staff: Leads performance and security initiatives and guides others on how to fix vulnerabilities.
+  - id: code-review
+    name: Code review and maintainership
+    weight: 2
+    effort: 1
+    signals: {tags: [collaboration], keywords: [review*, maintainer*]}
+    expect: {intermediate: 8, senior: 14, staff: 18}
+    how_to_close: Review peers' merge requests every week. At senior, become a project maintainer and review across teams. At staff, review across the whole codebase.
+    descriptions:
+      intermediate: Reviews within their domain on a regular cadence and gives and takes feedback well.
+      senior: Reviews across several stages, sets and enforces coding standards and acts as a project maintainer.
+      staff: Reviews across the whole codebase and acts as the quality gatekeeper for the team's main project.
+  - id: design
+    name: Technical design and architecture
+    weight: 3
+    effort: 2
+    signals: {tags: [design], keywords: [design*, rfc*, architect*, adr*]}
+    expect: {intermediate: 0, senior: 3, staff: 6}
+    how_to_close: Write a design doc for your next non-trivial change. At staff, act as the directly responsible person in the architecture design process.
+    descriptions:
+      intermediate: Extends existing design with guidance; not yet expected to lead architecture.
+      senior: Leads technical architecture discussions, drives decisions and extends architecture through existing features.
+      staff: Is the technical leader for the team's domains and the directly responsible person for the hardest architecture work.
+  - id: mentoring
+    name: Mentoring and growing others
+    weight: 2
+    effort: 2
+    signals: {tags: [leadership], keywords: [mentor*, coach*, onboard*, interview*]}
+    expect: {intermediate: 0, senior: 2, staff: 5}
+    how_to_close: Mentor one engineer with a written goal. At staff, help people across teams understand your domain.
+    descriptions:
+      intermediate: Mostly grows their own skills, and learns the team's domain through reviews and pairing.
+      senior: Coaches and mentors teammates and open source contributors on best practice.
+      staff: Mentors on quality and helps people across the organization understand the team's domain.
+  - id: communication
+    name: Written communication and collaboration
+    weight: 1
+    effort: 1
+    signals: {tags: [communication, collaboration], keywords: [docs, demo, present, handbook]}
+    expect: {intermediate: 4, senior: 8, staff: 12}
+    how_to_close: Write down what you decide and ship, in the open. At senior, set expectations and advise in writing and in calls. At staff, unblock other teams.
+    descriptions:
+      intermediate: Communicates clearly in writing with peers, follows the communication guidelines and manages expectations on delivery.
+      senior: Advises and sets expectations clearly in writing and speech, and improves team processes with others.
+      staff: Explains the team's domain across the organization, unblocks counterparts and explains the merits of good solutions to stakeholders.

@@ -35,6 +35,7 @@ enum P {
     Stt,
     Quiet,
     ArtifactUrl,
+    HttpUrl,
     ToolSources,
     Choice(&'static [&'static str]),
     Same,
@@ -72,6 +73,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("metrics_share", D::Bool(false), P::Bool, "write a weekly numbers-only metrics file for agentbrew's metrics share (opt-in)"),
     ("telemetry_consent", D::Str("unset"), P::Choice(&["unset", "yes", "no"]), "your answer about anonymous usage counts to PostHog EU: unset (nothing is sent), yes, or no; change it with careerbrew telemetry on | off"),
     ("checkup_artifact_url", D::Str(""), P::ArtifactUrl, "this machine's repo health Dashboard on claude.ai: /careerbrew-checkup refreshes it from `careerbrew report public` (empty: the next checkup creates one)"),
+    ("pro_data_url", D::Str(""), P::HttpUrl, "the Pro data waitlist page: the promotion and interview pages show one static link to it (no network call, no tracking; empty: no link)"),
     ("pm_send_via", D::Str("slack"), P::PmSendVia, "how Send delivers the PM update: slack (posts it) or email (opens a draft)"),
     ("pm_slack", D::Str(""), P::Text, "Slack channel or person for the PM update: a channel id, #channel, or a member id (U...)"),
     ("pm_email", D::Str(""), P::Email, "your PM's address when pm_send_via is email: Send opens a draft to it"),
@@ -98,7 +100,7 @@ const DEFAULTS: &[(&str, D, P, &str)] = &[
     ("standup_minutes", D::Int(15), P::Int(1, 240), "standup length; a report run during the standup still counts from the one before"),
     ("standup_proof_minutes", D::Int(60), P::Int(1, 1440), "how old a live proof passed with `work standup --proof` may be at each build; an older one fails its row (issue #271)"),
     ("agent_quiet_minutes", D::Int(60), P::Int(1, 1440), "a background agent's run whose last `work agent event` is running and older than this shows as quiet in Agent activity (issue #272)"),
-    ("work_session_cap", D::Int(3), P::Int(1, 10), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
+    ("work_session_cap", D::Int(3), P::Int(1, 20), "most project sessions live at once on /work (`work session open`); one per project, reused all day (issue #274)"),
     ("indie_roots", D::Str("~/apps"), P::Same, "folders that hold your own repos, comma-separated; `careerbrew indie scan` looks two levels deep (US-112)"),
     ("indie_repos", D::Str(""), P::Same, "the repos that are your bets, comma-separated folder names (empty: every repo under indie_roots)"),
     ("indie_red_first", D::Bool(false), P::Bool, "prefer an owned GitHub pull request with failing checks over the next indie task"),
@@ -1133,6 +1135,22 @@ fn artifact_url(v: &str) -> Result<Value, String> {
     Ok(s(v))
 }
 
+fn http_url(v: &str) -> Result<Value, String> {
+    let rest = v
+        .strip_prefix("https://")
+        .or_else(|| v.strip_prefix("http://"));
+    let ok = rest.is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .chars()
+                .all(|c| c.is_ascii_graphic() && !"\"'<>".contains(c))
+    });
+    if !v.is_empty() && !ok {
+        return Err("use one http(s) link without spaces or quotes, for example https://example.com/pro-data, or empty".into());
+    }
+    Ok(s(v))
+}
+
 fn head40(v: &str) -> String {
     v.chars().take(40).collect()
 }
@@ -1195,6 +1213,7 @@ fn parse(parser: &P, v: &str) -> Result<Value, String> {
         }
         P::Quiet => quiet(v),
         P::ArtifactUrl => artifact_url(v),
+        P::HttpUrl => http_url(v),
         P::ToolSources => tool_sources(v),
         P::Choice(options) => {
             if !options.contains(&v) {
@@ -1289,6 +1308,25 @@ fn row(key: Value, value: Value, source: &str, default: Value, help: &str) -> Va
     ]})
 }
 
+/// Python's `config._outside`: a note for a stored whole number outside its
+/// setting's range (the reader takes the file as is, `config set` refuses it).
+fn outside(key: &str, parser: &P, stored: Option<&Value>) -> String {
+    let (P::Int(lo, hi), Some(stored)) = (parser, stored) else {
+        return String::new();
+    };
+    let n = if stored["t"] == "int" {
+        stored["v"].as_str().and_then(|v| v.parse::<i128>().ok())
+    } else {
+        None
+    };
+    match n {
+        Some(n) if !(*lo..=*hi).contains(&n) => format!(
+            " (stored value {n} is outside {lo} to {hi}: run `careerbrew config set {key} <n>`)"
+        ),
+        _ => String::new(),
+    }
+}
+
 /// Maps one `settings` vector.
 pub fn run(op: &str, input: &Value) -> Result<Value, String> {
     let map = stored(input)?;
@@ -1307,7 +1345,8 @@ pub fn run(op: &str, input: &Value) -> Result<Value, String> {
                         "default"
                     };
                     let value = found.unwrap_or(&r.default).clone();
-                    row(s(&r.key), value, source, r.default.clone(), &r.help)
+                    let help = format!("{}{}", r.help, outside(&r.key, r.parser, found));
+                    row(s(&r.key), value, source, r.default.clone(), &help)
                 })
                 .collect();
             out.extend(
