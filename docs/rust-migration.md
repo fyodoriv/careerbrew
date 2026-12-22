@@ -3650,13 +3650,19 @@ outside the native parser still go to Python.
 - **Pivot** — Keep the corresponding suite for any missing check, wrong value or status, command refusal or change to the first install time.
 - **Anchor** — [Story metrics in the Python review](../src/careerbrew/review.py) at `011bda764` (2026).
 
-The [story outcomes test](../crates/cbcli/tests/story_outcomes.rs) replaces
+The [story outcomes test](../crates/cbcli/tests/story_outcomes.rs) complements
 `test_issue_186.py` and `test_story_metrics.py`. It runs the native plugin
 installer twice with a synthetic evidence row between installs. The native
 `day suggestions` command reads the same log as the review component.
 The test moves completion from 23:45 to midnight in Toronto and checks
 that the follow rate changes from 1 to 0. It seeds the stored inputs for
 the other metrics and calls the native review evaluator directly.
+
+The [CLI comparison](../crates/cbcli/tests/step_rust25.rs) installs a synthetic
+plugin and runs `review`. It checks all seven empty metrics, then the planner
+follow rate and the plan completion rate on a populated home. Keep both
+Python suites while populated reviews can fall back and Python still
+writes suggestions, strategy choices, preparation results and evidence.
 
 ### rust-17: Port daily planning, results and PM learning
 
