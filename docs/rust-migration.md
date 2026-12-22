@@ -4963,6 +4963,42 @@ kinds to Python before changing the file, including when given `--force`.
 
 ### rust-24: Port reports, metrics, checkups and remaining domain helpers
 
+#### Local checkup history (#303, #232)
+
+**Hypothesis.** Both checkup runners can use one Rust reader and writer
+and keep the same per-machine history and the page's last-run line.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test checkup_history`
+and `cargo test --locked -p careerbrew-xtask --test repo_monitor checkup`
+against temporary repositories and a separate state directory.
+**Success.** Match the first run and a blocked rerun after two commits,
+the printed count, the page label, the UTC timestamps, all three results
+and separate plugin state. Reject both invalid writes. Retire the
+history module and its Python test file.
+**Pivot.** Keep the Python entry point on one changed valid history row,
+one state write outside the test folder or a missing page label.
+**Anchor.** [Git 2.43 rev-list](https://git-scm.com/docs/git-rev-list/2.43.0)
+(2023) defines the commit range and its count.
+
+From the checkout root, use
+`cargo run --quiet --locked -p careerbrew-cli --bin checkup-runs -- last NAME [REPO ...]`
+to show a plugin's previous result. Use `record NAME RESULT [REPO ...]`
+after `--` to save its next result. These commands replace
+`python -m careerbrew.checkup_runs`. They share the original JSON files.
+The page renderer and telemetry summary still use Python.
+An invalid name in `last` reports no earlier checkup and exits 0 without
+opening a file. An invalid name in `record` still fails. Saved checkout
+names use the same ASCII escapes as the original Python writer.
+
+**Review prediction for #1428.** Treating an invalid lookup as a missing
+record and escaping non-ASCII JSON will restore the original behavior.
+Run `cargo test --locked -p careerbrew-cli --test checkup_history`.
+Require exit 0 and the missing-history line for both invalid lookups,
+zero state writes and byte-identical JSON for a Unicode checkout.
+Revisit the change on any difference. The reference is
+[Python 3.13 JSON encoding](https://docs.python.org/3.13/library/json.html#json.dump) (2024).
+
+
+
 - **Depends on:** `rust-06`, `rust-17`, `rust-18`, `rust-19`, `rust-23`.
 - **Boundary:** content-free observability and local presentation builders.
 - **Change:**
