@@ -1,5 +1,6 @@
 """Job-market facts by role, level and city: pay, postings, hiring demand and work permits (docs/cashcast.md).
 
+Your own rows hold offers, so they are read and counted but printed only with `--show`.
 careerbrew owns these facts. Public rows live in `knowledge/job-market.yaml`; your own rows live in
 `jobs/market.yaml` in the data root and win by `id`. cashcast reads both through
 `careerbrew jobs market --json` and does the money maths. Never add tax, rent, price or savings facts here.
@@ -55,7 +56,7 @@ def _private() -> dict[str, list[dict[str, Any]]]:
         raise ValueError(f"{name} must be a mapping of sections ({', '.join(SECTIONS)}); {fix}")
     unknown = [str(k) for k in data if k not in (*SECTIONS, "as_of", "review_by")]
     if unknown:
-        raise ValueError(f"{name} has unknown sections: {', '.join(unknown)} (known: {', '.join(SECTIONS)}); {fix}")
+        raise ValueError(f"{name} has unknown sections (known: {', '.join(SECTIONS)}); {fix}")  # a key may be a company: never named
     out: dict[str, list[dict[str, Any]]] = {}
     for section in SECTIONS:
         rows = data.get(section) or []
@@ -75,17 +76,27 @@ def _private() -> dict[str, list[dict[str, Any]]]:
     return out
 
 
-def load() -> dict[str, Any]:
-    """The public facts with your rows merged by id: yours replace the public row, a new id is appended."""
+def load(*, show: bool = False) -> dict[str, Any]:
+    """The public facts. With `show`, your rows are merged by id: yours replace the public row, a new id is appended.
+
+    Without it no private value enters the result, only `private_hidden`, the number of your rows left out."""
     public = yaml.safe_load(public_path().read_text(encoding="utf-8"))
     private = _private()
     merged: dict[str, Any] = {"schema": SCHEMA, "as_of": str(public["as_of"]), "review_by": str(public["review_by"])}
     for section in SECTIONS:
         rows = {row["id"]: row for row in public.get(section) or []}
-        for row in private[section]:
+        for row in private[section] if show else []:
             rows[row["id"]] = {**row, "private": True}
         merged[section] = list(rows.values())
+    hidden = sum(len(rows) for rows in private.values())
+    if hidden and not show:
+        merged["private_hidden"] = hidden
     return merged
+
+
+def hidden_note(market: dict[str, Any]) -> str:
+    count = market.get("private_hidden")
+    return f"{count} private row(s) hidden; `--show` prints them." if count else ""
 
 
 def known(market: dict[str, Any], field: str) -> list[str]:
@@ -100,7 +111,7 @@ def select(market: dict[str, Any], *, role: str | None = None, level: str | None
             continue
         value = "-".join(value.lower().split())
         if value not in known(market, field):
-            raise UnknownValue(f"unknown {field} `{value}`; on file: {', '.join(known(market, field))}")
+            raise UnknownValue(" ".join(filter(None, (f"unknown {field} `{value}`; on file: {', '.join(known(market, field))}.", hidden_note(market)))))
         wanted[field] = value
     out = dict(market)
     for section in ("pay", "postings", "hiring"):
@@ -144,6 +155,9 @@ def lines(market: dict[str, Any], today: dt.date) -> list[str]:
         out += ["", *("  ".join(cell.ljust(width) for cell, width in zip(r, widths, strict=True)).rstrip() for r in table)]
     else:
         out += ["", "No pay rows match."]
+    if market["pay"]:
+        out += ["", "Sources and notes:"]
+        out += [f"  {row['city']} {row['role']} {row['level']}{' ' + str(row['company']) if row.get('company') else ''}: {row.get('source') or 'no source'} {row.get('notes') or ''}".rstrip() for row in market["pay"]]
     medians = [row for row in market["pay"] if row.get("basis") == "postings" and not row.get("company")]
     if medians:
         out += ["", "Postings behind each median:"]
@@ -154,5 +168,7 @@ def lines(market: dict[str, Any], today: dt.date) -> list[str]:
         if market[section]:
             out += ["", f"{title}:"]
             out += [f"  [{row[scope]}{' ' + row['city'] if row.get('city') else ''}] {row['fact']} {row['source']}" for row in market[section]]
+    if hidden_note(market):
+        out += ["", hidden_note(market)]
     out += ["", "For tax, rent, take-home pay or savings, use cashcast (`cashcast jobs compare`)."]
     return out

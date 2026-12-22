@@ -2,12 +2,14 @@
 
 import datetime as dt
 import json
+import re
 import statistics
+import tomllib
 
 import pytest
 import yaml
 
-from careerbrew import machine, store
+from careerbrew import machine, paths, store
 from careerbrew.cli import main
 from careerbrew.jobs import market
 
@@ -82,7 +84,7 @@ def test_filters_keep_permits_and_hiring_rows_with_no_city(home, capsys):
 def test_private_rows_win_by_id_and_new_ids_are_added(home, capsys):
     public_id = PUBLIC["pay"][0]["id"]
     _write(home, yaml.safe_dump({"pay": [dict(PUBLIC["pay"][0], mid=1), _row("offer-exampleco", company="exampleco")]}))
-    rows = {r["id"]: r for r in _facts(capsys)["pay"]}
+    rows = {r["id"]: r for r in _facts(capsys, "--show")["pay"]}
     assert rows[public_id]["mid"] == 1 and rows[public_id]["private"] is True
     assert rows["offer-exampleco"]["private"] is True
     assert len(rows) == len(PUBLIC["pay"]) + 1
@@ -93,7 +95,7 @@ def test_private_rows_win_by_id_and_new_ids_are_added(home, capsys):
     [
         ("pay: [unclosed", "is not valid YAML"),
         ("- a list", "must be a mapping of sections"),
-        ("pays: []", "unknown sections: pays"),
+        ("exampleco: []", "has unknown sections"),
         ("pay: {}\nhiring: 7", "`hiring` must be a list"),
         ("pay: [text]", "`pay` row 1 must be a mapping"),
         ("pay: [{id: x}]", "needs text in: city, role, level, currency"),
@@ -113,6 +115,71 @@ def test_an_unknown_value_lists_the_ones_on_file(home, capsys, field):
     out = capsys.readouterr().out
     assert f"unknown {field} `nowhere`; on file: " in out
     assert PUBLIC["pay"][0][field] in out
+
+
+def _private_offers(home) -> None:
+    _write(home, yaml.safe_dump({"pay": [dict(PUBLIC["pay"][0], mid=1234567), _row("offer-exampleco", company="exampleco", role="exampleco-role", mid=7654321)]}))
+
+
+@pytest.mark.parametrize("args", [(), ("--json",)])
+def test_private_rows_are_hidden_without_show(home, capsys, args):
+    _private_offers(home)
+    assert main(["jobs", "market", *args]) == 0
+    out = capsys.readouterr().out
+    for secret in ("exampleco", "1234567", "1,234,567", "7654321", "7,654,321"):
+        assert secret not in out, secret
+    assert "private_hidden" in out if args else "2 private row(s) hidden" in out
+
+
+def test_the_hidden_count_keeps_the_public_row(home, capsys):
+    _private_offers(home)
+    facts = _facts(capsys)
+    assert facts["private_hidden"] == 2
+    assert facts["pay"] == PUBLIC["pay"]
+
+
+def test_an_error_names_no_private_row(home, capsys):
+    _private_offers(home)
+    assert main(["jobs", "market", "--role", "nowhere"]) == 2
+    out = capsys.readouterr().out
+    assert "exampleco" not in out and "2 private row(s) hidden" in out
+    _write(home, "exampleco: []")
+    assert main(["jobs", "market"]) == 2
+    assert "exampleco" not in capsys.readouterr().out
+
+
+def test_show_keeps_real_values_in_the_json(home, capsys):
+    store.write_text(home / "profile.yaml", "employer: Examplecorp\n")
+    _write(home, yaml.safe_dump({"pay": [_row("offer-examplecorp", company="Examplecorp")]}))
+    row = next(r for r in _facts(capsys, "--show")["pay"] if r.get("private"))
+    assert (row["id"], row["company"]) == ("offer-examplecorp", "Examplecorp")
+
+
+def test_the_plain_view_prints_sources_and_notes():
+    out = "\n".join(market.lines(market.load(), dt.date(2026, 12, 21)))
+    for row in PUBLIC["pay"]:
+        assert row["source"] in out and row.get("notes", "") in out, row["id"]
+
+
+MONEY_WORDS = {"tax", "taxes", "rent", "rents", "price", "prices", "saving", "savings"}
+READERS = {".yaml": lambda text: list(yaml.safe_load_all(text)), ".yml": lambda text: list(yaml.safe_load_all(text)), ".json": json.loads, ".toml": tomllib.loads}
+
+
+def _keys(value):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield str(key)
+            yield from _keys(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _keys(item)
+
+
+def test_no_knowledge_file_holds_money_facts():
+    for path in sorted(p for p in (paths.REPO_ROOT / "knowledge").rglob("*") if p.is_file() and p.suffix != ".md"):
+        assert path.suffix in READERS, f"teach this test to read {path.name}"
+        money = [k for k in _keys(READERS[path.suffix](path.read_text(encoding="utf-8"))) if MONEY_WORDS.intersection(re.split(r"[^a-z]+", k.lower()))]
+        assert not money, (path.name, money)
 
 
 def test_the_plain_view_says_when_the_facts_are_stale():

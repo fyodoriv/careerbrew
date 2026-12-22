@@ -143,9 +143,13 @@ def cmd_jobs_market(a: argparse.Namespace) -> int:
     from .jobs import market
 
     machine.guard("jobs")
-    facts = market.select(market.load(), role=a.role, level=a.level, city=a.city)
+    facts = market.select(market.load(show=a.show), role=a.role, level=a.level, city=a.city)
     if a.json:
-        say(json.dumps(facts, indent=2, default=str))
+        text = json.dumps(facts, indent=2, default=str)
+        if a.show:
+            print(text)  # asked for by name: cashcast selects a row by its real id and company, never [REDACTED]
+        else:
+            say(text)
         return 0
     for line in market.lines(facts, date.today()):
         say(line)
@@ -4830,6 +4834,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--level", help="for example staff")
     sp.add_argument("--city", help="for example toronto")
     sp.add_argument("--json", action="store_true", help="the contract cashcast reads")
+    sp.add_argument("--show", action="store_true", help="also print your own rows (offers); an agent never passes this itself")
     add(jobs, "strategy", cmd_jobs_strategy, "build the season plan from your career-ops reports").add_argument("--json", action="store_true")
     sp = add(jobs, "log", cmd_jobs_log, "log an application stage")
     sp.add_argument("company")

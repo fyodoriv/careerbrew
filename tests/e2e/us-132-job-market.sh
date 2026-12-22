@@ -13,7 +13,10 @@ data_write jobs/market.yaml <<'YAML'
 pay:
   - {id: "offer-exampleco", city: "toronto", role: "ai-engineer", level: "staff", company: "exampleco", currency: "CAD", low: 123000, mid: 123000, high: 123000, salary_only: true, basis: "offer"}
 YAML
-json="$(cb jobs market --json --city toronto)"
+out="$(cb jobs market --city toronto)"
+refute "$out" "exampleco" "a private row stays hidden without --show"
+expect "$out" "1 private row(s) hidden" "it says how many are hidden"
+json="$(cb jobs market --json --city toronto --show)"
 expect "$json" '"schema": "careerbrew.jobs-market/1"' "the contract name"
 expect "$json" '"id": "offer-exampleco"' "a private row is added"
 expect "$json" '"private": true' "a private row is marked"

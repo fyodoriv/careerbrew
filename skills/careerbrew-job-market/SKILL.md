@@ -8,6 +8,7 @@ description: Answers pay and demand questions from careerbrew's job-market facts
 First, load `careerbrew-best-practices` (privacy, sources, machine role, never send, measure, iterate).
 
 1. **Read the facts.** `careerbrew jobs market [--role R] [--level L] [--city C] [--json]`. It prints pay, the postings behind each median, hiring demand and work-permit facts. If it says the facts are stale, say so.
+   Your own rows are hidden. Never pass `--show` yourself: say how many are hidden and let the user run it.
 2. **Fix the exact role in one line before looking at pay.** AI engineer, ML engineer, web developer and "all software" are different roles.
 3. **Fill gaps from public job boards, never from search summaries:**
    - `https://boards-api.greenhouse.io/v1/boards/<company>/jobs?content=true`
