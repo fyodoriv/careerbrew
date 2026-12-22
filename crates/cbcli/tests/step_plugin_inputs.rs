@@ -668,21 +668,106 @@ fn ambiguous_team_stops_snooze_and_answer_before_writes() {
         "timezone: Etc/UTC\nselected_team: example\n",
     )
     .unwrap();
+    let other = add_other_plugin(&root, "team_settings: teams.yaml");
+    fs::write(other.join("teams.yaml"), "example: {}\n").unwrap();
+    refuses(&h, &["notify", "list"]);
+    refuses(&h, &["notify", "act", "n-1", "snooze"]);
+    refuses(&h, &["day", "answer", "q1", "c1"]);
+}
+
+fn add_other_plugin(root: &Path, manifest: &str) -> std::path::PathBuf {
     let other = root.join("plugins/other");
     fs::create_dir_all(&other).unwrap();
     fs::write(
         other.join("careerbrew-plugin.yaml"),
-        "name: other\nversion: '1'\nteam_settings: teams.yaml\n",
+        format!("name: other\nversion: '1'\n{manifest}\n"),
     )
     .unwrap();
-    fs::write(other.join("teams.yaml"), "example: {}\n").unwrap();
     let lock = root.join("plugins.lock.json");
     let mut entries: serde_json::Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
     entries["plugins"]["other"] =
         serde_json::json!({"name":"other","version":"1","origin":"plugin:other"});
     fs::write(lock, entries.to_string()).unwrap();
-    refuses(&h, &["notify", "act", "n-1", "snooze"]);
-    refuses(&h, &["day", "answer", "q1", "c1"]);
+    other
+}
+
+#[test]
+fn notification_list_checks_default_and_selected_team_settings() {
+    common::strict(NOW);
+    let args = &["notify", "list"];
+    for defaults in [
+        "work_end: bogus",
+        "notify_min_priority: 2",
+        "project_priority: [alpha]",
+    ] {
+        let h = plugin_policy_home(&format!(
+            "team_settings: teams.yaml\nsettings_defaults:\n  {defaults}"
+        ));
+        let root = h._dir.path().join("snap/data");
+        fs::write(root.join("plugins/demo/teams.yaml"), "example: {}\n").unwrap();
+        refuses(&h, args);
+        if defaults == "work_end: bogus" {
+            oracle::require_refusal(&h, args, "notify list rejects invalid work hours");
+        }
+    }
+    let h = plugin_policy_home("team_settings: teams.yaml");
+    let root = h._dir.path().join("snap/data");
+    fs::write(
+        root.join("plugins/demo/teams.yaml"),
+        "example: {work_end: bogus}\n",
+    )
+    .unwrap();
+    oracle::assert_same(
+        &h,
+        args,
+        true,
+        "unselected team does not affect notifications",
+    );
+    fs::write(
+        root.join("settings.yaml"),
+        "timezone: Etc/UTC\nselected_team: example\n",
+    )
+    .unwrap();
+    refuses(&h, args);
+    oracle::require_refusal(&h, args, "notify list rejects invalid selected team");
+}
+
+#[test]
+fn both_plugins_redact_and_empty_files_supply_no_terms() {
+    common::strict(NOW);
+    let h = output_home();
+    let root = h._dir.path().join("snap/data");
+    let first = root.join("plugins/demo/terms.txt");
+    let second = add_other_plugin(&root, "sensitive_terms: terms.txt").join("terms.txt");
+    let args = &["notify", "act", "mintglow-fernleaf", "read"];
+    for (a, b, expected) in [
+        ("mintglow", "fernleaf", "[REDACTED]-[REDACTED]"),
+        ("mintglow", "glow", "[REDACTED]-fernleaf"),
+        ("", "fernleaf", "mintglow-[REDACTED]"),
+        ("", "", "mintglow-fernleaf"),
+    ] {
+        fs::write(&first, a).unwrap();
+        fs::write(&second, b).unwrap();
+        let (out, _) = oracle::compare_live(&h, args, true, "terms from both plugins");
+        assert!(out.stdout.contains(expected), "{}", out.stdout);
+    }
+}
+
+#[test]
+fn tied_overlapping_plugin_terms_defer_before_a_notification_lock() {
+    common::strict(NOW);
+    let h = output_home();
+    let root = h._dir.path().join("snap/data");
+    let other = add_other_plugin(&root, "sensitive_terms: terms.txt");
+    for (a, b, id) in [
+        ("mintglow", "glowmist", "mintglowmist"),
+        ("GL0Wmist", "mintglow", "mintgl0wmist"),
+        ("mintg-lo", "glowmist", "mintg-lowmist"),
+    ] {
+        fs::write(root.join("plugins/demo/terms.txt"), a).unwrap();
+        fs::write(other.join("terms.txt"), b).unwrap();
+        refuses(&h, &["notify", "act", id, "read"]);
+    }
 }
 
 fn inbox_with_terms(h: &Home) {

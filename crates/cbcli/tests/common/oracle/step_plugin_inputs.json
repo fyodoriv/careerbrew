@@ -22,6 +22,118 @@
       "served": true,
       "start": "5b150f4cc01b12cee5ebdd557f4842c6942fad5e8a78fa85d3dbe1a9947b99dd"
     },
+    "both_plugins_redact_and_empty_files_supply_no_terms#0": {
+      "args": [
+        "notify",
+        "act",
+        "mintglow-fernleaf",
+        "read"
+      ],
+      "label": "terms from both plugins",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 136 ca8255f5e65ff026",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 8 5d8e8f06bc90eb40",
+          "plugins/other/careerbrew-plugin.yaml 52 fe51c9934877db92",
+          "plugins/other/terms.txt 8 fc8935c3c392022c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification [REDACTED]-[REDACTED] (see: careerbrew notify list)\n"
+      },
+      "served": true,
+      "start": "1ad241d57c0700c610d6f1dd519b2b38957e0fb09db89ff1f7d47d8f3884527a"
+    },
+    "both_plugins_redact_and_empty_files_supply_no_terms#1": {
+      "args": [
+        "notify",
+        "act",
+        "mintglow-fernleaf",
+        "read"
+      ],
+      "label": "terms from both plugins",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 136 ca8255f5e65ff026",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 8 5d8e8f06bc90eb40",
+          "plugins/other/careerbrew-plugin.yaml 52 fe51c9934877db92",
+          "plugins/other/terms.txt 4 a4a1027212bb6fbc",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification [REDACTED]-fernleaf (see: careerbrew notify list)\n"
+      },
+      "served": true,
+      "start": "25631e00d4ca36be1bfa550e654fabe1e693e014b3bf2d21874bb97bda81a972"
+    },
+    "both_plugins_redact_and_empty_files_supply_no_terms#2": {
+      "args": [
+        "notify",
+        "act",
+        "mintglow-fernleaf",
+        "read"
+      ],
+      "label": "terms from both plugins",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 136 ca8255f5e65ff026",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 0 cbf29ce484222325",
+          "plugins/other/careerbrew-plugin.yaml 52 fe51c9934877db92",
+          "plugins/other/terms.txt 8 fc8935c3c392022c",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification mintglow-[REDACTED] (see: careerbrew notify list)\n"
+      },
+      "served": true,
+      "start": "e27f248f2ac929e49b018febb95d97c6b0c14fb4cbf624147bbf6be539c6072e"
+    },
+    "both_plugins_redact_and_empty_files_supply_no_terms#3": {
+      "args": [
+        "notify",
+        "act",
+        "mintglow-fernleaf",
+        "read"
+      ],
+      "label": "terms from both plugins",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.act\";error\": \"notifyerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "day/notifications.lock 0 cbf29ce484222325",
+          "plugins.lock.json 136 ca8255f5e65ff026",
+          "plugins/demo/careerbrew-plugin.yaml 92 4cc430315de4bd03",
+          "plugins/demo/terms.txt 0 cbf29ce484222325",
+          "plugins/other/careerbrew-plugin.yaml 52 fe51c9934877db92",
+          "plugins/other/terms.txt 0 cbf29ce484222325",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: no notification mintglow-fernleaf (see: careerbrew notify list)\n"
+      },
+      "served": true,
+      "start": "68415cddeb316412810c650dc3da0a1377bfe9a8e48cda6c16496d7228028db4"
+    },
     "broken_team_settings_stop_snooze_and_answer_before_writes#0": {
       "args": [
         "notify",
@@ -1898,6 +2010,75 @@
       },
       "served": true,
       "start": "6c021c75934289fc0644ae3e10b842926a40cdab606e59ebe5d3274530c9526a"
+    },
+    "notification_list_checks_default_and_selected_team_settings#0": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "notify list rejects invalid work hours",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.list\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 87 70b0ca39307553f1",
+          "plugins/demo/teams.yaml 12 739d889dabb3d68f",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "error: invalid plugin default for work_end (fix: edit the plugin settings and refresh it)\n"
+      },
+      "served": false,
+      "start": "43d6214893602acdc0a1d791bc2eb84174d520e33e1d9113668e4a356099deae"
+    },
+    "notification_list_checks_default_and_selected_team_settings#1": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "unselected team does not affect notifications",
+      "python": {
+        "code": 0,
+        "events": [
+          "command\": \"notify.list\";event\": \"cli.run\";status\": \"ok\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 50 84f276d0d7851d96",
+          "plugins/demo/teams.yaml 27 ed0e5a2e90c70a74",
+          "settings.yaml 18 6f8db3eef937ab3b"
+        ],
+        "stdout": "notifications: 0 open (0 unread), off\nnothing open: careerbrew config set notify_events true turns notifications on\n"
+      },
+      "served": true,
+      "start": "c7f028bef1c0ee8de924b1f11fc2be2eb5251a8907cf7534fd119f4de2583c9c"
+    },
+    "notification_list_checks_default_and_selected_team_settings#2": {
+      "args": [
+        "notify",
+        "list"
+      ],
+      "label": "notify list rejects invalid selected team",
+      "python": {
+        "code": 2,
+        "events": [
+          "command\": \"notify.list\";error\": \"pluginerror\";event\": \"cli.error\";v\": \"0.1.0\";via\": \"cli\";"
+        ],
+        "files": [
+          ".plaintext 0 cbf29ce484222325",
+          "plugins.lock.json 73 76bb7f649d0636b7",
+          "plugins/demo/careerbrew-plugin.yaml 50 84f276d0d7851d96",
+          "plugins/demo/teams.yaml 27 ed0e5a2e90c70a74",
+          "settings.yaml 41 6b9bea30bdf14170"
+        ],
+        "stdout": "error: invalid team default for work_end (fix: edit the plugin settings and refresh it)\n"
+      },
+      "served": false,
+      "start": "4ec181a81406d77e27e595db4f1912d0575bab2004c86b3831d5780900e41bd0"
     },
     "plugin_files_and_team_defaults_defer_before_writes#0": {
       "args": [

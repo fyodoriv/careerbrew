@@ -9611,7 +9611,7 @@ Python handles unreadable inputs and grants to read business text.
 | Commands | When Python still handles a plugin input |
 |---|---|
 | Feed and team edits | A plugin contributes a roster to a team edit, mark or retriage. Feed cycles and live start or status defer for plugin sources. Team feed defers for team project priority. |
-| Notifications | Check, status and act defer for unreadable team settings or a team minimum priority. |
+| Notifications | List, check, status and act defer for unreadable team settings or a team minimum priority. List also defers for a team project priority. |
 | Day checks, updates and questions | Day check needs Python to inspect the Agentfiles of installed plugins. Local checkout paths, plugin steps, skills, commands or team work days can change plan inputs. The active-day check does not build a plan. |
 | Day wrap and loop | Team settings supply work hours, days or wrap time. |
 | Inbox and suggestions | The inbox needs plugin evidence, proof resources or ranking defaults. A group decision needs team project priority. Single decisions load saved items directly. Answers defer for unreadable team settings or a team ladder. Python stores suggestions for an installed plugin. |
@@ -9694,6 +9694,16 @@ signature. Restoring it restores the original signature.
 - **Success**: 0 writes on invalid settings or overlapping tied terms, 2 terms hidden in one answer, and 0 replacements with empty files.
 - **Pivot**: On 1 mismatch, keep the uncertain input in Python before writing.
 - **Anchor**: McKeeman (1998), [Differential Testing for Software](https://www.cs.dartmouth.edu/~doug/diff.pdf).
+
+Python reads effective settings before printing even an empty notification
+list. Rust checks the team layers before reading the view. A broken
+default or selected team now goes to Python without taking a lock.
+
+The CLI reads terms from each plugin. Empty files add no terms.
+When equal-length terms can match overlapping parts of the same text,
+the order of replacement can change the result. The CLI hands the
+command to Python before writing. Different lengths still run longest
+first, and independent matches can be redacted together.
 
 ## The focus build in the day library (#1073)
 
