@@ -37,5 +37,21 @@ fn a_due_task_stays_above_when_the_goal_takes_its_ai_tag() {
         .map(|row| (row["id"].as_str().unwrap(), row["score"].as_f64().unwrap()))
         .collect::<Vec<_>>();
     assert_eq!(seen, [("t001", 7.5), ("t002", 7.49)]);
+
+    // The reason names every part of the score, the lowered growth bonus too.
+    let positions = [("t002".to_string(), 2)].into_iter().collect();
+    let why = careerbrew_projects::focus::task_why(&ranked[1], &positions, 2);
+    let named = why
+        .split("= (")
+        .nth(1)
+        .unwrap()
+        .split(") / sqrt")
+        .next()
+        .unwrap();
+    let shown: f64 = named
+        .split_whitespace()
+        .filter_map(|word| word.parse::<f64>().ok())
+        .sum();
+    assert!((shown - 7.49).abs() < 0.005, "{why}");
     std::fs::remove_dir_all(&home).unwrap();
 }

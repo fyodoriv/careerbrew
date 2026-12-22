@@ -9,7 +9,7 @@ import yaml
 
 from careerbrew import cli, goals, paths
 from careerbrew.day import planner
-from careerbrew.work import growth, priorities
+from careerbrew.work import focus, growth, priorities
 
 DAY = date(2026, 11, 2)
 
@@ -318,6 +318,10 @@ def test_a_task_due_soon_stays_above_an_ai_task_of_another_size(home, monkeypatc
     ranked = priorities.rank({}, today=DAY)
     assert [(t["id"], t["score"]) for t in ranked] == [(due["id"], 8.22), (ai["id"], 8.21)]
     assert ranked[1]["parts"]["growth_bonus"] == 2.21, "the shown bonus is the one applied"
+    why = focus._task_why(ranked[1], {ai["id"]: 2}, 2)
+    named = why.split("= (")[1].split(") / sqrt")[0]
+    shown = sum(float(word) for word in named.split() if word[0].isdigit())
+    assert shown == pytest.approx(ranked[1]["score"]), why
 
 
 def test_a_due_task_stays_above_when_the_goal_takes_its_ai_tag(home, monkeypatch):
