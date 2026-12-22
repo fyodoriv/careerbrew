@@ -3961,6 +3961,24 @@ and rendered sections through the report builder. The parser returns a
 repair hint. The CLI still sends invalid input to Python for the full
 diagnostic. The separate live publishing tests remain in Python.
 
+#### Impact, mail fields and feed reviews (#303)
+
+**Hypothesis.** Rust tests can hold the behavior of four of five older Python
+suites on the paths the native code serves.
+**Measurement.** Run `cargo test --locked -p careerbrew-cli --test python_ports_303`.
+**Success.** Every ported check passes and no Python is needed.
+**Pivot.** Keep a Python suite while Python still runs any of its code.
+**Anchor.** [Rust 1.83 tests](https://doc.rust-lang.org/1.83.0/book/ch11-03-test-organization.html)
+(2024) puts each file in `tests/` in its own binary.
+
+All five Python suites stay, because Python still runs for the inputs the
+native command refuses. These parts have no native form to test:
+
+- The privacy eval in `evals/run.py` (#1123).
+- The impact question and feed proposals in the inbox.
+- The feed ask list in the web server.
+- The count of suggestions not shown.
+
 ### rust-19: Port job search, interview prep and public research
 
 - **Depends on:** `rust-08`, `rust-09`, `rust-12`, `rust-20`.
