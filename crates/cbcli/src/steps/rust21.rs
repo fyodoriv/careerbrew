@@ -419,7 +419,7 @@ fn owner_goal(
         "topics":raw.split(',').map(str::trim).filter(|s|!s.is_empty()).collect::<Vec<_>>(),
         "minutes_per_day":args.int("minutes")?,
     });
-    match careerbrew_web::goals_act::set_owner_goal(vault, &repo()?, &goal, || {})? {
+    match careerbrew_web::goals_act::set_owner_goal(vault, &repo()?, &goal, |_| {}, || {})? {
         Ok(line) => ok(format!("{line}\n"), 0),
         // The queue may already be saved. Do not repeat this edit.
         Err(_) => ok(
