@@ -2547,18 +2547,31 @@ fn indie_review_matches_python() {
         &["indie", "review", "--json"],
         "indie.review adapter",
     );
+    // The text form ends with a run page; a second one in the same second
+    // gets its write number.
+    same(&adapter, &["indie", "review"], "indie.review page");
+    same(
+        &adapter,
+        &["indie", "review", "--weeks", "1"],
+        "indie.review second page",
+    );
+    let off = prepare_setup(&Setup {
+        id: "review-pages-off",
+        cli: &[],
+        files: &[("settings.yaml", "run_pages: false\n")],
+    });
+    same(&off, &["indie", "review"], "indie.review step lines");
+    let terms = prepare_setup(&Setup {
+        id: "review-terms",
+        cli: &[],
+        files: &[("profile.yaml", "sensitive: [review, week]\n")],
+    });
+    same(&terms, &["indie", "review"], "indie.review with terms");
 }
 
 #[test]
 fn indie_review_refuses_what_it_cannot_prove() {
     strict(NOW);
-    let empty = prepare_setup(&Setup {
-        id: "review-text",
-        cli: &[],
-        files: &[],
-    });
-    // The text form writes a run page.
-    refused(&empty, &["indie", "review"], "indie.review text");
     // An active bet runs git.
     let live = prepare_setup(&Setup {
         id: "review-live",

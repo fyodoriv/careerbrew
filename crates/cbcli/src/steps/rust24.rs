@@ -158,7 +158,9 @@ pub fn run(name: &str, args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         // The `error:` line of `cli.main`, or one refusal line.
         _ if out.code == 2 => Said::One,
         // A plain `print`: nothing is redacted.
-        "metrics.time-saved" | "indie.review" if json => return Some(out),
+        "metrics.time-saved" if json => return Some(out),
+        // The JSON is a plain `print`; the text form redacts its own lines.
+        "indie.review" => return Some(out),
         // One `say` per line after a write. Each text is one line: counts,
         // fixed words and printable names.
         "work.project.add"
@@ -4416,13 +4418,11 @@ fn no_active_bet(store: &Store, root: &Path) -> Option<()> {
     Some(())
 }
 
-/// `indie review --json` with no active bet: every week has no outcome and
-/// no recorded hours, there is no bet row, and the trend has only zeros
-/// and nulls. The text form writes a run page: Python runs it.
+/// `indie review` with no active bet: every week has no outcome and no
+/// recorded hours, there is no bet row, and the trend has only zeros and
+/// nulls. The text form ends with a run page.
 fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
-    if !args.flag("json") {
-        return None;
-    }
+    let json = args.flag("json");
     let weeks: i64 = match args.get("weeks") {
         Value::Missing => 4,
         Value::Text(text) | Value::Number(text) => text.parse().ok()?,
@@ -4453,15 +4453,17 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
     };
     let goal = indie_progress_json(&store, &ctx.root, year, month)?;
     let today = civil_days(year, month, day)?;
-    let mut rows = Vec::new();
+    let mut days = Vec::new();
     for k in (0..weeks).rev() {
         let end = u64::try_from(today - 7 * k).ok()?;
-        let stamp = events::stamp(end * 86_400);
-        rows.push(format!(
-            "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
-            quoted(&stamp[..10])
-        ));
+        days.push(events::stamp(end * 86_400).get(..10)?.to_owned());
     }
+    // Everything the run page depends on is read before the first write.
+    let page = if json {
+        None
+    } else {
+        Some((super::run_page::open(ctx)?, ctx.say_terms()?))
+    };
     make_dirs(&ctx.root, &["indie"])?;
     emit_json(
         ctx,
@@ -4472,6 +4474,18 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
             ("bets", "0".to_owned()),
         ],
     );
+    if let Some((pages, terms)) = page {
+        return indie_review_text(ctx, pages, &days, &terms);
+    }
+    let rows: Vec<String> = days
+        .iter()
+        .map(|day| {
+            format!(
+                "{{\"week_ending\": {}, \"outcomes\": 0, \"agent_hours\": null, \"asks\": 0, \"hours_per_outcome\": null, \"asks_per_outcome\": null}}",
+                quoted(day)
+            )
+        })
+        .collect();
     said(
         format!(
             "{{\"weeks\": [{}], \"bets\": [], \"trend\": {{\"outcomes\": {{\"earlier\": 0.0, \"recent\": 0.0}}, \"hours_per_outcome\": {{\"earlier\": null, \"recent\": null}}, \"asks_per_outcome\": {{\"earlier\": null, \"recent\": null}}}}, \"goal\": {goal}, \"hours_source\": \"{source}\"}}\n",
@@ -4479,4 +4493,73 @@ fn indie_review(args: &Parsed, ctx: &Ctx) -> Option<Outcome> {
         ),
         0,
     )
+}
+
+/// The text form with no active bet: `runs.indie_review` of weeks that hold
+/// nothing, or the step lines with `run_pages` off.
+fn indie_review_text(
+    ctx: &Ctx,
+    pages: super::run_page::Pages,
+    days: &[String],
+    terms: &[String],
+) -> Option<Outcome> {
+    use super::run_page::{Count, Item, Run};
+    let n = days.len();
+    let count = |name: &'static str, value: usize| Count {
+        name,
+        shown: value.to_string(),
+        json: value.to_string(),
+    };
+    let headline = format!(
+        "indie review: 0 outcome(s) in {n} week(s); agent-hours per outcome no-data -> no-data"
+    );
+    let run = Run {
+        run: "indie-review",
+        title: "Indie review",
+        done: days
+            .iter()
+            .map(|day| Item {
+                label: format!("Week to {day}: 0 outcome(s)"),
+                id: format!("week-{day}"),
+                evidence: "no agent-hours recorded; 0 ask(s)".into(),
+                ..Default::default()
+            })
+            .collect(),
+        blockers: Vec::new(),
+        next: Vec::new(),
+        counts: vec![count("weeks", n), count("outcomes", 0), count("bets", 0)],
+        commands: &["careerbrew indie review"],
+        tables: Vec::new(),
+        page_headline: headline.clone(),
+        headline,
+    };
+    let mut stdout = String::new();
+    if !pages.on() {
+        for day in days {
+            stdout.push_str(&super::say_text(
+                &format!("  week to {day}: 0 outcome(s), no-data agent-hour(s), no-data h per outcome, 0 ask(s)"),
+                terms,
+            ));
+        }
+        stdout.push_str(&super::say_text(
+            &format!("indie review: 0 outcome(s) in {n} week(s)"),
+            terms,
+        ));
+    }
+    let done = pages.finish(&run, terms)?;
+    stdout.push_str(&done.stdout);
+    if let Some(e) = done.event {
+        emit_json(
+            ctx,
+            "report.write",
+            &[
+                ("command", quoted(e.command)),
+                ("status", quoted(e.status)),
+                ("done", e.done.to_string()),
+                ("blockers", e.blockers.to_string()),
+                ("next", e.next.to_string()),
+            ],
+        );
+    }
+    said(stdout, 0)
 }
